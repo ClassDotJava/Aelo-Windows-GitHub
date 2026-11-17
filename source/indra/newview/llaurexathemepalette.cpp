@@ -1,0 +1,229 @@
+/** Resolve native theme tokens. All manifest I/O runs on General. */
+#include "llviewerprecompiledheaders.h"
+#include "llaurexathemepalette.h"
+#include "llaelohudpack.h"
+#include "llaurexarp.h"
+#include "llaurexaprofiledraw.h"
+#include "llaurexaglass.h"
+#include "llaeloappearance.h"
+#include "llaelocursors.h"
+#include "llviewercontrol.h"
+#include "lluicolortable.h"
+#include "lldir.h"
+#include "workqueue.h"
+#include <cmath>
+#if LL_WINDOWS
+#include "llwin32headers.h"
+#elif LL_DARWIN
+unsigned aeloSystemAppearance();
+#endif
+namespace {
+AurexaThemePalette::Palette palette;LLSD manifests;bool loaded=false,pending=false;
+enum SystemAppearance : unsigned { Dark = 1, LessMotion = 2, LessTransparency = 4, MoreContrast = 8 };
+unsigned systemAppearance = Dark;
+F64 nextEnvironmentCheck = 0.;
+
+bool containsCompass(const LLRect& bounds, S32 mouseX, S32 mouseY)
+{
+    if (!bounds.pointInRect(mouseX, mouseY) || bounds.isEmpty()) return false;
+    const auto* pack = AeloHudPack::active();
+    const auto& design = pack ? pack->compass : *palette.compass;
+    const F32 x = 100.f * (mouseX - bounds.mLeft) / bounds.getWidth();
+    const F32 depth = 100.f * (bounds.mTop - mouseY) / bounds.getHeight();
+    return depth >= RPCompassStyle::depthAt(design, design.roof, x) &&
+        depth <= RPCompassStyle::depthAt(design, design.floor, x);
+}
+
+void readEnvironment()
+{
+#if LL_WINDOWS
+    DWORD light = 0, size = sizeof(light);
+    const LSTATUS result = RegGetValueW(HKEY_CURRENT_USER,
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
+    systemAppearance = result == ERROR_SUCCESS && light ? 0u : Dark;
+    BOOL animations = TRUE;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0) && !animations)
+        systemAppearance |= LessMotion;
+    HIGHCONTRASTW contrast{};
+    contrast.cbSize = sizeof(contrast);
+    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) && (contrast.dwFlags & HCF_HIGHCONTRASTON))
+        systemAppearance |= LessTransparency | MoreContrast;
+    DWORD transparency = 1;
+    size = sizeof(transparency);
+    if (RegGetValueW(HKEY_CURRENT_USER,
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+        L"EnableTransparency", RRF_RT_REG_DWORD, nullptr, &transparency, &size) == ERROR_SUCCESS && !transparency)
+        systemAppearance |= LessTransparency;
+#elif LL_DARWIN
+    systemAppearance = aeloSystemAppearance();
+#endif
+}
+
+void color(const LLSD& value,LLColor4& out){
+ if(!value.isArray()||value.size()!=4)return;
+ for(int i=0;i<4;++i)if(!value[i].isReal()&&!value[i].isInteger())return;
+ for(int i=0;i<4;++i)if(!std::isfinite(value[i].asReal())||value[i].asReal()<0||value[i].asReal()>1)return;
+ for(int i=0;i<4;++i)out.mV[i]=F32(value[i].asReal());
+}
+constexpr std::array<std::string_view, 5> buttonFamilies{"arcane", "holo", "soft_orb", "carbon", "paper_ink"};
+constexpr std::array<std::string_view, 10> buttonShapes{
+        "round", "capsule", "bevel", "blade", "shield", "ticket", "step", "stamp", "square", "oval"};
+
+void validateThemeTokens(const LLSD& themes)
+{
+    for (const auto& design : AeloAppearance::collectionThemes)
+    {
+        const auto id = std::string(design.id);
+        const auto theme = themes[id];
+        const auto need = [&id](bool valid, const char* token) {
+            if (!valid) LL_WARNS("AeloTheme") << id << ": missing or invalid " << token << LL_ENDL;
+        };
+        need(theme["id"].asString() == id && theme["premium"].asBoolean(), "premium theme identity");
+        const auto palette = theme["palette"];
+        for (const char* token : {"surface", "frame", "text", "accent"})
+        {
+            const auto value = palette[token];
+            bool valid = value.isArray() && value.size() == 4;
+            for (S32 i = 0; valid && i < 4; ++i)
+                valid = (value[i].isReal() || value[i].isInteger()) && std::isfinite(value[i].asReal()) &&
+                    value[i].asReal() >= 0. && value[i].asReal() <= 1.;
+            need(valid, token);
+        }
+        const auto buttons = theme["button_style"];
+        need(std::find(buttonFamilies.begin(), buttonFamilies.end(), buttons["family"].asString()) != buttonFamilies.end(),
+            "button_style.family");
+        need(std::find(buttonShapes.begin(), buttonShapes.end(), buttons["shape"].asString()) != buttonShapes.end(),
+            "button_style.shape");
+        need(buttons["detail"].isInteger() && buttons["detail"].asInteger() >= 0 &&
+            buttons["detail"].asInteger() <= 8, "button_style.detail");
+        need(!theme["login"]["poster"].asString().empty(), "login.poster");
+        need(!theme["hud"]["frame_style"].asString().empty(), "hud.frame_style");
+    }
+}
+
+U32 resolvedButtonStyle(const LLSD& theme)
+{
+    const auto& style = theme["button_style"];
+    const auto familyName = style["family"].asString(), shapeName = style["shape"].asString();
+    const auto family = std::find(buttonFamilies.begin(), buttonFamilies.end(), familyName);
+    const auto shape = std::find(buttonShapes.begin(), buttonShapes.end(), shapeName);
+    const U32 familyCode = family == buttonFamilies.end() ? U32(AurexaGlass::ButtonFamily::Carbon) :
+        U32(family - buttonFamilies.begin() + 1);
+    const U32 shapeCode = shape == buttonShapes.end() ? U32(AurexaProfileDraw::Shape::Bevel) :
+        U32(shape - buttonShapes.begin());
+    const U32 detail = U32(llclamp(style["detail"].asInteger(), 0, 8));
+    const U32 motion = theme["premium"].asBoolean() ? 1u << 12 : 0u;
+    return familyCode | (shapeCode << 4) | (detail << 8) | motion;
+}
+void ensure(){
+ if(loaded||pending)return;
+ auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");if(!main||!worker)return;
+ const auto path=gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS,"aurexa_theme_manifests.json");pending=true;
+ if(!main->postTo(worker,[path](){return AurexaRP::readJSON(path,512*1024);},[](const LLSD& data){
+    pending=false;
+    loaded=true;
+    if(data["schema_version"].asInteger()==1&&data["themes"].isMap())manifests=data["themes"];
+    validateThemeTokens(manifests);
+    AurexaThemePalette::refresh();
+ }))pending=false;
+}
+}
+std::string AurexaThemePalette::key(){
+ if(!AurexaGlass::previewTheme.empty())return AurexaGlass::previewTheme;
+ const auto decorative=AurexaGlass::decorativeStyle();if(!decorative.empty())return decorative;
+ if(gSavedSettings.getBOOL("AurexaWhiteMatte"))return "white_matte";
+ if(!gSavedSettings.getBOOL("AurexaDashboardTheme")&&!gSavedSettings.getBOOL("AurexaGlassTheme"))return "modern";
+ if(gSavedSettings.getBOOL("AurexaGlassTheme"))return "glass";
+ return "dashboard";
+}
+void AurexaThemePalette::updateEnvironment()
+{
+    const auto pack = AeloHudPack::artworkRevision();
+    static unsigned previousPack = 0;
+    if (previousPack != pack)
+    {
+        previousPack = pack;
+        refresh();
+    }
+    const F64 now = LLFrameTimer::getTotalSeconds();
+    if (nextEnvironmentCheck > now) return;
+    nextEnvironmentCheck = now + 2.;
+    const unsigned previous = systemAppearance;
+    readEnvironment();
+    if (previous != systemAppearance) refresh();
+}
+
+void AurexaThemePalette::refresh(){
+ using namespace AeloAppearance;
+ ensure();
+ if (nextEnvironmentCheck == 0.)
+ {
+     readEnvironment();
+     nextEnvironmentCheck = LLFrameTimer::getTotalSeconds() + 2.;
+ }
+ Palette next;const auto theme=key();const auto entry=manifests[theme];const auto tokens=entry["palette"];
+ next.compass=&RPCompassStyle::forTheme(theme);
+ next.compassAnimated=entry["premium"].asBoolean();
+  next.surface=LLUIColorTable::instance().getColor("AurexaControl").get();next.accent=LLUIColorTable::instance().getColor("AurexaSelected").get();next.text=LLUIColorTable::instance().getColor("AurexaText").get();next.muted=LLUIColorTable::instance().getColor("AurexaMuted").get();
+ const auto control=next.surface, selected=next.accent;
+ color(tokens["surface"],next.surface);color(tokens["frame"],next.frame);
+ color(tokens["text"],next.text);color(tokens["muted"],next.muted);color(tokens["accent"],next.accent);
+ next.surface=AurexaProfileDraw::mix(next.surface,control,.35f);
+ if(theme=="dashboard"||theme=="modern"||theme=="glass"||theme=="white_matte")
+     next.accent=AurexaProfileDraw::mix(next.accent,selected,.65f);
+ if (AeloIncludedThemes::style(theme) != AeloIncludedThemes::Style::None)
+     next.accent = AeloAppearance::readable(selected, next.surface, 3.f);
+ const char* names[]={"health","food","hygiene","sanity"};for(int i=0;i<4;++i)color(tokens[names[i]],next.fills[i]);
+ if((tokens["gloss"].isReal()||tokens["gloss"].isInteger())&&std::isfinite(tokens["gloss"].asReal()))next.gloss=F32(std::clamp(tokens["gloss"].asReal(),0.,1.));
+ const auto font=tokens["font"].asString();if(font=="SansSerif"||font=="Monospace"||font=="AurexaGothic"||font=="AurexaCafe")next.font=font;
+ const auto style=entry["hud"]["frame_style"].asString();if(style=="organic"||style=="glossy"||style=="block")next.frameStyle=style;
+ const auto fill=entry["hud"]["fill_style"].asString();if(fill=="smooth"||fill=="segmented"||fill=="angled")next.fillStyle=fill;
+ palette=next;
+ AeloAppearance::compassHit = containsCompass;
+ auto& shared = AeloAppearance::tokens;
+ shared.glassBackdrop = theme == "macos";
+ shared.dark = !AurexaGlass::lightSurface();
+ shared.reduceMotion = (systemAppearance & LessMotion) != 0;
+ shared.reduceTransparency = gSavedSettings.getBOOL("AeloAppearanceLessTransparency") || (systemAppearance & LessTransparency);
+ shared.adaptive = gSavedSettings.getBOOL("AeloAppearanceAdaptive");
+ shared.premium = !AurexaGlass::premiumStyle().empty();
+ shared.premiumMotion = gSavedSettings.getBOOL("AurexaPremiumMotion");
+ shared.surface = palette.surface;
+ shared.ink = palette.text;
+ shared.muted = palette.muted;
+ shared.accent = palette.accent;
+ shared.edge = palette.frame;
+ if (const auto* art = AeloHudPack::active(); art && AurexaGlass::drawPackSurface)
+ {
+     shared.glassBackdrop = false;
+     shared.dark = luminance(art->surface) < luminance(art->text);
+     shared.surface = art->surface;
+     shared.ink = art->text;
+     shared.muted = AurexaProfileDraw::mix(art->text, art->surface, .30f);
+     shared.accent = art->accent;
+     shared.edge = art->edge;
+ }
+ shared.onAccent = contrast(LLColor4::white, shared.accent) > contrast(LLColor4::black, shared.accent)
+     ? LLColor4::white : LLColor4::black;
+ const auto* premiumDesign = findTheme(collectionThemes, theme);
+ const auto& base = premiumDesign ? *premiumDesign : standardTheme(theme);
+ shared.radius = base.radius;
+ shared.finish = shared.glassBackdrop ? Finish::Glass : base.finish;
+ shared.themeShape = base.shape;
+ shared.motif = base.motif;
+ shared.shape = Shape(llclamp(gSavedSettings.getS32("AeloAppearanceShape"), 0, 3));
+ const auto pack = AeloHudPack::activeId();
+ AeloCursors::style = AeloCursors::select(gSavedSettings.getS32("AeloCursorStyle"),
+     AeloHudPack::remoteCollection(pack) ? pack : std::string_view(theme));
+ auto& colors = LLUIColorTable::instance();
+ colors.setColor("AurexaOrbitSurface", palette.surface);
+ colors.setColor("AurexaOrbitFrame", palette.frame);
+ colors.setColor("AurexaOrbitText", palette.text);
+ colors.setColor("AurexaOrbitAccent", palette.accent);
+ const U32 styleCode = resolvedButtonStyle(entry);
+ if (gSavedSettings.getU32("AurexaResolvedButtonStyle") != styleCode)
+     gSavedSettings.setU32("AurexaResolvedButtonStyle", styleCode);
+}
+const AurexaThemePalette::Palette& AurexaThemePalette::current(){ensure();return palette;}
+LLSD AurexaThemePalette::login(){ensure();return manifests[key()]["login"];}

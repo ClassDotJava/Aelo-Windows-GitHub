@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<panel
+ border="true"
+ follows="left|top|right|bottom"
+ height="471"
+ label="Setup"
+ layout="topleft"
+ left="102"
+ name="Input panel"
+ top="1"
+ width="517">
+  <text
+     type="string"
+     length="1"
+     follows="left|top"
+     height="23"
+     layout="topleft"
+     left="20"
+     name="Network:"
+     mouse_opaque="false"
+     top="12"
+     width="440">
+    Network:
+  </text>
+  <text
+   type="string"
+   length="1"
+   follows="left|top"
+   height="23"
+   layout="topleft"
+
+   name="Maximum bandwidth"
+   mouse_opaque="false"
+
+   width="165" left="28" top="43">
+    Maximum bandwidth
+  </text>
+  <slider
+   can_edit_text="true"
+   control_name="ThrottleBandwidthKBPS"
+   decimal_digits="0"
+   follows="left|top"
+   height="24"
+   increment="100"
+   initial_value="500"
+   layout="topleft"
+
+   max_val="10000"
+   min_val="100"
+   name="max_bandwidth"
+
+   width="182" left="200" top="42"/>
+  <text
+   type="string"
+   length="1"
+   follows="left|top"
+   height="23"
+   layout="topleft"
+
+   mouse_opaque="false"
+   name="text_box2"
+
+   width="83" left="390" top="43">
+    kbps
+  </text>
+  <check_box
+   control_name="ConnectionPortEnabled"
+ height="24"
+   label="Custom port"
+   layout="topleft"
+   left="28"
+   name="connection_port_enabled"
+
+   width="155" top="75" follows="left|top">
+    <check_box.commit_callback
+     function="Notification.Show"
+ parameter="ChangeConnectionPort" />
+  </check_box>
+  <spinner
+   control_name="ConnectionPort"
+   enabled_control="ConnectionPortEnabled"
+   decimal_digits="0"
+   follows="left|top"
+   height="27"
+   increment="1"
+   initial_value="13000"
+   label="Port number:"
+   label_width="105"
+   layout="topleft"
+
+   max_val="13050"
+   min_val="13000"
+   name="connection_port"
+
+   width="192" left="200" top="73"/>
+
+  <text
+         type="string"
+         length="1"
+         follows="left|top"
+         height="22"
+         layout="topleft"
+         left="20"
+         name="Web:"
+
+         width="440" top="113">
+    Web:
+  </text>
+  <radio_group
+   control_name="PreferredBrowserBehavior"
+   follows="left|top"
+   height="72"
+   layout="topleft"
+
+   name="preferred_browser_behavior"
+
+   width="462" left="28" top="142">
+    <radio_item
+      height="24"
+      label="Use the default system browser for all links"
+      layout="topleft"
+      left="0"
+      name="internal"
+      value="0"
+      tool_tip="Use the default system web browser for help, web links, etc. Not recommended if running full screen."
+      top="0"
+      width="450" follows="left|top"/>
+    <radio_item
+      height="24"
+      label="Use the built-in browser for Second Life links only"
+      layout="topleft"
+
+      name="external"
+      value="1"
+      tool_tip="Use the default system web browser for help, web links, etc. The built-in browser will be used only for LindenLab/Second Life links."
+
+      width="450" left="0" top="24" follows="left|top"/>
+    <radio_item
+      height="24"
+      label="Use the built-in browser for all links"
+      layout="topleft"
+      left="0"
+      name="external_all"
+      value="2"
+      tool_tip="Use the built-in web browser for help, web links, etc. This browser opens as a new window inside [APP_NAME]."
+
+      width="450" top="48" follows="left|top"/>
+  </radio_group>
+
+  <check_box
+
+    enabled="true"
+    follows="left|top"
+    height="24"
+    initial_value="true"
+    control_name="BrowserJavascriptEnabled"
+    label="Enable Javascript"
+
+    mouse_opaque="true"
+    name="browser_javascript_enabled"
+    radio_style="false"
+    width="448" left="28" top="220" layout="topleft"/>
+  <text
+     type="string"
+     length="1"
+     follows="left|top"
+     height="22"
+     layout="topleft"
+     left="20"
+     name="Software updates:"
+     mouse_opaque="false"
+
+     width="440" top="260">
+    Software updates:
+  </text>
+  <combo_box
+     control_name="UpdaterServiceSetting"
+     follows="left|top"
+     height="28"
+     layout="topleft"
+
+
+     name="updater_service_combobox"
+     width="350" left="28" top="288">
+        <combo_box.item
+         label="Install each update automatically"
+         name="Install_automatically"
+         value="3" />
+        <combo_box.item
+         label="Ask me when an optional update is ready to install"
+         name="Install_ask"
+         value="1" />
+        <combo_box.item
+         label="Install only mandatory updates"
+         name="Install_manual"
+         value="0" />
+  </combo_box>
+  <check_box
+
+    enabled="true"
+    follows="left|top"
+    layout="topleft"
+    height="24"
+    control_name="UpdaterWillingToTest"
+    label="Willing to update to Beta"
+
+    mouse_opaque="true"
+    name="update_willing_to_test"
+    width="440" left="28" top="328"/>
+  <check_box
+
+    enabled="true"
+    follows="left|top"
+    layout="topleft"
+    height="24"
+    control_name="UpdaterShowReleaseNotes"
+    label="Show Release Notes after update"
+
+    mouse_opaque="true"
+    name="update_show_release_notes"
+    width="440" left="28" top="354"/>
+  <text
+     type="string"
+     length="1"
+     follows="left|top"
+     height="22"
+     layout="topleft"
+     left="20"
+     name="Proxy Settings:"
+     mouse_opaque="false"
+
+     width="440" top="397">
+    Proxy Settings:
+  </text>
+  <button
+	label="Adjust proxy settings"
+    follows="left|top"
+    height="29"
+	width="190"
+    label_selected="Browse"
+    layout="topleft"
+
+    name="set_proxy" left="28" top="424">
+    <button.commit_callback
+		  function="Pref.Proxy" />
+  </button>
+</panel>

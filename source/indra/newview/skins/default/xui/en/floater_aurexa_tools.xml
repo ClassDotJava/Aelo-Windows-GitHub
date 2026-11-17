@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aurexa_tools" title="Aelo · Events" width="700" height="750" min_width="700" min_height="750" can_resize="true" can_minimize="true" save_rect="true" layout="topleft">
+  <text name="intro" left="18" top="32" width="622" height="44" wrap="true" follows="left|top|right" value="Choose an event and set your own schedule. Your dates stay private to this avatar." />
+  <tab_container name="tabs" left="12" top="80" width="676" height="600" follows="all" tab_position="top">
+    <panel name="region" label="People &amp; region" width="660" height="430" layout="topleft">
+      <check_box name="isolate" label="Show objects only on my current parcel" left="18" top="16" width="610" height="24" control_name="AurexaParcelIsolation" />
+      <text name="parcel_note" left="18" top="44" width="622" height="48" wrap="true" follows="left|top|right" value="Hides other parcel objects locally. Terrain, avatars, attachments and incoming simulator data remain. Rebuilding the scene can take a moment." />
+      <check_box name="arrivals" label="Notify me when avatars appear in this region" left="18" top="94" width="610" height="24" control_name="AurexaRegionArrivals" />
+      <text name="arrival_note" left="18" top="124" width="622" height="38" wrap="true" follows="left|top|right" value="Uses the region avatar list. Arrival can also mean an avatar became visible; it is not a complete region log." />
+      <scroll_list name="people" left="18" top="168" width="620" height="190" multi_select="true" follows="left|top|right">
+        <column name="name" label="People here · Ctrl/Shift to select several" width="600" />
+      </scroll_list>
+      <button name="refresh_people" label="Refresh" left="18" top="370" width="100" height="28" />
+      <button name="conference" label="Start group chat" left="130" top="370" width="200" height="28" />
+      <button name="teleport" label="Offer teleport…" left="342" top="370" width="200" height="28" />
+    </panel>
+    <panel name="avatar" label="Avatar &amp; shoes" width="660" height="430" layout="topleft">
+      <text name="joint_help" left="18" top="16" width="622" height="56" wrap="true" follows="left|top|right" value="Choose a joint group, enable the fix, then adjust its rotation. Local only. Lock replaces animation on those joints; offset adds to it. Pose Studio takes priority." />
+      <combo_box name="joint_group" left="18" top="78" width="215" height="26">
+        <combo_box.item label="Eyes" value="eyes" />
+        <combo_box.item label="Neck" value="neck" />
+        <combo_box.item label="Ankles" value="ankles" />
+      </combo_box>
+      <check_box name="joint_enabled" label="Enable this joint fix" left="18" top="114" width="610" height="24" />
+      <check_box name="joint_lock" label="Lock rotation instead of adding an offset" left="18" top="144" width="610" height="24" />
+      <spinner name="joint_x" label="X degrees" left="18" top="180" width="190" label_width="105" height="24" initial_value="0" min_val="-180" max_val="180" increment="1" decimal_digits="2" />
+      <spinner name="joint_y" label="Y degrees" left="228" top="180" width="190" label_width="105" height="24" initial_value="0" min_val="-180" max_val="180" increment="1" decimal_digits="2" />
+      <spinner name="joint_z" label="Z degrees" left="438" top="180" width="190" label_width="105" height="24" initial_value="0" min_val="-180" max_val="180" increment="1" decimal_digits="2" />
+      <button name="joint_reset" label="Reset this fix" left="18" top="220" width="180" height="28" />
+      <button name="reset_skeleton" label="Reset avatar skeleton" left="218" top="220" width="230" height="28" />
+      <check_box name="auto_shoes" label="Automatically adjust height from loaded shoe geometry" left="18" top="266" width="610" height="24" control_name="AurexaAutoShoeHeight" />
+      <button name="snap_ground" label="Snap feet to ground once" left="18" top="300" width="250" height="28" />
+      <text name="shoe_status" left="18" top="342" width="622" height="66" wrap="true" follows="left|top|right" value="Waiting for avatar geometry." />
+    </panel>
+    <panel name="decorate" label="Decorate" width="660" height="430" layout="topleft">
+      <text name="decor_help" left="18" top="16" width="622" height="72" wrap="true" follows="left|top|right" value="Draw a private box over your floor. Move objects with the normal arrows: their selection center snaps to this grid. Hold Shift while dragging to bypass. Other people cannot see the grid." />
+      <check_box name="grid_enabled" label="Enable decorator snapping" left="18" top="94" width="610" height="24" control_name="AurexaDecoratorSnap" />
+      <button name="draw_grid" label="Draw grid box" left="18" top="132" width="180" height="28" />
+      <button name="clear_grid" label="Remove box" left="218" top="132" width="180" height="28" />
+      <spinner name="spacing" label="Grid spacing (m)" left="18" top="180" width="190" label_width="105" height="24" initial_value="0.25" min_val="0.01" max_val="10" increment="0.01" decimal_digits="2" control_name="AurexaDecoratorSpacing" />
+      <spinner name="height" label="Box height (m)" left="230" top="180" width="190" label_width="105" height="24" initial_value="3" min_val="0.1" max_val="64" increment="0.1" decimal_digits="2" />
+      <button name="grid_height" label="Apply height" left="444" top="178" width="160" height="28" />
+      <text name="grid_limits" left="18" top="224" width="622" height="72" wrap="true" follows="left|top|right" value="Drag from one floor corner to another. Right-click cancels drawing. Grid resets when you change region. Linked objects keep their spacing; normal permissions still apply." />
+      <button name="return_selected" label="Return selected objects…" left="18" top="320" width="260" height="28" />
+      <text name="return_help" left="18" top="362" width="622" height="54" wrap="true" follows="left|top|right" value="Multi-select objects in-world first. Review the normal Return to owner confirmation. Only objects you have permission to return are eligible." />
+    </panel>
+    <panel name="events_tab" label="Events" width="660" height="560" layout="topleft">
+      <text name="events_help" left="18" top="12" width="620" height="36" word_wrap="true" value="Pick from the owner’s catalog, or add a private event. Set dates below and Save &amp; follow." />
+      <combo_box name="event_filter" left="18" top="54" width="200" height="26">
+        <combo_box.item label="Discover events" value="discover" />
+        <combo_box.item label="My schedule" value="mine" />
+      </combo_box>
+      <button name="new_event" label="Add private event" left="232" top="54" width="190" height="26" />
+      <button name="refresh_events" label="Refresh catalog" left="438" top="54" width="190" height="26" />
+      <scroll_list name="events" left="18" top="90" width="474" height="120" draw_heading="true" commit_on_selection_change="true">
+        <scroll_list.columns name="name" label="Event" width="280" />
+        <scroll_list.columns name="time" label="Your opening (UTC)" width="175" />
+      </scroll_list>
+      <panel name="event_icon" left="510" top="90" width="118" height="118" background_visible="false" />
+      <line_editor name="event_name" label="Event name" left="18" top="222" width="400" height="26" max_length_bytes="80" />
+      <combo_box name="event_role" left="430" top="222" width="198" height="26">
+        <combo_box.item label="Attending / shopper" value="shopper" />
+        <combo_box.item label="Selling / creator" value="creator" />
+      </combo_box>
+      <line_editor name="event_url" label="Second Life location link" left="18" top="258" width="400" height="26" max_length_bytes="512" />
+      <button name="current_location" label="Use current location" left="430" top="258" width="198" height="26" />
+      <text name="date_help" left="18" top="294" width="620" height="24" value="Dates: YYYY-MM-DD HH:MM. Optional dates may be left blank." />
+      <text name="opens_label" left="18" top="330" width="110" height="24" value="Opening" />
+      <line_editor name="date_opens" left="130" top="326" width="190" height="26" max_length_bytes="16" label="YYYY-MM-DD HH:MM" />
+      <text name="ends_label" left="328" top="330" width="110" height="24" value="Closing" />
+      <line_editor name="date_ends" left="440" top="326" width="190" height="26" max_length_bytes="16" label="YYYY-MM-DD HH:MM" />
+      <text name="booths_label" left="18" top="366" width="110" height="24" value="Booth payment" />
+      <line_editor name="date_booths" left="130" top="362" width="190" height="26" max_length_bytes="16" label="YYYY-MM-DD HH:MM" />
+      <text name="setup_label" left="328" top="366" width="110" height="24" value="Setup deadline" />
+      <line_editor name="date_setup" left="440" top="362" width="190" height="26" max_length_bytes="16" label="YYYY-MM-DD HH:MM" />
+      <spinner name="event_timezone" label="UTC offset (hours)" left="18" top="404" width="290" height="26" label_width="160" min_val="-12" max_val="14" increment="0.25" decimal_digits="2" initial_value="0" />
+      <spinner name="lead" label="Remind before (min)" left="328" top="404" width="300" height="26" label_width="168" min_val="0" max_val="10080" increment="5" decimal_digits="0" initial_value="15" />
+      <button name="follow_event" label="Save &amp; follow" left="18" top="448" width="150" height="28" />
+      <button name="unfollow_event" label="Remove from mine" left="178" top="448" width="180" height="28" />
+      <button name="event_location" label="Show location" left="368" top="448" width="160" height="28" />
+      <text name="event_status" left="18" top="492" width="610" height="64" word_wrap="true" value="Loading event catalog…" />
+    </panel>
+  </tab_container>
+  <text name="status" left="18" top="704" width="622" height="44" wrap="true" follows="left|bottom|right" value="Reminders appear while signed in. Dates use the UTC offset you enter." />
+</floater>

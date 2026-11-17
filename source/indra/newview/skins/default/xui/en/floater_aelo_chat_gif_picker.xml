@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_chat_gif_picker" title="Send a GIF" layout="topleft" positioning="centered"
+         width="468" height="466" min_width="360" min_height="340" can_resize="true"
+         can_minimize="false" single_instance="true" reuse_instance="true" save_rect="true">
+  <combo_box name="aelo_saved_gifs" label="Saved from chat" left="6" right="-88" top="27" height="26"
+             layout="topleft" follows="left|right|top" />
+  <button name="aelo_send_saved_gif" label="Send saved" right="-6" width="78" top="27" height="26"
+          layout="topleft" follows="right|top" />
+  <web_browser name="gif_browser" left="6" right="-6" top="58" bottom="-6" layout="topleft"
+               follows="all" border_visible="false" trusted_content="false" />
+</floater>

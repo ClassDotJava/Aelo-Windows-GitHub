@@ -1,0 +1,396 @@
+diff --git a/indra/newview/CMakeLists.txt b/indra/newview/CMakeLists.txt
+index 5c1268a..b978ee3 100644
+--- a/indra/newview/CMakeLists.txt
++++ b/indra/newview/CMakeLists.txt
+@@ -254,6 +254,7 @@ set(viewer_SOURCE_FILES
+     llfloaterinspect.cpp
+     llaurexarlv.cpp
+     llaurexapacker.cpp
++    llaurexalivepreview.cpp
+     llaurexapose.cpp
+     llfloateraurexapose.cpp
+     llaurexaworkspace.cpp
+@@ -960,6 +961,8 @@ set(viewer_HEADER_FILES
+     llaurexarlvpolicy.h
+     llaurexagraphics.h
+     llaurexapacker.h
++    llaurexalivepreview.h
++    llaurexaliveprotocol.h
+     llaurexapose.h
+     llfloateraurexapose.h
+     llaurexaworkspace.h
+diff --git a/indra/newview/app_settings/settings.xml b/indra/newview/app_settings/settings.xml
+index fba82bf..69765b6 100644
+--- a/indra/newview/app_settings/settings.xml
++++ b/indra/newview/app_settings/settings.xml
+@@ -1,6 +1,8 @@
+ <?xml version='1.0' encoding='utf-8'?>
+ <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="llsd.xsd">
+   <map>
++<key>AurexaLivePreviewFile</key><map><key>Comment</key><string>Last local Blender preview file; connecting remains opt-in.</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string /></map>
++
+ <key>AurexaSavedPoses</key><map><key>Comment</key><string>Local Aurexa Pose Studio library. Poses are not uploaded or sent to other avatars.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map/></map>
+ <key>AurexaLegacyFacetGlints</key><map><key>Comment</key><string>Optional colored legacy facet flashes. Disabling restores the 0.57 response.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>1</integer></map>
+ <key>AurexaLegacyFacetStrength</key><map><key>Comment</key><string>Bounded directional facet glint strength from 0 to 4.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>
+diff --git a/indra/newview/llaurexalivepreview.cpp b/indra/newview/llaurexalivepreview.cpp
+new file mode 100644
+index 0000000..f032c86
+--- /dev/null
++++ b/indra/newview/llaurexalivepreview.cpp
+@@ -0,0 +1,119 @@
++/** Blender local preview. SPDX-License-Identifier: LGPL-2.1-only */
++#include "llviewerprecompiledheaders.h"
++#include "llaurexalivepreview.h"
++#include "llaurexaliveprotocol.h"
++#include "llagent.h"
++#include "llbutton.h"
++#include "lllineeditor.h"
++#include "llspinctrl.h"
++#include "lltextbox.h"
++#include "llfilepicker.h"
++#include "llfile.h"
++#include "lldir.h"
++#include "llimage.h"
++#include "llviewercontrol.h"
++#include "llviewertexturelist.h"
++#include "llviewershadermgr.h"
++#include "llvertexbuffer.h"
++#include "llrender.h"
++#include "llsdserialize.h"
++#include "pipeline.h"
++#include <ctime>
++extern bool gCubeSnapshot;
++namespace {
++struct Face {LLPointer<LLVertexBuffer> buffer;LLPointer<LLViewerTexture> texture;LLColor4 color;};
++struct Scene {std::vector<Face> faces;LLVector3d anchor;LLVector3 offset;F32 scale=1.f,yaw=0.f;};
++Scene& scene(){static Scene value;return value;}
++LLPointer<LLViewerTexture> readTexture(const std::string& path){
++ llstat stat;
++ if(LLFile::stat(path,&stat)!=0||stat.st_size<=0||stat.st_size>8*1024*1024)return nullptr;
++ LLPointer<LLImageFormatted> image=LLImageFormatted::createFromExtension("png");
++ if(!image||!image->load(path)||image->getWidth()<=0||image->getHeight()<=0||image->getWidth()>1024||image->getHeight()>1024)return nullptr;
++ LLPointer<LLImageRaw> raw=new LLImageRaw;if(!image->decode(raw,0.f))return nullptr;
++ raw->biasedScaleToPowerOfTwo(1024);return LLViewerTextureManager::getLocalTexture(raw.get(),true);
++}
++}
++void AurexaLivePreview::render(){
++ auto& s=scene();
++ if(s.faces.empty()||!gAgent.getRegion()||LLPipeline::sRenderingHUDs||LLPipeline::sReflectionRender||LLPipeline::sShadowRender||gCubeSnapshot)return;
++ LLVector3 origin=gAgent.getPosAgentFromGlobal(s.anchor)+s.offset;
++ LLGLDepthTest depth(GL_TRUE,GL_TRUE);LLGLDisable cull(GL_CULL_FACE);LLGLDisable blend(GL_BLEND);
++ gGL.flush();gObjectPreviewProgram.bind();gPipeline.enableLightsPreview();
++ gGL.matrixMode(LLRender::MM_MODELVIEW);gGL.pushMatrix();
++ gGL.translatef(origin.mV[0],origin.mV[1],origin.mV[2]);gGL.rotatef(s.yaw,0.f,0.f,1.f);gGL.scalef(s.scale,s.scale,s.scale);
++ gGL.matrixMode(LLRender::MM_TEXTURE);gGL.pushMatrix();gGL.loadIdentity();gGL.matrixMode(LLRender::MM_MODELVIEW);
++ // Opaque studio-lit preview; not SL PBR material equivalence.
++ for(auto& face:s.faces){
++  gGL.getTexUnit(0)->bind(face.texture.notNull()?face.texture.get():LLViewerFetchedTexture::sWhiteImagep.get());
++  gGL.getTexUnit(0)->setTextureAddressMode(LLTexUnit::TAM_WRAP);
++  gGL.diffuseColor4fv(face.color.mV);face.buffer->setBuffer();face.buffer->drawArrays(LLRender::TRIANGLES,0,face.buffer->getNumVerts());
++ }
++ LLVertexBuffer::unbind();gGL.matrixMode(LLRender::MM_TEXTURE);gGL.popMatrix();gGL.matrixMode(LLRender::MM_MODELVIEW);gGL.popMatrix();
++ gObjectPreviewProgram.unbind();gPipeline.setupHWLights();
++}
++LLFloaterAurexaLivePreview::~LLFloaterAurexaLivePreview(){clear();}
++void LLFloaterAurexaLivePreview::clear(){scene().faces.clear();mConnected=false;mPaused=false;mRevision.clear();mStatus="Preview cleared. Choose Connect to receive again.";acknowledge();}
++void LLFloaterAurexaLivePreview::onClose(bool){clear();}
++void LLFloaterAurexaLivePreview::place(){scene().anchor=gAgent.getPositionGlobal()+LLVector3d(gAgent.getAtAxis()*2.f);}
++void LLFloaterAurexaLivePreview::connect(){
++ const std::string path=getChild<LLLineEditor>("path")->getText();
++ if(gDirUtilp->getBaseFileName(path)!="preview.aurx"){mStatus="Choose the preview.aurx file exported by Blender.";return;}
++ if(!gAgent.getRegion()){mStatus="Log into a region before connecting.";return;}
++ if(mConnected&&path!=mPath)clear();
++ mPath=path;mConnected=true;mPaused=false;mRevision.clear();place();
++ gSavedSettings.setString("AurexaLivePreviewFile",path);
++ const std::string settings=gSavedSettings.getString("ClientSettingsFile");if(!settings.empty())gSavedSettings.saveToFile(settings,true);
++ poll();
++}
++void LLFloaterAurexaLivePreview::acknowledge(){
++ if(mPath.empty())return;
++ LLSD status;status["state"]=mConnected?(mPaused?"Paused":"Connected"):"Disconnected";status["message"]=mStatus;status["revision"]=mRevision;status["time"]=static_cast<F64>(std::time(nullptr));
++ llofstream out(gDirUtilp->getDirName(mPath)+gDirUtilp->getDirDelimiter()+"viewer_status.xml",std::ios::binary|std::ios::trunc);
++ if(out)LLSDSerialize::toPrettyXML(status,out);
++}
++void LLFloaterAurexaLivePreview::poll(){
++ mPoll.reset();if(!mConnected)return;
++ if(!gAgent.getRegion()){clear();return;}
++ if(mPaused){acknowledge();return;}
++ llstat stat;
++ if(LLFile::stat(mPath,&stat)!=0){mStatus="Waiting for Blender to send preview.aurx…";acknowledge();return;}
++ if(stat.st_size<48||static_cast<U64>(stat.st_size)>AurexaLiveProtocol::MAX_BYTES){mStatus="Preview exceeds 32 MB or is incomplete. Previous mesh retained.";acknowledge();return;}
++ llifstream in(mPath,std::ios::binary);std::string revision;
++ if(!AurexaLiveProtocol::revision(in,revision)){mStatus="Invalid preview header. Previous mesh retained.";acknowledge();return;}
++ if(revision==mRevision){acknowledge();return;}
++ in.seekg(0);AurexaLiveProtocol::Mesh mesh;std::string error;
++ if(!AurexaLiveProtocol::read(in,mesh,error)){mStatus=error+" Previous mesh retained.";acknowledge();return;}
++ const std::string folder=gDirUtilp->getDirName(mPath)+gDirUtilp->getDirDelimiter();
++ std::vector<LLPointer<LLViewerTexture>> textures;
++ for(U32 i=0;i<mesh.textures;++i){
++  auto texture=readTexture(folder+"tex_"+mesh.revision+"_"+std::to_string(i)+".png");
++  if(texture.isNull()){mStatus="Waiting for valid PNG textures (up to 1024 px). Previous mesh retained.";acknowledge();return;}textures.push_back(texture);
++ }
++ std::vector<Face> faces;
++ for(const auto& batch:mesh.batches){
++  Face face;face.color=LLColor4(batch.color.data());face.color.mV[3]=1.f;
++  if(batch.texture!=0xffffffffu)face.texture=textures[batch.texture];
++  face.buffer=new LLVertexBuffer(LLVertexBuffer::MAP_VERTEX|LLVertexBuffer::MAP_NORMAL|LLVertexBuffer::MAP_TEXCOORD0);
++  const U32 count=static_cast<U32>(batch.vertices.size());
++  if(!face.buffer->allocateBuffer(count,0)){mStatus="Not enough GPU memory. Previous mesh retained.";acknowledge();return;}
++  LLStrider<LLVector3> pos,norm;LLStrider<LLVector2> uv;
++  face.buffer->getVertexStrider(pos);face.buffer->getNormalStrider(norm);face.buffer->getTexCoord0Strider(uv);
++  for(U32 i=0;i<count;++i){pos[i]=LLVector3(batch.vertices[i].position.data());norm[i]=LLVector3(batch.vertices[i].normal.data());uv[i]=LLVector2(batch.vertices[i].uv.data());}
++  face.buffer->unmapBuffer();faces.push_back(face);
++ }
++ scene().faces.swap(faces);mRevision=mesh.revision;
++ mStatus=mesh.vertices?"Live: "+std::to_string(mesh.vertices/3)+" triangles. Local only; studio lighting.":"Blender cleared the preview. Waiting for the next send.";acknowledge();
++}
++bool LLFloaterAurexaLivePreview::postBuild(){
++ getChild<LLButton>("choose")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto& picker=LLFilePicker::instance();if(picker.getOpenFile(LLFilePicker::FFLOAD_ALL)){getChild<LLLineEditor>("path")->setText(picker.getFirstFile());connect();}});
++ getChild<LLButton>("connect")->setClickedCallback([this](LLUICtrl*,const LLSD&){connect();});
++ getChild<LLButton>("pause")->setClickedCallback([this](LLUICtrl*,const LLSD&){mPaused=!mPaused;acknowledge();});
++ getChild<LLButton>("clear")->setClickedCallback([this](LLUICtrl*,const LLSD&){clear();});
++ getChild<LLButton>("place")->setClickedCallback([this](LLUICtrl*,const LLSD&){place();});
++ for(const char* id:{"x","y","z","scale","yaw"})getChild<LLSpinCtrl>(id)->setCommitCallback([this](LLUICtrl*,const LLSD&){
++  auto& s=scene();s.offset=LLVector3(static_cast<F32>(getChild<LLSpinCtrl>("x")->getValue().asReal()),static_cast<F32>(getChild<LLSpinCtrl>("y")->getValue().asReal()),static_cast<F32>(getChild<LLSpinCtrl>("z")->getValue().asReal()));
++  s.scale=static_cast<F32>(getChild<LLSpinCtrl>("scale")->getValue().asReal());s.yaw=static_cast<F32>(getChild<LLSpinCtrl>("yaw")->getValue().asReal());
++ });return true;
++}
++void LLFloaterAurexaLivePreview::onOpen(const LLSD&){getChild<LLLineEditor>("path")->setText(gSavedSettings.getString("AurexaLivePreviewFile"));if(gFloaterView)gFloaterView->adjustToFitScreen(this,false);}
++void LLFloaterAurexaLivePreview::draw(){if(mPoll.getElapsedTimeF32()>=.5f)poll();getChild<LLTextBox>("status")->setText(mStatus);getChild<LLButton>("pause")->setToggleState(mPaused);getChild<LLButton>("pause")->setEnabled(mConnected);LLFloater::draw();}
+diff --git a/indra/newview/llaurexalivepreview.h b/indra/newview/llaurexalivepreview.h
+new file mode 100644
+index 0000000..b3d68a2
+--- /dev/null
++++ b/indra/newview/llaurexalivepreview.h
+@@ -0,0 +1,21 @@
++/** Local Blender preview. SPDX-License-Identifier: LGPL-2.1-only */
++#ifndef LL_AUREXA_LIVE_PREVIEW_H
++#define LL_AUREXA_LIVE_PREVIEW_H
++#include "llfloater.h"
++#include "llframetimer.h"
++namespace AurexaLivePreview {void render();}
++class LLFloaterAurexaLivePreview final:public LLFloater {
++public:
++ explicit LLFloaterAurexaLivePreview(const LLSD& key):LLFloater(key){}
++ ~LLFloaterAurexaLivePreview() override;
++ bool postBuild() override;
++ void onOpen(const LLSD&) override;
++ void onClose(bool) override;
++ void draw() override;
++private:
++ void connect();void clear();void poll();void place();void acknowledge();
++ bool mConnected=false,mPaused=false;
++ std::string mPath,mStatus="Send a mesh from Blender, then choose its preview.aurx file.",mRevision;
++ LLFrameTimer mPoll;
++};
++#endif
+diff --git a/indra/newview/llaurexaliveprotocol.h b/indra/newview/llaurexaliveprotocol.h
+new file mode 100644
+index 0000000..01d4861
+--- /dev/null
++++ b/indra/newview/llaurexaliveprotocol.h
+@@ -0,0 +1,39 @@
++/** Local mesh exchange. SPDX-License-Identifier: LGPL-2.1-only */
++#ifndef LL_AUREXA_LIVE_PROTOCOL_H
++#define LL_AUREXA_LIVE_PROTOCOL_H
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <cstring>
++#include <istream>
++#include <string>
++#include <vector>
++#include <utility>
++namespace AurexaLiveProtocol {
++constexpr std::uint32_t MAX_VERTICES=600000,MAX_BATCHES=256,MAX_TEXTURES=8;
++constexpr std::size_t MAX_BYTES=32*1024*1024;
++struct Vertex {std::array<float,3> position,normal;std::array<float,2> uv;};
++struct Batch {std::array<float,4> color;std::uint32_t texture;std::vector<Vertex> vertices;};
++struct Mesh {std::string revision;std::uint32_t textures=0,vertices=0;std::vector<Batch> batches;};
++inline bool u32(std::istream& in,std::uint32_t& v){unsigned char b[4];if(!in.read(reinterpret_cast<char*>(b),4))return false;v=std::uint32_t(b[0])|(std::uint32_t(b[1])<<8)|(std::uint32_t(b[2])<<16)|(std::uint32_t(b[3])<<24);return true;}
++inline bool scalar(std::istream& in,float& v,float bound){std::uint32_t bits;if(!u32(in,bits))return false;static_assert(sizeof(float)==4,"32-bit float required");std::memcpy(&v,&bits,4);return std::isfinite(v)&&std::abs(v)<=bound;}
++inline bool revision(std::istream& in,std::string& out){char magic[8],id[32];if(!in.read(magic,8)||std::memcmp(magic,"AURXLP01",8)!=0||!in.read(id,32))return false;out.assign(id,32);for(char c:out)if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;return true;}
++inline bool read(std::istream& in,Mesh& out,std::string& error){
++ Mesh m;std::uint32_t count=0;error="Invalid or unsupported preview file.";
++ if(!revision(in,m.revision)||!u32(in,count)||!u32(in,m.textures)||count>MAX_BATCHES||m.textures>MAX_TEXTURES||(!count&&m.textures))return false;
++ for(std::uint32_t i=0;i<count;++i){Batch b;std::uint32_t size=0;
++  for(float& c:b.color)if(!scalar(in,c,1.f)||c<0.f)return false;
++  if(!u32(in,b.texture)||(b.texture!=0xffffffffu&&b.texture>=m.textures)||!u32(in,size)||!size||size>60000||size%3||size>MAX_VERTICES-m.vertices)return false;
++  m.vertices+=size;b.vertices.resize(size);
++  for(auto& v:b.vertices){
++   for(float& c:v.position)if(!scalar(in,c,256.f))return false;
++   float norm=0.f;for(float& c:v.normal){if(!scalar(in,c,1.01f))return false;norm+=c*c;}
++   if(norm<.5f||norm>1.5f)return false;
++   for(float& c:v.uv)if(!scalar(in,c,100000.f))return false;
++  }m.batches.push_back(std::move(b));
++ }
++ if(in.peek()!=std::char_traits<char>::eof())return false;
++ out=std::move(m);error.clear();return true;
++}
++}
++#endif
+diff --git a/indra/newview/llinventorypanel.cpp b/indra/newview/llinventorypanel.cpp
+index 9f0db93..0f98355 100644
+--- a/indra/newview/llinventorypanel.cpp
++++ b/indra/newview/llinventorypanel.cpp
+@@ -413,6 +413,9 @@ void LLInventoryPanel::onVisibilityChange(bool new_visibility)
+ 
+ void LLInventoryPanel::draw()
+ {
++    // First draw is attached and visible even if the XUI visibility event was
++    // missed. Initialization is idempotent and construction stays batched on idle.
++    if (mViewsInitialized == VIEWS_UNINITIALIZED) initializeViewBuilding();
+     // Select the desired item (in case it wasn't loaded when the selection was requested)
+     updateSelection();
+ 
+diff --git a/indra/newview/llpanelmaininventory.cpp b/indra/newview/llpanelmaininventory.cpp
+index bf3822c..3e236fc 100644
+--- a/indra/newview/llpanelmaininventory.cpp
++++ b/indra/newview/llpanelmaininventory.cpp
+@@ -2097,6 +2097,8 @@ void LLPanelMainInventory::onCustomAction(const LLSD& userdata)
+ 
+ void LLPanelMainInventory::onVisibilityChange( bool new_visibility )
+ {
++    if (new_visibility && mActivePanel) initInventoryViews();
++    LLPanel::onVisibilityChange(new_visibility);
+     if(!new_visibility)
+     {
+         LLMenuGL* menu = (LLMenuGL*)mMenuAddHandle.get();
+diff --git a/indra/newview/llsidepanelinventory.cpp b/indra/newview/llsidepanelinventory.cpp
+index f75f937..9f479ac 100644
+--- a/indra/newview/llsidepanelinventory.cpp
++++ b/indra/newview/llsidepanelinventory.cpp
+@@ -195,7 +195,7 @@ bool LLSidepanelInventory::postBuild()
+         inv_stack->collapsePanel(mInboxLayoutPanel, is_inbox_collapsed);
+         if (!is_inbox_collapsed)
+         {
+-            mInboxLayoutPanel->setTargetDim(gSavedPerAccountSettings.getS32("InventoryInboxHeight"));
++            mInboxLayoutPanel->setTargetDim(llmax(160, gSavedPerAccountSettings.getS32("InventoryInboxHeight")));
+         }
+ 
+         if (sLoginCompleted)
+@@ -312,7 +312,10 @@ void LLSidepanelInventory::observeInboxModifications(const LLUUID& inboxID)
+ 
+     LLPanelMarketplaceInbox * inbox = getChild<LLPanelMarketplaceInbox>(MARKETPLACE_INBOX_PANEL);
+     LLInventoryPanel* inventory_panel = inbox->setupInventoryPanel();
++    if (!inventory_panel) return;
+     mInventoryPanelInbox = inventory_panel->getInventoryPanelHandle();
++    inventory_panel->initializeViewBuilding();
++    if (getChild<LLButton>(INBOX_BUTTON_NAME)->getToggleState()) onToggleInboxBtn();
+ }
+ 
+ void LLSidepanelInventory::enableInbox(bool enabled)
+@@ -337,9 +340,17 @@ void LLSidepanelInventory::toggleInbox()
+ 
+ void LLSidepanelInventory::openInbox()
+ {
++    // Single-folder mode hides the inbox layout; expanding alone is insufficient.
++    if (mPanelMainInventory->isSingleFolderMode()) mPanelMainInventory->toggleViewMode();
++    mPanelMainInventory->selectAllItemsPanel();
++    mPanelMainInventory->initInventoryViews();
++    getChild<LLButton>(INBOX_BUTTON_NAME)->setToggleState(true);
++    if (gInventory.isInventoryUsable()) updateInbox();
++    else observeInboxCreation();
+     if (mInboxEnabled)
+     {
+-        getChild<LLButton>(INBOX_BUTTON_NAME)->setToggleState(true);
++        mInboxLayoutPanel->setVisible(true);
++        if (auto* panel=mInventoryPanelInbox.get()) panel->initializeViewBuilding();
+         onToggleInboxBtn();
+     }
+ }
+@@ -371,7 +382,7 @@ void LLSidepanelInventory::onToggleInboxBtn()
+ 
+     if (inbox_expanded)
+     {
+-        mInboxLayoutPanel->setTargetDim(gSavedPerAccountSettings.getS32("InventoryInboxHeight"));
++        mInboxLayoutPanel->setTargetDim(llmax(160, gSavedPerAccountSettings.getS32("InventoryInboxHeight")));
+         if (mInboxLayoutPanel->isInVisibleChain())
+     {
+         gSavedPerAccountSettings.setU32("LastInventoryInboxActivity", (U32)time_corrected());
+@@ -386,6 +397,8 @@ void LLSidepanelInventory::onToggleInboxBtn()
+ 
+ void LLSidepanelInventory::onOpen(const LLSD& key)
+ {
++    initInventoryViews();
++    if (gInventory.isInventoryUsable()) updateInbox();
+     LLFirstUse::newInventory(false);
+     mPanelMainInventory->setFocusOnFilterEditor();
+ #if AUTO_EXPAND_INBOX
+diff --git a/indra/newview/llviewerfloaterreg.cpp b/indra/newview/llviewerfloaterreg.cpp
+index f1ecf7d..45c727e 100644
+--- a/indra/newview/llviewerfloaterreg.cpp
++++ b/indra/newview/llviewerfloaterreg.cpp
+@@ -100,6 +100,7 @@
+ #include "llaurexahelp.h"
+ #include "llaurexaworkspace.h"
+ #include "llfloateraurexapose.h"
++#include "llaurexalivepreview.h"
+ #include "llaurexapacker.h"
+ #include "llfloaterinventorythumbnailshelper.h"
+ #include "llfloaterjoin.h"
+@@ -345,6 +346,7 @@ void LLViewerFloaterReg::registerFloaters()
+     LLFloaterReg::add("aurexa_dock", "floater_aurexa_dock.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaDock>);
+     LLFloaterReg::add("aurexa_nearby", "floater_aurexa_nearby.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaNearby>);
+     LLFloaterReg::add("aurexa_camera_motion", "floater_aurexa_camera_motion.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaCameraMotion>);
++    LLFloaterReg::add("aurexa_live_preview", "floater_aurexa_live_preview.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaLivePreview>);
+     LLFloaterReg::add("aurexa_pose", "floater_aurexa_pose.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaPose>);
+     LLFloaterReg::add("aurexa_sparkles", "floater_aurexa_sparkles.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaSparkles>);
+     LLFloaterReg::add("aurexa_graphics", "floater_aurexa_graphics.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaGraphics>);
+diff --git a/indra/newview/pipeline.cpp b/indra/newview/pipeline.cpp
+index fa700ef..9266b66 100644
+--- a/indra/newview/pipeline.cpp
++++ b/indra/newview/pipeline.cpp
+@@ -30,6 +30,7 @@
+ #include "llaurexagraphics.h"
+ 
+ #include "pipeline.h"
++#include "llaurexalivepreview.h"
+ 
+ // library includes
+ #include "llimagepng.h"
+@@ -4281,6 +4282,7 @@ void LLPipeline::renderGeomPostDeferred(LLCamera& camera)
+         mHighlightFaces.clear();
+ 
+         renderDebug();
++        AurexaLivePreview::render();
+     }
+ 
+     if (gUseWireframe)
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_live_preview.xml b/indra/newview/skins/default/xui/en/floater_aurexa_live_preview.xml
+new file mode 100644
+index 0000000..c291c77
+--- /dev/null
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_live_preview.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="utf-8"?>
++<floater name="aurexa_live_preview" title="Aurexa • Blender Live Preview" width="640" height="470" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
++ <text name="heading" left="20" top="40" width="600" height="26" font="SansSerifLarge" text_color="AurexaText">Your Blender mesh, beside your avatar.</text>
++ <text name="guide" left="20" top="76" width="600" height="58" word_wrap="true" text_color="AurexaMuted">1. In Blender, select your mesh and choose Send selected.&#10;2. Here, choose preview.aurx from Blender's preview folder.&#10;3. Enable Auto-update in Blender. Close this window to disconnect.</text>
++ <line_editor name="path" left="20" top="146" width="458" height="28" label="Local preview.aurx file…" max_length_bytes="1024"/>
++ <button name="choose" label="Choose file…" left="488" top="146" width="132" height="28"/>
++ <button name="connect" label="Connect / Reload" left="20" top="186" width="180" height="30"/>
++ <button name="pause" label="Pause updates" left="210" top="186" width="180" height="30" tool_tip="Keep the mesh visible while pausing updates. Click again to resume."/>
++ <button name="clear" label="Clear / Disconnect" left="400" top="186" width="220" height="30"/>
++ <text name="placement" left="20" top="236" width="600" height="20" text_color="AurexaText" font="SansSerifBold">PLACEMENT / local preview only</text>
++ <spinner name="x" label="X (m)" left="20" top="270" width="180" height="26" label_width="65" min_val="-20" max_val="20" increment="0.01" decimal_digits="2" initial_value="0"/>
++ <spinner name="y" label="Y (m)" left="220" top="270" width="180" height="26" label_width="65" min_val="-20" max_val="20" increment="0.01" decimal_digits="2" initial_value="0"/>
++ <spinner name="z" label="Z (m)" left="420" top="270" width="200" height="26" label_width="65" min_val="-20" max_val="20" increment="0.01" decimal_digits="2" initial_value="0"/>
++ <spinner name="scale" label="Scale" left="20" top="310" width="180" height="26" label_width="65" min_val="0.01" max_val="10" increment="0.01" decimal_digits="2" initial_value="1"/>
++ <spinner name="yaw" label="Rotate Z" left="220" top="310" width="180" height="26" label_width="75" min_val="-180" max_val="180" increment="1" decimal_digits="1" initial_value="0"/>
++ <button name="place" label="Place in front of me" left="420" top="310" width="200" height="26"/>
++ <text name="status" left="20" top="354" width="600" height="38" word_wrap="true" text_color="AurexaText">Not connected.</text>
++ <text name="limits" left="20" top="404" width="600" height="52" word_wrap="true" text_color="AurexaMuted">Only you see this. No upload charge. Unrigged geometry, UVs and opaque base color / image textures. Studio lighting; no PBR reflections, transparency, physics or rigging. Publish finished work through normal mesh upload.</text>
++</floater>
+diff --git a/indra/newview/skins/default/xui/en/menu_viewer.xml b/indra/newview/skins/default/xui/en/menu_viewer.xml
+index fb90647..51f1954 100644
+--- a/indra/newview/skins/default/xui/en/menu_viewer.xml
++++ b/indra/newview/skins/default/xui/en/menu_viewer.xml
+@@ -9,6 +9,7 @@
+      name="Me"
+      tear_off="true">
+       <menu_item_call label="RLV (experimental)…" name="AurexaRLV"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_rlv" /></menu_item_call>
++      <menu_item_call label="Blender Live Preview…" name="AurexaLivePreview"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_live_preview" /></menu_item_call>
+       <menu_item_call label="Pose Studio…" name="AurexaPose"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_pose" /></menu_item_call>
+       <menu_item_call label="Cinematic Graphics…" name="AurexaGraphics"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_graphics" /></menu_item_call>
+       <menu_item_call label="Creator Workspace…" name="AurexaCreator"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_creator" /></menu_item_call>

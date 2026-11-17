@@ -1,0 +1,43 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_toolbar_tools" title="Aelo / Your tools" width="640" height="636" min_width="640" min_height="636" can_resize="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <text name="heading" left="24" top="42" width="592" height="28" font="SansSerifLarge" text_color="AurexaText" follows="left|top" font_shadow="none">Everything you need, where you want it.</text>
+  <text name="layout_label" left="24" top="86" width="280" height="18" text_color="AurexaMuted" follows="left|top" font_shadow="none">ON SCREEN • ALL THEMES</text>
+  <combo_box name="toolbar_layout" control_name="AurexaToolbarLayout" left="24" top="110" width="280" height="30" follows="left|top">
+    <item label="Theme default (Life / Mecha = wheel)" value="theme" />
+    <item label="Radial tools wheel" value="radial" />
+    <item label="Edge docks" value="docks" />
+  </combo_box>
+  <combo_box name="orbit_profile" left="24" top="110" width="280" height="30" follows="left|top" visible="false">
+    <item label="Everyday" value="Everyday" />
+    <item label="Photo" value="Photo" />
+    <item label="Build" value="Build" />
+    <item label="Roleplay" value="RP" />
+  </combo_box>
+  <text name="target_label" left="324" top="86" width="292" height="18" text_color="AurexaMuted" follows="left|top" font_shadow="none">EDIT THIS TOOL LIST</text>
+  <combo_box name="target" left="324" top="110" width="292" height="30" follows="left|top">
+    <item label="Tools wheel • all themes" value="4" />
+    <item label="Bottom dock • this workspace" value="3" />
+    <item label="Left dock • this workspace" value="1" />
+    <item label="Right dock • this workspace" value="2" />
+  </combo_box>
+  <line_editor name="search_tools" label="Search available tools…" left="24" top="160" width="280" height="30" follows="left|top" />
+  <text name="chosen_label" left="324" top="166" width="292" height="20" text_color="AurexaText" follows="left|top" font_shadow="none">YOUR ORDER</text>
+  <aurexa_orbit_tool_list name="available" left="24" top="202" width="280" height="228" draw_heading="false" multi_select="false" follows="left|top|bottom">
+    <column name="name" width="260" />
+  </aurexa_orbit_tool_list>
+  <aurexa_orbit_tool_list name="chosen" left="324" top="202" width="292" height="228" draw_heading="false" multi_select="false" follows="left|right|top|bottom">
+    <column name="name" dynamic_width="true" />
+  </aurexa_orbit_tool_list>
+  <button name="add_tool" label="Add selected tool →" left="24" top="442" width="280" height="32" follows="left|bottom" label_shadow="false" draw_focus_border="true" />
+  <button name="remove_tool" label="Remove" left="324" top="442" width="100" height="32" follows="left|bottom" label_shadow="false" draw_focus_border="true" />
+  <button name="move_up" label="Move up" left="434" top="442" width="86" height="32" follows="left|bottom" label_shadow="false" draw_focus_border="true" />
+  <button name="move_down" label="Move down" left="530" top="442" width="86" height="32" follows="left|bottom" label_shadow="false" draw_focus_border="true" />
+  <text name="tool_details" left="24" top="486" width="592" height="36" word_wrap="true" text_color="AurexaMuted" follows="left|right|bottom" font_shadow="none" />
+  <spinner name="dock_size" label="Tool size (px)" label_width="98" left="24" top="537" width="170" height="24" min_val="24" max_val="64" increment="4" decimal_digits="0" follows="left|bottom" text_enabled_color="AurexaText" visible="false" />
+  <button name="undo_tools" label="Undo" tool_tip="Ctrl+Z" left="212" top="532" width="82" height="32" follows="left|bottom" visible="false" />
+  <button name="redo_tools" label="Redo" tool_tip="Ctrl+Y" left="304" top="532" width="82" height="32" follows="left|bottom" visible="false" />
+  <button name="reset_dock" label="Reset dock" left="396" top="532" width="106" height="32" follows="left|bottom" visible="false" />
+  <button name="reset_tools" label="Reset layout" left="512" top="532" width="104" height="32" follows="left|bottom" visible="false" />
+  <text name="tools_status" left="24" top="582" width="470" height="36" word_wrap="true" text_color="AurexaText" follows="left|right|bottom" font_shadow="none" />
+  <button name="done" label="Done" left="514" top="582" width="102" height="32" follows="right|bottom" label_shadow="false" draw_focus_border="true" />
+</floater>

@@ -1,0 +1,11 @@
+build-work*/
+dist/
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+*.p12
+*.pfx
+*.mobileprovision
+*-backup-*/
+*.before-*

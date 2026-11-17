@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Aelo theme manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "premium",
+    "palette"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{1,64}$"
+    },
+    "premium": {
+      "type": "boolean"
+    },
+    "palette": {
+      "type": "object",
+      "properties": {
+        "surface": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "frame": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "text": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "muted": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "accent": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "health": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "food": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "hygiene": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "sanity": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "gloss": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "font": {
+          "enum": [
+            "SansSerif",
+            "Monospace",
+            "AurexaGothic",
+            "AurexaCafe"
+          ]
+        }
+      }
+    },
+    "hud": {
+      "type": "object",
+      "properties": {
+        "frame_style": {
+          "enum": [
+            "organic",
+            "glossy",
+            "block"
+          ]
+        },
+        "fill_style": {
+          "enum": [
+            "smooth",
+            "segmented",
+            "angled"
+          ]
+        }
+      }
+    },
+    "login": {
+      "type": "object",
+      "properties": {
+        "max_fps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 15
+        },
+        "pause_unfocused": {
+          "const": true
+        },
+        "static_fallback": {
+          "const": true
+        },
+        "renderer": {
+          "enum": [
+            "orbit",
+            "ribbons",
+            "particles"
+          ]
+        },
+        "poster": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]{1,96}$"
+        },
+        "logo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]{1,96}$"
+        },
+        "audio": {
+          "type": "object",
+          "required": [
+            "asset",
+            "uuid",
+            "gain"
+          ],
+          "properties": {
+            "asset": {
+              "type": "string",
+              "pattern": "^aurexa_audio/login_[a-z0-9_]+\\.wav$"
+            },
+            "uuid": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "gain": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

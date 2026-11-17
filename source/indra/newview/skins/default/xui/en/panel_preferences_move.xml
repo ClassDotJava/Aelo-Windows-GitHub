@@ -1,0 +1,305 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<panel
+ border="true"
+ follows="left|top|right|bottom"
+ height="568"
+ label="Move"
+ layout="topleft"
+ left="102"
+ name="move_panel"
+ top="1"
+ width="517">
+  <icon
+     follows="left|top"
+     height="18"
+     image_name="Cam_FreeCam_Off"
+     layout="topleft"
+     name="camera_icon"
+     mouse_opaque="false"
+     visible="true"
+     width="18"
+     left="20"
+     top="12"/>
+  <slider
+   can_edit_text="true"
+   control_name="CameraAngle"
+   decimal_digits="2"
+   follows="left|top"
+   height="24"
+   increment="0.025"
+   initial_value="1.57"
+   layout="topleft"
+   label_width="100"
+   label="View angle"
+
+   max_val="2.97"
+   min_val="0.17"
+   name="camera_fov"
+   show_text="false"
+   width="365" left="54" top="10"/>
+  <slider
+   can_edit_text="true"
+   control_name="CameraOffsetScale"
+   decimal_digits="2"
+   follows="left|top"
+   height="24"
+   increment="0.025"
+   initial_value="1"
+   layout="topleft"
+   label="Distance"
+
+   label_width="100"
+   max_val="3"
+   min_val="0.5"
+   name="camera_offset_scale"
+   show_text="false"
+   width="365" left="54" top="38"/>
+  <text
+  follows="left|top"
+  type="string"
+  length="1"
+  height="22"
+  left="54"
+  name="heading2"
+  width="420" top="72" layout="topleft">
+    Automatic position for:
+  </text>
+  <check_box
+     control_name="EditCameraMovement"
+     height="24"
+     follows="left|top"
+     label="Build/Edit"
+     layout="topleft"
+
+     name="edit_camera_movement"
+     tool_tip="Use automatic camera positioning when entering and exiting edit mode"
+     width="415" left="66" top="98"/>
+  <check_box
+   control_name="AppearanceCameraMovement"
+   follows="left|top"
+   height="24"
+   label="Appearance"
+   layout="topleft"
+   name="appearance_camera_movement"
+   tool_tip="Use automatic camera positioning while in edit mode"
+   width="415" left="66" top="124"/>
+  <icon
+	 follows="left|top"
+	 height="18"
+	 image_name="Move_Walk_Off"
+   layout="topleft"
+	 name="avatar_icon"
+	 mouse_opaque="false"
+	 visible="true"
+	 width="18"
+
+   left="20" top="161"/>
+  <text
+   follows="left|top"
+   type="string"
+   length="1"
+   height="22"
+   layout="topleft"
+   left="54"
+   name="keyboard_lbl"
+   width="420" top="159">
+    Keyboard:
+  </text>
+  <check_box
+   control_name="ArrowKeysAlwaysMove"
+   follows="left|top"
+   height="24"
+   label="Arrow keys always move me while in chat"
+   layout="topleft"
+
+   name="arrow_keys_move_avatar_check"
+   width="437" left="54" top="185"/>
+  <check_box
+   control_name="AllowTapTapHoldRun"
+   follows="left|top"
+   height="24"
+   label="Tap-tap-hold to run"
+   layout="topleft"
+
+   name="tap_tap_hold_to_run"
+   width="437" left="54" top="211"/>
+  <check_box
+   control_name="AutomaticFly"
+   follows="left|top"
+   height="24"
+   label="Hold jump or crouch key to start or stop flying"
+   layout="topleft"
+
+   name="automatic_fly"
+   width="437" left="54" top="237"/>
+  <text
+   follows="left|top"
+   type="string"
+   length="1"
+   height="22"
+   layout="topleft"
+   left="54"
+   name="mouse_lbl"
+   width="420" top="272">
+    Mouse:
+  </text>
+  <check_box
+   control_name="FirstPersonAvatarVisible"
+   follows="left|top"
+   height="24"
+   label="Show me in Mouselook"
+   layout="topleft"
+
+   name="first_person_avatar_visible"
+
+   width="440" left="54" top="298"/>
+  <text
+   type="string"
+   length="1"
+   follows="left|top"
+   height="38"
+   layout="topleft"
+
+   name=" Mouse Sensitivity"
+
+   width="174"
+   wrap="true" left="54" top="331">
+    Mouselook mouse sensitivity:
+  </text>
+  <slider
+   control_name="MouseSensitivity"
+   follows="left|top"
+   height="24"
+   initial_value="2"
+   layout="topleft"
+   show_text="false"
+
+   max_val="15"
+   name="mouse_sensitivity"
+
+   width="139" left="237" top="332"/>
+  <check_box
+   control_name="InvertMouse"
+   height="24"
+   label="Invert"
+   layout="topleft"
+
+   name="invert_mouse"
+
+   width="100" left="387" top="332" follows="left|top"/>
+  <text
+   follows="left|top"
+   type="string"
+   length="1"
+   height="24"
+   layout="topleft"
+   left="54"
+   name="mouse_warp_lbl"
+   width="170" top="375">
+    Mouse Warp:
+  </text>
+  <combo_box
+   control_name="MouseWarpMode"
+   height="29"
+   layout="topleft"
+
+
+   name="mouse_warp_combo"
+   tool_tip="Controls warping of the mouse to the center of the screen during alt-zoom and mouse look."
+   width="249" left="234" top="372" follows="left|top">
+    <combo_box.item
+     label="Automatic"
+     name="0"
+     value="0"/>
+    <combo_box.item
+     label="On"
+     name="1"
+     value="1"/>
+    <combo_box.item
+     label="Off"
+     name="2"
+     value="2"/>
+  </combo_box>
+  <text
+   follows="left|top"
+   type="string"
+   length="1"
+   height="24"
+   layout="topleft"
+   left="54"
+   name="single_click_action_lbl"
+   width="170" top="412">
+    Single click on land:
+  </text>
+  <combo_box
+   height="29"
+   layout="topleft"
+
+
+   name="single_click_action_combo"
+   width="249" left="234" top="409" follows="left|top">
+    <combo_box.item
+     label="No action"
+     name="0"
+     value="0"/>
+    <combo_box.item
+     label="Move to clicked point"
+     name="1"
+     value="1"/>
+    <combo_box.commit_callback
+     function="Pref.ClickActionChange"/>
+  </combo_box>
+  <text
+   follows="left|top"
+   type="string"
+   length="1"
+   height="24"
+   layout="topleft"
+   left="54"
+   name="double_click_action_lbl"
+   width="170" top="449">
+    Double click on land:
+  </text>
+  <combo_box
+   height="29"
+   layout="topleft"
+
+
+   name="double_click_action_combo"
+   width="249" left="234" top="446" follows="left|top">
+    <combo_box.item
+     label="No action"
+     name="0"
+     value="0"/>
+    <combo_box.item
+     label="Move to clicked point"
+     name="1"
+     value="1"/>
+    <combo_box.item
+     label="Teleport to clicked point"
+     name="2"
+     value="2"/>
+    <combo_box.commit_callback
+     function="Pref.ClickActionChange"/>
+  </combo_box>
+  <check_box
+   control_name="EnableCollisionSounds"
+   height="24"
+   label="Play sound on collisions"
+   layout="topleft"
+   left="54"
+   name="sound_on_collisions"
+
+   width="430" top="486" follows="left|top"/>
+  <button
+   height="28"
+   label="3Dconnexion devices"
+   left="54"
+   name="joystick_setup_button"
+   top="524"
+   width="211" layout="topleft" follows="left|top">
+    <button.commit_callback
+     function="Floater.Show"
+     parameter="pref_joystick" />
+  </button>
+</panel>

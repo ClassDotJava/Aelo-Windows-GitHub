@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_switch_accounts" title="Switch Accounts" layout="topleft" positioning="centered"
+         width="554" height="356" single_instance="true" reuse_instance="true" can_resize="false">
+  <panel name="current_card" background_visible="true" background_opaque="true"
+         left="16" right="268" top="37" height="88" layout="topleft">
+    <text name="current_monogram" font="SansSerifLargeBold" left="10" width="44" top="31" height="24"
+          layout="topleft" halign="center" />
+    <text name="current_label" font="SansSerif" left="62" right="-12" top="10" height="16"
+          layout="topleft" value="Signed in" />
+    <text name="current_name" font="SansSerifLargeBold" left="62" right="-12" top="33" height="22"
+          layout="topleft" use_ellipses="true" />
+    <text name="grid_name" font="SansSerif" left="62" right="-12" top="60" height="16"
+          layout="topleft" use_ellipses="true" />
+  </panel>
+  <panel name="selected_card" background_visible="true" background_opaque="true"
+         left="284" right="-16" top="37" height="88" layout="topleft">
+    <text name="selected_monogram" font="SansSerifLargeBold" left="10" width="44" top="31" height="24"
+          layout="topleft" halign="center" />
+    <text name="selected_label" font="SansSerif" left="62" right="-12" top="10" height="16"
+          layout="topleft" value="Switch to" />
+    <text name="selected_name" font="SansSerifLargeBold" left="62" right="-12" top="33" height="22"
+          layout="topleft" use_ellipses="true" />
+    <text name="selected_grid" font="SansSerif" left="62" right="-12" top="60" height="16"
+          layout="topleft" use_ellipses="true" />
+  </panel>
+  <text name="accounts_label" font="SansSerifBold" left="16" right="-16" top="141" height="18"
+        layout="topleft" value="Saved accounts" />
+  <scroll_list name="accounts" left="16" right="-16" top="167" height="100" layout="topleft"
+               draw_heading="false" multi_select="false">
+    <scroll_list.columns name="account" dynamic_width="true" />
+    <scroll_list.columns name="grid" width="170" />
+  </scroll_list>
+  <text name="status" left="16" right="-16" top="280" height="19" layout="topleft"
+        font="SansSerif" use_ellipses="true" />
+  <button name="manage_accounts" label="Manage saved logins" left="16" width="170" top="316" height="25"
+          layout="topleft" />
+  <button name="add_account" label="Add account" left="198" width="132" top="316" height="25"
+          layout="topleft" />
+  <button name="switch_account" label="Switch account" right="-16" width="156" top="316" height="25"
+          layout="topleft" />
+</floater>

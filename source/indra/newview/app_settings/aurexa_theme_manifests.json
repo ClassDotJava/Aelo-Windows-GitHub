@@ -1,0 +1,2234 @@
+{
+  "schema_version": 1,
+  "themes": {
+    "crimson_court": {
+      "schema_version": 1,
+      "id": "crimson_court",
+      "button_style": {
+        "family": "arcane",
+        "shape": "shield",
+        "detail": 1
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.9,
+          0.72,
+          0.53,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.9,
+          0.344,
+          0.354,
+          1
+        ],
+        "food": [
+          0.852,
+          0.656,
+          0.306,
+          1
+        ],
+        "hygiene": [
+          0.412,
+          0.696,
+          0.802,
+          1
+        ],
+        "sanity": [
+          0.692,
+          0.584,
+          0.834,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "renderer": "orbit",
+        "poster": "AurexaLogin70_crimson_court_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_crimson_court.wav",
+          "uuid": "304b0962-9de3-5905-ba9a-3e74447597fa",
+          "gain": 0.15
+        },
+        "palette": [
+          0.9,
+          0.72,
+          0.53,
+          1
+        ]
+      }
+    },
+    "gothic_eclipse": {
+      "schema_version": 1,
+      "id": "gothic_eclipse",
+      "button_style": {
+        "family": "arcane",
+        "shape": "bevel",
+        "detail": 8
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.069,
+          0.055,
+          0.113,
+          1
+        ],
+        "frame": [
+          0.28,
+          0.2,
+          0.41,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.75,
+          0.7,
+          0.94,
+          1
+        ],
+        "gloss": 0.3,
+        "font": "AurexaGothic",
+        "health": [
+          0.87,
+          0.34,
+          0.436,
+          1
+        ],
+        "food": [
+          0.822,
+          0.652,
+          0.388,
+          1
+        ],
+        "hygiene": [
+          0.382,
+          0.692,
+          0.884,
+          1
+        ],
+        "sanity": [
+          0.662,
+          0.58,
+          0.916,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      },
+      "login": {
+        "renderer": "ribbons",
+        "poster": "AurexaLogin70_gothic_eclipse_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_gothic_eclipse.wav",
+          "uuid": "3cde0a41-3972-5266-b55a-3f40d5a79cce",
+          "gain": 0.15
+        },
+        "palette": [
+          0.75,
+          0.7,
+          0.94,
+          1
+        ]
+      }
+    },
+    "lofi_afterhours": {
+      "schema_version": 1,
+      "id": "lofi_afterhours",
+      "button_style": {
+        "family": "paper_ink",
+        "shape": "stamp",
+        "detail": 4
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.138,
+          0.089,
+          0.064,
+          1
+        ],
+        "frame": [
+          0.34,
+          0.22,
+          0.15,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.9,
+          0.72,
+          0.52,
+          1
+        ],
+        "gloss": 0.23,
+        "font": "AurexaCafe",
+        "health": [
+          0.9,
+          0.344,
+          0.352,
+          1
+        ],
+        "food": [
+          0.852,
+          0.656,
+          0.304,
+          1
+        ],
+        "hygiene": [
+          0.412,
+          0.696,
+          0.8,
+          1
+        ],
+        "sanity": [
+          0.692,
+          0.584,
+          0.832,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      },
+      "login": {
+        "renderer": "particles",
+        "poster": "AurexaLogin70_lofi_afterhours_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_lofi_afterhours.wav",
+          "uuid": "569c9297-b93d-52d3-93eb-d02762ae4b69",
+          "gain": 0.15
+        },
+        "palette": [
+          0.9,
+          0.72,
+          0.52,
+          1
+        ]
+      }
+    },
+    "sakura_daydream": {
+      "schema_version": 1,
+      "id": "sakura_daydream",
+      "button_style": {
+        "family": "soft_orb",
+        "shape": "capsule",
+        "detail": 3
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.65,
+          0.31,
+          0.47,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.85,
+          0.262,
+          0.342,
+          1
+        ],
+        "food": [
+          0.802,
+          0.574,
+          0.294,
+          1
+        ],
+        "hygiene": [
+          0.362,
+          0.614,
+          0.79,
+          1
+        ],
+        "sanity": [
+          0.642,
+          0.502,
+          0.822,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "renderer": "orbit",
+        "poster": "AurexaLogin70_sakura_daydream_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_sakura_daydream.wav",
+          "uuid": "aef4b131-0748-5374-8bc3-ce3460d06258",
+          "gain": 0.15
+        },
+        "palette": [
+          0.65,
+          0.31,
+          0.47,
+          1
+        ]
+      }
+    },
+    "velvet_senpai": {
+      "schema_version": 1,
+      "id": "velvet_senpai",
+      "button_style": {
+        "family": "arcane",
+        "shape": "round",
+        "detail": 2
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          1,
+          0.68,
+          0.81,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.92,
+          0.336,
+          0.41,
+          1
+        ],
+        "food": [
+          0.872,
+          0.648,
+          0.362,
+          1
+        ],
+        "hygiene": [
+          0.432,
+          0.688,
+          0.858,
+          1
+        ],
+        "sanity": [
+          0.712,
+          0.576,
+          0.89,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      },
+      "login": {
+        "renderer": "ribbons",
+        "poster": "AurexaLogin70_velvet_senpai_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_velvet_senpai.wav",
+          "uuid": "6713a43c-4fdd-51c5-a156-1d01bfbd7610",
+          "gain": 0.15
+        },
+        "palette": [
+          1,
+          0.68,
+          0.81,
+          1
+        ]
+      }
+    },
+    "static_hearts": {
+      "schema_version": 1,
+      "id": "static_hearts",
+      "button_style": {
+        "family": "holo",
+        "shape": "blade",
+        "detail": 5
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.76,
+          0.91,
+          0.52,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.872,
+          0.382,
+          0.352,
+          1
+        ],
+        "food": [
+          0.824,
+          0.694,
+          0.304,
+          1
+        ],
+        "hygiene": [
+          0.384,
+          0.734,
+          0.8,
+          1
+        ],
+        "sanity": [
+          0.664,
+          0.622,
+          0.832,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      },
+      "login": {
+        "renderer": "particles",
+        "poster": "AurexaLogin70_static_hearts_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_static_hearts.wav",
+          "uuid": "eb850137-28e0-53d5-b87c-c036abc5910f",
+          "gain": 0.15
+        },
+        "palette": [
+          0.76,
+          0.91,
+          0.52,
+          1
+        ]
+      }
+    },
+    "seaside_reverie": {
+      "schema_version": 1,
+      "id": "seaside_reverie",
+      "button_style": {
+        "family": "soft_orb",
+        "shape": "oval",
+        "detail": 8
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.22,
+          0.49,
+          0.54,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.764,
+          0.298,
+          0.356,
+          1
+        ],
+        "food": [
+          0.716,
+          0.61,
+          0.308,
+          1
+        ],
+        "hygiene": [
+          0.276,
+          0.65,
+          0.804,
+          1
+        ],
+        "sanity": [
+          0.556,
+          0.538,
+          0.836,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "renderer": "orbit",
+        "poster": "AurexaLogin70_seaside_reverie_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_seaside_reverie.wav",
+          "uuid": "7dc29ccb-b2da-500b-85e1-0c2077aba9c4",
+          "gain": 0.15
+        },
+        "palette": [
+          0.22,
+          0.49,
+          0.54,
+          1
+        ]
+      }
+    },
+    "mecha_pulse": {
+      "schema_version": 1,
+      "id": "mecha_pulse",
+      "button_style": {
+        "family": "holo",
+        "shape": "step",
+        "detail": 2
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.42,
+          0.9,
+          0.87,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.804,
+          0.38,
+          0.422,
+          1
+        ],
+        "food": [
+          0.756,
+          0.692,
+          0.374,
+          1
+        ],
+        "hygiene": [
+          0.316,
+          0.732,
+          0.87,
+          1
+        ],
+        "sanity": [
+          0.596,
+          0.62,
+          0.902,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      },
+      "login": {
+        "renderer": "ribbons",
+        "poster": "AurexaLogin70_mecha_pulse_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_mecha_pulse.wav",
+          "uuid": "f649e35d-4dcf-5765-ae13-27efc3da7890",
+          "gain": 0.15
+        },
+        "palette": [
+          0.42,
+          0.9,
+          0.87,
+          1
+        ]
+      }
+    },
+    "cozy_breeze": {
+      "schema_version": 1,
+      "id": "cozy_breeze",
+      "button_style": {
+        "family": "paper_ink",
+        "shape": "round",
+        "detail": 3
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.28,
+          0.62,
+          0.72,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.776,
+          0.324,
+          0.392,
+          1
+        ],
+        "food": [
+          0.728,
+          0.636,
+          0.344,
+          1
+        ],
+        "hygiene": [
+          0.288,
+          0.676,
+          0.84,
+          1
+        ],
+        "sanity": [
+          0.568,
+          0.564,
+          0.872,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      },
+      "login": {
+        "renderer": "particles",
+        "poster": "AurexaLogin70_cozy_breeze_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_cozy_breeze.wav",
+          "uuid": "46bb55f7-656a-565b-a1d0-7b552815db48",
+          "gain": 0.15
+        },
+        "palette": [
+          0.28,
+          0.62,
+          0.72,
+          1
+        ]
+      }
+    },
+    "dreem": {
+      "schema_version": 1,
+      "id": "dreem",
+      "button_style": {
+        "family": "soft_orb",
+        "shape": "bevel",
+        "detail": 3
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.66,
+          0.68,
+          0.93,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.852,
+          0.336,
+          0.434,
+          1
+        ],
+        "food": [
+          0.804,
+          0.648,
+          0.386,
+          1
+        ],
+        "hygiene": [
+          0.364,
+          0.688,
+          0.882,
+          1
+        ],
+        "sanity": [
+          0.644,
+          0.576,
+          0.914,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "renderer": "orbit",
+        "poster": "AurexaLogin70_dreem_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_dreem.wav",
+          "uuid": "41072c74-72b8-5f89-83d5-d28fe874cd71",
+          "gain": 0.15
+        },
+        "palette": [
+          0.66,
+          0.68,
+          0.93,
+          1
+        ]
+      }
+    },
+    "moonveil": {
+      "schema_version": 1,
+      "id": "moonveil",
+      "button_style": {
+        "family": "arcane",
+        "shape": "capsule",
+        "detail": 7
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.065,
+          0.065,
+          0.065,
+          1
+        ],
+        "frame": [
+          0.31,
+          0.31,
+          0.31,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.88,
+          0.88,
+          0.88,
+          1
+        ],
+        "gloss": 0.46,
+        "font": "SansSerif",
+        "health": [
+          0.896,
+          0.376,
+          0.424,
+          1
+        ],
+        "food": [
+          0.848,
+          0.688,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.408,
+          0.728,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.688,
+          0.616,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      },
+      "login": {
+        "renderer": "ribbons",
+        "poster": "AurexaLogin70_moonveil_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_moonveil.wav",
+          "uuid": "25449102-f345-5c5c-938e-c934d2fc7736",
+          "gain": 0.15
+        },
+        "palette": [
+          0.88,
+          0.88,
+          0.88,
+          1
+        ]
+      }
+    },
+    "dashboard": {
+      "schema_version": 1,
+      "id": "dashboard",
+      "button_style": {
+        "family": "carbon",
+        "shape": "bevel",
+        "detail": 4
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      }
+    },
+    "white_matte": {
+      "schema_version": 1,
+      "id": "white_matte",
+      "button_style": {
+        "family": "paper_ink",
+        "shape": "square",
+        "detail": 0
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      }
+    },
+    "modern": {
+      "schema_version": 1,
+      "id": "modern",
+      "button_style": {
+        "family": "carbon",
+        "shape": "round",
+        "detail": 0
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      }
+    },
+    "glass": {
+      "schema_version": 1,
+      "id": "glass",
+      "button_style": {
+        "family": "soft_orb",
+        "shape": "round",
+        "detail": 0
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      }
+    },
+    "kitty": {
+      "schema_version": 1,
+      "id": "kitty",
+      "button_style": {
+        "family": "soft_orb",
+        "shape": "oval",
+        "detail": 3
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.995,
+          0.9,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.87,
+          0.49,
+          0.66,
+          1
+        ],
+        "text": [
+          0.3,
+          0.08,
+          0.22,
+          1
+        ],
+        "accent": [
+          0.91,
+          0.3,
+          0.57,
+          1
+        ],
+        "muted": [
+          0.48,
+          0.22,
+          0.37,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      }
+    },
+    "kuromi": {
+      "schema_version": 1,
+      "id": "kuromi",
+      "button_style": {
+        "family": "arcane",
+        "shape": "shield",
+        "detail": 7
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      }
+    },
+    "y2k": {
+      "schema_version": 1,
+      "id": "y2k",
+      "button_style": {
+        "family": "holo",
+        "shape": "capsule",
+        "detail": 8
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      }
+    },
+    "chrome_hearts": {
+      "schema_version": 1,
+      "id": "chrome_hearts",
+      "button_style": {
+        "family": "arcane",
+        "shape": "step",
+        "detail": 1
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.06,
+          0.065,
+          0.08,
+          1
+        ],
+        "frame": [
+          0.19,
+          0.2,
+          0.24,
+          1
+        ],
+        "text": [
+          0.96,
+          0.96,
+          0.98,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      }
+    },
+    "sims": {
+      "schema_version": 1,
+      "id": "sims",
+      "button_style": {
+        "family": "carbon",
+        "shape": "shield",
+        "detail": 4
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.94,
+          0.94,
+          0.95,
+          1
+        ],
+        "frame": [
+          0.64,
+          0.66,
+          0.7,
+          1
+        ],
+        "text": [
+          0.09,
+          0.1,
+          0.13,
+          1
+        ],
+        "accent": [
+          0.5,
+          0.7,
+          0.88,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      }
+    },
+    "macos": {
+      "schema_version": 1,
+      "id": "macos",
+      "button_style": {
+        "family": "soft_orb",
+        "shape": "capsule",
+        "detail": 0
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.86,
+          0.91,
+          0.97,
+          1
+        ],
+        "frame": [
+          0.38,
+          0.48,
+          0.63,
+          1
+        ],
+        "text": [
+          0.09,
+          0.15,
+          0.23,
+          1
+        ],
+        "accent": [
+          0.14,
+          0.38,
+          0.73,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      }
+    },
+    "lofi": {
+      "schema_version": 1,
+      "id": "lofi",
+      "button_style": {
+        "family": "paper_ink",
+        "shape": "stamp",
+        "detail": 0
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.985,
+          0.925,
+          0.822,
+          1
+        ],
+        "frame": [
+          0.75,
+          0.58,
+          0.4,
+          1
+        ],
+        "text": [
+          0.235,
+          0.145,
+          0.09,
+          1
+        ],
+        "accent": [
+          0.61,
+          0.345,
+          0.18,
+          1
+        ],
+        "muted": [
+          0.42,
+          0.29,
+          0.19,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "AurexaCafe",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      }
+    },
+    "windows11": {
+      "schema_version": 1,
+      "id": "windows11",
+      "button_style": {
+        "family": "carbon",
+        "shape": "square",
+        "detail": 2
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.91,
+          0.94,
+          0.985,
+          1
+        ],
+        "frame": [
+          0.52,
+          0.61,
+          0.75,
+          1
+        ],
+        "text": [
+          0.075,
+          0.13,
+          0.215,
+          1
+        ],
+        "accent": [
+          0.09,
+          0.4,
+          0.8,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ],
+        "muted": [
+          0.29,
+          0.35,
+          0.45,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "angled"
+      }
+    },
+    "pupcore": {
+      "schema_version": 1,
+      "id": "pupcore",
+      "button_style": {
+        "family": "soft_orb",
+        "shape": "round",
+        "detail": 3
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          1.0,
+          0.9412,
+          0.898,
+          1
+        ],
+        "frame": [
+          0.7176,
+          0.3608,
+          0.4706,
+          1
+        ],
+        "text": [
+          0.4078,
+          0.1882,
+          0.2863,
+          1
+        ],
+        "accent": [
+          0.7216,
+          0.3059,
+          0.4392,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ],
+        "muted": [
+          0.5098,
+          0.3137,
+          0.4039,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      }
+    },
+    "cutecore": {
+      "schema_version": 1,
+      "id": "cutecore",
+      "button_style": {
+        "family": "paper_ink",
+        "shape": "stamp",
+        "detail": 5
+      },
+      "premium": false,
+      "palette": {
+        "surface": [
+          0.9804,
+          0.9529,
+          1.0,
+          1
+        ],
+        "frame": [
+          0.5412,
+          0.3765,
+          0.6784,
+          1
+        ],
+        "text": [
+          0.3137,
+          0.1961,
+          0.4039,
+          1
+        ],
+        "accent": [
+          0.5255,
+          0.3333,
+          0.6824,
+          1
+        ],
+        "gloss": 0.4,
+        "font": "SansSerif",
+        "health": [
+          0.82,
+          0.34,
+          0.424,
+          1
+        ],
+        "food": [
+          0.772,
+          0.652,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.332,
+          0.692,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.612,
+          0.58,
+          0.904,
+          1
+        ],
+        "muted": [
+          0.4627,
+          0.3451,
+          0.5373,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      }
+    },
+    "contact_sheet": {
+      "schema_version": 1,
+      "id": "contact_sheet",
+      "button_style": {
+        "family": "paper_ink",
+        "shape": "ticket",
+        "detail": 6
+      },
+      "premium": true,
+      "palette": {
+        "surface": [
+          0.98,
+          0.96,
+          0.92,
+          1
+        ],
+        "frame": [
+          0.34,
+          0.3,
+          0.27,
+          1
+        ],
+        "text": [
+          0.09,
+          0.08,
+          0.08,
+          1
+        ],
+        "accent": [
+          0.68,
+          0.1,
+          0.13,
+          1
+        ],
+        "gloss": 0.05,
+        "font": "SansSerif",
+        "health": [
+          0.896,
+          0.376,
+          0.424,
+          1
+        ],
+        "food": [
+          0.848,
+          0.688,
+          0.376,
+          1
+        ],
+        "hygiene": [
+          0.408,
+          0.728,
+          0.872,
+          1
+        ],
+        "sanity": [
+          0.688,
+          0.616,
+          0.904,
+          1
+        ]
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      },
+      "login": {
+        "renderer": "ribbons",
+        "poster": "AurexaLogin70_contact_sheet_Backdrop",
+        "logo": "AurexaLoginLogo",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_contact_sheet.wav",
+          "uuid": "02185cc3-5567-48a0-a506-c69014ec5c2d",
+          "gain": 0.12
+        },
+        "palette": [
+          0.68,
+          0.1,
+          0.13,
+          1
+        ]
+      }
+    },
+    "glasshouse": {
+      "schema_version": 1,
+      "id": "glasshouse",
+      "premium": true,
+      "button_style": {
+        "family": "soft_orb",
+        "shape": "capsule",
+        "detail": 0
+      },
+      "palette": {
+        "surface": [
+          0.063,
+          0.153,
+          0.125,
+          1
+        ],
+        "frame": [
+          0.53,
+          0.43,
+          0.25,
+          1
+        ],
+        "text": [
+          0.98,
+          0.94,
+          0.84,
+          1
+        ],
+        "muted": [
+          0.73,
+          0.79,
+          0.68,
+          1
+        ],
+        "accent": [
+          0.84,
+          0.675,
+          0.39,
+          1
+        ],
+        "gloss": 0.26,
+        "font": "SansSerif"
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AurexaLogin70_glasshouse_Backdrop"
+      }
+    },
+    "night_drive": {
+      "schema_version": 1,
+      "id": "night_drive",
+      "premium": false,
+      "button_style": {
+        "family": "carbon",
+        "shape": "bevel",
+        "detail": 0
+      },
+      "palette": {
+        "surface": [
+          0.09804,
+          0.10196,
+          0.12549,
+          1
+        ],
+        "frame": [
+          0.4,
+          0.4,
+          0.42745,
+          1
+        ],
+        "text": [
+          0.96078,
+          0.91765,
+          0.85882,
+          1
+        ],
+        "muted": [
+          0.74118,
+          0.70196,
+          0.64706,
+          1
+        ],
+        "accent": [
+          0.92549,
+          0.68235,
+          0.38824,
+          1
+        ],
+        "gloss": 0.27,
+        "font": "SansSerif"
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AurexaLogin70_night_drive_Backdrop"
+      }
+    },
+    "porcelain": {
+      "schema_version": 1,
+      "id": "porcelain",
+      "premium": false,
+      "button_style": {
+        "family": "soft_orb",
+        "shape": "round",
+        "detail": 0
+      },
+      "palette": {
+        "surface": [
+          0.95686,
+          0.93333,
+          0.8902,
+          1
+        ],
+        "frame": [
+          0.28235,
+          0.41176,
+          0.64706,
+          1
+        ],
+        "text": [
+          0.11373,
+          0.19608,
+          0.32941,
+          1
+        ],
+        "muted": [
+          0.2902,
+          0.36863,
+          0.47843,
+          1
+        ],
+        "accent": [
+          0.14118,
+          0.34118,
+          0.6549,
+          1
+        ],
+        "gloss": 0.47,
+        "font": "SansSerif"
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AurexaLogin70_porcelain_Backdrop"
+      }
+    },
+    "deep_current": {
+      "schema_version": 1,
+      "id": "deep_current",
+      "premium": true,
+      "button_style": {
+        "family": "holo",
+        "shape": "capsule",
+        "detail": 0
+      },
+      "palette": {
+        "surface": [
+          0.03922,
+          0.07843,
+          0.17255,
+          1
+        ],
+        "frame": [
+          0.27451,
+          0.32941,
+          0.46667,
+          1
+        ],
+        "text": [
+          0.93725,
+          0.9451,
+          1.0,
+          1
+        ],
+        "muted": [
+          0.73333,
+          0.77647,
+          0.89412,
+          1
+        ],
+        "accent": [
+          0.72549,
+          0.66667,
+          1.0,
+          1
+        ],
+        "gloss": 0.31,
+        "font": "SansSerif"
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AurexaLogin70_deep_current_Backdrop"
+      }
+    },
+    "velvet_hour": {
+      "schema_version": 1,
+      "id": "velvet_hour",
+      "premium": true,
+      "button_style": {
+        "family": "arcane",
+        "shape": "ticket",
+        "detail": 0
+      },
+      "palette": {
+        "surface": [
+          0.12941,
+          0.05098,
+          0.08627,
+          1
+        ],
+        "frame": [
+          0.47059,
+          0.31373,
+          0.19608,
+          1
+        ],
+        "text": [
+          1.0,
+          0.9451,
+          0.86275,
+          1
+        ],
+        "muted": [
+          0.84314,
+          0.74118,
+          0.7098,
+          1
+        ],
+        "accent": [
+          0.9451,
+          0.79216,
+          0.53333,
+          1
+        ],
+        "gloss": 0.21,
+        "font": "SansSerif"
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AurexaLogin70_velvet_hour_Backdrop"
+      }
+    }
+  }
+}

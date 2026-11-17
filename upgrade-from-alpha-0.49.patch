@@ -1,0 +1,451 @@
+diff --git a/indra/newview/app_settings/settings.xml b/indra/newview/app_settings/settings.xml
+index 1e56729..d3ed51d 100644
+--- a/indra/newview/app_settings/settings.xml
++++ b/indra/newview/app_settings/settings.xml
+@@ -17467,7 +17467,7 @@
+       <key>Type</key>
+       <string>String</string>
+       <key>Value</key>
+-      <string />
++      <string>https://decoration-shop-production-94e1.up.railway.app</string>
+     </map>
+     <key>AurexaProfileDecorations</key>
+     <map>
+diff --git a/indra/newview/llaurexashop.cpp b/indra/newview/llaurexashop.cpp
+index c2534a6..fc8fabb 100644
+--- a/indra/newview/llaurexashop.cpp
++++ b/indra/newview/llaurexashop.cpp
+@@ -5,7 +5,14 @@
+ #include "llavataractions.h"
+ #include "llbutton.h"
+ #include "lllineeditor.h"
+-#include "llscrolllistctrl.h"
++#include "lliconctrl.h"
++#include "llcombobox.h"
++#include "llcommandhandler.h"
++#include "llfloaterreg.h"
++#include "llsecapi.h"
++#include "llurldispatcher.h"
++#include "llstring.h"
++#include <algorithm>
+ #include "lltextbox.h"
+ #include "llviewercontrol.h"
+ #include "llcorehttputil.h"
+@@ -23,6 +30,9 @@ bool known(const std::string& item) {
+ }
+ std::string endpoint() {
+  std::string url=gSavedSettings.getString("AurexaShopURL");
++ LLStringUtil::trim(url);
++ if(url.empty())url="https://decoration-shop-production-94e1.up.railway.app";
++ if(url.find("://")==std::string::npos)url="https://"+url;
+  while(!url.empty() && url.back()=='/') url.pop_back();
+  if(url.find("https://")!=0 || url.find_first_of("?#@ \r\n")!=std::string::npos) return "";
+  return url;
+@@ -36,6 +46,7 @@ void fetch(const std::string& base,const std::string& path,const std::string& to
+   LLSD result=data.isUndefined()?adapter->getJsonAndSuspend(http,base+path,options,headers):adapter->postJsonAndSuspend(http,base+path,data,options,headers);
+   auto code=LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
+   result.erase(LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS);
++  result["http_status"]=int(code.getStatus());
+   if(!code && !result.has("error")) result["error"]="Shop unavailable. Do not pay again; retry Refresh or contact the owner.";
+   done(result);
+  });
+@@ -72,79 +83,191 @@ void AurexaShop::drawProfile(const LLUUID& avatar,LLView* panel,LLView* banner,L
+  if(picture)art(entry.equipped["border"].asString(),relative(picture,panel));
+ }
+ void LLFloaterAurexaShop::status(const std::string& text){getChild<LLTextBox>("status")->setText(text);}
++namespace {
++std::string storageKey() { return endpoint()+"/"+gAgentID.asString(); }
++LLSD stored() {
++ try { if(gSecAPIHandler)return gSecAPIHandler->getProtectedData("aurexa_shop",storageKey()); }
++ catch(const LLProtectedDataException&) {}
++ return LLSD();
++}
++void storeField(const std::string& name,const LLSD& value) {
++ try { if(gSecAPIHandler){auto data=stored();data[name]=value;gSecAPIHandler->setProtectedData("aurexa_shop",storageKey(),data);gSecAPIHandler->syncProtectedMap();} }
++ catch(const LLProtectedDataException&) {} // Session remains usable until logout.
++}
++class AurexaShopLinkHandler final : public LLCommandHandler {
++public:
++ AurexaShopLinkHandler():LLCommandHandler("aurexa_shop",UNTRUSTED_CLICK_ONLY){}
++ bool handle(const LLSD& tokens,const LLSD&,const std::string&,LLMediaCtrl*) override {
++  if(tokens.size()!=3 || tokens[0].asString()!="connect" || gAgentID.isNull())return false;
++  if(LLUUID(tokens[1].asString())!=gAgentID)return false;
++  const auto code=tokens[2].asString();
++  if(code.size()<20 || code.size()>128 || code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")!=std::string::npos)return false;
++  auto* shop=LLFloaterReg::showTypedInstance<LLFloaterAurexaShop>("aurexa_shop");
++  if(shop)shop->connectCode(code);
++  return shop!=nullptr;
++ }
++} shopLinkHandler;
++}
+ LLSD LLFloaterAurexaShop::selected() const {
+- const auto id=getChild<LLScrollListCtrl>("products")->getSelectedValue().asString();
+- for(auto item:llsd::inArray(mCatalog["items"]))if(item["id"].asString()==id)return item;
++ for(const auto& item:llsd::inArray(mCatalog["items"]))if(item["id"].asString()==mSelected)return item;
+  return LLSD();
+ }
++bool LLFloaterAurexaShop::owns(const std::string& id) const {
++ for(const auto& v:llsd::inArray(mAccount["owned"]))if(v.asString()==id)return true;
++ return false;
++}
++void LLFloaterAurexaShop::connectCode(const std::string& code) {
++ mPendingCode=code;
++ status("Connecting your avatar securely...");
++}
+ bool LLFloaterAurexaShop::postBuild() {
+- getChild<LLButton>("connect")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+-  if(mBusy)return;
+-  const auto url=getChild<LLLineEditor>("server")->getText();gSavedSettings.setString("AurexaShopURL",url);
+-  mToken.clear();mAccount=LLSD();mOrder=LLSD();mCatalog=LLSD();mOwner.setNull();profiles.clear();refreshList();request("/catalog");
++ for(const std::string tab:{"featured","browse","owned","favorites"})
++  getChild<LLButton>(tab)->setClickedCallback([this,tab](LLUICtrl*,const LLSD&){mTab=tab;mPage=0;refreshList();});
++ getChild<LLLineEditor>("search")->setKeystrokeCallback([this](LLLineEditor*,void*){mPage=0;refreshList();},nullptr);
++ getChild<LLComboBox>("sort")->setCommitCallback([this](LLUICtrl*,const LLSD&){mPage=0;refreshList();});
++ for(int i=0;i<8;++i) {
++  getChild<LLButton>("choose_"+std::to_string(i))->setClickedCallback([this,i](LLUICtrl*,const LLSD&){
++   if(i>=int(mVisible.size()))return;
++   mSelected=mVisible[i]["id"].asString();refreshList();
++  });
++ }
++ getChild<LLButton>("previous")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(mPage>0)--mPage;refreshList();});
++ getChild<LLButton>("next")->setClickedCallback([this](LLUICtrl*,const LLSD&){++mPage;refreshList();});
++ getChild<LLButton>("favorite")->setClickedCallback([this](LLUICtrl*,const LLSD&){
++  if(mSelected.empty())return;
++  if(mFavorites.count(mSelected))mFavorites.erase(mSelected);else mFavorites.insert(mSelected);
++  LLSD list=LLSD::emptyArray();for(const auto& id:mFavorites)list.append(id);storeField("favorites",list);refreshList();
++ });
++ getChild<LLButton>("visit")->setClickedCallback([this](LLUICtrl*,const LLSD&){
++  const auto location=mCatalog["vendor_location"].asString();
++  if(location.find("https://maps.secondlife.com/secondlife/")==0 || location.find("http://maps.secondlife.com/secondlife/")==0 || location.find("secondlife://")==0) {
++   LLURLDispatcher::dispatchFromTextEditor(location,false);status("At the vendor: right-click Pay to buy, or touch for your free Connect Aurexa link.");
++  } else status("The owner has not set the vendor location yet. Please contact the shop owner.");
+  });
+- getChild<LLButton>("verify")->setClickedCallback([this](LLUICtrl*,const LLSD&){LLSD data;data["code"]=getChild<LLLineEditor>("code")->getText();getChild<LLLineEditor>("code")->setText(std::string());request("/verify/exchange",data);});
+- getChild<LLButton>("refresh")->setClickedCallback([this](LLUICtrl*,const LLSD&){request(mToken.empty()?"/catalog":"/me");});
+- getChild<LLButton>("order")->setClickedCallback([this](LLUICtrl*,const LLSD&){const auto item=selected();if(item.isUndefined())return;LLSD data;data["item"]=item["id"];request("/orders",data);});
+- getChild<LLButton>("pay")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+-  if(mOwner.isNull() || mOrder.isUndefined() || mBusy)return;
+-  status("Pay L$"+mOrder["price"].asString()+" once to "+mOwner.asString()+". Order: "+mOrder["id"].asString()+". Already paid? Do not pay again. Owner approval is required.");
+-  LLAvatarActions::pay(mOwner);
++ getChild<LLButton>("refresh")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(!mBusy)request(mToken.empty()?"/catalog":"/me");});
++ getChild<LLButton>("equip")->setClickedCallback([this](LLUICtrl*,const LLSD&){
++  const auto item=selected();if(item.isUndefined() || mBusy)return;
++  LLSD data;data["item"]=item["id"];data["kind"]=item["kind"];request("/equip",data);
+  });
+- getChild<LLButton>("equip")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto item=selected();if(item.isUndefined())return;LLSD data;data["item"]=item["id"];data["kind"]=item["kind"];request("/equip",data);});
+- for(const std::string kind:{"banner","border"})getChild<LLButton>("remove_"+kind)->setClickedCallback([this,kind](LLUICtrl*,const LLSD&){LLSD data;data["kind"]=kind;data["item"]="";request("/equip",data);});
+- getChild<LLScrollListCtrl>("products")->setCommitOnSelectionChange(true);
+- getChild<LLScrollListCtrl>("products")->setCommitCallback([this](LLUICtrl*,const LLSD&){mOrder=LLSD();getChild<LLButton>("pay")->setEnabled(false);auto item=selected();status(item["description"].asString());});
++ for(const std::string kind:{"banner","border"})getChild<LLButton>("remove_"+kind)->setClickedCallback([this,kind](LLUICtrl*,const LLSD&){if(mBusy)return;LLSD data;data["kind"]=kind;data["item"]="";request("/equip",data);});
++ refreshList();
+  return true;
+ }
+ void LLFloaterAurexaShop::onOpen(const LLSD& key) {
+- if(mAgent!=gAgentID){mAgent=gAgentID;mToken.clear();mAccount=LLSD();mOrder=LLSD();}
+- LLFloater::onOpen(key);getChild<LLLineEditor>("server")->setText(gSavedSettings.getString("AurexaShopURL"));
++ if(mAgent!=gAgentID || mEndpoint!=endpoint()) {
++  mAgent=gAgentID;mToken.clear();mAccount=LLSD();mPendingCode.clear();mFavorites.clear();
++  const auto saved=stored();mToken=saved["token"].asString();
++  for(const auto& id:llsd::inArray(saved["favorites"]))mFavorites.insert(id.asString());
++ }
++ LLFloater::onOpen(key);
+  if(gFloaterView)gFloaterView->adjustToFitScreen(this,false);
+- request(mToken.empty()?"/catalog":"/me");
+-}
+-void LLFloaterAurexaShop::request(const std::string& path,const LLSD& data) {
+- if(mBusy)return;const std::string base=endpoint();
+- if(base.empty()){status("Shop setup needed. Enter the owner's HTTPS shop address, then Connect. Checkout is disabled until configured.");return;}
+- if(!mEndpoint.empty() && base!=mEndpoint){mToken.clear();mAccount=LLSD();mOrder=LLSD();mOwner.setNull();}
+- if(path!="/catalog" && path!="/verify/exchange" && mToken.empty()){status("Touch the owner's verification kiosk and paste your private code below. Never enter your SL password.");return;}
+- mBusy=true;mEndpoint=base;status("Connecting…");const auto handle=getHandle();const LLUUID agent=gAgentID;
+- fetch(base,path,mToken,data,[handle,base,path,agent](LLSD answer){
++ if(!mBusy)request("/catalog");
++}
++void LLFloaterAurexaShop::request(const std::string& path,const LLSD& data,bool quiet) {
++ if(mBusy)return;
++ const std::string base=endpoint();
++ if(base.empty()){status("The shop address is unavailable. Please contact the owner.");return;}
++ if(path!="/catalog" && path!="/verify/exchange" && mToken.empty()){status("Touch a vendor and click its private Connect Aurexa link. No codes to copy.");return;}
++ mBusy=true;mEndpoint=base;
++ if(!quiet)status(path=="/verify/exchange"?"Connecting your avatar...":"Loading shop...");
++ const auto handle=getHandle();const LLUUID agent=gAgentID;
++ fetch(base,path,mToken,data,[handle,base,path,agent,quiet](LLSD answer){
+   auto* self=dynamic_cast<LLFloaterAurexaShop*>(handle.get());if(!self)return;
+-  self->mBusy=false;if(base!=endpoint() || agent!=gAgentID)return;
+-  self->result(path,answer);
++  self->mBusy=false;
++  if(base!=endpoint() || agent!=gAgentID)return;
++  self->result(path,answer,quiet);
+  });
+ }
+-void LLFloaterAurexaShop::result(const std::string& path,const LLSD& data) {
+- if(data.has("error")){status(data["error"].asString());return;}
+- if(path=="/catalog"){
+-  mCatalog=data;mOwner=LLUUID(data["owner"].asString());refreshList();
+-  status("Direct L$ payments require owner approval. Verify at: "+data["verification_location"].asString());
+- } else if(path=="/verify/exchange"){
+-  if(LLUUID(data["avatar"].asString())!=gAgentID){mToken.clear();status("This code belongs to a different avatar. Use your own kiosk code.");return;}
+-  mToken=data["token"].asString();request("/me");
+- } else if(path=="/me"){
+-  if(LLUUID(data["avatar"].asString())!=gAgentID){mToken.clear();mAccount=LLSD();return;}
+-  mAccount=data;refreshList();status("Owned decorations are marked in the list. Pending payments unlock after owner verification.");
+- } else if(path=="/orders"){
+-  mOrder=data["order"];status("Order "+mOrder["id"].asString()+" — L$"+mOrder["price"].asString()+". Open payment and enter this amount. If already paid, wait for owner approval; do not pay again.");
+- } else if(path=="/equip"){
++void LLFloaterAurexaShop::result(const std::string& path,const LLSD& data,bool quiet) {
++ mNextRefresh=LLFrameTimer::getElapsedSeconds()+15.0;
++ if(data.has("error")) {
++  if(data["http_status"].asInteger()==401 && path!="/verify/exchange"){
++   mToken.clear();mAccount=LLSD();storeField("token",LLSD());refreshList();
++  }
++  status(data["error"].asString());return;
++ }
++ if(path=="/catalog") {
++  if(!data["items"].isArray()){status("Shop returned an invalid catalog. Please try Refresh.");return;}
++  mCatalog=data;refreshList();
++  if(!mToken.empty())request("/me");
++  else status("Browse freely. Buy in-world; touch a vendor for your free Connect Aurexa link.");
++ } else if(path=="/verify/exchange") {
++  if(LLUUID(data["avatar"].asString())!=gAgentID || data["token"].asString().empty()){
++   status("The account link did not match your avatar. Touch the vendor for a fresh link.");return;
++  }
++  mToken=data["token"].asString();storeField("token",mToken);request("/me");
++ } else if(path=="/me") {
++  if(LLUUID(data["avatar"].asString())!=gAgentID || !data["owned"].isArray()){
++   mToken.clear();mAccount=LLSD();storeField("token",LLSD());status("Account response invalid. Reconnect at the vendor.");refreshList();return;
++  }
++  const bool changed=mAccount!=data;mAccount=data;
++  if(changed)refreshList();
++  if(!quiet || changed)status("Account connected. Owned items are ready to equip. Purchases refresh automatically.");
++ } else if(path=="/equip") {
+   profiles.clear();request("/me");
+  }
+ }
+ void LLFloaterAurexaShop::refreshList() {
+- auto* list=getChild<LLScrollListCtrl>("products");const LLSD selected_id=list->getSelectedValue();list->deleteAllItems();
+- for(auto item:llsd::inArray(mCatalog["items"])){
+-  if(!known(item["id"].asString()))continue;bool owned=false;
+-  for(auto value:llsd::inArray(mAccount["owned"]))if(value==item["id"])owned=true;
+-  LLSD row;row["value"]=item["id"];row["columns"][0]["column"]="name";row["columns"][0]["value"]=item["name"].asString()+(owned?" • Owned":" • L$"+item["price"].asString());list->addElement(row);
++ std::vector<LLSD> items;
++ std::string query=getChild<LLLineEditor>("search")->getText();LLStringUtil::toLower(query);
++ for(const auto& item:llsd::inArray(mCatalog["items"])) {
++  const auto id=item["id"].asString();if(!known(id))continue;
++  if(mTab=="owned" && !owns(id))continue;
++  if(mTab=="favorites" && !mFavorites.count(id))continue;
++  std::string name=item["name"].asString();LLStringUtil::toLower(name);
++  if(!query.empty() && name.find(query)==std::string::npos)continue;
++  items.push_back(item);
+  }
+- list->selectByValue(selected_id);
++ const auto sort=getChild<LLComboBox>("sort")->getValue().asString();
++ if(sort!="featured")std::stable_sort(items.begin(),items.end(),[sort](const LLSD& a,const LLSD& b){
++  if(sort=="price")return a["price"].asInteger()<b["price"].asInteger();
++  return a["name"].asString()<b["name"].asString();
++ });
++ const int pages=std::max(1,(int(items.size())+7)/8);mPage=std::max(0,std::min(mPage,pages-1));
++ mVisible.clear();for(int i=mPage*8;i<std::min(int(items.size()),mPage*8+8);++i)mVisible.push_back(items[i]);
++ if(mSelected.empty() && !mVisible.empty())mSelected=mVisible[0]["id"].asString();
++ for(int i=0;i<8;++i){
++  const auto n=std::to_string(i);const bool present=i<int(mVisible.size());
++  getChild<LLPanel>("card_"+n)->setVisible(present);if(!present)continue;
++  const auto item=mVisible[i];const auto id=item["id"].asString();
++  getChild<LLTextBox>("name_"+n)->setText(item["name"].asString());
++  getChild<LLTextBox>("price_"+n)->setText(owns(id)?"Owned":"L$"+item["price"].asString()+" / In-world vendor");
++  getChild<LLButton>("choose_"+n)->setToggleState(id==mSelected);
++ }
++ getChild<LLTextBox>("empty")->setVisible(items.empty());
++ getChild<LLTextBox>("empty")->setText(std::string(mTab=="owned" && mToken.empty()?"Touch a vendor and click Connect Aurexa to view your purchases.":"No matching decorations. Try Browse or clear your search."));
++ getChild<LLTextBox>("page")->setText(std::to_string(mPage+1)+" / "+std::to_string(pages));
++ getChild<LLButton>("previous")->setEnabled(mPage>0);getChild<LLButton>("next")->setEnabled(mPage+1<pages);
++ for(const std::string tab:{"featured","browse","owned","favorites"})getChild<LLButton>(tab)->setToggleState(tab==mTab);
++ const auto item=selected();
++ getChild<LLTextBox>("selection")->setText(item.isUndefined()?"Choose a decoration":item["name"].asString());
++ getChild<LLTextBox>("description")->setText(item["description"].asString());
++ getChild<LLButton>("favorite")->setLabel(mFavorites.count(mSelected)?"Unfavorite":"Favorite");
++ mLastFrame=-1;
+ }
+ void LLFloaterAurexaShop::draw() {
+- const bool ready=mAgent==gAgentID && !mBusy && !mToken.empty() && !mOwner.isNull();
+- for(const char* name:{"order","equip","remove_banner","remove_border"})getChild<LLButton>(name)->setEnabled(ready);
+- getChild<LLButton>("pay")->setEnabled(ready && !mOrder.isUndefined());
+- LLFloater::draw();auto item=selected();const std::string id=item["id"].asString();
+- if(known(id))art(id,relative(getChild<LLView>(item["kind"].asString()=="banner"?"banner_preview":"border_preview"),this));
++ if(!mBusy && !mPendingCode.empty()){
++  LLSD data;data["code"]=mPendingCode;data["avatar"]=gAgentID.asString();mPendingCode.clear();request("/verify/exchange",data);
++ } else if(!mBusy && !mToken.empty() && LLFrameTimer::getElapsedSeconds()>=mNextRefresh)request("/me",LLSD(),true);
++ const bool ready=mAgent==gAgentID && !mBusy && !mToken.empty();
++ const auto chosen=selected();
++ const bool equipped=!mSelected.empty() && mAccount["equipped"][chosen["kind"].asString()].asString()==mSelected;
++ getChild<LLButton>("equip")->setLabel(equipped?"Equipped":"Equip");
++ getChild<LLButton>("equip")->setEnabled(ready && owns(mSelected) && !equipped);
++ for(const char* name:{"remove_banner","remove_border"})getChild<LLButton>(name)->setEnabled(ready);
++ getChild<LLButton>("refresh")->setEnabled(!mBusy);
++ getChild<LLButton>("favorite")->setEnabled(!mSelected.empty());
++ getChild<LLTextBox>("account")->setText(std::string(mToken.empty()?"Browse / Not connected":"Account connected"));
++ const int frame=gSavedSettings.getBOOL("AurexaReducedMotion")?0:int(LLFrameTimer::getElapsedSeconds()*8.0)%12;
++ if(frame!=mLastFrame){
++  mLastFrame=frame;
++  for(int i=0;i<int(mVisible.size());++i){
++   const auto id=mVisible[i]["id"].asString();auto* icon=getChild<LLIconCtrl>("art_"+std::to_string(i));
++   icon->setValue("AurexaDecor_"+id+"_"+std::to_string(frame));
++   getChild<LLIconCtrl>("portrait_"+std::to_string(i))->setVisible(mVisible[i]["kind"].asString()=="border");
++   const bool banner=mVisible[i]["kind"].asString()=="banner";
++   icon->setRect(banner?LLRect(12,182,236,106):LLRect(64,196,184,76));
++  }
++ }
++ LLFloater::draw();
+ }
+diff --git a/indra/newview/llaurexashop.h b/indra/newview/llaurexashop.h
+index 16291f7..08d5c53 100644
+--- a/indra/newview/llaurexashop.h
++++ b/indra/newview/llaurexashop.h
+@@ -2,6 +2,8 @@
+ #pragma once
+ #include "llfloater.h"
+ #include "lluuid.h"
++#include <set>
++#include <vector>
+ namespace AurexaShop {
+ void drawProfile(const LLUUID& avatar, LLView* panel, LLView* banner, LLView* picture);
+ }
+@@ -11,13 +13,20 @@ public:
+  bool postBuild() override;
+  void onOpen(const LLSD& key) override;
+  void draw() override;
++ void connectCode(const std::string& code);
+ private:
+- void request(const std::string& path, const LLSD& data=LLSD());
+- void result(const std::string& path,const LLSD& data);
++ void request(const std::string& path, const LLSD& data=LLSD(),bool quiet=false);
++ void result(const std::string& path,const LLSD& data,bool quiet=false);
+  void refreshList();
+  void status(const std::string& text);
+  LLSD selected() const;
+- LLSD mCatalog,mAccount,mOrder;
++ bool owns(const std::string& id) const;
++ LLSD mCatalog,mAccount;
++ std::vector<LLSD> mVisible;
++ std::set<std::string> mFavorites;
++ std::string mSelected,mPendingCode,mTab="featured";
++ int mPage=0,mLastFrame=-1;
++ F64 mNextRefresh=0;
+  LLUUID mOwner,mAgent;
+  std::string mToken,mEndpoint;
+  bool mBusy=false;
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_shop.xml b/indra/newview/skins/default/xui/en/floater_aurexa_shop.xml
+index fb00fb7..ee2a7cc 100644
+--- a/indra/newview/skins/default/xui/en/floater_aurexa_shop.xml
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_shop.xml
+@@ -1,24 +1,88 @@
+ <?xml version='1.0' encoding='utf-8'?>
+-<floater name="aurexa_shop" title="Aurexa / Decoration Shop" width="900" height="700" can_resize="false" save_rect="true" layout="topleft" header_height="25">
+-  <text name="heading" left="24" top="44" width="820" height="32" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font="SansSerifHuge">A little more you.</text>
+-  <text name="intro" left="24" top="82" width="840" height="38" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Animated banners and photo borders. Preview freely; purchases require owner verification. Visible to Aurexa users.</text>
+-  <scroll_list name="products" left="24" top="132" width="340" height="310" layout="topleft" follows="left|top" draw_heading="true" multi_select="false">
+-    <column name="name" label="Decorations / ownership / price" width="330" />
+-  </scroll_list>
+-  <panel name="banner_preview" left="390" top="132" width="480" height="160" layout="topleft" follows="left|top" mouse_opaque="false" background_visible="false" />
+-  <icon name="border_preview" left="570" top="310" width="128" height="128" layout="topleft" follows="left|top" mouse_opaque="false" image_name="Generic_Person_Large" />
+-  <text name="preview_hint" left="390" top="452" width="480" height="24" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Select a decoration for its animated preview.</text>
+-  <button name="order" left="24" top="452" width="158" height="32" layout="topleft" follows="left|top" label="Create order" draw_focus_border="true" />
+-  <button name="pay" left="196" top="452" width="168" height="32" layout="topleft" follows="left|top" label="Open L$ payment" draw_focus_border="true" />
+-  <button name="equip" left="390" top="486" width="152" height="32" layout="topleft" follows="left|top" label="Equip selected" draw_focus_border="true" />
+-  <button name="remove_banner" left="554" top="486" width="152" height="32" layout="topleft" follows="left|top" label="Remove banner" draw_focus_border="true" />
+-  <button name="remove_border" left="718" top="486" width="152" height="32" layout="topleft" follows="left|top" label="Remove border" draw_focus_border="true" />
+-  <button name="refresh" left="24" top="494" width="340" height="32" layout="topleft" follows="left|top" label="Refresh ownership" draw_focus_border="true" />
+-  <text name="status" left="24" top="540" width="846" height="70" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Connect to your shop to begin.</text>
+-  <line_editor name="server" left="24" top="616" width="470" height="28" layout="topleft" follows="left|top" label="Owner-provided HTTPS shop URL" max_length="256" />
+-  <button name="connect" left="506" top="614" width="112" height="32" layout="topleft" follows="left|top" label="Connect" draw_focus_border="true" />
+-  <line_editor name="code" left="24" top="656" width="470" height="28" layout="topleft" follows="left|top" label="Private 5-minute kiosk code (not your SL password)" is_password="true" max_length="128" />
+-  <button name="verify" left="506" top="654" width="112" height="32" layout="topleft" follows="left|top" label="Verify avatar" draw_focus_border="true" />
+-  <check_box name="show_decor" left="636" top="618" width="240" height="24" layout="topleft" follows="left|top" label="Show profile decorations" control_name="AurexaProfileDecorations" />
+-  <check_box name="reduce_motion" left="636" top="656" width="240" height="24" layout="topleft" follows="left|top" label="Reduce motion" control_name="AurexaReducedMotion" />
++<floater name="aurexa_shop" title="Aurexa / Shop" width="1080" height="810" can_resize="false" save_rect="true" layout="topleft" header_height="25">
++  <text name="heading" left="24" top="40" width="400" height="34" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font="SansSerifHuge">Make your profile yours.</text>
++  <text name="account" left="730" top="44" width="320" height="24" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Browse / Not connected</text>
++  <button name="featured" left="24" top="88" width="120" height="32" layout="topleft" follows="left|top" label="Featured" draw_focus_border="true" />
++  <button name="browse" left="154" top="88" width="120" height="32" layout="topleft" follows="left|top" label="Browse" draw_focus_border="true" />
++  <button name="owned" left="284" top="88" width="120" height="32" layout="topleft" follows="left|top" label="Owned" draw_focus_border="true" />
++  <button name="favorites" left="414" top="88" width="120" height="32" layout="topleft" follows="left|top" label="Favorites" draw_focus_border="true" />
++  <line_editor name="search" left="570" top="88" width="270" height="32" layout="topleft" follows="left|top" label="Search decorations" max_length="128" />
++  <combo_box name="sort" left="852" top="88" width="204" height="32" layout="topleft" follows="left|top">
++    <combo_box.item label="Featured" value="featured" />
++    <combo_box.item label="Name A-Z" value="name" />
++    <combo_box.item label="Price low-high" value="price" />
++  </combo_box>
++  <text name="collection_heading" left="24" top="136" width="650" height="26" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font="SansSerifLarge">Find your style</text>
++  <text name="collection_hint" left="24" top="166" width="730" height="24" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Animated banners and borders / Preview here, purchase in-world</text>
++  <panel name="card_0" left="24" top="202" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
++    <button name="choose_0" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select this decoration to equip, favorite, or visit its vendor" draw_focus_border="true" />
++    <icon name="portrait_0" left="88" top="46" width="72" height="72" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <icon name="art_0" left="12" top="24" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <text name="name_0" left="12" top="160" width="224" height="24" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifMedium" word_wrap="true" />
++    <text name="price_0" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
++  </panel>
++  <panel name="card_1" left="284" top="202" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
++    <button name="choose_1" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select this decoration to equip, favorite, or visit its vendor" draw_focus_border="true" />
++    <icon name="portrait_1" left="88" top="46" width="72" height="72" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <icon name="art_1" left="12" top="24" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <text name="name_1" left="12" top="160" width="224" height="24" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifMedium" word_wrap="true" />
++    <text name="price_1" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
++  </panel>
++  <panel name="card_2" left="544" top="202" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
++    <button name="choose_2" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select this decoration to equip, favorite, or visit its vendor" draw_focus_border="true" />
++    <icon name="portrait_2" left="88" top="46" width="72" height="72" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <icon name="art_2" left="12" top="24" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <text name="name_2" left="12" top="160" width="224" height="24" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifMedium" word_wrap="true" />
++    <text name="price_2" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
++  </panel>
++  <panel name="card_3" left="804" top="202" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
++    <button name="choose_3" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select this decoration to equip, favorite, or visit its vendor" draw_focus_border="true" />
++    <icon name="portrait_3" left="88" top="46" width="72" height="72" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <icon name="art_3" left="12" top="24" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <text name="name_3" left="12" top="160" width="224" height="24" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifMedium" word_wrap="true" />
++    <text name="price_3" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
++  </panel>
++  <panel name="card_4" left="24" top="432" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
++    <button name="choose_4" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select this decoration to equip, favorite, or visit its vendor" draw_focus_border="true" />
++    <icon name="portrait_4" left="88" top="46" width="72" height="72" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <icon name="art_4" left="12" top="24" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <text name="name_4" left="12" top="160" width="224" height="24" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifMedium" word_wrap="true" />
++    <text name="price_4" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
++  </panel>
++  <panel name="card_5" left="284" top="432" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
++    <button name="choose_5" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select this decoration to equip, favorite, or visit its vendor" draw_focus_border="true" />
++    <icon name="portrait_5" left="88" top="46" width="72" height="72" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <icon name="art_5" left="12" top="24" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <text name="name_5" left="12" top="160" width="224" height="24" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifMedium" word_wrap="true" />
++    <text name="price_5" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
++  </panel>
++  <panel name="card_6" left="544" top="432" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
++    <button name="choose_6" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select this decoration to equip, favorite, or visit its vendor" draw_focus_border="true" />
++    <icon name="portrait_6" left="88" top="46" width="72" height="72" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <icon name="art_6" left="12" top="24" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <text name="name_6" left="12" top="160" width="224" height="24" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifMedium" word_wrap="true" />
++    <text name="price_6" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
++  </panel>
++  <panel name="card_7" left="804" top="432" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
++    <button name="choose_7" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select this decoration to equip, favorite, or visit its vendor" draw_focus_border="true" />
++    <icon name="portrait_7" left="88" top="46" width="72" height="72" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <icon name="art_7" left="12" top="24" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" />
++    <text name="name_7" left="12" top="160" width="224" height="24" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifMedium" word_wrap="true" />
++    <text name="price_7" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
++  </panel>
++  <text name="empty" left="24" top="290" width="1000" height="60" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font="SansSerifLarge">Loading decorations...</text>
++  <button name="previous" left="856" top="672" width="56" height="28" layout="topleft" follows="left|top" label="&lt;" draw_focus_border="true" />
++  <text name="page" left="920" top="676" width="70" height="24" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">1 / 1</text>
++  <button name="next" left="1000" top="672" width="56" height="28" layout="topleft" follows="left|top" label="&gt;" draw_focus_border="true" />
++  <text name="selection" left="24" top="670" width="550" height="25" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font="SansSerifLarge">Choose a decoration</text>
++  <text name="description" left="24" top="704" width="1000" height="22" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" />
++  <button name="visit" left="24" top="732" width="166" height="32" layout="topleft" follows="left|top" label="Visit vendor" draw_focus_border="true" />
++  <button name="equip" left="200" top="732" width="120" height="32" layout="topleft" follows="left|top" label="Equip" draw_focus_border="true" />
++  <button name="favorite" left="330" top="732" width="120" height="32" layout="topleft" follows="left|top" label="Favorite" draw_focus_border="true" />
++  <button name="remove_banner" left="460" top="732" width="146" height="32" layout="topleft" follows="left|top" label="Remove banner" draw_focus_border="true" />
++  <button name="remove_border" left="616" top="732" width="146" height="32" layout="topleft" follows="left|top" label="Remove border" draw_focus_border="true" />
++  <button name="refresh" left="772" top="732" width="110" height="32" layout="topleft" follows="left|top" label="Refresh" draw_focus_border="true" />
++  <check_box name="reduce_motion" left="892" top="736" width="170" height="24" layout="topleft" follows="left|top" label="Reduce motion" control_name="AurexaReducedMotion" />
++  <text name="status" left="24" top="772" width="1032" height="32" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Loading shop...</text>
++  <check_box name="show_decor" left="800" top="166" width="256" height="24" layout="topleft" label="Show profile decorations" control_name="AurexaProfileDecorations" />
+ </floater>
+\ No newline at end of file

@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_help" title="Welcome to Aelo" width="480" height="610" can_resize="false" save_rect="true" reuse_instance="true" single_instance="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <text name="progress" left="24" top="44" width="432" height="20" layout="topleft" follows="left|top" font="SansSerifSmall" text_color="AurexaText" word_wrap="true" font_shadow="none" />
+  <combo_box name="section" left="24" top="76" width="432" height="30" layout="topleft" follows="left|top" tool_tip="Jump to a guide section">
+    <combo_box.item label="Basics - start here" value="0" />
+    <combo_box.item label="Dressing and inventory" value="3" />
+    <combo_box.item label="Avatar setup - optional" value="8" />
+  </combo_box>
+  <text name="lesson_title" left="24" top="126" width="432" height="56" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="AurexaText" word_wrap="true" font_shadow="none" />
+  <text name="lesson_body" left="24" top="192" width="432" height="214" layout="topleft" follows="left|top" font="SansSerif" text_color="AurexaText" word_wrap="true" font_shadow="none" />
+  <text name="status" left="24" top="412" width="432" height="34" layout="topleft" follows="left|top" font="SansSerifSmall" text_color="AurexaText" word_wrap="true" font_shadow="none" />
+  <button name="open_tool" left="24" top="452" width="432" height="32" layout="topleft" follows="left|top" label="Open tool" label_shadow="false" draw_focus_border="true" />
+  <button name="stores" left="24" top="494" width="210" height="30" layout="topleft" follows="left|top" label="Browse stores" label_shadow="false" draw_focus_border="true" />
+  <button name="skip_avatar" left="246" top="494" width="210" height="30" layout="topleft" follows="left|top" label="I already have an avatar" label_shadow="false" draw_focus_border="true" />
+  <check_box name="help_enabled" left="24" top="534" width="432" height="24" layout="topleft" follows="left|top" control_name="AurexaBeginnerHelp" label="Extra hover explanations">
+    <check_box.label_text left="20" text_color="AurexaText" />
+  </check_box>
+  <button name="pause" left="24" top="572" width="130" height="30" layout="topleft" follows="left|top" label="Maybe later" label_shadow="false" draw_focus_border="true" />
+  <button name="previous" left="162" top="572" width="140" height="30" layout="topleft" follows="left|top" label="Back" label_shadow="false" draw_focus_border="true" />
+  <button name="next" left="310" top="572" width="146" height="30" layout="topleft" follows="left|top" label="Next" label_shadow="false" draw_focus_border="true" />
+</floater>

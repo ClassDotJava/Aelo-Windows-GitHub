@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<panel name="roleplay_preferences" width="500" height="440" layout="topleft">
+  <check_box name="rp_enabled" left="16" top="18" width="460" height="28" layout="topleft" follows="left|top" label="Enable Roleplay Mode" control_name="AurexaRPEnabled" />
+  <text name="rp_help" left="16" top="54" width="460" height="76" layout="topleft" follows="left|top" word_wrap="true" text_color="AurexaText">A local survival HUD, assigned home interactions and an optional wardrobe lock. Switching off restores the previous viewer layout and preserves your stats.</text>
+  <check_box name="rp_away" left="16" top="140" width="460" height="28" layout="topleft" follows="left|top" label="Pause needs while away" control_name="AurexaRPPauseAway" />
+  <check_box name="rp_lock" left="16" top="174" width="460" height="28" layout="topleft" follows="left|top" label="Require wardrobe for outfit changes" control_name="AurexaRPWardrobeLock" />
+  <button name="rp_options" left="16" top="218" width="365" height="32" layout="topleft" follows="left|top" label="Roleplay settings, objects and food…">
+    <button.commit_callback function="Floater.Show" parameter="aurexa_roleplay" />
+  </button>
+</panel>

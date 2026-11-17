@@ -1,0 +1,22 @@
+--- a/indra/newview/llaurexashop.cpp
++++ b/indra/newview/llaurexashop.cpp
+@@ -153,11 +153,14 @@
+  auto image=artwork(item);
+  const auto uploaded=remoteArt.find(item);
+  if(image && uploaded!=remoteArt.end()) {
+-  const auto kind=uploaded->second.item["kind"].asString();
+-  if(kind=="frame"||kind=="border") {
+-   const F32 corner=kind=="border"?.15f:.22f;
+-   image->setScaleRegion(LLRectf(corner,1.f-corner,1.f-corner,corner));
+-  }
++  // Uploaded art is a 4x4 animation atlas, not a standalone nine-slice texture.
++  // Draw exactly one cell inside the destination. Whole-atlas corner sizes
++  // otherwise exceed small avatar borders and create inverted/stretched strips.
++  const LLColor4 tint(1.f,1.f,1.f,opacity);
++  const auto uv=cover ? AurexaProfileDraw::clippedCover(image->getClipRegion(),
++    image->getWidth(),image->getHeight(),rect.getWidth(),rect.getHeight()) : image->getClipRegion();
++  AurexaProfileDraw::rounded(rect,cover?14.f:0.f,tint,tint,image->getImage(),uv);
++  return;
+  }
+  if(image) {
+   const LLColor4 tint(1.f,1.f,1.f,opacity);

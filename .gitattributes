@@ -1,0 +1,16 @@
+# Historical patch checksums depend on their exact delivered bytes.
+* text=auto
+*.patch -text
+*.command text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.png binary
+*.jpg binary
+*.gif binary
+*.wav binary
+*.icns binary
+*.ico binary
+*.cur binary
+*.ttf binary
+*.otf binary

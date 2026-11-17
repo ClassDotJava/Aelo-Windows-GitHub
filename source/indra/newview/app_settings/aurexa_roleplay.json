@@ -1,0 +1,253 @@
+{
+  "version": 1,
+  "tick_seconds": 1,
+  "save_seconds": 30,
+  "warning": 30,
+  "critical": 10,
+  "rates": {
+    "food_decay": 0.002777777777777778,
+    "hygiene_decay": 0.0022222222222222222,
+    "sanity_decay": 0.0005555555555555556,
+    "stress_decay": 0.0022222222222222222,
+    "health_loss": 0.03,
+    "health_regen": 0.005,
+    "sanity_regen": 0.0002,
+    "drink_decay": 0.0033,
+    "energy_decay": 0.0018,
+    "sanity_penalty": 0.75,
+    "warning_health_loss": 0.006,
+    "max_health_loss": 0.11
+  },
+  "interaction_seconds": 12,
+  "bed_zone_recovery": 3,
+  "interaction_radius": 3,
+  "wardrobe_radius": 3,
+  "fallback_radius": 12,
+  "food_signal_seconds": 8,
+  "food_cooldown": 180,
+  "food_keywords": [
+    "pizza",
+    "burger",
+    "coffee",
+    "cake",
+    "sushi",
+    "drink",
+    "soda",
+    "wine",
+    "taco",
+    "sandwich",
+    "fruit",
+    "water",
+    "tea"
+  ],
+  "food_signals": [
+    "you eat",
+    "you ate",
+    "you are eating",
+    "takes a bite",
+    "take a bite",
+    "you drink",
+    "you drank",
+    "takes a sip",
+    "take a sip",
+    "consumed",
+    "is eating",
+    "is drinking"
+  ],
+  "accessory_keywords": [
+    "ring",
+    "earring",
+    "necklace",
+    "bracelet",
+    "jewelry",
+    "piercing"
+  ],
+  "objects": {
+    "Shower": [
+      0,
+      0,
+      0.15,
+      0.005
+    ],
+    "Bed": [
+      0.035,
+      0,
+      0,
+      0.035
+    ],
+    "TV": [
+      0,
+      0,
+      0,
+      0.04
+    ],
+    "Toilet/Bath": [
+      0,
+      0,
+      0.1,
+      0
+    ],
+    "Fridge/Kitchen": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "Wardrobe": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "Other": [
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "food_defaults": [
+    {
+      "keyword": "pizza",
+      "food": 15,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": false,
+      "animation": ""
+    },
+    {
+      "keyword": "burger",
+      "food": 15,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": false,
+      "animation": ""
+    },
+    {
+      "keyword": "coffee",
+      "food": 5,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": true,
+      "animation": ""
+    },
+    {
+      "keyword": "cake",
+      "food": 15,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": false,
+      "animation": ""
+    },
+    {
+      "keyword": "sushi",
+      "food": 15,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": false,
+      "animation": ""
+    },
+    {
+      "keyword": "drink",
+      "food": 15,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": true,
+      "animation": ""
+    },
+    {
+      "keyword": "soda",
+      "food": 15,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": true,
+      "animation": ""
+    },
+    {
+      "keyword": "wine",
+      "food": 5,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": true,
+      "animation": ""
+    },
+    {
+      "keyword": "taco",
+      "food": 15,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": false,
+      "animation": ""
+    },
+    {
+      "keyword": "sandwich",
+      "food": 15,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": false,
+      "animation": ""
+    },
+    {
+      "keyword": "fruit",
+      "food": 15,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": false,
+      "animation": ""
+    },
+    {
+      "keyword": "water",
+      "food": 5,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": true,
+      "animation": ""
+    },
+    {
+      "keyword": "tea",
+      "food": 5,
+      "health": 0,
+      "sanity": 2,
+      "cooldown": 180,
+      "item": "",
+      "drink": true,
+      "animation": ""
+    }
+  ],
+  "tv_seated_bonus": 1.35,
+  "kitchen_bonus": 1.5,
+  "presets": {
+    "casual": 0.5,
+    "standard": 1,
+    "hardcore": 1.75
+  },
+  "comfort": 65,
+  "offline_max_seconds": 7200,
+  "collapse_seconds": 90,
+  "collapse_recovery": 15,
+  "collapse_requires_rest": false
+}

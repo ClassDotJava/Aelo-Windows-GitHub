@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='utf-8'?>
+<panel name="aelo_creator_mesh" width="936" height="700" layout="topleft" background_visible="false">
+  <text name="heading" left="16" top="8" width="904" height="30" layout="topleft" font="SansSerifLarge" text_color="AurexaText">Bulk mesh · prepare, review, upload</text>
+  <text name="intro" left="16" top="46" width="904" height="42" layout="topleft" text_color="AurexaMuted" word_wrap="true">Drop local .dae files or a folder here, or choose files. Up to 50 files / 256 MB. Bars show preparation, quote and receipt stages; each grid charge requires confirmation.</text>
+  <progress_bar name="batch_progress" left="16" top="96" width="904" height="8" layout="topleft" />
+  <tab_container name="queue_pages" left="8" top="118" width="920" height="422" layout="topleft" tab_position="top" follows="all">
+    <panel name="queue_tab" label="Queue and settings" width="900" height="390" layout="topleft">
+      <scroll_container name="body_scroll" left="0" top="0" width="900" height="390" layout="topleft" opaque="false" follows="all">
+        <panel name="body" width="880" height="1160" layout="topleft" background_visible="false">
+          <button name="add" left="16" top="12" width="144" height="32" layout="topleft" label="Add files…" />
+          <button name="review" left="172" top="12" width="158" height="32" layout="topleft" label="Review selected…" />
+          <button name="remove" left="342" top="12" width="125" height="32" layout="topleft" label="Remove row" />
+          <button name="retry" left="479" top="12" width="170" height="32" layout="topleft" label="Retry failed preflight" />
+          <button name="select_ready" left="661" top="12" width="187" height="32" layout="topleft" label="Select quoted files only" />
+          <scroll_list name="files" left="16" top="64" width="832" height="260" layout="topleft" draw_heading="true" multi_select="false">
+            <scroll_list.columns name="include" label="Use" width="38" />
+            <scroll_list.columns name="file" label="Mesh file" width="190" />
+            <scroll_list.columns name="state" label="State" width="145" />
+            <scroll_list.columns name="price" label="Grid fee" width="90" />
+            <scroll_list.columns name="detail" label="Validation / result" width="409" />
+          </scroll_list>
+          <panel name="cards_host" left="16" top="348" width="832" height="280" layout="topleft" background_visible="false" />
+          <text name="common_heading" left="16" top="646" width="832" height="28" layout="topleft" font="SansSerifBold" text_color="AurexaText">COMMON SETTINGS · Review opens each model’s native LOD and physics controls</text>
+          <check_box name="textures" left="16" top="690" width="408" height="28" layout="topleft" label="Upload textures" initial_value="true" />
+          <check_box name="skin" left="440" top="690" width="408" height="28" layout="topleft" label="Upload skin weights" initial_value="false" />
+          <check_box name="joints" left="16" top="734" width="408" height="28" layout="topleft" label="Include joint positions" initial_value="false" />
+          <check_box name="lock_scale" left="440" top="734" width="408" height="28" layout="topleft" label="Lock joint override scale" initial_value="false" />
+          <spinner name="scale" left="16" top="778" width="408" height="28" layout="topleft" label="Import scale" label_width="190" initial_value="1" min_val=".01" max_val="100" increment=".01" decimal_digits="2" />
+          <button name="apply_common" left="440" top="778" width="408" height="30" layout="topleft" label="Apply settings to checked files" />
+          <text name="naming_label" left="16" top="828" width="408" height="24" layout="topleft" text_color="AurexaText">Optional names: {name} keeps the file stem; {n} adds a number</text>
+          <line_editor name="name_pattern" left="440" top="822" width="408" height="30" layout="topleft" text="{name}" max_length="96" />
+          <text name="destination" left="16" top="876" width="832" height="32" layout="topleft" text_color="AurexaText">Destination: Objects</text>
+          <button name="use_folder" left="16" top="924" width="408" height="30" layout="topleft" label="Use selected inventory folder" />
+          <button name="open_inventory" left="440" top="924" width="408" height="30" layout="topleft" label="Open Inventory to choose a folder…" />
+          <button name="checked_retry" left="16" top="980" width="832" height="32" layout="topleft" label="I checked an uncertain result · allow a new preparation…" />
+          <text name="queue_help" left="16" top="1032" width="832" height="104" layout="topleft" word_wrap="true" text_color="AurexaMuted">Review validates triangle/LOD, textures, naming and physics using the native uploader. Quotes expire after five minutes. Pause/cancel waits for a submitted upload’s result. Uncertain payment results never retry automatically. Export Results for a report.</text>
+        </panel>
+      </scroll_container>
+    </panel>
+    <panel name="results_tab" label="Results" width="900" height="390" layout="topleft">
+      <button name="retry_failed" left="16" top="12" width="408" height="32" layout="topleft" label="Prepare failed items only" />
+      <button name="export_report" left="440" top="12" width="408" height="32" layout="topleft" label="Export results report…" />
+      <text_editor name="results" left="16" top="60" width="832" height="312" layout="topleft" read_only="true" follows="all" word_wrap="true" />
+    </panel>
+  </tab_container>
+  <text name="summary" left="16" top="554" width="768" height="42" layout="topleft" word_wrap="true" text_color="AurexaText">No files yet.</text>
+  <button name="buy_linden" left="800" top="558" width="120" height="30" layout="topleft" label="Buy L$…" />
+  <button name="prepare" left="16" top="606" width="174" height="32" layout="topleft" label="Prepare / quote" />
+  <button name="upload" left="198" top="606" width="174" height="32" layout="topleft" label="Upload selected…" />
+  <button name="pause" left="380" top="606" width="174" height="32" layout="topleft" label="Pause" />
+  <button name="resume" left="562" top="606" width="174" height="32" layout="topleft" label="Resume" />
+  <button name="cancel" left="744" top="606" width="174" height="32" layout="topleft" label="Cancel remaining" />
+  <text name="status" left="16" top="648" width="904" height="42" layout="topleft" word_wrap="true" text_color="AurexaText">Add files to begin. Nothing uploads before your confirmation.</text>
+</panel>

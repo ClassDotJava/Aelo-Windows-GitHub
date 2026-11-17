@@ -1,0 +1,70 @@
+<floater name="aurexa_sparkles" title="Aelo • Legacy reflections" width="600" height="760" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <tab_container name="sparkle_tabs" left="12" top="35" width="576" height="667" layout="topleft" follows="all" tab_position="top">
+    <panel name="legacy_reflections" label="Legacy reflections" width="568" height="640" layout="topleft">
+      <text name="legacy_heading" left="20" top="22" width="528" height="32" font="SansSerifLarge" text_color="AurexaText">Your jewelry. Its existing materials.</text>
+      <text name="legacy_intro" left="20" top="68" width="528" height="48" word_wrap="true" text_color="AurexaText">Restore reflections and strengthen existing colored specular on glossy legacy materials. Works automatically on worn jewelry and objects around you. No face selection or material editing.</text>
+      <text name="legacy_shader_status" left="20" top="122" width="528" height="24" text_color="AurexaText">Checking glint shader...</text>
+      <check_box name="legacy_enable" left="20" top="152" width="528" height="28" label="Use legacy reflections (experimental)" control_name="AurexaLegacyReflections" tool_tip="Switch off for the standard PBR-era legacy material response. PBR materials keep their current rendering." />
+      <slider name="legacy_strength" left="20" top="202" width="528" height="28" label="Response blend" label_width="185" control_name="AurexaLegacyReflectionStrength" min_val="0" max_val="1" increment="0.05" decimal_digits="2" show_text="true" tool_tip="0 is the standard reflection response; 1 is the full compatibility response for eligible materials." />
+      <slider name="legacy_recovery" left="20" top="242" width="528" height="28" label="Specular recovery" label_width="185" control_name="AurexaLegacySpecularRecovery" min_val="0" max_val="3" increment="0.1" decimal_digits="1" show_text="true" tool_tip="Additional existing directional highlights. 0 disables gain; 1 adds one copy. No global exposure change." />
+      <check_box name="legacy_facets" left="20" top="278" width="528" height="24" label="Facet glints (colored legacy materials)" control_name="AurexaLegacyFacetGlints" tool_tip="Narrow sun/moon flashes using existing normals and colored specular. Off restores the 0.57 response." />
+      <slider name="legacy_facet_strength" left="20" top="308" width="528" height="28" label="Glint strength" label_width="185" control_name="AurexaLegacyFacetStrength" min_val="0" max_val="4" increment="0.1" decimal_digits="1" show_text="true" />
+      <slider name="legacy_facet_width" left="20" top="342" width="528" height="28" label="Glint width" label_width="185" control_name="AurexaLegacyFacetWidth" min_val="0.01" max_val="0.12" increment="0.005" decimal_digits="3" show_text="true" tool_tip="Smaller gives sharper, rarer flashes; larger gives wider flashes. Default 0.040." />
+      <combo_box name="legacy_diagnostic" left="20" top="380" width="528" height="28" control_name="AurexaLegacyReflectionDebug">
+        <combo_box.item label="Normal appearance" value="0" />
+        <combo_box.item label="Check: affected materials turn green" value="1" />
+        <combo_box.item label="Check: material specular color" value="2" />
+        <combo_box.item label="Check: recovered directional highlights" value="3" />
+        <combo_box.item label="Check: facet glints only" value="4" />
+      </combo_box>
+      <text name="legacy_how" left="20" top="420" width="528" height="60" word_wrap="true" text_color="AurexaMuted">Start with recovery 0, glint strength 1 and width 0.040. Slowly orbit in direct sun or moonlight. Mesh normals work without a normal map. Use Facet glints only to isolate the flashes.</text>
+      <text name="legacy_scope" left="20" top="490" width="528" height="62" word_wrap="true" text_color="AurexaMuted">Glints target high-gloss colored legacy specular, not white silver. PBR and fullbright are excluded. Other glossy colored materials can qualify. Shadows suppress flashes; distant unresolved facets fade.</text>
+      <text name="legacy_note" left="20" top="565" width="528" height="54" word_wrap="true" text_color="AurexaMuted">Local experimental effect, not an exact old-renderer restoration. No material edits. Turn Facet glints off to return to the 0.57 lighting response.</text>
+    </panel>
+    <panel name="gem_lighting" label="Manual effect" width="568" height="640" layout="topleft">
+      <text name="gem_intro" left="20" top="16" width="528" height="48" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Add crisp, view-dependent lighting to chosen legacy gem materials before tone mapping. This is a local effect; other viewers do not receive your settings.</text>
+      <check_box name="gem_enable" left="20" top="72" width="528" height="28" layout="topleft" follows="left|top" label="Enable selected gem lighting" control_name="AurexaGemEnabled" />
+      <text name="gem_steps" left="20" top="110" width="528" height="64" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">1. Right-click jewelry &gt; Edit &gt; Select Face. Select only gem faces.
+2. Click Use selected gem materials, then enable the effect above.
+3. Use the green diagnostic to check which surfaces match.</text>
+      <button name="gem_add" left="20" top="184" width="302" height="28" layout="topleft" follows="left|top" label="Use selected gem materials" />
+      <button name="gem_remove" left="332" top="184" width="216" height="28" layout="topleft" follows="left|top" label="Remove selected" />
+      <text name="gem_feedback" left="20" top="220" width="528" height="48" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Requires a legacy normal map + specular map and nonzero gloss. PBR and fullbright faces are excluded.</text>
+      <text name="gem_status" left="20" top="271" width="528" height="22" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">No registered materials</text>
+      <slider name="gem_strength" left="20" top="310" width="528" height="28" layout="topleft" follows="left|top" label="Sharp glints" label_width="185" control_name="AurexaGemStrength" min_val="0" max_val="4" increment=".05" decimal_digits="2" show_text="true" />
+      <slider name="gem_specular" left="20" top="348" width="528" height="28" layout="topleft" follows="left|top" label="Colored reflections" label_width="185" control_name="AurexaGemSpecular" min_val="0" max_val="2" increment=".05" decimal_digits="2" show_text="true" />
+      <slider name="gem_fire" left="20" top="386" width="528" height="28" layout="topleft" follows="left|top" label="Artistic color fire" label_width="185" control_name="AurexaGemFire" min_val="0" max_val="1" increment=".05" decimal_digits="2" show_text="true" />
+      <slider name="gem_width" left="20" top="424" width="528" height="28" layout="topleft" follows="left|top" label="Glint width" label_width="185" control_name="AurexaGemWidth" min_val=".002" max_val=".04" increment=".002" decimal_digits="3" show_text="true" />
+      <combo_box name="gem_debug" left="20" top="468" width="528" height="28" layout="topleft" follows="left|top" control_name="AurexaGemDebug">
+        <combo_box.item label="Normal rendering" value="0" />
+        <combo_box.item label="Diagnostic: registered surfaces in green" value="1" />
+        <combo_box.item label="Diagnostic: specular map color" value="2" />
+        <combo_box.item label="Diagnostic: added gem lighting only" value="3" />
+      </combo_box>
+      <text name="gem_note" left="20" top="508" width="528" height="64" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">A material can be shared by many objects, including metal: all its uses match. Clear the list to undo. No object assets are edited. Color fire is artistic, not physical refraction.</text>
+      <button name="gem_clear" left="20" top="584" width="260" height="28" layout="topleft" follows="left|top" label="Clear registered materials" />
+    </panel>
+    <panel name="screen_sparkles" label="Screen sparkle FX" width="568" height="640" layout="topleft">
+      <text name="intro" left="20" top="18" width="520" height="50" layout="topleft" follows="left|top" text_color="AurexaMuted" word_wrap="true" font_shadow="none">Optional older screen effect. This decorates already-bright highlights after tone mapping. Keep it OFF while testing selected gem lighting.</text>
+      <check_box name="enabled" left="20" top="84" width="520" height="26" layout="topleft" follows="left|top" label="Enable highlight sparkles" control_name="AurexaSparkleEnabled" />
+      <slider name="strength" left="20" top="126" width="520" height="28" layout="topleft" follows="left|top" label="Sparkle strength" label_width="180" control_name="AurexaSparkleIntensity" min_val="0" max_val="2" increment=".05" decimal_digits="2" show_text="true" />
+      <slider name="size" left="20" top="168" width="520" height="28" layout="topleft" follows="left|top" label="Sparkle size (pixels)" label_width="180" control_name="AurexaSparkleSize" min_val="1" max_val="12" increment="1" decimal_digits="2" show_text="true" />
+      <slider name="threshold" left="20" top="210" width="520" height="28" layout="topleft" follows="left|top" label="Highlight threshold" label_width="180" control_name="AurexaSparkleThreshold" min_val="0.5" max_val="0.98" increment=".01" decimal_digits="2" show_text="true" />
+      <check_box name="materials" left="20" top="254" width="520" height="28" layout="topleft" follows="left|top" label="Reflective materials only" control_name="AurexaSparkleMaterialsOnly" tool_tip="Uses smooth PBR and legacy shiny material information. Disable to also use small bright details on other surfaces." />
+      <check_box name="diamond_glints" left="20" top="296" width="520" height="28" layout="topleft" follows="left|top" label="Diamond glints (off for long starbursts)" control_name="AurexaDiamondGlints" />
+      <slider name="diamond_fire" left="20" top="338" width="520" height="28" layout="topleft" follows="left|top" label="Color fire" label_width="180" control_name="AurexaDiamondFire" min_val="0" max_val="1" increment=".05" decimal_digits="2" show_text="true" tool_tip="Subtle color separation of real highlights; an artistic effect, not physical refraction." />
+      <text name="details" left="20" top="382" width="520" height="78" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font_shadow="none">Keep strength low for clear facets. Color fire adds subtle colored glints. Transparent jewelry may need the material filter off. This cannot recover detail lost to bright lighting or identify diamonds separately from other shiny surfaces.</text>
+      <text name="debug_label" left="20" top="474" width="520" height="20" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">Troubleshooting view (temporary)</text>
+      <combo_box name="debug_view" control_name="AurexaSparkleDebug" left="20" top="502" width="520" height="28" layout="topleft" follows="left|top">
+        <combo_box.item label="Normal rendering" value="0" />
+        <combo_box.item label="1. Test pattern — cyan / pink stripes" value="1" />
+        <combo_box.item label="2. Detected highlights — cyan on black" value="2" />
+        <combo_box.item label="3. Scene input — normal scene colors" value="3" />
+        <combo_box.item label="4. Depth input — grayscale" value="4" />
+      </combo_box>
+      <text name="debug_help" left="20" top="528" width="520" height="34" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font_shadow="none">Test 1 then 2. Solid red means extraction is unavailable. Done restores the normal view; diagnostics also reset on restart.</text>
+    </panel>
+  </tab_container>
+  <button name="defaults" left="20" top="718" width="270" height="30" layout="topleft" follows="left|top" label="Restore defaults" label_shadow="false" draw_focus_border="true" />
+  <button name="done" left="310" top="718" width="270" height="30" layout="topleft" follows="left|top" label="Done" label_shadow="false" draw_focus_border="true" />
+</floater>

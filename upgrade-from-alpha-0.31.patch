@@ -1,0 +1,2000 @@
+diff --git a/indra/llui/llaurexaradial.h b/indra/llui/llaurexaradial.h
+new file mode 100644
+index 0000000000..45d7fc89f9
+--- /dev/null
++++ b/indra/llui/llaurexaradial.h
+@@ -0,0 +1,35 @@
++/** Aurexa radial toolbar geometry. SPDX-License-Identifier: LGPL-2.1-only */
++#ifndef LL_AUREXA_RADIAL_H
++#define LL_AUREXA_RADIAL_H
++#include <algorithm>
++#include <cmath>
++#include <string>
++namespace AurexaRadial
++{
++constexpr int page_size = 8;
++constexpr double pi = 3.14159265358979323846;
++inline bool enabled(const std::string& mode, const std::string& theme)
++{ return mode == "radial" || (mode == "theme" && theme == "sims"); }
++inline int pages(int count) { return std::max(1, (std::max(0, count) + page_size - 1) / page_size); }
++struct Slot { int x, y, size; };
++inline Slot slot(int index, int width, int height, int requested)
++{
++    const int extent = std::max(240, std::min(width, height));
++    const double center = 88. * std::min(1., extent / 312.);
++    const int limit = std::max(32, std::min(72, int((extent * .5 - 10 - center) / 1.2071067812)));
++    const int size = std::clamp(requested, 32, limit);
++    const double radius = (extent - size - 16) * .5;
++    const double angle = (index % page_size) * (2. * pi / page_size);
++    return {int(std::lround(width * .5 + std::sin(angle) * radius - size * .5)),
++            int(std::lround(height * .5 + std::cos(angle) * radius - size * .5)), size};
++}
++inline int insertion(int x, int y, int width, int height, int page, int count)
++{
++    page = std::clamp(page, 0, pages(count) - 1);
++    double angle = std::atan2(double(x) - width * .5, double(y) - height * .5);
++    if (angle < 0.) angle += 2. * pi;
++    const int index = int(std::lround(angle / (2. * pi / page_size))) % page_size;
++    return std::min(std::max(0, count), page * page_size + index);
++}
++}
++#endif
+diff --git a/indra/llui/lltoolbar.cpp b/indra/llui/lltoolbar.cpp
+index 9002b7a59c..b20ef005dc 100644
+--- a/indra/llui/lltoolbar.cpp
++++ b/indra/llui/lltoolbar.cpp
+@@ -29,6 +29,7 @@
+ 
+ #include "lltoolbar.h"
+ #include "llaurexalayout.h"
++#include "llaurexaradial.h"
+ #include "llaurexaglass.h"
+ 
+ #include "llcommandmanager.h"
+@@ -38,6 +39,7 @@
+ #include "lliconctrl.h"
+ #include "llfocusmgr.h"
+ #include "llflashtimer.h"
++#include "llrender2dutils.h"
+ 
+ // uncomment this and remove the one in llui.cpp when there is an external reference to this translation unit
+ // thanks, MSVC!
+@@ -222,6 +224,15 @@ void LLToolBar::initFromParams(const LLToolBar::Params& p)
+ 
+     mCenteringStack->addChild(LLUICtrlFactory::create<LLLayoutPanel>(border_panel_p));
+ 
++    if (isRadial())
++    {
++        // A wheel floats over the world; it must not reserve a rectangular
++        // screen edge or inherit the centering stack's clipping rectangle.
++        mCenterPanel->removeChild(mButtonPanel);
++        addChild(mButtonPanel);
++        mCenteringStack->setVisible(false);
++        mButtonPanel->setBackgroundVisible(false);
++    }
+     for (const auto& id : p.commands)
+     {
+         addCommand(id);
+@@ -233,7 +244,7 @@ void LLToolBar::initFromParams(const LLToolBar::Params& p)
+ bool LLToolBar::addCommand(const LLCommandId& commandId, int rank)
+ {
+     LLCommand * command = LLCommandManager::instance().getCommand(commandId);
+-    if (!command) return false;
++    if (!command || hasCommand(commandId)) return false;
+ 
+     // Create the button and do the things that don't need ordering
+     LLToolBarButton* button = createButton(commandId);
+@@ -423,6 +434,7 @@ bool LLToolBar::handleRightMouseDown(S32 x, S32 y, MASK mask)
+         mRightMouseTargetButton = NULL;
+         for (LLToolBarButton* button : mButtons)
+         {
++            if (!button->getVisible()) continue;
+             LLRect button_rect;
+             button->localRectToOtherView(button->getLocalRect(), &button_rect, this);
+ 
+@@ -496,6 +508,7 @@ void LLToolBar::onRemoveSelectedCommand()
+ 
+ void LLToolBar::setButtonType(LLToolBarEnums::ButtonType button_type)
+ {
++    if (isRadial()) button_type = BTNTYPE_ICONS_ONLY;
+     bool regenerate_buttons = (mButtonType != button_type);
+ 
+     mButtonType = button_type;
+@@ -541,6 +554,10 @@ int LLToolBar::getRankFromPosition(S32 x, S32 y)
+     S32 button_panel_x = 0;
+     S32 button_panel_y = 0;
+     localPointToOtherView(x, y, &button_panel_x, &button_panel_y, mButtonPanel);
++    if (isRadial())
++        return AurexaRadial::insertion(button_panel_x, button_panel_y,
++            mButtonPanel->getRect().getWidth(), mButtonPanel->getRect().getHeight(),
++            mRadialPage, S32(mButtons.size()));
+     S32 dx = x - button_panel_x;
+     S32 dy = y - button_panel_y;
+ 
+@@ -652,9 +669,37 @@ int LLToolBar::getRankFromPosition(const LLCommandId& id)
+     return rank;
+ }
+ 
++S32 LLToolBar::getRadialPages() const { return AurexaRadial::pages(S32(mButtons.size())); }
++void LLToolBar::setRadialPage(S32 page)
++{
++    const S32 next = llclamp(page, 0, getRadialPages() - 1);
++    if (next != mRadialPage) { mRadialPage = next; mNeedsLayout = true; }
++}
++
+ void LLToolBar::updateLayoutAsNeeded()
+ {
+     if (!mNeedsLayout) return;
++    if (isRadial())
++    {
++        mRadialPage = llclamp(mRadialPage, 0, getRadialPages() - 1);
++        mButtonPanel->setShape(getLocalRect());
++        mButtonPanel->setMouseOpaque(false);
++        S32 index = 0;
++        for (auto* button : mButtons)
++        {
++            const bool visible = index / AurexaRadial::page_size == mRadialPage;
++            button->setVisible(visible);
++            button->setTabStop(visible);
++            const auto slot = AurexaRadial::slot(index, getRect().getWidth(), getRect().getHeight(), mDockSize);
++            button->mWidthRange.setRange(slot.size, slot.size);
++            button->mDesiredHeight = slot.size;
++            button->setShape(LLRect(slot.x, slot.y + slot.size, slot.x + slot.size, slot.y));
++            button->mDockBaseRect = button->getRect();
++            ++index;
++        }
++        mNeedsLayout = false;
++        return;
++    }
+     // Remove the previous slide offset before native wrapping/centering.
+     if (isAurexaDock()) mButtonPanel->setOrigin(0, 0);
+ 
+@@ -868,18 +913,34 @@ void LLToolBar::draw()
+     }
+ 
+     updateLayoutAsNeeded();
+-    if (isAurexaDock()) updateDock();
++    if (isAurexaDock() && !isRadial()) updateDock();
++    if (isRadial()) mButtonPanel->setMouseOpaque(false);
+     // rect may have shifted during layout
+     LLUI::popMatrix();
+     LLUI::pushMatrix();
+     LLUI::translate((F32)getRect().mLeft, (F32)getRect().mBottom);
+ 
++    if (isRadial())
++    {
++        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
++        const F32 x = getRect().getWidth() * .5f, y = getRect().getHeight() * .5f;
++        const bool light = AurexaGlass::lightSurface();
++        const LLColor4 plate = light ? LLColor4(.94f,.97f,.97f,.94f) : LLColor4(.055f,.065f,.09f,.94f);
++        gGL.color4fv(plate.mV);
++        const F32 scale = llmin(1.f, llmin(getRect().getWidth(), getRect().getHeight()) / 312.f);
++        gl_circle_2d(x, y, 88.f * scale, 64, true);
++        LLColor4 line = LLUIColorTable::instance().getColor("AurexaSelected").get();
++        line.mV[3] = .35f;
++        gGL.color4fv(line.mV);
++        gl_circle_2d(x, y, 89.f * scale, 64, false);
++    }
++
+     // Position the caret
+     // Todo: This shouldn't be on draw, but, as example, on hover
+     if (mCaretIcon)
+     {
+         mCaretIcon->setVisible(false);
+-        if (mDragAndDropTarget && !mButtonCommands.empty())
++        if (mDragAndDropTarget && !mButtonCommands.empty() && !isRadial())
+         {
+             LLRect caret_rect = mCaretIcon->getRect();
+             if (getOrientation(mSideType) == LLLayoutStack::HORIZONTAL)
+@@ -910,7 +971,7 @@ void LLToolBar::draw()
+ 
+ bool LLToolBar::isAurexaDock() const
+ {
+-    return !mReadOnly && (getName() == "toolbar_bottom" || getName() == "toolbar_left" || getName() == "toolbar_right");
++    return !mReadOnly && (getName() == "toolbar_bottom" || getName() == "toolbar_left" || getName() == "toolbar_right" || isRadial());
+ }
+ 
+ void LLToolBar::updateDock()
+@@ -928,11 +989,9 @@ void LLToolBar::updateDock()
+     LLRect resting;
+     mCenterPanel->localRectToOtherView(mDockPanelRect, &resting, this);
+     const bool horizontal = getOrientation(mSideType) == LLLayoutStack::HORIZONTAL;
+-    const auto layout_offset = AurexaLayout::offset(AurexaGlass::decorativeStyle(),
+-        mSideType == SIDE_LEFT ? 0 : mSideType == SIDE_RIGHT ? 1 : 2,
+-        getRect().getWidth(), getRect().getHeight(), resting.mLeft, resting.mBottom,
+-        resting.getWidth(), resting.getHeight());
+-    resting.translate(layout_offset.x, layout_offset.y);
++    // Keep content inside its native centering panel. Translating a tall
++    // Sims dock outside this panel clipped its buttons and broke drop targets.
++    const AurexaLayout::Offset layout_offset;
+     // A narrow screen-edge strip remains available when every icon is hidden.
+     const bool in_length = horizontal ? (x >= resting.mLeft - 12 && x < resting.mRight + 12)
+                                       : (y >= resting.mBottom - 12 && y < resting.mTop + 12);
+@@ -1162,7 +1221,7 @@ LLToolBarButton* LLToolBar::createButton(const LLCommandId& id)
+         button_p.image_pressed = LLUI::getUIImage("AurexaSlotSelected");
+         button_p.image_pressed_selected = LLUI::getUIImage("AurexaSlotSelected");
+         // Dock zoom changes real rectangles. Avoid a second draw-only lift.
+-        button_p.floating_style = false;
++        button_p.floating_style = isRadial();
+     }
+     LLToolBarButton* button = LLUICtrlFactory::create<LLToolBarButton>(button_p);
+     button->mDockStyle = isAurexaDock();
+@@ -1281,21 +1340,15 @@ bool LLToolBar::handleDragAndDrop(S32 x, S32 y, MASK mask, bool drop,
+                                         EAcceptance* accept,
+                                         std::string& tooltip_msg)
+ {
+-    // Restore actual drop coordinates before computing the native insertion rank.
+-    if (isAurexaDock() && cargo_type == DAD_WIDGET)
++    if (isAurexaDock() && !isRadial() && cargo_type == DAD_WIDGET)
+     {
+         mDockVisibility.amount = 1.f;
+         mDockVisibility.last_active = LLFrameTimer::getTotalSeconds();
+-        mButtonPanel->setRect(mDockPanelRect);
+-        mButtonPanel->setVisible(!mButtons.empty());
+-        for (auto* button : mButtons)
+-        {
+-            button->mDockZoom = 1.f;
+-            button->setRect(button->mDockBaseRect);
+-        }
++        mDockInteractionActive = true;
++        updateDock(); // retain the same parent-space layout used for drawing
+     }
+     // If we have a drop callback, that means that we can handle the drop
+-    bool handled = mHandleDropCallback != nullptr;
++    bool handled = mHandleDropCallback != nullptr && cargo_type == DAD_WIDGET && cargo_data;
+ 
+     // if drop is set, it's time to call the callback to get the operation done
+     if (handled && drop)
+diff --git a/indra/llui/lltoolbar.h b/indra/llui/lltoolbar.h
+index a5b5275252..7cb7fcc070 100644
+--- a/indra/llui/lltoolbar.h
++++ b/indra/llui/lltoolbar.h
+@@ -139,11 +139,12 @@ namespace LLToolBarEnums
+         TOOLBAR_LEFT,
+         TOOLBAR_RIGHT,
+         TOOLBAR_BOTTOM,
++        TOOLBAR_RADIAL,
+ 
+         TOOLBAR_COUNT,
+ 
+         TOOLBAR_FIRST = TOOLBAR_LEFT,
+-        TOOLBAR_LAST = TOOLBAR_BOTTOM,
++        TOOLBAR_LAST = TOOLBAR_RADIAL,
+     };
+ 
+     LLView::EOrientation getOrientation(SideType sideType);
+@@ -221,6 +222,10 @@ public:
+     };
+ 
+     // virtuals
++    bool isRadial() const { return getName() == "toolbar_radial"; }
++    void setRadialPage(S32 page);
++    S32 getRadialPage() const { return std::clamp(mRadialPage, 0, getRadialPages() - 1); }
++    S32 getRadialPages() const;
+     bool postBuild();
+     void draw();
+     void reshape(S32 width, S32 height, bool called_from_parent = true);
+@@ -258,6 +263,8 @@ public:
+ 
+     LLToolBarEnums::SideType getSideType() const { return mSideType; }
+     bool hasButtons() const { return !mButtons.empty(); }
++    bool hasFlashingButtons() const
++    { for (auto* button : mButtons) if (button->getFlashing()) return true; return false; }
+     void setDockInteractionActive(bool active) { mDockInteractionActive = active; }
+     bool isModified() const { return mModified; }
+ 
+@@ -340,6 +347,7 @@ private:
+     AurexaDock::Visibility mDockVisibility;
+     LLRect mDockPanelRect;
+     S32 mDockSize = -1;
++    S32 mRadialPage = 0;
+     bool mDockInteractionActive = false;
+ };
+ 
+diff --git a/indra/newview/app_settings/settings.xml b/indra/newview/app_settings/settings.xml
+index 123d112cf4..3ec7530bb9 100644
+--- a/indra/newview/app_settings/settings.xml
++++ b/indra/newview/app_settings/settings.xml
+@@ -2,6 +2,19 @@
+ <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+   xsi:noNamespaceSchemaLocation="llsd.xsd">
+ <map>
++  <key>AurexaCameraSmooth</key><map><key>Comment</key><string>Enable independent cinematic pan, orbit and zoom smoothing in third person.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
++  <key>AurexaCameraSmoothTime</key><map><key>Comment</key><string>Camera movement half-life in seconds; zero is immediate.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.15</real></map>
++  <key>AurexaTrackingResponse</key><map><key>Comment</key><string>Bone/object tracking spring response time in seconds; zero is immediate.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.25</real></map>
++  <key>AurexaTrackingBounce</key><map><key>Comment</key><string>Tracking spring bounce; zero is critically damped, one is lively.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.15</real></map>
++  <key>AurexaTrackingHeight</key><map><key>Comment</key><string>Tracking focus height adjustment in metres.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0</real></map>
++  <key>AurexaSparkleEnabled</key><map><key>Comment</key><string>Optional screen-space highlight starbursts; does not change materials.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
++  <key>AurexaSparkleIntensity</key><map><key>Comment</key><string>Highlight starburst strength.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.4</real></map>
++  <key>AurexaSparkleThreshold</key><map><key>Comment</key><string>Minimum displayed highlight brightness for a sparkle.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.8</real></map>
++  <key>AurexaSparkleSize</key><map><key>Comment</key><string>Starburst radius in render pixels.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>6</real></map>
++  <key>AurexaSparkleMaterialsOnly</key><map><key>Comment</key><string>Restrict sparkle sources to smooth PBR or shiny legacy surfaces.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>1</integer></map>
++
++<key>AurexaToolbarLayout</key><map><key>Comment</key><string>theme = Sims wheel and other themes docks; radial or docks overrides every theme.</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>theme</string></map>
++
+ <key>AurexaRLVEnabled</key><map><key>Comment</key><string>Experimental RLV subset. Off by default; disable to release restrictions.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+     <key>AurexaBeginnerHelp</key>
+   <map><key>Comment</key><string>Show optional beginner explanations for common Aurexa controls.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+diff --git a/indra/newview/app_settings/settings_per_account.xml b/indra/newview/app_settings/settings_per_account.xml
+index b58a101032..cfd12d6d15 100644
+--- a/indra/newview/app_settings/settings_per_account.xml
++++ b/indra/newview/app_settings/settings_per_account.xml
+@@ -1,5 +1,7 @@
+ <llsd>
+     <map>
++<key>AurexaRadialCommands</key><map><key>Comment</key><string>Ordered wheel tools, independent of edge docks and shared by all themes for this account.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array><string>inventory</string><string>appearance</string><string>aurexa_ao</string><string>chat</string><string>aurexa_nearby</string><string>view</string><string>aurexa_environment</string><string>aurexa_theme</string></array></map>
++
+ <key>AurexaDashboardLayoutApplied</key><map><key>Comment</key><string>Migrate an unmodified prior toolbar arrangement once; keep customized commands.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+ <key>AurexaCollectionV2Applied</key><map><key>Comment</key><string>Start the redesigned Collection in compact list mode once.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+ <key>AurexaEverydayButtonsAdded</key><map><key>Comment</key><string>Add quick nearby chat and personal environment controls once.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+diff --git a/indra/newview/app_settings/shaders/class1/interface/aurexaSparkleExtractF.glsl b/indra/newview/app_settings/shaders/class1/interface/aurexaSparkleExtractF.glsl
+new file mode 100644
+index 0000000000..ea11dcbb6c
+--- /dev/null
++++ b/indra/newview/app_settings/shaders/class1/interface/aurexaSparkleExtractF.glsl
+@@ -0,0 +1,43 @@
++// Aurexa original highlight extraction. SPDX-License-Identifier: LGPL-2.1-only
++/*[EXTRA_CODE_HERE]*/
++out vec4 frag_color;
++in vec2 tc;
++uniform sampler2D diffuseRect;
++uniform sampler2D specularRect;
++uniform sampler2D normalMap;
++uniform sampler2D depthMap;
++uniform float aurexaThreshold;
++uniform int aurexaMaterialsOnly;
++float brightness(vec3 color) { return max(color.r, max(color.g, color.b)); }
++void main()
++{
++    frag_color = vec4(0);
++    vec2 pixel = 1.0 / vec2(textureSize(diffuseRect, 0));
++    if (any(lessThan(tc, pixel*2.0)) || any(greaterThan(tc, vec2(1)-pixel*2.0))) return;
++    // Exclude sky. UI/HUD is drawn later and never feeds this effect.
++    if (texture(depthMap, tc).r >= 0.999999) return;
++    if (aurexaMaterialsOnly != 0)
++    {
++        vec4 normal = texture(normalMap, tc);
++        vec4 spec = texture(specularRect, tc);
++        float reflective = GET_GBUFFER_FLAG(normal.w, GBUFFER_FLAG_HAS_PBR) ?
++            1.0-smoothstep(0.2,0.5,spec.g) : smoothstep(0.015,0.12,brightness(spec.rgb));
++        if (reflective < 0.1) return;
++    }
++    vec3 color = texture(diffuseRect, tc).rgb;
++    float peak = brightness(color);
++    if (peak <= aurexaThreshold) return;
++    float average = 0.0;
++    float neighborMax = 0.0;
++    for (int axis = 0; axis < 4; ++axis)
++    {
++        vec2 direction = axis == 0 ? vec2(1,0) : axis == 1 ? vec2(-1,0) : axis == 2 ? vec2(0,1) : vec2(0,-1);
++        neighborMax = max(neighborMax, brightness(texture(diffuseRect, tc+direction*pixel).rgb));
++        average += brightness(texture(diffuseRect, tc+direction*pixel*2.0).rgb) * 0.25;
++    }
++    // Broad white areas and ordinary edges do not generate a sheet of glitter.
++    float isolated = smoothstep(0.015, 0.12, peak-average);
++    float localPeak = smoothstep(-0.005, 0.015, peak-neighborMax);
++    float strength = smoothstep(aurexaThreshold, 1.0, peak) * isolated * localPeak;
++    frag_color = vec4(clamp(color, vec3(0), vec3(1))*strength, 0);
++}
+diff --git a/indra/newview/app_settings/shaders/class1/interface/glowcombineF.glsl b/indra/newview/app_settings/shaders/class1/interface/glowcombineF.glsl
+index ca000dcb23..f7c246d8d7 100644
+--- a/indra/newview/app_settings/shaders/class1/interface/glowcombineF.glsl
++++ b/indra/newview/app_settings/shaders/class1/interface/glowcombineF.glsl
+@@ -30,9 +30,33 @@ out vec4 frag_color;
+ uniform sampler2D diffuseRect;
+ uniform sampler2D emissiveRect;
+ 
++uniform sampler2D aurexaSparkleMap;
++uniform float aurexaSparkleStrength;
++uniform float aurexaSparkleRadius;
+ in vec2 tc;
++vec3 aurexaSeed(vec2 uv)
++{
++    if (any(lessThan(uv, vec2(0))) || any(greaterThan(uv, vec2(1)))) return vec3(0);
++    return texture(aurexaSparkleMap, uv).rgb;
++}
+ 
+ void main()
+ {
+     frag_color = texture(diffuseRect, tc) + texture(emissiveRect, tc);
++    if (aurexaSparkleStrength > 0.0)
++    {
++        vec2 pixel = 1.0 / vec2(textureSize(aurexaSparkleMap, 0));
++        vec3 rays = aurexaSeed(tc) * 0.3;
++        // Fixed 24 taps; compact four-point stars, driven by actual highlights.
++        for (int i = 1; i <= 6; ++i)
++        {
++            float t = float(i) / 6.0;
++            vec2 offset = pixel * (t * aurexaSparkleRadius);
++            float weight = (1.0-t*0.85) * (1.0-t*0.85);
++            rays += weight * (aurexaSeed(tc+vec2(offset.x,0)) + aurexaSeed(tc-vec2(offset.x,0)) +
++                              aurexaSeed(tc+vec2(0,offset.y)) + aurexaSeed(tc-vec2(0,offset.y)));
++        }
++        // Preserve the existing color/tone mapping; add only bounded star rays.
++        frag_color.rgb += clamp(rays * aurexaSparkleStrength, vec3(0), vec3(1));
++    }
+ }
+diff --git a/indra/newview/installers/windows/aurexa_release.txt b/indra/newview/installers/windows/aurexa_release.txt
+index 6c4b5753c0..bf0d0f850e 100644
+--- a/indra/newview/installers/windows/aurexa_release.txt
++++ b/indra/newview/installers/windows/aurexa_release.txt
+@@ -1,3 +1,14 @@
++Aurexa 0.33.1
++Fixes Windows warnings-as-errors in the three sparkle shader uniform calls.
++
++Aurexa 0.33
++Optional smooth camera motion, avatar-bone and object tracking with adjustable
++spring response, and optional light-driven highlight starbursts.
++
++Aurexa 0.32: radial wheel for every theme; Sims defaults to wheel.
++Choose and arrange tools with Add / Remove / Move up / Move down.
++Fix clipped Sims docks and drag/drop placement; remove dock backing boxes.
++
+ Aurexa source kit 0.30 - Life and Desktop workspaces
+ 
+ Two new native themes: Sims-inspired Life and macOS-inspired Desktop.
+diff --git a/indra/newview/llagent.cpp b/indra/newview/llagent.cpp
+index 623778ad8b..096cecd5dc 100644
+--- a/indra/newview/llagent.cpp
++++ b/indra/newview/llagent.cpp
+@@ -690,7 +690,7 @@ void LLAgent::moveAt(S32 direction, bool reset)
+ 
+     if (reset)
+     {
+-        gAgentCamera.resetView();
++        gAgentCamera.resetView(!gAgentCamera.isAurexaTracking());
+     }
+ }
+ 
+@@ -716,7 +716,7 @@ void LLAgent::moveAtNudge(S32 direction)
+         setControlFlags(AGENT_CONTROL_NUDGE_AT_NEG);
+     }
+ 
+-    gAgentCamera.resetView();
++    gAgentCamera.resetView(!gAgentCamera.isAurexaTracking());
+ }
+ 
+ //-----------------------------------------------------------------------------
+@@ -741,7 +741,7 @@ void LLAgent::moveLeft(S32 direction)
+         setControlFlags(AGENT_CONTROL_LEFT_NEG | AGENT_CONTROL_FAST_LEFT);
+     }
+ 
+-    gAgentCamera.resetView();
++    gAgentCamera.resetView(!gAgentCamera.isAurexaTracking());
+ }
+ 
+ //-----------------------------------------------------------------------------
+@@ -766,7 +766,7 @@ void LLAgent::moveLeftNudge(S32 direction)
+         setControlFlags(AGENT_CONTROL_NUDGE_LEFT_NEG);
+     }
+ 
+-    gAgentCamera.resetView();
++    gAgentCamera.resetView(!gAgentCamera.isAurexaTracking());
+ }
+ 
+ //-----------------------------------------------------------------------------
+@@ -795,7 +795,7 @@ void LLAgent::moveUp(S32 direction)
+         setControlFlags(AGENT_CONTROL_UP_NEG | AGENT_CONTROL_FAST_UP);
+     }
+ 
+-    gAgentCamera.resetView();
++    gAgentCamera.resetView(!gAgentCamera.isAurexaTracking());
+ }
+ 
+ //-----------------------------------------------------------------------------
+@@ -825,7 +825,7 @@ void LLAgent::moveYaw(F32 mag, bool reset_view)
+ 
+     if (reset_view)
+     {
+-        gAgentCamera.resetView();
++        gAgentCamera.resetView(!gAgentCamera.isAurexaTracking());
+     }
+ }
+ 
+@@ -944,7 +944,7 @@ void LLAgent::toggleFlying()
+     LLFirstUse::notMoving(false);
+ 
+     gAgent.setFlying( fly );
+-    gAgentCamera.resetView();
++    gAgentCamera.resetView(!gAgentCamera.isAurexaTracking());
+ }
+ 
+ // static
+diff --git a/indra/newview/llagentcamera.cpp b/indra/newview/llagentcamera.cpp
+index 0b7ff81174..b63d95e143 100644
+--- a/indra/newview/llagentcamera.cpp
++++ b/indra/newview/llagentcamera.cpp
+@@ -286,6 +286,8 @@ LLAgentCamera::~LLAgentCamera()
+ //-----------------------------------------------------------------------------
+ void LLAgentCamera::resetView(bool reset_camera, bool change_camera)
+ {
++    if ((reset_camera || change_camera) && isAurexaTracking()) stopAurexaTracking();
++    if (change_camera) mAurexaMotionValid = false;
+     if (gDisconnected)
+     {
+         return;
+@@ -358,8 +360,11 @@ void LLAgentCamera::resetView(bool reset_camera, bool change_camera)
+ 
+         mCameraFOVZoomFactor = 0.f;
+     }
+-    resetPanDiff();
+-    resetOrbitDiff();
++    if (!isAurexaTracking())
++    {
++        resetPanDiff();
++        resetOrbitDiff();
++    }
+     mHUDTargetZoom = 1.f;
+ 
+     if (LLSelectMgr::getInstance()->mAllowSelectAvatar)
+@@ -1235,6 +1240,7 @@ void LLAgentCamera::updateCamera()
+     U32 camera_mode = mCameraAnimating ? mLastCameraMode : mCameraMode;
+ 
+     validateFocusObject();
++    updateAurexaTracking();
+ 
+     if (isAgentAvatarValid() &&
+         gAgentAvatarp->isSitting() &&
+@@ -1459,7 +1465,8 @@ void LLAgentCamera::updateCamera()
+         bool in_build_mode = LLToolMgr::getInstance()->inBuildMode();
+         mCameraSmoothingStop = mCameraSmoothingStop || in_build_mode;
+ 
+-        if (cameraThirdPerson() && !mCameraSmoothingStop)
++        if (cameraThirdPerson() && !mCameraSmoothingStop &&
++            !(aurexaMotionAllowed() && gSavedSettings.getBOOL("AurexaCameraSmooth")))
+         {
+             const F32 SMOOTHING_HALF_LIFE = 0.02f;
+ 
+@@ -1512,6 +1519,8 @@ void LLAgentCamera::updateCamera()
+ 
+ //  LL_INFOS() << "Current FOV Zoom: " << mCameraCurrentFOVZoomFactor << " Target FOV Zoom: " << mCameraFOVZoomFactor << " Object penetration: " << mFocusObjectDist << LL_ENDL;
+ 
++    smoothAurexaCamera(camera_pos_global, hit_limit);
++
+     LLVector3 focus_agent = gAgent.getPosAgentFromGlobal(mFocusGlobal);
+     LLVector3 position_agent = gAgent.getPosAgentFromGlobal(camera_pos_global);
+ 
+@@ -2001,6 +2010,19 @@ LLVector3d LLAgentCamera::calcCameraPositionTargetGlobal(bool *hit_limit)
+         camera_position_global = focusPosGlobal + mCameraFocusOffset;
+     }
+ 
++    constrainCameraPositionGlobal(camera_position_global, isConstrained);
++
++    if (hit_limit)
++    {
++        *hit_limit = isConstrained;
++    }
++
++    return camera_position_global;
++}
++
++
++void LLAgentCamera::constrainCameraPositionGlobal(LLVector3d& camera_position_global, bool& isConstrained)
++{
+     if (!isDisableCameraConstraints() && !gAgent.isGodlike())
+     {
+         LLViewerRegion* regionp = LLWorld::getInstance()->getRegionFromPosGlobal(camera_position_global);
+@@ -2035,15 +2057,8 @@ LLVector3d LLAgentCamera::calcCameraPositionTargetGlobal(bool *hit_limit)
+         isConstrained = true;
+     }
+ 
+-    if (hit_limit)
+-    {
+-        *hit_limit = isConstrained;
+-    }
+-
+-    return camera_position_global;
+ }
+ 
+-
+ LLVector3 LLAgentCamera::getCurrentCameraOffset()
+ {
+     return (LLViewerCamera::getInstance()->getOrigin() - getAvatarRootPosition() - mThirdPersonHeadOffset) * ~getCurrentAvatarRotation();
+@@ -2181,6 +2196,7 @@ void LLAgentCamera::setAurexaRoll(F32 degrees)
+ 
+ void LLAgentCamera::resetCamera()
+ {
++    stopAurexaTracking();
+     setAurexaRoll(0.f);
+     // Remove any pitch from the avatar
+     LLVector3 at = gAgent.getFrameAgent().getAtAxis();
+@@ -2409,6 +2425,7 @@ void LLAgentCamera::changeCameraToThirdPerson(bool animate)
+ //-----------------------------------------------------------------------------
+ void LLAgentCamera::changeCameraToCustomizeAvatar()
+ {
++    stopAurexaTracking();
+     if (LLViewerJoystick::getInstance()->getOverrideCamera() || !isAgentAvatarValid())
+     {
+         return;
+@@ -2573,6 +2590,7 @@ void LLAgentCamera::setFocusGlobal(const LLPickInfo& pick)
+ 
+ void LLAgentCamera::setFocusGlobal(const LLVector3d& focus, const LLUUID &object_id)
+ {
++    if (isAurexaTracking()) stopAurexaTracking("Tracking stopped: a new focus was selected.");
+     setFocusObject(gObjectList.findObject(object_id));
+     LLVector3d old_focus = mFocusTargetGlobal;
+     LLViewerObject *focus_obj = mFocusObject;
+@@ -2738,6 +2756,7 @@ void LLAgentCamera::setSitCamera(const LLUUID &object_id, const LLVector3 &camer
+ //-----------------------------------------------------------------------------
+ void LLAgentCamera::setFocusOnAvatar(bool focus_on_avatar, bool animate, bool reset_axes)
+ {
++    if (focus_on_avatar && isAurexaTracking()) stopAurexaTracking();
+     if (focus_on_avatar != mFocusOnAvatar)
+     {
+         if (animate)
+@@ -2991,3 +3010,121 @@ S32 LLAgentCamera::directionToKey(S32 direction)
+ 
+ 
+ // EOF
++
++
++bool LLAgentCamera::aurexaMotionAllowed() const
++{
++    return cameraThirdPerson() && !mCameraAnimating && !gDisconnected &&
++        gAgent.getTeleportState() == LLAgent::TELEPORT_NONE &&
++        !LLViewerJoystick::instance().getOverrideCamera() && !LLToolMgr::instance().inBuildMode();
++}
++
++bool LLAgentCamera::aurexaTrackingPoint(LLVector3d& point) const
++{
++    auto* object = gObjectList.findObject(mAurexaTrackID);
++    if (!object || object->isDead() || object->isHUDAttachment()) return false;
++    if (!mAurexaTrackBone.empty())
++    {
++        auto* avatar = dynamic_cast<LLVOAvatar*>(object);
++        auto* joint = avatar ? avatar->getJoint(mAurexaTrackBone) : nullptr;
++        if (!joint) return false;
++        point = gAgent.getPosGlobalFromAgent(joint->getWorldPosition());
++    }
++    else point = gAgent.getPosGlobalFromAgent(object->getRenderPosition());
++    return point.isFinite();
++}
++
++bool LLAgentCamera::startAurexaTracking(const LLUUID& id, const std::string& bone)
++{
++    if (gDisconnected || gAgent.getTeleportState() != LLAgent::TELEPORT_NONE ||
++        LLViewerJoystick::instance().getOverrideCamera())
++    { mAurexaTrackStatus = "Exit flycam or wait for teleport/login to finish first."; return false; }
++    const LLUUID previous_id = mAurexaTrackID;
++    const std::string previous_bone = mAurexaTrackBone;
++    mAurexaTrackID = id; mAurexaTrackBone = bone;
++    LLVector3d target;
++    if (id.isNull() || !aurexaTrackingPoint(target))
++    {
++        mAurexaTrackID = previous_id; mAurexaTrackBone = previous_bone;
++        mAurexaTrackStatus = "Target unavailable. Select a visible object or an avatar with that bone.";
++        return false;
++    }
++    mAurexaTrackID.setNull(); // Native focus change should not cancel the new target.
++    changeCameraToThirdPerson(false);
++    setFocusOnAvatar(false, false);
++    setFocusGlobal(target, LLUUID::null);
++    mAllowChangeToFollow = false;
++    resetPanDiff();
++    mAurexaTrackID = id; mAurexaTrackBone = bone;
++    for (int axis = 0; axis < 3; ++axis) mAurexaTrackSpring[axis].reset(target.mdV[axis]);
++    mAurexaMotionValid = false;
++    mAurexaTrackStatus = bone.empty() ? "Tracking selected object. Pan to frame; orbit/zoom normally." :
++        "Tracking bone " + bone + ". Pan to frame; orbit/zoom normally.";
++    return true;
++}
++
++void LLAgentCamera::stopAurexaTracking(const std::string& reason)
++{
++    if (isAurexaTracking())
++    {
++        // Preserve the visible pose when stopping midway through a glide.
++        mFocusTargetGlobal = mFocusGlobal;
++        mCameraFocusOffsetTarget = getCameraPositionGlobal() - mFocusGlobal;
++        mCameraFocusOffset = mCameraFocusOffsetTarget;
++    }
++    mAurexaTrackID.setNull(); mAurexaTrackBone.clear();
++    mAurexaTrackStatus = reason;
++    mAurexaMotionValid = false;
++}
++
++void LLAgentCamera::updateAurexaTracking()
++{
++    if (!isAurexaTracking()) return;
++    if (gDisconnected || gAgent.getTeleportState() != LLAgent::TELEPORT_NONE ||
++        mCameraMode != CAMERA_MODE_THIRD_PERSON || LLViewerJoystick::instance().getOverrideCamera())
++    { stopAurexaTracking("Tracking stopped by a camera mode change or teleport."); return; }
++    LLVector3d target;
++    if (!aurexaTrackingPoint(target))
++    { stopAurexaTracking("Tracking stopped: the target or bone is no longer available."); return; }
++    if (LLToolMgr::instance().inBuildMode()) return;
++    static LLCachedControl<F32> response(gSavedSettings, "AurexaTrackingResponse");
++    static LLCachedControl<F32> bounce(gSavedSettings, "AurexaTrackingBounce");
++    static LLCachedControl<F32> height(gSavedSettings, "AurexaTrackingHeight");
++    target.mdV[VZ] += AurexaCameraMotion::bounded(height(), -3, 3, 0);
++    const double dt = LLFrameTimer::getFrameDeltaTimeF32();
++    // Update only once per frame; calcFocusPositionTargetGlobal can be called many times.
++    for (int axis = 0; axis < 3; ++axis)
++        mFocusTargetGlobal.mdV[axis] = mAurexaTrackSpring[axis].step(target.mdV[axis], dt, response(), bounce());
++    mFocusTargetGlobal += mPanFocusDiff;
++}
++
++void LLAgentCamera::smoothAurexaCamera(LLVector3d& position, bool hit_limit)
++{
++    static LLCachedControl<bool> enabled(gSavedSettings, "AurexaCameraSmooth");
++    static LLCachedControl<F32> amount(gSavedSettings, "AurexaCameraSmoothTime");
++    const LLVector3d agent = gAgent.getPositionGlobal();
++    const double dt = LLFrameTimer::getFrameDeltaTimeF32();
++    const bool allowed = enabled() && aurexaMotionAllowed();
++    if (allowed && mAurexaMotionValid && !hit_limit && dt > 0 && dt <= .5 &&
++        (agent-mAurexaMotionAgent).magVec() < 32 &&
++        (position-mAurexaMotionPosition).magVec() < 32 &&
++        (mFocusGlobal-mAurexaMotionFocus).magVec() < 32)
++    {
++        const double alpha = AurexaCameraMotion::blend(dt, AurexaCameraMotion::bounded(amount(), 0, 1.5, .15));
++        if (isAurexaTracking())
++        {
++            // Target motion already has its own spring: smooth the orbit offset
++            // separately so panning does not cancel or double-filter the target.
++            position = mFocusGlobal + lerp(mAurexaMotionPosition-mAurexaMotionFocus, position-mFocusGlobal, alpha);
++        }
++        else
++        {
++            position = lerp(mAurexaMotionPosition, position, alpha);
++            mFocusGlobal = lerp(mAurexaMotionFocus, mFocusGlobal, alpha);
++        }
++        bool constrained = false;
++        constrainCameraPositionGlobal(position, constrained);
++    }
++    mAurexaMotionPosition = position; mAurexaMotionFocus = mFocusGlobal;
++    mAurexaMotionAgent = agent; mAurexaMotionValid = allowed;
++}
+diff --git a/indra/newview/llagentcamera.h b/indra/newview/llagentcamera.h
+index 8cc29fc22b..1c9aa99478 100644
+--- a/indra/newview/llagentcamera.h
++++ b/indra/newview/llagentcamera.h
+@@ -27,6 +27,7 @@
+ #ifndef LL_LLAGENTCAMERA_H
+ #define LL_LLAGENTCAMERA_H
+ 
++#include "llaurexacameramotion.h"
+ #include "llfollowcam.h"            // Ventrella
+ #include "llhudeffectlookat.h"      // EPointAtType
+ #include "llhudeffectpointat.h"     // ELookAtType
+@@ -102,10 +103,25 @@ public:
+     void            updateCamera();                 // Call once per frame to update camera location/orientation
+     F32             getAurexaRoll() const { return mAurexaRollDegrees; }
+     void            setAurexaRoll(F32 degrees);
++    bool            startAurexaTracking(const LLUUID& id, const std::string& bone);
++    void            stopAurexaTracking(const std::string& reason = "Tracking stopped.");
++    bool            isAurexaTracking() const { return mAurexaTrackID.notNull(); }
++    const std::string& getAurexaTrackingStatus() const { return mAurexaTrackStatus; }
+     void            resetCamera();                  // Slam camera into its default position
+     void            updateLastCamera();             // Set last camera to current camera
+ 
+ private:
++    bool            aurexaMotionAllowed() const;
++    bool            aurexaTrackingPoint(LLVector3d& point) const;
++    void            updateAurexaTracking();
++    void            smoothAurexaCamera(LLVector3d& position, bool hit_limit);
++    void            constrainCameraPositionGlobal(LLVector3d& position, bool& constrained);
++    LLUUID          mAurexaTrackID;
++    std::string     mAurexaTrackBone;
++    std::string     mAurexaTrackStatus = "Tracking off. Choose your avatar, another avatar, or an object.";
++    AurexaCameraMotion::Spring mAurexaTrackSpring[3];
++    LLVector3d      mAurexaMotionPosition, mAurexaMotionFocus, mAurexaMotionAgent;
++    bool            mAurexaMotionValid = false;
+     F32             mAurexaRollDegrees = 0.f; // Session-only photo tilt, never avatar rotation.
+     ECameraMode     mCameraMode;                    // Target mode after transition animation is done
+     ECameraMode     mLastCameraMode;
+diff --git a/indra/newview/llaurexacameramotion.h b/indra/newview/llaurexacameramotion.h
+new file mode 100644
+index 0000000000..6c8e84843f
+--- /dev/null
++++ b/indra/newview/llaurexacameramotion.h
+@@ -0,0 +1,42 @@
++/** Aurexa camera motion policies. SPDX-License-Identifier: LGPL-2.1-only */
++#pragma once
++#include <algorithm>
++#include <cmath>
++namespace AurexaCameraMotion
++{
++inline double bounded(double value, double lo, double hi, double fallback)
++{ return std::isfinite(value) ? std::clamp(value, lo, hi) : fallback; }
++inline double blend(double dt, double half_life)
++{ return half_life <= 0.0001 ? 1.0 : -std::expm1(-0.69314718056 * dt / half_life); }
++// Exact spring integration for a constant target over a frame. Bounce=0 is
++// critically damped; higher bounce permits controlled, decaying overshoot.
++struct Spring
++{
++    double value = 0, velocity = 0;
++    void reset(double target) { value = target; velocity = 0; }
++    double step(double target, double dt, double response, double bounce)
++    {
++        response = bounded(response, 0, 2, .2);
++        bounce = bounded(bounce, 0, 1, 0);
++        if (!std::isfinite(target)) return value;
++        if (!std::isfinite(value) || !std::isfinite(velocity) || !std::isfinite(dt) || dt > .5 ||
++            std::abs(target-value) > 32 || response < .001) { reset(target); return value; }
++        if (dt <= 0) return value;
++        const double w = 4.6 / response, z = 1.0 - .8 * bounce, x = value - target;
++        const double e = std::exp(-z*w*dt);
++        if (bounce < .0001)
++        {
++            const double t = (velocity + w*x)*dt;
++            value = target + (x+t)*e;
++            velocity = (velocity-w*t)*e;
++        }
++        else
++        {
++            const double d = w*std::sqrt(1-z*z), c = std::cos(d*dt), s = std::sin(d*dt);
++            value = target + e*(x*c+(velocity+z*w*x)/d*s);
++            velocity = e*(velocity*c-(z*w*velocity+w*w*x)/d*s);
++        }
++        return value;
++    }
++};
++}
+diff --git a/indra/newview/llaurexatheme.cpp b/indra/newview/llaurexatheme.cpp
+index e4bc7172f0..6c4c3b2759 100644
+--- a/indra/newview/llaurexatheme.cpp
++++ b/indra/newview/llaurexatheme.cpp
+@@ -9,6 +9,9 @@
+ #include "llfloaterreg.h"
+ #include "llcolorswatch.h"
+ #include "llcombobox.h"
++#include "llscrolllistctrl.h"
++#include "lllineeditor.h"
++#include "lltrans.h"
+ #include "lluicolortable.h"
+ #include "llviewercontrol.h"
+ #include "llviewerwindow.h"
+@@ -258,6 +261,7 @@ void LLFloaterAurexaTheme::onOpen(const LLSD& key)
+ 
+ bool LLFloaterAurexaDock::postBuild()
+ {
++    getChild<LLButton>("choose_tools")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_tools"); });
+     getChild<LLUICtrl>("interface_scale")->setCommitCallback([](LLUICtrl*, const LLSD&) {
+         if (gViewerWindow) gViewerWindow->requestResolutionUpdate();
+     });
+@@ -268,7 +272,7 @@ bool LLFloaterAurexaDock::postBuild()
+         if (gViewerWindow) gViewerWindow->requestResolutionUpdate();
+     });
+     getChild<LLButton>("workspace_layout")->setClickedCallback([](LLUICtrl*, const LLSD&) {
+-        if (gToolBarView) gToolBarView->loadToolbars(true);
++        LLToolBarView::loadDefaultToolbars();
+     });
+     getChild<LLButton>("done")->setClickedCallback([this](LLUICtrl*, const LLSD&) { closeFloater(); });
+     return true;
+@@ -348,3 +352,132 @@ void LLFloaterAurexaSounds::refreshSound()
+         sounds->setValue(value);
+     }
+ }
++
++
++int LLFloaterAurexaTools::targetLocation() const
++{
++    return llclamp(getChild<LLComboBox>("target")->getValue().asInteger(),
++        int(LLToolBarEnums::TOOLBAR_FIRST), int(LLToolBarEnums::TOOLBAR_LAST));
++}
++std::string LLFloaterAurexaTools::signature() const
++{
++    if (!gToolBarView) return "";
++    std::string result = std::to_string(targetLocation());
++    for (const auto& id : gToolBarView->getToolbar(LLToolBarEnums::EToolBarLocation(targetLocation()))->getCommandsList())
++        result += id.uuid().asString();
++    return result;
++}
++bool LLFloaterAurexaTools::postBuild()
++{
++    getChild<LLComboBox>("target")->setCommitCallback([this](LLUICtrl*, const LLSD&) { refresh(); });
++    getChild<LLLineEditor>("search_tools")->setKeystrokeCallback([this](LLLineEditor*, void*) { refresh(); }, nullptr);
++    for (const char* name : {"available", "chosen"})
++    {
++        auto* list = getChild<LLScrollListCtrl>(name);
++        list->setCommitOnSelectionChange(true);
++        list->setCommitCallback([this](LLUICtrl*, const LLSD&) { updateActions(); });
++    }
++    getChild<LLButton>("add_tool")->setClickedCallback([this](LLUICtrl*, const LLSD&) { change(0); });
++    getChild<LLButton>("remove_tool")->setClickedCallback([this](LLUICtrl*, const LLSD&) { change(1); });
++    getChild<LLButton>("move_up")->setClickedCallback([this](LLUICtrl*, const LLSD&) { change(-1); });
++    getChild<LLButton>("move_down")->setClickedCallback([this](LLUICtrl*, const LLSD&) { change(2); });
++    getChild<LLButton>("done")->setClickedCallback([this](LLUICtrl*, const LLSD&) { closeFloater(); });
++    return true;
++}
++void LLFloaterAurexaTools::onOpen(const LLSD& key)
++{
++    LLFloater::onOpen(key);
++    getChild<LLComboBox>("target")->setValue(gToolBarView && gToolBarView->useRadial() ?
++        "4" : "3");
++    refresh();
++}
++void LLFloaterAurexaTools::draw()
++{
++    if (signature() != mSignature) refresh();
++    LLFloater::draw();
++}
++void LLFloaterAurexaTools::refresh()
++{
++    if (!gToolBarView) return;
++    auto* toolbar = gToolBarView->getToolbar(LLToolBarEnums::EToolBarLocation(targetLocation()));
++    auto* available = getChild<LLScrollListCtrl>("available");
++    auto* chosen = getChild<LLScrollListCtrl>("chosen");
++    const LLSD selected_available = available->getSelectedValue(), selected_chosen = chosen->getSelectedValue();
++    available->deleteAllItems(); chosen->deleteAllItems();
++    std::string filter = getChild<LLLineEditor>("search_tools")->getText(); LLStringUtil::toLower(filter);
++    std::map<std::string, LLCommand*> sorted;
++    auto& manager = LLCommandManager::instance();
++    for (U32 index = 0; index < manager.commandCount(); ++index)
++    {
++        auto* command = manager.getCommand(index);
++        if (!command->availableInToybox()) continue;
++        const std::string label = LLTrans::getString(command->labelRef());
++        std::string searchable = label + " " + command->name(); LLStringUtil::toLower(searchable);
++        if (filter.empty() || searchable.find(filter) != std::string::npos) sorted[label + command->name()] = command;
++    }
++    for (const auto& entry : sorted)
++    {
++        auto* command = entry.second;
++        LLSD row; row["value"] = command->name();
++        row["columns"][0]["value"] = LLTrans::getString(command->labelRef()) + (toolbar->hasCommand(command->id()) ? "  (added)" : "");
++        available->addElement(row);
++    }
++    S32 index = 0;
++    for (const auto& id : toolbar->getCommandsList())
++        if (auto* command = manager.getCommand(id))
++        {
++            LLSD row; row["value"] = command->name();
++            row["columns"][0]["value"] = std::to_string(++index) + ". " + LLTrans::getString(command->labelRef());
++            chosen->addElement(row);
++        }
++    available->selectByValue(selected_available); chosen->selectByValue(selected_chosen);
++    getChild<LLTextBox>("tools_status")->setText(toolbar->isRadial() ?
++        llformat("%d tools • %d wheel pages. Changes save automatically.", index, toolbar->getRadialPages()) :
++        "Changes save automatically. Adding a tool moves it to this dock.");
++    mSignature = signature();
++    updateActions();
++}
++void LLFloaterAurexaTools::updateActions()
++{
++    if (!gToolBarView) return;
++    auto* toolbar = gToolBarView->getToolbar(LLToolBarEnums::EToolBarLocation(targetLocation()));
++    const std::string name = getChild<LLScrollListCtrl>("available")->getSelectedValue().asString();
++    const std::string selected = getChild<LLScrollListCtrl>("chosen")->getSelectedValue().asString();
++    const int rank = toolbar->getRankFromPosition(LLCommandId(selected));
++    auto* command = LLCommandManager::instance().getCommand(LLCommandId(name));
++    getChild<LLButton>("add_tool")->setEnabled(command && !toolbar->hasCommand(command->id()));
++    getChild<LLButton>("remove_tool")->setEnabled(rank >= 0);
++    getChild<LLButton>("move_up")->setEnabled(rank > 0);
++    getChild<LLButton>("move_down")->setEnabled(rank >= 0 && rank + 1 < int(toolbar->getCommandsList().size()));
++    getChild<LLTextBox>("tool_details")->setText(command ? LLTrans::getString(command->tooltipRef()) : "Select a tool, then choose Add. Your wheel and docks keep separate tool lists.");
++}
++void LLFloaterAurexaTools::change(int action)
++{
++    if (!gToolBarView) return;
++    const auto location = LLToolBarEnums::EToolBarLocation(targetLocation());
++    auto* toolbar = gToolBarView->getToolbar(location);
++    const std::string name = getChild<LLScrollListCtrl>(action == 0 ? "available" : "chosen")->getSelectedValue().asString();
++    const LLCommandId id(name);
++    if (!LLCommandManager::instance().getCommand(id)) return;
++    if (action == 0)
++    {
++        if (!toolbar->hasCommand(id)) gToolBarView->addCommand(id, location);
++        if (toolbar->isRadial()) toolbar->setRadialPage(toolbar->getRadialPages() - 1);
++    }
++    else
++    {
++        const int rank = toolbar->getRankFromPosition(id);
++        if (rank < 0) return;
++        if (action == 1) toolbar->removeCommand(id);
++        else
++        {
++            const int next = llclamp(rank + (action == -1 ? -1 : 1), 0, int(toolbar->getCommandsList().size()) - 1);
++            toolbar->removeCommand(id); toolbar->addCommand(id, next);
++            if (toolbar->isRadial()) toolbar->setRadialPage(next / 8);
++        }
++    }
++    gToolBarView->saveToolbars();
++    refresh();
++    if (action != 1) getChild<LLScrollListCtrl>("chosen")->selectByValue(LLSD(name));
++    updateActions();
++}
+diff --git a/indra/newview/llaurexatheme.h b/indra/newview/llaurexatheme.h
+index 65fe21a086..80ef420422 100644
+--- a/indra/newview/llaurexatheme.h
++++ b/indra/newview/llaurexatheme.h
+@@ -20,6 +20,22 @@ public:
+     explicit LLFloaterAurexaDock(const LLSD& key) : LLFloater(key) {}
+     bool postBuild() override;
+ };
++class LLFloaterAurexaTools final : public LLFloater
++{
++    friend class LLFloaterReg;
++public:
++    explicit LLFloaterAurexaTools(const LLSD& key) : LLFloater(key) {}
++    bool postBuild() override;
++    void onOpen(const LLSD& key) override;
++    void draw() override;
++private:
++    void refresh();
++    void updateActions();
++    void change(int action);
++    int targetLocation() const;
++    std::string signature() const;
++    std::string mSignature;
++};
+ class LLFloaterAurexaSounds final : public LLFloater
+ {
+     friend class LLFloaterReg;
+diff --git a/indra/newview/llaurexaworkspace.cpp b/indra/newview/llaurexaworkspace.cpp
+index 876a9ebcd0..bdced7c327 100644
+--- a/indra/newview/llaurexaworkspace.cpp
++++ b/indra/newview/llaurexaworkspace.cpp
+@@ -434,6 +434,7 @@ bool LLFloaterAurexaGraphics::postBuild()
+     quality->add("High · richer reflections and local-light shadows", LLSD("high"));
+     quality->add("Photo · sharper shadows, highest anti-aliasing", LLSD("photo"));
+     quality->setValue("everyday");
++    getChild<LLButton>("sparkles")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_sparkles"); });
+     getChild<LLButton>("apply_look")->setClickedCallback([this](LLUICtrl*, const LLSD&) { applyLook(); });
+     getChild<LLButton>("apply_quality")->setClickedCallback([this](LLUICtrl*, const LLSD&) { applyQuality(); });
+     getChild<LLButton>("restore")->setClickedCallback([this](LLUICtrl*, const LLSD&) { restore(); });
+@@ -527,3 +528,14 @@ void LLFloaterAurexaGraphics::draw()
+     if (status->getText() != message) status->setText(message);
+     LLFloater::draw();
+ }
++
++
++bool LLFloaterAurexaSparkles::postBuild()
++{
++    getChild<LLButton>("defaults")->setClickedCallback([](LLUICtrl*, const LLSD&) {
++        for (const char* name : {"AurexaSparkleEnabled", "AurexaSparkleIntensity", "AurexaSparkleThreshold", "AurexaSparkleSize", "AurexaSparkleMaterialsOnly"})
++            gSavedSettings.getControl(name)->resetToDefault();
++    });
++    getChild<LLButton>("done")->setClickedCallback([this](LLUICtrl*, const LLSD&) { closeFloater(); });
++    return true;
++}
+diff --git a/indra/newview/llaurexaworkspace.h b/indra/newview/llaurexaworkspace.h
+index fc056e1cc6..aa093e6cd2 100644
+--- a/indra/newview/llaurexaworkspace.h
++++ b/indra/newview/llaurexaworkspace.h
+@@ -74,4 +74,10 @@ private:
+     void applyQuality();
+     void restore();
+ };
++class LLFloaterAurexaSparkles final : public LLFloater
++{
++public:
++    explicit LLFloaterAurexaSparkles(const LLSD& key) : LLFloater(key) {}
++    bool postBuild() override;
++};
+ #endif
+diff --git a/indra/newview/llfloatercamera.cpp b/indra/newview/llfloatercamera.cpp
+index 6f99f85235..7999c89f0f 100644
+--- a/indra/newview/llfloatercamera.cpp
++++ b/indra/newview/llfloatercamera.cpp
+@@ -34,6 +34,10 @@
+ // Viewer includes
+ #include "llagent.h"
+ #include "llagentcamera.h"
++#include "llvoavatarself.h"
++#include "llviewerobjectlist.h"
++#include "llviewerwindow.h"
++#include "llselectmgr.h"
+ #include "llaurexaviewcontrols.h"
+ #include "llviewerjoystick.h"
+ #include "llpresetsmanager.h"
+@@ -374,7 +378,7 @@ void LLFloaterCamera::showDebugInfo(bool show)
+     }
+ 
+     // Expand older saved floater rectangles to fit the photo controls.
+-    reshape(llmax(400, getRect().getWidth()), show ? 546 : 246);
++    reshape(llmax(400, getRect().getWidth()), show ? 584 : 284);
+     if (gFloaterView) gFloaterView->adjustToFitScreen(this, false);
+     mAgentCameraInfo->setVisible(show);
+     mViewerCameraInfo->setVisible(show);
+@@ -500,6 +504,8 @@ bool LLFloaterCamera::postBuild()
+     getChild<LLButton>("reset_view")->setClickedCallback([](LLUICtrl*, const LLSD&) { gAgentCamera.resetView(true, true); });
+     getChild<LLButton>("quick_lighting")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_environment"); });
+ 
++    getChild<LLButton>("motion_tracking")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_camera_motion"); });
++
+     mPreciseCtrls->setShowCursorHand(false);
+     mPreciseCtrls->setSoundFlags(LLView::MOUSE_UP);
+     mPreciseCtrls->setClickedCallback(boost::bind(&LLFloaterReg::showInstance, "prefs_view_advanced", LLSD(), false));
+@@ -777,3 +783,48 @@ void LLFloaterCamera::onCustomPresetSelected()
+         switchToPreset(selected_preset);
+     }
+ }
++
++
++bool LLFloaterAurexaCameraMotion::postBuild()
++{
++    getChild<LLButton>("track_me")->setClickedCallback([this](LLUICtrl*, const LLSD&) { track(0); });
++    getChild<LLButton>("track_avatar")->setClickedCallback([this](LLUICtrl*, const LLSD&) { track(1); });
++    getChild<LLButton>("track_object")->setClickedCallback([this](LLUICtrl*, const LLSD&) { track(2); });
++    getChild<LLButton>("stop")->setClickedCallback([](LLUICtrl*, const LLSD&) { gAgentCamera.stopAurexaTracking(); });
++    getChild<LLButton>("reset_view")->setClickedCallback([](LLUICtrl*, const LLSD&) { gAgentCamera.resetView(true, true); });
++    getChild<LLButton>("defaults")->setClickedCallback([](LLUICtrl*, const LLSD&) {
++        for (const char* name : {"AurexaCameraSmooth", "AurexaCameraSmoothTime", "AurexaTrackingResponse", "AurexaTrackingBounce", "AurexaTrackingHeight"})
++            gSavedSettings.getControl(name)->resetToDefault();
++        gAgentCamera.stopAurexaTracking();
++    });
++    return true;
++}
++void LLFloaterAurexaCameraMotion::onOpen(const LLSD& key)
++{
++    LLFloater::onOpen(key);
++    auto* bones = getChild<LLComboBox>("bone");
++    const std::string selected = bones->getValue().asString();
++    bones->removeall();
++    if (isAgentAvatarValid())
++        for (auto* joint : gAgentAvatarp->getSkeleton())
++            if (joint) bones->add(joint->getName(), LLSD(joint->getName()));
++    if (!bones->selectByValue(LLSD(selected.empty() ? "mHead" : selected))) bones->selectFirstItem();
++}
++void LLFloaterAurexaCameraMotion::track(int subject)
++{
++    LLViewerObject* object = subject == 0 ? gAgentAvatarp.get() : LLSelectMgr::instance().getSelection()->getPrimaryObject();
++    if (!object && subject != 0) object = gObjectList.findObject(gViewerWindow->getLastPick().mObjectID);
++    if (subject == 1 && object && !object->isAvatar()) object = object->getAvatar();
++    const std::string bone = subject == 2 ? "" : getChild<LLComboBox>("bone")->getValue().asString();
++    if (subject != 2 && bone.empty())
++    { gAgentCamera.stopAurexaTracking("No bones available yet. Wait for your avatar to load."); return; }
++    gAgentCamera.startAurexaTracking(object ? object->getID() : LLUUID::null, bone);
++}
++void LLFloaterAurexaCameraMotion::draw()
++{
++    std::string status = gAgentCamera.getAurexaTrackingStatus();
++    if (gAgentCamera.isAurexaTracking() && LLToolMgr::instance().inBuildMode()) status += " Exit Build for smooth movement.";
++    getChild<LLTextBox>("status")->setText(status);
++    getChild<LLButton>("stop")->setEnabled(gAgentCamera.isAurexaTracking());
++    LLFloater::draw();
++}
+diff --git a/indra/newview/llfloatercamera.h b/indra/newview/llfloatercamera.h
+index 478bf94e2b..3ae18d7e1c 100644
+--- a/indra/newview/llfloatercamera.h
++++ b/indra/newview/llfloatercamera.h
+@@ -178,4 +178,14 @@ protected:
+     LLTextBox* mText;
+ };
+ 
++class LLFloaterAurexaCameraMotion final : public LLFloater
++{
++public:
++    explicit LLFloaterAurexaCameraMotion(const LLSD& key) : LLFloater(key) {}
++    bool postBuild() override;
++    void onOpen(const LLSD& key) override;
++    void draw() override;
++private:
++    void track(int subject);
++};
+ #endif
+diff --git a/indra/newview/llfloatertoybox.cpp b/indra/newview/llfloatertoybox.cpp
+index 5e3ec366d5..89a988462d 100644
+--- a/indra/newview/llfloatertoybox.cpp
++++ b/indra/newview/llfloatertoybox.cpp
+@@ -175,6 +175,7 @@ void LLFloaterToybox::onToolBarButtonEnter(LLView* button)
+ 
+         switch(command_loc)
+         {
++        case LLToolBarEnums::TOOLBAR_RADIAL: suffix = "Tools wheel"; break;
+         case LLToolBarEnums::TOOLBAR_BOTTOM:    suffix = LLTrans::getString("Toolbar_Bottom_Tooltip");  break;
+         case LLToolBarEnums::TOOLBAR_LEFT:  suffix = LLTrans::getString("Toolbar_Left_Tooltip");    break;
+         case LLToolBarEnums::TOOLBAR_RIGHT: suffix = LLTrans::getString("Toolbar_Right_Tooltip");   break;
+diff --git a/indra/newview/lltoolbarview.cpp b/indra/newview/lltoolbarview.cpp
+index c055867537..526f79fa8b 100644
+--- a/indra/newview/lltoolbarview.cpp
++++ b/indra/newview/lltoolbarview.cpp
+@@ -30,6 +30,9 @@
+ #include "lltoolbarview.h"
+ #include "llaurexaglass.h"
+ #include "llaurexalayout.h"
++#include "llaurexaradial.h"
++#include "lltextbox.h"
++#include "lltrans.h"
+ #include "llaurexaao.h"
+ 
+ #include "llappviewer.h"
+@@ -108,6 +111,20 @@ bool LLToolBarView::postBuild()
+     mToolbars[LLToolBarEnums::TOOLBAR_BOTTOM]->getCenterLayoutPanel()->setLocationId(LLToolBarEnums::TOOLBAR_BOTTOM);
+ 
+     mBottomToolbarPanel = getChild<LLView>("bottom_toolbar_panel");
++    auto* wheel = getChild<LLToolBar>("toolbar_radial");
++    mToolbars[LLToolBarEnums::TOOLBAR_RADIAL] = wheel;
++    wheel->getCenterLayoutPanel()->setLocationId(LLToolBarEnums::TOOLBAR_RADIAL);
++    getChild<LLButton>("wheel_toggle")->setClickedCallback([this](LLUICtrl*, const LLSD&) { mWheelOpen = !mWheelOpen; });
++    getChild<LLButton>("wheel_customize")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_tools"); });
++    getChild<LLButton>("wheel_edit")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_tools"); });
++    getChild<LLButton>("wheel_previous")->setClickedCallback([wheel](LLUICtrl*, const LLSD&) { wheel->setRadialPage(wheel->getRadialPage() - 1); });
++    getChild<LLButton>("wheel_next")->setClickedCallback([wheel](LLUICtrl*, const LLSD&) { wheel->setRadialPage(wheel->getRadialPage() + 1); });
++    wheel->setButtonEnterCallback([this](LLView* button) {
++        auto* tool = dynamic_cast<LLToolBarButton*>(button);
++        if (tool)
++            if (auto* command = LLCommandManager::instance().getCommand(tool->getCommandId()))
++                getChild<LLTextBox>("wheel_label")->setText(LLTrans::getString(command->labelRef()));
++    });
+ 
+     for (int i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; i++)
+     {
+@@ -123,9 +140,12 @@ bool LLToolBarView::postBuild()
+ 
+ S32 LLToolBarView::hasCommand(const LLCommandId& commandId) const
+ {
++    if (useRadial())
++        return mToolbars[LLToolBarEnums::TOOLBAR_RADIAL]->hasCommand(commandId) ?
++            LLToolBarEnums::TOOLBAR_RADIAL : LLToolBarEnums::TOOLBAR_NONE;
+     S32 command_location = LLToolBarEnums::TOOLBAR_NONE;
+ 
+-    for (S32 loc = LLToolBarEnums::TOOLBAR_FIRST; loc <= LLToolBarEnums::TOOLBAR_LAST; loc++)
++    for (S32 loc = LLToolBarEnums::TOOLBAR_FIRST; loc <= LLToolBarEnums::TOOLBAR_BOTTOM; loc++)
+     {
+         if (mToolbars[loc]->hasCommand(commandId))
+         {
+@@ -139,12 +159,16 @@ S32 LLToolBarView::hasCommand(const LLCommandId& commandId) const
+ 
+ S32 LLToolBarView::addCommand(const LLCommandId& commandId, LLToolBarEnums::EToolBarLocation toolbar, int rank)
+ {
+-    int old_rank;
+-    removeCommand(commandId, old_rank);
+-
+-    S32 command_location = mToolbars[toolbar]->addCommand(commandId, rank);
+-
+-    return command_location;
++    if (toolbar < LLToolBarEnums::TOOLBAR_FIRST || toolbar > LLToolBarEnums::TOOLBAR_LAST ||
++        !LLCommandManager::instance().getCommand(commandId)) return LLToolBarEnums::TOOLBAR_NONE;
++    if (toolbar == LLToolBarEnums::TOOLBAR_RADIAL)
++        mToolbars[toolbar]->removeCommand(commandId);
++    else
++        for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_BOTTOM; ++i)
++            mToolbars[i]->removeCommand(commandId);
++    const bool added = mToolbars[toolbar]->addCommand(commandId, rank);
++    if (added) saveToolbars();
++    return added ? toolbar : LLToolBarEnums::TOOLBAR_NONE;
+ }
+ 
+ S32 LLToolBarView::removeCommand(const LLCommandId& commandId, int& rank)
+@@ -267,8 +291,10 @@ bool LLToolBarView::loadToolbars(bool force_default)
+         return loadToolbars(true);
+     }
+ 
++    loadRadialTools();
++
+     // Clear the toolbars now before adding the loaded commands and settings
+-    for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; i++)
++    for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_BOTTOM; i++)
+     {
+         if (mToolbars[i])
+         {
+@@ -331,7 +357,7 @@ bool LLToolBarView::loadToolbars(bool force_default)
+         if (my_outfits_cat != NULL && my_outfits_cat->getDescendentCount() > 0)
+         {
+             LL_WARNS() << "First login: My Outfits folder is not empty, removing the avatar picker button." << LL_ENDL;
+-            for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; i++)
++            for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_BOTTOM; i++)
+             {
+                 if (mToolbars[i])
+                 {
+@@ -353,7 +379,7 @@ bool LLToolBarView::loadToolbars(bool force_default)
+     // Adopt the requested icon dock once, preserving command order and placement.
+     if (!gSavedPerAccountSettings.getBOOL("AurexaDockDefaultsApplied"))
+     {
+-        for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; ++i)
++        for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_BOTTOM; ++i)
+             if (mToolbars[i]) mToolbars[i]->setButtonType(LLToolBarEnums::BTNTYPE_ICONS_ONLY);
+         gSavedPerAccountSettings.setBOOL("AurexaDockDefaultsApplied", true);
+     }
+@@ -377,7 +403,7 @@ bool LLToolBarView::loadToolbars(bool force_default)
+         // Customized arrangements remain intact; add a discoverable Studio entry.
+         const LLCommandId studio("aurexa_theme");
+         bool present = false;
+-        for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; ++i)
++        for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_BOTTOM; ++i)
+             present |= mToolbars[i] && mToolbars[i]->hasCommand(studio);
+         if (!present) addCommandInternal(studio, mToolbars[LLToolBarEnums::TOOLBAR_LEFT]);
+     }
+@@ -450,6 +476,8 @@ bool LLToolBarView::loadDefaultToolbars()
+ 
+     if (gToolBarView)
+     {
++        if (gToolBarView->useRadial())
++        { gToolBarView->resetRadialTools(); return true; }
+         retval = gToolBarView->loadToolbars(true);
+         if (retval)
+         {
+@@ -489,6 +517,13 @@ bool LLToolBarView::switchThemeLayout()
+ 
+ void LLToolBarView::saveToolbars() const
+ {
++    if (mToolbarsLoaded && mRadialLoaded)
++    {
++        LLSD commands = LLSD::emptyArray();
++        for (const auto& id : mToolbars[LLToolBarEnums::TOOLBAR_RADIAL]->getCommandsList())
++            if (auto* command = LLCommandManager::instance().getCommand(id)) commands.append(command->name());
++        gSavedPerAccountSettings.setLLSD("AurexaRadialCommands", commands);
++    }
+     saveToolbarsTo(mAurexaLayoutFile);
+ }
+ 
+@@ -639,59 +674,94 @@ void LLToolBarView::onToolBarButtonRemoved(LLView* button)
+     }
+ }
+ 
++bool LLToolBarView::useRadial() const
++{
++    return AurexaRadial::enabled(gSavedSettings.getString("AurexaToolbarLayout"), AurexaGlass::decorativeStyle());
++}
++
++void LLToolBarView::loadRadialTools()
++{
++    if (mRadialLoaded) return;
++    auto* wheel = mToolbars[LLToolBarEnums::TOOLBAR_RADIAL];
++    wheel->clearCommandsList();
++    const LLSD tools = gSavedPerAccountSettings.getLLSD("AurexaRadialCommands");
++    if (tools.isArray())
++        for (auto it = tools.beginArray(); it != tools.endArray(); ++it)
++        {
++            const LLCommandId id(it->asString());
++            if (!wheel->hasCommand(id)) addCommandInternal(id, wheel);
++        }
++    mRadialLoaded = true;
++}
++
++void LLToolBarView::resetRadialTools()
++{
++    gSavedPerAccountSettings.getControl("AurexaRadialCommands")->resetToDefault();
++    mRadialLoaded = false;
++    loadRadialTools();
++    saveToolbars();
++}
++
+ void LLToolBarView::draw()
+ {
+     LLRect toolbar_rects[LLToolBarEnums::TOOLBAR_COUNT];
++    const bool radial = useRadial();
+     bool dock_interaction = isToolDragged();
+-    // Voice call popups are anchored to toolbar buttons; keep those anchors still.
++    // Opening the tool picker pins docks so editing never chases moving icons.
++    if (auto* picker = LLFloaterReg::findInstance("aurexa_tools")) dock_interaction |= picker->getVisible();
++    if (auto* picker = LLFloaterReg::findInstance("toybox")) dock_interaction |= picker->getVisible();
+     for (const char* group : {"incoming_call", "outgoing_call"})
+     {
+         auto* floater = dynamic_cast<LLDockableFloater*>(LLFloaterReg::getLastFloaterInGroup(group));
+         dock_interaction |= floater && floater->isShown() && floater->isDocked();
+     }
+-
+-    for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; i++)
+-    {
+-        if (mToolbars[i])
+-        {
+-            mToolbars[i]->setDockInteractionActive(dock_interaction);
+-            LLView::EOrientation orientation = LLToolBarEnums::getOrientation(mToolbars[i]->getSideType());
+-
+-            if (orientation == LLLayoutStack::HORIZONTAL)
+-            {
+-                mToolbars[i]->getParent()->reshape(mToolbars[i]->getParent()->getRect().getWidth(), mToolbars[i]->getRect().getHeight());
+-            }
+-            else
+-            {
+-                mToolbars[i]->getParent()->reshape(mToolbars[i]->getRect().getWidth(), mToolbars[i]->getParent()->getRect().getHeight());
+-            }
+-
+-            mToolbars[i]->localRectToOtherView(mToolbars[i]->getLocalRect(), &toolbar_rects[i], this);
+-        }
+-    }
+-
+-    for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; i++)
+-    {
+-        mToolbars[i]->getParent()->setVisible(mShowToolbars
+-                                            && (mToolbars[i]->hasButtons()
+-                                            || isToolDragged()));
+-    }
+-
+-    // Draw drop zones if drop of a tool is active
+-    if (isToolDragged())
++    for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_BOTTOM; ++i)
+     {
+-        static const LLUIColor drop_color = LLUIColorTable::instance().getColor( "ToolbarDropZoneColor" );
+-
+-        for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_LAST; i++)
+-        {
+-            gl_rect_2d(toolbar_rects[i], drop_color, true);
+-        }
+-    }
+-
++        auto* bar = mToolbars[i];
++        bar->setDockInteractionActive(dock_interaction);
++        if (LLToolBarEnums::getOrientation(bar->getSideType()) == LLLayoutStack::HORIZONTAL)
++            bar->getParent()->reshape(bar->getParent()->getRect().getWidth(), bar->getRect().getHeight());
++        else
++            bar->getParent()->reshape(bar->getRect().getWidth(), bar->getParent()->getRect().getHeight());
++        bar->getParent()->setVisible(mShowToolbars && !radial && (bar->hasButtons() || dock_interaction));
++        bar->localRectToOtherView(bar->getLocalRect(), &toolbar_rects[i], this);
++        if (!radial && isToolDragged())
++            gl_rect_2d(toolbar_rects[i], LLUIColorTable::instance().getColor("ToolbarDropZoneColor"), true);
++    }
++    auto* wheel = mToolbars[LLToolBarEnums::TOOLBAR_RADIAL];
++    auto* panel = getChild<LLPanel>("wheel_panel");
++    auto* toggle = getChild<LLButton>("wheel_toggle");
++    auto* customize = getChild<LLButton>("wheel_customize");
++    toggle->setVisible(mShowToolbars && radial);
++    customize->setVisible(mShowToolbars && radial);
++    toggle->setLabel(mWheelOpen ? "Close wheel" : "Tools wheel");
++    panel->setVisible(mShowToolbars && radial && (mWheelOpen || dock_interaction));
++    const S32 available = llmax(240, llmin(getRect().getWidth() - 24, getRect().getHeight() - 68));
++    const S32 size = llmin(available, llclamp(gSavedSettings.getS32("AurexaDockSize") * 4 + 120, 288, 408));
++    const LLRect panel_rect(12, size + 56, 12 + size, 56);
++    if (panel->getRect() != panel_rect) panel->setShape(panel_rect);
++    auto position = [panel, size](const char* name, S32 dx, S32 dy, S32 width, S32 height) {
++        auto* child = panel->getChild<LLView>(name);
++        const F32 scale = llmin(1.f, size / 312.f);
++        dx = ll_round(dx * scale); dy = ll_round(dy * scale);
++        width = ll_round(width * scale); height = ll_round(height * scale);
++        const LLRect rect(size / 2 + dx, size / 2 + dy, size / 2 + dx + width, size / 2 + dy - height);
++        if (rect != child->getRect()) child->setShape(rect);
++    };
++    position("wheel_label", -62, 54, 124, 32);
++    position("wheel_edit", -58, 15, 116, 28);
++    position("wheel_previous", -60, -23, 28, 24);
++    position("wheel_page", -30, -24, 60, 22);
++    position("wheel_next", 32, -23, 28, 24);
++    const S32 page = wheel->getRadialPage(), pages = wheel->getRadialPages();
++    getChild<LLTextBox>("wheel_page")->setText(llformat("%d / %d", page + 1, pages));
++    getChild<LLButton>("wheel_previous")->setEnabled(page > 0);
++    getChild<LLButton>("wheel_next")->setEnabled(page + 1 < pages);
++    const bool flashing = wheel->hasFlashingButtons();
++    if (toggle->getFlashing() != flashing) toggle->setFlashing(flashing);
+     LLUICtrl::draw();
+ }
+ 
+-
+ // ----------------------------------------
+ // Drag and Drop Handling
+ // ----------------------------------------
+@@ -738,68 +808,36 @@ bool LLToolBarView::handleDragTool( S32 x, S32 y, const LLUUID& uuid, LLAssetTyp
+     return false;
+ }
+ 
+-bool LLToolBarView::handleDropTool( void* cargo_data, EDragAndDropType cargo_type, S32 x, S32 y, LLToolBar* toolbar)
++bool LLToolBarView::handleDropTool(void* cargo_data, EDragAndDropType cargo_type, S32 x, S32 y, LLToolBar* toolbar)
+ {
+-    if (cargo_type == DAD_PERSON)
+-    {
+-        // DAD_PERSON means that cargo_data contains an uuid, not an LLInventoryObject
+-        resetDragTool(NULL);
+-        return false;
++    if (!gToolBarView || cargo_type != DAD_WIDGET || !cargo_data || !toolbar)
++    { if (gToolBarView) resetDragTool(NULL); return false; }
++    auto* item = static_cast<LLInventoryObject*>(cargo_data);
++    const LLCommandId id(item->getUUID());
++    if (item->getType() != LLAssetType::AT_WIDGET || !LLCommandManager::instance().getCommand(id))
++    { resetDragTool(NULL); return false; }
++    auto* origin = gToolBarView->mDragToolbarButton ?
++        gToolBarView->mDragToolbarButton->getParentByType<LLToolBar>() : nullptr;
++    if (toolbar->isReadOnly())
++    {
++        if (origin && !origin->isReadOnly()) origin->removeCommand(id);
+     }
+-    bool handled = false;
+-    LLInventoryObject* inv_item = static_cast<LLInventoryObject*>(cargo_data);
+-
+-    LLAssetType::EType type = inv_item->getType();
+-    if (type == LLAssetType::AT_WIDGET)
++    else
+     {
+-        handled = true;
+-        // Get the command from its uuid
+-        LLCommandManager& mgr = LLCommandManager::instance();
+-        LLCommandId command_id(inv_item->getUUID());
+-        LLCommand* command = mgr.getCommand(command_id);
+-        if (command)
+-        {
+-            // Suppress the command from the toolbars (including the one it's dropped in,
+-            // this will handle move position).
+-            S32 old_toolbar_loc = gToolBarView->hasCommand(command_id);
+-            LLToolBar* old_toolbar = NULL;
+-
+-            if (old_toolbar_loc != LLToolBarEnums::TOOLBAR_NONE)
+-            {
+-                llassert(gToolBarView->mDragToolbarButton);
+-                if (gToolBarView->mDragToolbarButton)
+-                {
+-                    old_toolbar = gToolBarView->mDragToolbarButton->getParentByType<LLToolBar>();
+-                    if (old_toolbar->isReadOnly() && toolbar->isReadOnly())
+-                    {
+-                        // do nothing
+-                    }
+-                    else
+-                    {
+-                        int old_rank = LLToolBar::RANK_NONE;
+-                        gToolBarView->removeCommand(command_id, old_rank);
+-                    }
+-                }
+-            }
+-
+-            // Convert the (x,y) position in rank in toolbar
+-            if (!toolbar->isReadOnly())
+-            {
+-                int new_rank = toolbar->getRankFromPosition(x,y);
+-                toolbar->addCommand(command_id, new_rank);
+-            }
+-
+-            // Save the new toolbars configuration
+-            gToolBarView->saveToolbars();
+-        }
++        const int old_rank = toolbar->getRankFromPosition(id);
++        int rank = toolbar->getRankFromPosition(x, y);
++        if (old_rank != LLToolBar::RANK_NONE && rank > old_rank) --rank;
++        // Wheel tools and edge docks are independent; moving within either
++        // arrangement never removes a saved tool from the other arrangement.
++        if (toolbar->isRadial()) toolbar->removeCommand(id);
+         else
+-        {
+-            LL_WARNS() << "Command couldn't be found in command manager" << LL_ENDL;
+-        }
++            for (S32 i = LLToolBarEnums::TOOLBAR_FIRST; i <= LLToolBarEnums::TOOLBAR_BOTTOM; ++i)
++                gToolBarView->mToolbars[i]->removeCommand(id);
++        toolbar->addCommand(id, rank);
+     }
+-
++    gToolBarView->saveToolbars();
+     resetDragTool(NULL);
+-    return handled;
++    return true;
+ }
+ 
+ void LLToolBarView::resetDragTool(LLToolBarButton* toolbarButton)
+diff --git a/indra/newview/lltoolbarview.h b/indra/newview/lltoolbarview.h
+index 161514be5a..b7cc37f798 100644
+--- a/indra/newview/lltoolbarview.h
++++ b/indra/newview/lltoolbarview.h
+@@ -80,6 +80,9 @@ public:
+     S32 flashCommand(const LLCommandId& commandId, bool flash, bool force_flashing = false);
+ 
+     // Loads the toolbars from the existing user or default settings
++    bool useRadial() const;
++    void resetRadialTools();
++    void saveToolbars() const;
+     bool switchThemeLayout();
+     bool loadToolbars(bool force_default = false);  // return false if load fails
+ 
+@@ -107,7 +110,7 @@ protected:
+     void initFromParams(const Params&);
+ 
+ private:
+-    void    saveToolbars() const;
++    void    loadRadialTools();
+     bool    saveToolbarsTo(const std::string& layout_file) const;
+     bool    addCommandInternal(const LLCommandId& commandId, LLToolBar* toolbar);
+     void    addToToolset(command_id_list_t& command_list, Toolbar& toolbar) const;
+@@ -118,6 +121,8 @@ private:
+     // Pointers to the toolbars handled by the toolbar view
+     LLToolBar*  mToolbars[LLToolBarEnums::TOOLBAR_COUNT];
+     bool        mToolbarsLoaded;
++    bool        mRadialLoaded = false;
++    bool        mWheelOpen = true;
+     std::string mAurexaLayoutFile = "toolbars.xml";
+ 
+     bool                mDragStarted;
+diff --git a/indra/newview/llviewerfloaterreg.cpp b/indra/newview/llviewerfloaterreg.cpp
+index 39cb31b7d5..7c7397a56f 100644
+--- a/indra/newview/llviewerfloaterreg.cpp
++++ b/indra/newview/llviewerfloaterreg.cpp
+@@ -337,8 +337,11 @@ void LLViewerFloaterReg::registerFloaters()
+         [](LLUICtrl*, const LLSD&) { return LLAurexaAO::instance().enabled(); });
+     LLFloaterReg::add("aurexa_rlv", "floater_aurexa_rlv.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaRLV>);
+     LLFloaterReg::add("aurexa_sounds", "floater_aurexa_sounds.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaSounds>);
++    LLFloaterReg::add("aurexa_tools", "floater_aurexa_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTools>);
+     LLFloaterReg::add("aurexa_dock", "floater_aurexa_dock.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaDock>);
+     LLFloaterReg::add("aurexa_nearby", "floater_aurexa_nearby.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaNearby>);
++    LLFloaterReg::add("aurexa_camera_motion", "floater_aurexa_camera_motion.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaCameraMotion>);
++    LLFloaterReg::add("aurexa_sparkles", "floater_aurexa_sparkles.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaSparkles>);
+     LLFloaterReg::add("aurexa_graphics", "floater_aurexa_graphics.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaGraphics>);
+     LLFloaterReg::add("aurexa_home", "floater_aurexa_home.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaHome>);
+     LLFloaterReg::add("aurexa_environment", "floater_aurexa_environment.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaEnvironment>);
+diff --git a/indra/newview/llviewershadermgr.cpp b/indra/newview/llviewershadermgr.cpp
+index 8c66046524..c67e23ba8d 100644
+--- a/indra/newview/llviewershadermgr.cpp
++++ b/indra/newview/llviewershadermgr.cpp
+@@ -133,6 +133,7 @@ LLGLSLShader        gImpostorProgram;
+ // Effects Shaders
+ LLGLSLShader            gGlowProgram;
+ LLGLSLShader            gGlowExtractProgram;
++LLGLSLShader            gAurexaSparkleExtractProgram;
+ LLGLSLShader            gPostScreenSpaceReflectionProgram;
+ 
+ // Deferred rendering shaders
+@@ -1020,6 +1021,7 @@ bool LLViewerShaderMgr::loadShadersEffects()
+     {
+         gGlowProgram.unload();
+         gGlowExtractProgram.unload();
++        gAurexaSparkleExtractProgram.unload();
+         return true;
+     }
+ 
+@@ -3213,6 +3215,15 @@ bool LLViewerShaderMgr::loadShadersInterface()
+ 
+     if (success)
+     {
++        // Optional effect: failure leaves the original renderer available.
++        gAurexaSparkleExtractProgram.unload();
++        gAurexaSparkleExtractProgram.mName = "Aurexa Highlight Sparkle Extract";
++        gAurexaSparkleExtractProgram.mShaderFiles.clear();
++        gAurexaSparkleExtractProgram.mShaderFiles.push_back(make_pair("interface/glowcombineV.glsl", GL_VERTEX_SHADER));
++        gAurexaSparkleExtractProgram.mShaderFiles.push_back(make_pair("interface/aurexaSparkleExtractF.glsl", GL_FRAGMENT_SHADER));
++        gAurexaSparkleExtractProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
++        if (!gAurexaSparkleExtractProgram.createShader())
++            LL_WARNS() << "Optional Aurexa sparkle shader unavailable" << LL_ENDL;
+         gGlowCombineProgram.mName = "Glow Combine Shader";
+         gGlowCombineProgram.mShaderFiles.clear();
+         gGlowCombineProgram.mShaderFiles.push_back(make_pair("interface/glowcombineV.glsl", GL_VERTEX_SHADER));
+diff --git a/indra/newview/llviewershadermgr.h b/indra/newview/llviewershadermgr.h
+index 3efd23ad79..31f8486c51 100644
+--- a/indra/newview/llviewershadermgr.h
++++ b/indra/newview/llviewershadermgr.h
+@@ -195,6 +195,7 @@ extern LLGLSLShader         gWaterProgram;
+ extern LLGLSLShader         gUnderWaterProgram;
+ extern LLGLSLShader         gGlowProgram;
+ extern LLGLSLShader         gGlowExtractProgram;
++extern LLGLSLShader         gAurexaSparkleExtractProgram;
+ 
+ //interface shaders
+ extern LLGLSLShader         gHighlightProgram;
+diff --git a/indra/newview/llviewerwindow.cpp b/indra/newview/llviewerwindow.cpp
+index d150071048..7f0469d9ce 100644
+--- a/indra/newview/llviewerwindow.cpp
++++ b/indra/newview/llviewerwindow.cpp
+@@ -2306,7 +2306,7 @@ void LLViewerWindow::initBase()
+     for (S32 i = 0; i < LLToolBarEnums::TOOLBAR_COUNT; ++i)
+     {
+         LLToolBar * toolbarp = gToolBarView->getToolbar((LLToolBarEnums::EToolBarLocation)i);
+-        if (toolbarp)
++        if (toolbarp && !toolbarp->isRadial())
+         {
+             toolbarp->getCenterLayoutPanel()->setReshapeCallback(boost::bind(&LLFloaterView::setToolbarRect, gFloaterView, _1, _2));
+         }
+diff --git a/indra/newview/pipeline.cpp b/indra/newview/pipeline.cpp
+index 555c996f74..aeb303372b 100644
+--- a/indra/newview/pipeline.cpp
++++ b/indra/newview/pipeline.cpp
+@@ -25,6 +25,7 @@
+  */
+ 
+ #include "llviewerprecompiledheaders.h"
++#include "llaurexacameramotion.h"
+ #include "llaurexagraphics.h"
+ 
+ #include "pipeline.h"
+@@ -1180,6 +1181,7 @@ void LLPipeline::refreshCachedSettings()
+ 
+ void LLPipeline::releaseGLBuffers()
+ {
++    mAurexaSparkleMap.release();
+     assertInitialized();
+ 
+     if (mNoiseMap)
+@@ -7829,21 +7831,53 @@ void LLPipeline::copyRenderTarget(LLRenderTarget* src, LLRenderTarget* dst)
+ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
+ {
+     LL_PROFILE_GPU_ZONE("glow combine");
+-
+-    // Go ahead and do our glow combine here in our destination.  We blit this later into the front buffer.
+-    dst->bindTarget();
+-
++    static LLCachedControl<bool> enabled(gSavedSettings, "AurexaSparkleEnabled");
++    static LLCachedControl<bool> materials(gSavedSettings, "AurexaSparkleMaterialsOnly");
++    static LLCachedControl<F32> intensity(gSavedSettings, "AurexaSparkleIntensity");
++    static LLCachedControl<F32> threshold(gSavedSettings, "AurexaSparkleThreshold");
++    static LLCachedControl<F32> size(gSavedSettings, "AurexaSparkleSize");
++    bool sparkle = enabled() && !gCubeSnapshot && gAurexaSparkleExtractProgram.isComplete();
++    if (sparkle && (mAurexaSparkleMap.getWidth() != src->getWidth() || mAurexaSparkleMap.getHeight() != src->getHeight()))
+     {
+-
+-        gGlowCombineProgram.bind();
+-
+-        gGlowCombineProgram.bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, src);
+-        gGlowCombineProgram.bindTexture(LLShaderMgr::DEFERRED_EMISSIVE, &mGlow[1]);
+-
++        mAurexaSparkleMap.release();
++        if (!mAurexaSparkleMap.allocate(src->getWidth(), src->getHeight(), GL_RGBA8))
++        {
++            sparkle = false;
++            gSavedSettings.setBOOL("AurexaSparkleEnabled", false);
++            LL_WARNS() << "Aurexa sparkles disabled: highlight buffer allocation failed" << LL_ENDL;
++        }
++    }
++    if (sparkle)
++    {
++        mAurexaSparkleMap.bindTarget();
++        auto& shader = gAurexaSparkleExtractProgram;
++        shader.bind();
++        shader.bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, src);
++        shader.bindTexture(LLShaderMgr::DEFERRED_DEPTH, &mRT->deferredScreen, true);
++        S32 channel = shader.enableTexture(LLShaderMgr::DEFERRED_SPECULAR, mRT->deferredScreen.getUsage());
++        if (channel >= 0) mRT->deferredScreen.bindTexture(1, channel, LLTexUnit::TFO_POINT);
++        channel = shader.enableTexture(LLShaderMgr::NORMAL_MAP, mRT->deferredScreen.getUsage());
++        if (channel >= 0) mRT->deferredScreen.bindTexture(2, channel, LLTexUnit::TFO_POINT);
++        shader.uniform1f(LLStaticHashedString("aurexaThreshold"), static_cast<GLfloat>(AurexaCameraMotion::bounded(threshold(), .5, .98, .8)));
++        shader.uniform1i(LLStaticHashedString("aurexaMaterialsOnly"), materials() ? 1 : 0);
+         mScreenTriangleVB->setBuffer();
+         mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
++        shader.unbind();
++        mAurexaSparkleMap.flush();
+     }
++    else if (!enabled() && mAurexaSparkleMap.getWidth()) mAurexaSparkleMap.release();
+ 
++    dst->bindTarget();
++    gGlowCombineProgram.bind();
++    gGlowCombineProgram.bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, src);
++    gGlowCombineProgram.bindTexture(LLShaderMgr::DEFERRED_EMISSIVE, &mGlow[1]);
++    // Bind a valid texture even when disabled. No sparkle samples execute then.
++    gGlowCombineProgram.bindTexture("aurexaSparkleMap", sparkle ? &mAurexaSparkleMap : &mGlow[1]);
++    gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleStrength"), sparkle ? static_cast<GLfloat>(AurexaCameraMotion::bounded(intensity(), 0, 2, .4)) : 0.f);
++    gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleRadius"), static_cast<GLfloat>(AurexaCameraMotion::bounded(size(), 1, 12, 6)));
++    mScreenTriangleVB->setBuffer();
++    mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
++    gGlowCombineProgram.unbind();
+     dst->flush();
+ }
+ 
+diff --git a/indra/newview/pipeline.h b/indra/newview/pipeline.h
+index c051306385..0e53c9ac3c 100644
+--- a/indra/newview/pipeline.h
++++ b/indra/newview/pipeline.h
+@@ -789,6 +789,7 @@ public:
+ 
+     //texture for making the glow
+     LLRenderTarget              mGlow[3];
++    LLRenderTarget              mAurexaSparkleMap;
+ 
+     //noise map
+     U32                 mNoiseMap;
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_camera_motion.xml b/indra/newview/skins/default/xui/en/floater_aurexa_camera_motion.xml
+new file mode 100644
+index 0000000000..100a01fab6
+--- /dev/null
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_camera_motion.xml
+@@ -0,0 +1,20 @@
++<?xml version='1.0' encoding='utf-8'?>
++<floater name="aurexa_camera_motion" title="Aurexa • Camera motion &amp; tracking" width="600" height="626" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
++  <text name="intro" left="20" top="42" width="560" height="26" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Smooth framing, with a camera that follows your subject.</text>
++  <check_box name="smooth" left="20" top="80" width="560" height="26" layout="topleft" follows="left|top" label="Smooth pan, orbit and zoom" control_name="AurexaCameraSmooth" tool_tip="Third person only. Build mode, flycam, scripted cameras and mouselook retain native behavior." />
++  <slider name="smooth_time" left="20" top="120" width="560" height="28" layout="topleft" follows="left|top" label="Movement smoothing (s)" label_width="190" control_name="AurexaCameraSmoothTime" min_val="0" max_val="1.5" increment=".01" decimal_digits="2" show_text="true" />
++  <text name="smooth_hint" left="20" top="157" width="560" height="24" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Higher values give a slower glide. Zero responds immediately.</text>
++  <text name="tracking_heading" left="20" top="198" width="560" height="24" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">FOLLOW A BONE OR OBJECT</text>
++  <combo_box name="bone" left="20" top="234" width="560" height="30" layout="topleft" follows="left|top" tool_tip="Select any loaded avatar skeleton bone. Head is mHead. Press a Track button to apply." />
++  <button name="track_me" left="20" top="276" width="174" height="32" layout="topleft" follows="left|top" label="Track my bone" />
++  <button name="track_avatar" left="208" top="276" width="174" height="32" layout="topleft" follows="left|top" label="Selected avatar" tool_tip="Select or Alt-click an avatar or its attachment, then track its chosen bone." />
++  <button name="track_object" left="396" top="276" width="184" height="32" layout="topleft" follows="left|top" label="Selected object" tool_tip="Select or Alt-click an in-world object or attachment. Tracks its center; HUDs are excluded." />
++  <slider name="response" left="20" top="324" width="560" height="28" layout="topleft" follows="left|top" label="Tracking response (s)" label_width="190" control_name="AurexaTrackingResponse" min_val="0" max_val="2" increment=".01" decimal_digits="2" show_text="true" />
++  <slider name="bounce" left="20" top="364" width="560" height="28" layout="topleft" follows="left|top" label="Tracking bounce" label_width="190" control_name="AurexaTrackingBounce" min_val="0" max_val="1" increment=".01" decimal_digits="2" show_text="true" />
++  <slider name="height" left="20" top="404" width="560" height="28" layout="topleft" follows="left|top" label="Focus height (m)" label_width="190" control_name="AurexaTrackingHeight" min_val="-3" max_val="3" increment=".01" decimal_digits="2" show_text="true" />
++  <text name="tracking_hint" left="20" top="446" width="560" height="48" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Orbit and zoom normally. Pan to adjust framing. Bounce 0 gives a steady follow; higher values add a soft spring. Reset view ends tracking.</text>
++  <text name="status" left="20" top="506" width="560" height="52" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Tracking off.</text>
++  <button name="stop" left="20" top="580" width="174" height="30" layout="topleft" follows="left|top" label="Stop tracking" />
++  <button name="reset_view" left="208" top="580" width="174" height="30" layout="topleft" follows="left|top" label="Reset view" />
++  <button name="defaults" left="396" top="580" width="184" height="30" layout="topleft" follows="left|top" label="Restore defaults" />
++</floater>
+\ No newline at end of file
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_dock.xml b/indra/newview/skins/default/xui/en/floater_aurexa_dock.xml
+index f44d21022a..47b88bf278 100644
+--- a/indra/newview/skins/default/xui/en/floater_aurexa_dock.xml
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_dock.xml
+@@ -1,31 +1,35 @@
+-<?xml version='1.0' encoding='utf-8'?>
+-<floater name="aurexa_dock" title="AUREXA / DOCK" width="420" height="678" can_resize="false" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
+-  <panel name="canvas" left="0" top="25" width="420" height="653" background_visible="true" background_opaque="true" bg_opaque_image="AurexaGlassLight" bg_opaque_image_overlay="AurexaSurfaceTint" follows="left|top" />
+-  <text name="heading" left="24" top="46" width="372" height="26" font="SansSerifLarge" text_color="AurexaText" follows="left|top">A little more room to explore.</text>
+-  <text name="intro" left="24" top="82" width="372" height="42" word_wrap="true" text_color="AurexaMuted" follows="left|top">Move to the bottom or side edge to bring your dock back. Hover an icon to enlarge it.</text>
+-  <spinner name="dock_size" label="Dock button size (UI pixels)" label_width="270" control_name="AurexaDockSize" decimal_digits="0" increment="2" min_val="32" max_val="72" left="24" top="250" width="372" height="24" text_enabled_color="AurexaText" follows="left|top" />
+-  <check_box name="dock_auto_hide" label="Automatically hide the docks" control_name="AurexaDockAutoHide" left="24" top="328" width="372" height="24" follows="left|top">
++<?xml version="1.0" encoding="utf-8"?>
++<floater name="aurexa_dock" title="Aurexa / Docks and wheel" width="460" height="632" can_resize="false" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
++  <text name="heading" left="24" top="44" width="412" height="26" font="SansSerifLarge" text_color="AurexaText" follows="left|top">Your tools, your layout.</text>
++  <text name="intro" left="24" top="80" width="412" height="36" word_wrap="true" text_color="AurexaMuted" follows="left|top">Use a radial wheel or floating edge docks with any theme. Choose tools to add and arrange buttons.</text>
++  <spinner name="dock_size" label="Dock / wheel button size" label_width="310" control_name="AurexaDockSize" decimal_digits="0" increment="2" min_val="32" max_val="72" left="24" top="314" width="412" height="24" text_enabled_color="AurexaText" follows="left|top" />
++  <check_box name="dock_auto_hide" label="Automatically hide edge docks" control_name="AurexaDockAutoHide" left="24" top="378" width="412" height="24" follows="left|top">
+     <check_box.label_text text_color="AurexaText" />
+   </check_box>
+-  <spinner name="dock_delay" label="Hide after (seconds)" label_width="270" control_name="AurexaDockHideDelay" decimal_digits="1" increment="0.1" min_val="0.2" max_val="3.0" left="24" top="362" width="372" height="24" text_enabled_color="AurexaText" follows="left|top" />
+-  <check_box name="dock_magnify" label="Magnify icons on hover" control_name="AurexaDockMagnify" left="24" top="400" width="372" height="24" follows="left|top">
++  <spinner name="dock_delay" label="Hide after (seconds)" label_width="310" control_name="AurexaDockHideDelay" decimal_digits="1" increment="0.1" min_val="0.2" max_val="3.0" left="24" top="410" width="412" height="24" text_enabled_color="AurexaText" follows="left|top" />
++  <check_box name="dock_magnify" label="Magnify edge-dock icons on hover" control_name="AurexaDockMagnify" left="24" top="442" width="412" height="24" follows="left|top">
+     <check_box.label_text text_color="AurexaText" />
+   </check_box>
+-  <spinner name="dock_zoom" label="Maximum magnification" label_width="270" control_name="AurexaDockZoom" decimal_digits="2" increment="0.05" min_val="1.0" max_val="1.3" left="24" top="434" width="372" height="24" text_enabled_color="AurexaText" follows="left|top" />
+-  <check_box name="reduce_motion" label="Reduce interface motion" control_name="AurexaReducedMotion" left="24" top="472" width="372" height="24" tool_tip="Turns off dock magnification and makes show/hide immediate." follows="left|top">
++  <spinner name="dock_zoom" label="Maximum magnification" label_width="310" control_name="AurexaDockZoom" decimal_digits="2" increment="0.05" min_val="1.0" max_val="1.3" left="24" top="474" width="412" height="24" text_enabled_color="AurexaText" follows="left|top" />
++  <check_box name="reduce_motion" label="Reduce interface motion" control_name="AurexaReducedMotion" left="24" top="506" width="412" height="24" tool_tip="Turns off dock magnification and makes show/hide immediate." follows="left|top">
+     <check_box.label_text text_color="AurexaText" />
+   </check_box>
+-  <text name="hint" left="24" top="554" width="372" height="54" word_wrap="true" text_color="AurexaMuted" follows="left|top">Interface scale also resizes text and panels. Right-click a dock for icons-only hover zoom. All themes use these settings.</text>
+-  <button name="done" label="Done" left="286" top="622" width="110" height="32" follows="left|top" />
+-  <button name="workspace_layout" label="Reset this workspace layout" left="24" top="510" width="372" height="32" tool_tip="Restore the current theme’s default dock arrangement. Other workspace layouts are kept." follows="left|top" />
+-  <combo_box name="icon_style" left="24" top="130" width="372" height="30" control_name="AurexaDockIconStyle" tool_tip="Choose solid colored tiles or translucent glass tiles" follows="left|top">
++  <button name="done" label="Done" left="326" top="584" width="110" height="32" follows="left|top" />
++  <button name="workspace_layout" label="Reset current wheel / dock layout" left="24" top="542" width="412" height="32" tool_tip="Restore the current theme’s default dock arrangement. Other workspace layouts are kept." follows="left|top" />
++  <combo_box name="icon_style" left="24" top="212" width="412" height="30" control_name="AurexaDockIconStyle" tool_tip="Choose solid colored tiles or translucent glass tiles" follows="left|top">
+     <item label="Colored icons" value="colored" />
+     <item label="Glass icons" value="glass" />
+   </combo_box>
+-  <check_box name="match_hud" label="Match icons to my HUD color" control_name="AurexaDockMatchHUD" left="24" top="171" width="372" height="24" tool_tip="Uses the color chosen in Aurexa Studio. Turn off for the original multicolor palette or neutral glass." follows="left|top">
++  <check_box name="match_hud" label="Match icons to my HUD color" control_name="AurexaDockMatchHUD" left="24" top="250" width="412" height="24" tool_tip="Uses the color chosen in Aurexa Studio. Turn off for the original multicolor palette or neutral glass." follows="left|top">
+     <check_box.label_text text_color="AurexaText" />
+   </check_box>
+-  <spinner name="interface_scale" label="Interface / button scale" label_width="270" control_name="UIScaleFactor" decimal_digits="2" increment="0.05" min_val="0.75" max_val="1.5" left="24" top="212" width="372" height="24" text_enabled_color="AurexaText" tool_tip="Scales the entire native interface, keeping buttons, text and panels aligned. 1.0 = 100%." follows="left|top" />
+-  <spinner name="icon_scale" label="Icon artwork scale" label_width="270" control_name="AurexaDockIconScale" decimal_digits="2" increment="0.05" min_val="0.65" max_val="1.0" left="24" top="288" width="372" height="24" text_enabled_color="AurexaText" tool_tip="Changes icon artwork inside the dock buttons without shrinking their click targets." follows="left|top" />
+-  <button name="reset_sizes" label="Reset sizes" left="24" top="622" width="190" height="32" follows="left|top" />
++  <spinner name="interface_scale" label="Interface / button scale" label_width="310" control_name="UIScaleFactor" decimal_digits="2" increment="0.05" min_val="0.75" max_val="1.5" left="24" top="282" width="412" height="24" text_enabled_color="AurexaText" tool_tip="Scales the entire native interface, keeping buttons, text and panels aligned. 1.0 = 100%." follows="left|top" />
++  <spinner name="icon_scale" label="Icon artwork scale" label_width="310" control_name="AurexaDockIconScale" decimal_digits="2" increment="0.05" min_val="0.65" max_val="1.0" left="24" top="346" width="412" height="24" text_enabled_color="AurexaText" tool_tip="Changes icon artwork inside the dock buttons without shrinking their click targets." follows="left|top" />
++  <button name="reset_sizes" label="Reset sizes" left="24" top="584" width="190" height="32" follows="left|top" />
++  <combo_box name="toolbar_layout" left="24" top="128" width="412" height="30" control_name="AurexaToolbarLayout" follows="left|top">
++    <item label="Theme default (Sims = wheel)" value="theme" />
++    <item label="Radial tools wheel • every theme" value="radial" />
++    <item label="Edge docks • every theme" value="docks" />
++  </combo_box>
++  <button name="choose_tools" label="Choose and arrange tools…" left="24" top="170" width="412" height="32" follows="left|top" />
+ </floater>
+\ No newline at end of file
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_graphics.xml b/indra/newview/skins/default/xui/en/floater_aurexa_graphics.xml
+index 2a364439cb..b914cb031d 100644
+--- a/indra/newview/skins/default/xui/en/floater_aurexa_graphics.xml
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_graphics.xml
+@@ -29,6 +29,7 @@
+   <check_box name="grade_enabled" left="24" top="546" width="310" height="26" layout="topleft" follows="left|top" label="Enable Aurexa color look" tool_tip="Disable the grade and its tone-mix override to compare. Restore also returns quality, exposure and camera settings.">
+     <check_box.label_text text_color="AurexaText" />
+   </check_box>
++  <button name="sparkles" left="374" top="544" width="282" height="30" follows="left|top" layout="topleft" label="Highlight sparkles..." tool_tip="Optional diamond-style starbursts on bright reflective details" />
+   <text name="status" left="24" top="584" width="672" height="42" layout="topleft" follows="left|top" text_color="AurexaText" font="SansSerifSmall" word_wrap="true">Color look is off. Apply a look to begin.</text>
+   <button name="restore" left="24" top="640" width="266" height="32" layout="topleft" follows="left|top" label="Restore previous settings" tool_tip="Restore the settings captured before your first graphics edit in this panel, including quality and depth of field" draw_focus_border="true" label_color="AurexaText" />
+   <button name="sky" left="304" top="640" width="186" height="32" layout="topleft" follows="left|top" label="Sky &amp; lighting" tool_tip="Sky &amp; lighting" draw_focus_border="true" label_color="AurexaText" />
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml b/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml
+new file mode 100644
+index 0000000000..5f3113e5d5
+--- /dev/null
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml
+@@ -0,0 +1,12 @@
++<?xml version='1.0' encoding='utf-8'?>
++<floater name="aurexa_sparkles" title="Aurexa • Highlight sparkles" width="560" height="466" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
++  <text name="intro" left="20" top="42" width="520" height="50" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Small starbursts on bright reflections, with your existing lighting and color look. The effect follows highlights as the camera, object or light moves.</text>
++  <check_box name="enabled" left="20" top="108" width="520" height="26" layout="topleft" follows="left|top" label="Enable highlight sparkles" control_name="AurexaSparkleEnabled" />
++  <slider name="strength" left="20" top="150" width="520" height="28" layout="topleft" follows="left|top" label="Sparkle strength" label_width="180" control_name="AurexaSparkleIntensity" min_val="0" max_val="2" increment=".05" decimal_digits="2" show_text="true" />
++  <slider name="size" left="20" top="192" width="520" height="28" layout="topleft" follows="left|top" label="Sparkle size (pixels)" label_width="180" control_name="AurexaSparkleSize" min_val="1" max_val="12" increment="1" decimal_digits="2" show_text="true" />
++  <slider name="threshold" left="20" top="234" width="520" height="28" layout="topleft" follows="left|top" label="Highlight threshold" label_width="180" control_name="AurexaSparkleThreshold" min_val="0.5" max_val="0.98" increment=".01" decimal_digits="2" show_text="true" />
++  <check_box name="materials" left="20" top="278" width="520" height="28" layout="topleft" follows="left|top" label="Reflective materials only" control_name="AurexaSparkleMaterialsOnly" tool_tip="Uses smooth PBR and legacy shiny material information. Disable to also use small bright details on other surfaces." />
++  <text name="details" left="20" top="322" width="520" height="78" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Lower the threshold for more sparkles. Best on visible, opaque or alpha-masked shiny facets. Transparent jewelry may need the material filter off. Sparkles cannot add missing reflections; the effect also costs some GPU time.</text>
++  <button name="defaults" left="20" top="420" width="250" height="30" layout="topleft" follows="left|top" label="Restore defaults" />
++  <button name="done" left="290" top="420" width="250" height="30" layout="topleft" follows="left|top" label="Done" />
++</floater>
+\ No newline at end of file
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_tools.xml b/indra/newview/skins/default/xui/en/floater_aurexa_tools.xml
+new file mode 100644
+index 0000000000..fc42b5ec0d
+--- /dev/null
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_tools.xml
+@@ -0,0 +1,32 @@
++<?xml version="1.0" encoding="utf-8"?>
++<floater name="aurexa_tools" title="Aurexa / Your tools" width="640" height="596" can_resize="false" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
++  <text name="heading" left="24" top="42" width="592" height="28" font="SansSerifLarge" text_color="AurexaText" follows="left|top">Everything you need, where you want it.</text>
++  <text name="layout_label" left="24" top="86" width="280" height="18" text_color="AurexaMuted" follows="left|top">ON SCREEN • ALL THEMES</text>
++  <combo_box name="toolbar_layout" control_name="AurexaToolbarLayout" left="24" top="110" width="280" height="30" follows="left|top">
++    <item label="Theme default (Sims = wheel)" value="theme" />
++    <item label="Radial tools wheel" value="radial" />
++    <item label="Edge docks" value="docks" />
++  </combo_box>
++  <text name="target_label" left="324" top="86" width="292" height="18" text_color="AurexaMuted" follows="left|top">EDIT THIS TOOL LIST</text>
++  <combo_box name="target" left="324" top="110" width="292" height="30" follows="left|top">
++    <item label="Tools wheel • all themes" value="4" />
++    <item label="Bottom dock • this workspace" value="3" />
++    <item label="Left dock • this workspace" value="1" />
++    <item label="Right dock • this workspace" value="2" />
++  </combo_box>
++  <line_editor name="search_tools" label="Search available tools…" left="24" top="160" width="280" height="30" follows="left|top" />
++  <text name="chosen_label" left="324" top="166" width="292" height="20" text_color="AurexaText" follows="left|top">YOUR ORDER</text>
++  <scroll_list name="available" left="24" top="202" width="280" height="228" draw_heading="false" multi_select="false" follows="left|top">
++    <column name="name" width="260" />
++  </scroll_list>
++  <scroll_list name="chosen" left="324" top="202" width="292" height="228" draw_heading="false" multi_select="false" follows="left|top">
++    <column name="name" width="272" />
++  </scroll_list>
++  <button name="add_tool" label="Add selected tool →" left="24" top="442" width="280" height="32" follows="left|top" />
++  <button name="remove_tool" label="Remove" left="324" top="442" width="100" height="32" follows="left|top" />
++  <button name="move_up" label="Move up" left="434" top="442" width="86" height="32" follows="left|top" />
++  <button name="move_down" label="Move down" left="530" top="442" width="86" height="32" follows="left|top" />
++  <text name="tool_details" left="24" top="488" width="592" height="36" word_wrap="true" text_color="AurexaMuted" follows="left|top" />
++  <text name="tools_status" left="24" top="542" width="470" height="36" word_wrap="true" text_color="AurexaText" follows="left|top" />
++  <button name="done" label="Done" left="514" top="542" width="102" height="32" follows="left|top" />
++</floater>
+\ No newline at end of file
+diff --git a/indra/newview/skins/default/xui/en/floater_camera.xml b/indra/newview/skins/default/xui/en/floater_camera.xml
+index cc789137f9..88472f74ec 100644
+--- a/indra/newview/skins/default/xui/en/floater_camera.xml
++++ b/indra/newview/skins/default/xui/en/floater_camera.xml
+@@ -7,7 +7,7 @@
+  legacy_header_height="18"
+  can_minimize="true"
+  can_close="true"
+- height="246"
++ height="284"
+  layout="topleft"
+  name="camera_floater"
+  help_topic="camera_floater"
+@@ -261,10 +261,11 @@
+   <button name="roll_level" label="Level" left="340" top="162" width="44" height="30" layout="topleft" tool_tip="Reset only the horizon tilt" />
+   <button name="reset_view" label="Reset view" left="16" top="206" width="176" height="28" layout="topleft" tool_tip="Return to your normal camera and level the horizon" />
+   <button name="quick_lighting" label="Sky &amp; lighting" left="208" top="206" width="176" height="28" layout="topleft" tool_tip="Browse and cycle through Windlight / EEP presets" />
++  <button name="motion_tracking" label="Smooth motion &amp; tracking" left="16" top="246" width="368" height="28" layout="topleft" follows="left|top" tool_tip="Smooth camera movement, track a bone or object, and adjust tracking bounce" />
+   <panel
+     name="viewer_camera_info"
+     left="0"
+-    top="246"
++    top="284"
+     width="400"
+     height="150"
+     border="true"
+@@ -273,7 +274,7 @@
+   <panel
+     name="agent_camera_info"
+     left="0"
+-    top="396"
++    top="434"
+     width="400"
+     height="150"
+     border="true"
+diff --git a/indra/newview/skins/default/xui/en/menu_toolbars.xml b/indra/newview/skins/default/xui/en/menu_toolbars.xml
+index aaf88a39eb..6a90720834 100644
+--- a/indra/newview/skins/default/xui/en/menu_toolbars.xml
++++ b/indra/newview/skins/default/xui/en/menu_toolbars.xml
+@@ -9,11 +9,11 @@
+     <menu_item_call.on_click function="Toolbars.RemoveSelectedCommand" />
+   </menu_item_call>
+   <menu_item_separator layout="topleft" />
+-  <menu_item_call label="Toolbar buttons..."
++  <menu_item_call label="Choose and arrange tools..."
+                   layout="topleft"
+                   name="Choose Buttons">
+     <menu_item_call.on_click function="Floater.Show"
+-                             parameter="toybox" />
++                             parameter="aurexa_tools" />
+   </menu_item_call>
+   <menu_item_separator layout="topleft" />
+   <menu_item_check label="Icons and labels"
+diff --git a/indra/newview/skins/default/xui/en/panel_toolbar_view.xml b/indra/newview/skins/default/xui/en/panel_toolbar_view.xml
+index 1348a29134..2b7c879814 100644
+--- a/indra/newview/skins/default/xui/en/panel_toolbar_view.xml
++++ b/indra/newview/skins/default/xui/en/panel_toolbar_view.xml
+@@ -4,7 +4,7 @@
+     <layout_panel name="vertical_toolbar_panel" auto_resize="true" width="1024" height="500" mouse_opaque="false">
+       <layout_stack name="vertical_toolbar_stack" orientation="horizontal" left="0" top="0" width="1024" height="500" follows="all" mouse_opaque="false">
+         <layout_panel name="left_toolbar_panel" auto_resize="false" height="500" width="30" mouse_opaque="false">
+-          <toolbar follows="left|top|bottom" button_panel.bg_opaque_image="AurexaGlassSurface" name="toolbar_left" width="30" left="0" top="10" bottom="-10" side="left" button_display_mode="icons_only" pad_left="16" pad_right="16" pad_top="16" pad_bottom="16" pad_between="18" button_panel.background_visible="true" button_panel.bg_opaque_image_overlay="White">
++          <toolbar follows="left|top|bottom" button_panel.bg_opaque_image="AurexaGlassSurface" name="toolbar_left" width="30" left="0" top="10" bottom="-10" side="left" button_display_mode="icons_only" pad_left="16" pad_right="16" pad_top="16" pad_bottom="16" pad_between="18" button_panel.background_visible="false" button_panel.bg_opaque_image_overlay="White">
+             <icon layout="topleft" height="15" width="28" follows="left|top" top="20" left="10" tab_stop="false" visible="false" image_name="Caret_Left_Icon" name="caret" />
+           </toolbar>
+         </layout_panel>
+@@ -16,16 +16,28 @@
+           <panel bottom="100" follows="left|right|bottom" height="25" left="0" mouse_opaque="false" tab_stop="false" name="state_management_buttons_container" visible="false" width="350" />
+         </layout_panel>
+         <layout_panel name="right_toolbar_panel" auto_resize="false" height="500" width="30" mouse_opaque="false">
+-          <toolbar button_panel.bg_opaque_image="AurexaGlassSurface" follows="right|top|bottom" name="toolbar_right" width="30" left="0" top="10" bottom="-10" side="right" button_display_mode="icons_only" pad_left="16" pad_right="16" pad_top="16" pad_bottom="16" pad_between="18" button_panel.background_visible="true" button_panel.bg_opaque_image_overlay="White">
++          <toolbar button_panel.bg_opaque_image="AurexaGlassSurface" follows="right|top|bottom" name="toolbar_right" width="30" left="0" top="10" bottom="-10" side="right" button_display_mode="icons_only" pad_left="16" pad_right="16" pad_top="16" pad_bottom="16" pad_between="18" button_panel.background_visible="false" button_panel.bg_opaque_image_overlay="White">
+             <icon layout="topleft" height="15" width="28" follows="left|top" top="20" left="10" tab_stop="false" visible="false" image_name="Caret_Right_Icon" name="caret" />
+           </toolbar>
+         </layout_panel>
+       </layout_stack>
+     </layout_panel>
+     <layout_panel name="bottom_toolbar_panel" auto_resize="false" height="30" width="1024" mouse_opaque="false">
+-      <toolbar layout="topleft" button_panel.bg_opaque_image="AurexaGlassSurface" name="toolbar_bottom" height="30" left="40" right="-40" top="0" side="bottom" follows="left|right|bottom" button_display_mode="icons_only" visible="true" pad_left="16" pad_right="16" pad_top="16" pad_bottom="16" pad_between="18" button_panel.background_visible="true" button_panel.bg_opaque_image_overlay="White">
++      <toolbar layout="topleft" button_panel.bg_opaque_image="AurexaGlassSurface" name="toolbar_bottom" height="30" left="40" right="-40" top="0" side="bottom" follows="left|right|bottom" button_display_mode="icons_only" visible="true" pad_left="16" pad_right="16" pad_top="16" pad_bottom="16" pad_between="18" button_panel.background_visible="false" button_panel.bg_opaque_image_overlay="White">
+         <icon layout="topleft" height="28" width="15" follows="left|top" top="20" left="10" tab_stop="false" visible="false" use_draw_context_alpha="false" image_name="Caret_Bottom_Icon" name="caret" />
+       </toolbar>
+     </layout_panel>
+   </layout_stack>
++  <panel name="wheel_panel" left="12" top="100" width="384" height="384" follows="left|bottom" mouse_opaque="false" background_visible="false" visible="false">
++    <toolbar name="toolbar_radial" left="0" top="0" width="384" height="384" follows="all" side="bottom" button_display_mode="icons_only" read_only="false" mouse_opaque="false" button_panel.background_visible="false" pad_left="0" pad_right="0" pad_top="0" pad_bottom="0" pad_between="0">
++      <icon name="caret" image_name="Caret_Bottom_Icon" left="0" top="0" width="15" height="28" visible="false" />
++    </toolbar>
++    <text name="wheel_label" left="130" top="140" width="124" height="32" halign="center" word_wrap="true" text_color="AurexaText" font="SansSerifSmall" mouse_opaque="false">Your tools</text>
++    <button name="wheel_edit" label="Choose tools" left="134" top="177" width="116" height="28" tool_tip="Add, remove or reorder any available toolbar tool" />
++    <button name="wheel_previous" label="‹" left="132" top="215" width="28" height="24" tool_tip="Previous wheel page" />
++    <text name="wheel_page" left="162" top="216" width="60" height="22" halign="center" text_color="AurexaText">1 / 1</text>
++    <button name="wheel_next" label="›" left="224" top="215" width="28" height="24" tool_tip="Next wheel page" />
++  </panel>
++  <button name="wheel_toggle" label="Tools wheel" left="12" bottom="-12" width="110" height="36" follows="left|bottom" visible="false" tool_tip="Open or close your radial tools. Hover a tool for its name." />
++  <button name="wheel_customize" label="Customize" left="132" bottom="-12" width="104" height="36" follows="left|bottom" visible="false" tool_tip="Choose your tools, their order and wheel or dock layout" />
+ </toolbar_view>
+\ No newline at end of file

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<fonts>
+
+  <font name="OverrideTest"
+	comment="Name of font to test overriding">
+    <file>timesbd.ttf</file>
+  </font>
+
+  <!-- Sizes scoped to the Aelo login, leaving other viewer typography intact. -->
+  <font_size name="LoginHeading" size="25.0" />
+  <font_size name="LoginField" size="16.0" />
+</fonts>

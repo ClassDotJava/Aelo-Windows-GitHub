@@ -1,0 +1,169 @@
+diff --git a/indra/llui/lltoolbar.cpp b/indra/llui/lltoolbar.cpp
+index b20ef005dc..adeb17d553 100644
+--- a/indra/llui/lltoolbar.cpp
++++ b/indra/llui/lltoolbar.cpp
+@@ -1062,6 +1062,13 @@ void LLToolBarButton::draw()
+             decorative ? AurexaGlass::themedImage("DockOutline") : LLUI::getUIImage("AurexaSlotSelected");
+         mImageHoverUnselected = decorative ? AurexaGlass::themedImage("DockOutline") : LLUI::getUIImage("AurexaSlotHover");
+         const bool dashboard = AurexaGlass::dashboard() && !decorative;
++        // Restore every state on theme switches, including a solid matte rest state.
++        mImageUnselected = dashboard ? AurexaGlass::themedImage("Control") : LLUI::getUIImage("AurexaTransparent");
++        if (dashboard)
++        {
++            mImageSelected = mImagePressed = mImagePressedSelected = mImageHoverSelected = AurexaGlass::themedImage("Selected");
++            mImageHoverUnselected = AurexaGlass::themedImage("Hover");
++        }
+         const bool layered = dashboard || decorative || glass || match;
+         mImageOverlay = layered ? mDockGlyphArt : mDockColorArt;
+         if (character)
+diff --git a/indra/newview/app_settings/settings.xml b/indra/newview/app_settings/settings.xml
+index 3ec7530bb9..7a94c8312a 100644
+--- a/indra/newview/app_settings/settings.xml
++++ b/indra/newview/app_settings/settings.xml
+@@ -7,6 +7,8 @@
+   <key>AurexaTrackingResponse</key><map><key>Comment</key><string>Bone/object tracking spring response time in seconds; zero is immediate.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.25</real></map>
+   <key>AurexaTrackingBounce</key><map><key>Comment</key><string>Tracking spring bounce; zero is critically damped, one is lively.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.15</real></map>
+   <key>AurexaTrackingHeight</key><map><key>Comment</key><string>Tracking focus height adjustment in metres.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0</real></map>
++  <key>AurexaDiamondGlints</key><map><key>Comment</key><string>Compact highlight glints instead of long star rays.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>1</integer></map>
++  <key>AurexaDiamondFire</key><map><key>Comment</key><string>Screen-space color separation of highlight glints; artistic dispersion approximation.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.35</real></map>
+   <key>AurexaSparkleEnabled</key><map><key>Comment</key><string>Optional screen-space highlight starbursts; does not change materials.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+   <key>AurexaSparkleIntensity</key><map><key>Comment</key><string>Highlight starburst strength.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.4</real></map>
+   <key>AurexaSparkleThreshold</key><map><key>Comment</key><string>Minimum displayed highlight brightness for a sparkle.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.8</real></map>
+diff --git a/indra/newview/app_settings/shaders/class1/interface/glowcombineF.glsl b/indra/newview/app_settings/shaders/class1/interface/glowcombineF.glsl
+index f7c246d8d7..e8a31e3aed 100644
+--- a/indra/newview/app_settings/shaders/class1/interface/glowcombineF.glsl
++++ b/indra/newview/app_settings/shaders/class1/interface/glowcombineF.glsl
+@@ -30,14 +30,16 @@ out vec4 frag_color;
+ uniform sampler2D diffuseRect;
+ uniform sampler2D emissiveRect;
+ 
+-uniform sampler2D aurexaSparkleMap;
++uniform sampler2D diffuseMap;
+ uniform float aurexaSparkleStrength;
+ uniform float aurexaSparkleRadius;
++uniform int aurexaDiamondGlints;
++uniform float aurexaDiamondFire;
+ in vec2 tc;
+ vec3 aurexaSeed(vec2 uv)
+ {
+     if (any(lessThan(uv, vec2(0))) || any(greaterThan(uv, vec2(1)))) return vec3(0);
+-    return texture(aurexaSparkleMap, uv).rgb;
++    return texture(diffuseMap, uv).rgb;
+ }
+ 
+ void main()
+@@ -45,7 +47,32 @@ void main()
+     frag_color = texture(diffuseRect, tc) + texture(emissiveRect, tc);
+     if (aurexaSparkleStrength > 0.0)
+     {
+-        vec2 pixel = 1.0 / vec2(textureSize(aurexaSparkleMap, 0));
++        vec2 pixel = 1.0 / vec2(textureSize(diffuseMap, 0));
++        if (aurexaDiamondGlints != 0)
++        {
++            // Channel separation of actual highlights approximates gem dispersion.
++            // No timer or random flicker: changing scene reflections drive motion.
++            float radius = clamp(aurexaSparkleRadius * 0.25, 0.5, 3.0);
++            float fireStrength = clamp(aurexaDiamondFire, 0.0, 1.0);
++            vec2 shift = pixel * radius * fireStrength;
++            vec3 seed = aurexaSeed(tc);
++            vec3 fire = vec3(aurexaSeed(tc+shift).r, seed.g, aurexaSeed(tc-shift).b);
++            vec3 rays = mix(seed, fire, fireStrength) * 0.55;
++            // Max rather than sum avoids overlapping glints washing out dense pave.
++            for (int i = 1; i <= 3; ++i)
++            {
++                float t = float(i) / 3.0;
++                vec2 offset = pixel * radius * t;
++                vec3 tips = max(max(aurexaSeed(tc+offset), aurexaSeed(tc-offset)),
++                                max(aurexaSeed(tc+vec2(offset.x,-offset.y)), aurexaSeed(tc+vec2(-offset.x,offset.y))));
++                rays = max(rays, tips * (1.0-t*0.85) * 0.22);
++            }
++            // Leave exposure alone; already-white pixels receive no extra glow.
++            frag_color.rgb += min(rays * aurexaSparkleStrength,
++                                  max(vec3(0), vec3(1)-frag_color.rgb) * 0.32);
++        }
++        else
++        {
+         vec3 rays = aurexaSeed(tc) * 0.3;
+         // Fixed 24 taps; compact four-point stars, driven by actual highlights.
+         for (int i = 1; i <= 6; ++i)
+@@ -58,5 +85,6 @@ void main()
+         }
+         // Preserve the existing color/tone mapping; add only bounded star rays.
+         frag_color.rgb += clamp(rays * aurexaSparkleStrength, vec3(0), vec3(1));
++        }
+     }
+ }
+diff --git a/indra/newview/installers/windows/aurexa_release.txt b/indra/newview/installers/windows/aurexa_release.txt
+index bf0d0f850e..0f78889456 100644
+--- a/indra/newview/installers/windows/aurexa_release.txt
++++ b/indra/newview/installers/windows/aurexa_release.txt
+@@ -1,3 +1,5 @@
++Aurexa 0.34.1: register sparkle texture through the native sampler binding.
++Aurexa 0.34: compact diamond glints, adjustable color fire, and matte dock backgrounds.
+ Aurexa 0.33.1
+ Fixes Windows warnings-as-errors in the three sparkle shader uniform calls.
+ 
+diff --git a/indra/newview/llaurexaworkspace.cpp b/indra/newview/llaurexaworkspace.cpp
+index bdced7c327..ff4bc1d62a 100644
+--- a/indra/newview/llaurexaworkspace.cpp
++++ b/indra/newview/llaurexaworkspace.cpp
+@@ -533,7 +533,7 @@ void LLFloaterAurexaGraphics::draw()
+ bool LLFloaterAurexaSparkles::postBuild()
+ {
+     getChild<LLButton>("defaults")->setClickedCallback([](LLUICtrl*, const LLSD&) {
+-        for (const char* name : {"AurexaSparkleEnabled", "AurexaSparkleIntensity", "AurexaSparkleThreshold", "AurexaSparkleSize", "AurexaSparkleMaterialsOnly"})
++        for (const char* name : {"AurexaSparkleEnabled", "AurexaSparkleIntensity", "AurexaSparkleThreshold", "AurexaSparkleSize", "AurexaSparkleMaterialsOnly", "AurexaDiamondGlints", "AurexaDiamondFire"})
+             gSavedSettings.getControl(name)->resetToDefault();
+     });
+     getChild<LLButton>("done")->setClickedCallback([this](LLUICtrl*, const LLSD&) { closeFloater(); });
+diff --git a/indra/newview/pipeline.cpp b/indra/newview/pipeline.cpp
+index aeb303372b..5010faab16 100644
+--- a/indra/newview/pipeline.cpp
++++ b/indra/newview/pipeline.cpp
+@@ -7836,6 +7836,8 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
+     static LLCachedControl<F32> intensity(gSavedSettings, "AurexaSparkleIntensity");
+     static LLCachedControl<F32> threshold(gSavedSettings, "AurexaSparkleThreshold");
+     static LLCachedControl<F32> size(gSavedSettings, "AurexaSparkleSize");
++    static LLCachedControl<bool> diamond(gSavedSettings, "AurexaDiamondGlints");
++    static LLCachedControl<F32> fire(gSavedSettings, "AurexaDiamondFire");
+     bool sparkle = enabled() && !gCubeSnapshot && gAurexaSparkleExtractProgram.isComplete();
+     if (sparkle && (mAurexaSparkleMap.getWidth() != src->getWidth() || mAurexaSparkleMap.getHeight() != src->getHeight()))
+     {
+@@ -7872,9 +7874,11 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
+     gGlowCombineProgram.bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, src);
+     gGlowCombineProgram.bindTexture(LLShaderMgr::DEFERRED_EMISSIVE, &mGlow[1]);
+     // Bind a valid texture even when disabled. No sparkle samples execute then.
+-    gGlowCombineProgram.bindTexture("aurexaSparkleMap", sparkle ? &mAurexaSparkleMap : &mGlow[1]);
++    gGlowCombineProgram.bindTexture(LLShaderMgr::DIFFUSE_MAP, sparkle ? &mAurexaSparkleMap : &mGlow[1]);
+     gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleStrength"), sparkle ? static_cast<GLfloat>(AurexaCameraMotion::bounded(intensity(), 0, 2, .4)) : 0.f);
+     gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleRadius"), static_cast<GLfloat>(AurexaCameraMotion::bounded(size(), 1, 12, 6)));
++    gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaDiamondGlints"), diamond() ? 1 : 0);
++    gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaDiamondFire"), static_cast<GLfloat>(AurexaCameraMotion::bounded(fire(), 0, 1, .35)));
+     mScreenTriangleVB->setBuffer();
+     mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+     gGlowCombineProgram.unbind();
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml b/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml
+index 5f3113e5d5..1f2e40f3d3 100644
+--- a/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml
+@@ -1,12 +1,14 @@
+ <?xml version='1.0' encoding='utf-8'?>
+-<floater name="aurexa_sparkles" title="Aurexa • Highlight sparkles" width="560" height="466" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
+-  <text name="intro" left="20" top="42" width="520" height="50" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Small starbursts on bright reflections, with your existing lighting and color look. The effect follows highlights as the camera, object or light moves.</text>
++<floater name="aurexa_sparkles" title="Aurexa • Highlight sparkles" width="560" height="550" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
++  <text name="intro" left="20" top="42" width="520" height="50" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Compact glints follow bright reflections as your camera, jewelry or lights move. Diamond mode keeps flashes small and limits overlapping glow.</text>
+   <check_box name="enabled" left="20" top="108" width="520" height="26" layout="topleft" follows="left|top" label="Enable highlight sparkles" control_name="AurexaSparkleEnabled" />
+   <slider name="strength" left="20" top="150" width="520" height="28" layout="topleft" follows="left|top" label="Sparkle strength" label_width="180" control_name="AurexaSparkleIntensity" min_val="0" max_val="2" increment=".05" decimal_digits="2" show_text="true" />
+   <slider name="size" left="20" top="192" width="520" height="28" layout="topleft" follows="left|top" label="Sparkle size (pixels)" label_width="180" control_name="AurexaSparkleSize" min_val="1" max_val="12" increment="1" decimal_digits="2" show_text="true" />
+   <slider name="threshold" left="20" top="234" width="520" height="28" layout="topleft" follows="left|top" label="Highlight threshold" label_width="180" control_name="AurexaSparkleThreshold" min_val="0.5" max_val="0.98" increment=".01" decimal_digits="2" show_text="true" />
+   <check_box name="materials" left="20" top="278" width="520" height="28" layout="topleft" follows="left|top" label="Reflective materials only" control_name="AurexaSparkleMaterialsOnly" tool_tip="Uses smooth PBR and legacy shiny material information. Disable to also use small bright details on other surfaces." />
+-  <text name="details" left="20" top="322" width="520" height="78" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Lower the threshold for more sparkles. Best on visible, opaque or alpha-masked shiny facets. Transparent jewelry may need the material filter off. Sparkles cannot add missing reflections; the effect also costs some GPU time.</text>
+-  <button name="defaults" left="20" top="420" width="250" height="30" layout="topleft" follows="left|top" label="Restore defaults" />
+-  <button name="done" left="290" top="420" width="250" height="30" layout="topleft" follows="left|top" label="Done" />
++  <check_box name="diamond_glints" left="20" top="316" width="520" height="28" layout="topleft" follows="left|top" label="Diamond glints (off for long starbursts)" control_name="AurexaDiamondGlints" />
++  <slider name="diamond_fire" left="20" top="354" width="520" height="28" layout="topleft" follows="left|top" label="Color fire" label_width="180" control_name="AurexaDiamondFire" min_val="0" max_val="1" increment=".05" decimal_digits="2" show_text="true" tool_tip="Subtle color separation of real highlights; an artistic effect, not physical refraction." />
++  <text name="details" left="20" top="400" width="520" height="78" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Keep strength low for clear facets. Color fire adds subtle colored glints. Transparent jewelry may need the material filter off. This cannot recover detail lost to bright lighting or identify diamonds separately from other shiny surfaces.</text>
++  <button name="defaults" left="20" top="504" width="250" height="30" layout="topleft" follows="left|top" label="Restore defaults" />
++  <button name="done" left="290" top="504" width="250" height="30" layout="topleft" follows="left|top" label="Done" />
+ </floater>
+\ No newline at end of file

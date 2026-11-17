@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<toolbars>
+  <left_toolbar button_display_mode="icons_only">
+    <command name="aurexa_roleplay" />
+    <command name="chat" />
+    <command name="people" />
+  </left_toolbar>
+  <right_toolbar button_display_mode="icons_only">
+    <command name="map" />
+    <command name="preferences" />
+  </right_toolbar>
+  <bottom_toolbar button_display_mode="icons_only">
+    <command name="inventory" />
+    <command name="snapshot" />
+    <command name="aurexa_tools" />
+  </bottom_toolbar>
+</toolbars>

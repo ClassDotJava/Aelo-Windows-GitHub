@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aurexa_onboarding" title="Welcome to Aelo" width="580" height="700" min_width="420" min_height="380" can_resize="true" single_instance="true" reuse_instance="true" layout="topleft">
+ <text name="progress" left="20" top="42" width="540" height="24" follows="left|right|top" text_color="AurexaMuted" />
+ <scroll_container name="scroll" left="12" top="92" width="556" height="500" follows="all" opaque="false" reserve_scroll_corner="true">
+  <panel name="content" width="526" height="662" layout="topleft">
+   <text name="heading" left="12" top="8" width="502" height="52" word_wrap="true" font="SansSerifLarge" text_color="AurexaText" />
+   <text name="body" left="12" top="74" width="502" height="148" word_wrap="true" text_color="AurexaText" />
+   <button name="open_tool" left="12" top="238" width="502" height="34" />
+   <combo_box name="theme" left="12" top="288" width="310" height="28">
+    <item label="Modern · dark" value="modern" /><item label="White Matte · light" value="white_matte" /><item label="Dashboard" value="dashboard" /><item label="Glass" value="glass" />
+   </combo_box>
+   <button name="apply_theme" label="Apply theme" left="340" top="288" width="174" height="28" />
+   <check_box name="rp_enabled" label="Enable Roleplay Mode for this account" left="12" top="330" width="502" height="28" />
+   <text name="context" left="12" top="372" width="502" height="38" word_wrap="true" text_color="AurexaMuted" />
+   <text name="checklist_label" left="12" top="426" width="502" height="24" text_color="AurexaText">Your checklist · click any step to revisit</text>
+   <scroll_list name="checklist" left="12" top="462" width="502" height="184" multi_select="false">
+    <column name="status" label="Progress" width="90" /><column name="step" label="Step" width="390" />
+   </scroll_list>
+  </panel>
+ </scroll_container>
+ <button name="previous" label="Back" left="12" top="608" width="78" height="34" follows="left|bottom" />
+ <button name="skip" label="Skip step" left="102" top="608" width="96" height="34" follows="left|bottom" />
+ <button name="later" label="Resume later" left="12" top="654" width="190" height="34" follows="left|bottom" />
+ <button name="next" label="Done · continue" left="218" top="654" width="350" height="34" follows="left|right|bottom" />
+</floater>

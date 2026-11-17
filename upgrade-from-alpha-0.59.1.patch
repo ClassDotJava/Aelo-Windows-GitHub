@@ -1,0 +1,569 @@
+diff --git a/indra/newview/llagent.cpp b/indra/newview/llagent.cpp
+index 096cecd..2d517c3 100644
+--- a/indra/newview/llagent.cpp
++++ b/indra/newview/llagent.cpp
+@@ -29,6 +29,7 @@
+ #include "llaurexarlv.h"
+ 
+ #include "llagent.h"
++#include "llaurexapose.h"
+ 
+ #include "pipeline.h"
+ 
+@@ -669,6 +670,7 @@ void LLAgent::ageChat()
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveAt(S32 direction, bool reset)
+ {
++    if (AurexaPose::movementLocked()) return;
+     LLUIUsage::instance().logCommand("Agent.MoveAt");
+ 
+     mMoveTimer.reset();
+@@ -699,6 +701,7 @@ void LLAgent::moveAt(S32 direction, bool reset)
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveAtNudge(S32 direction)
+ {
++    if (AurexaPose::movementLocked()) return;
+     mMoveTimer.reset();
+     LLFirstUse::notMoving(false);
+ 
+@@ -724,6 +727,7 @@ void LLAgent::moveAtNudge(S32 direction)
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveLeft(S32 direction)
+ {
++    if (AurexaPose::movementLocked()) return;
+     mMoveTimer.reset();
+     LLFirstUse::notMoving(false);
+ 
+@@ -749,6 +753,7 @@ void LLAgent::moveLeft(S32 direction)
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveLeftNudge(S32 direction)
+ {
++    if (AurexaPose::movementLocked()) return;
+     mMoveTimer.reset();
+     LLFirstUse::notMoving(false);
+ 
+@@ -774,6 +779,7 @@ void LLAgent::moveLeftNudge(S32 direction)
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveUp(S32 direction)
+ {
++    if (AurexaPose::movementLocked()) return;
+     mMoveTimer.reset();
+     LLFirstUse::notMoving(false);
+ 
+@@ -803,6 +809,7 @@ void LLAgent::moveUp(S32 direction)
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveYaw(F32 mag, bool reset_view)
+ {
++    if (AurexaPose::movementLocked()) return;
+     gAgentCamera.setYawKey(mag);
+ 
+     if (mag > 0)
+@@ -834,6 +841,7 @@ void LLAgent::moveYaw(F32 mag, bool reset_view)
+ //-----------------------------------------------------------------------------
+ void LLAgent::movePitch(F32 mag)
+ {
++    if (AurexaPose::movementLocked()) return;
+     gAgentCamera.setPitchKey(mag);
+ 
+     if (mag > 0)
+@@ -876,6 +884,7 @@ bool LLAgent::getFlying() const
+ //-----------------------------------------------------------------------------
+ void LLAgent::setFlying(bool fly, bool fail_sound)
+ {
++    if (fly && AurexaPose::movementLocked()) return;
+     if (fly && AurexaRLV::blocked("fly")) return;
+     if (isAgentAvatarValid())
+     {
+@@ -933,6 +942,7 @@ void LLAgent::setFlying(bool fly, bool fail_sound)
+ // static
+ void LLAgent::toggleFlying()
+ {
++    if (AurexaPose::movementLocked()) return;
+     if ( gAgent.mAutoPilot )
+     {
+         LLToolPie::instance().stopClickToWalk();
+@@ -1440,6 +1450,7 @@ LLVector3 LLAgent::getReferenceUpVector()
+ //-----------------------------------------------------------------------------
+ void LLAgent::pitch(F32 angle)
+ {
++    if (AurexaPose::movementLocked()) return;
+     // don't let user pitch if pointed almost all the way down or up
+ 
+     // A dot B = mag(A) * mag(B) * cos(angle between A and B)
+@@ -1482,6 +1493,7 @@ void LLAgent::pitch(F32 angle)
+ //-----------------------------------------------------------------------------
+ void LLAgent::roll(F32 angle)
+ {
++    if (AurexaPose::movementLocked()) return;
+     mFrameAgent.roll(angle);
+ }
+ 
+@@ -1490,6 +1502,7 @@ void LLAgent::roll(F32 angle)
+ //-----------------------------------------------------------------------------
+ void LLAgent::yaw(F32 angle)
+ {
++    if (AurexaPose::movementLocked()) return;
+     if (!rotateGrabbed())
+     {
+         mFrameAgent.rotate(angle, getReferenceUpVector());
+@@ -1508,8 +1521,29 @@ LLQuaternion LLAgent::getQuat() const
+ //-----------------------------------------------------------------------------
+ // getControlFlags()
+ //-----------------------------------------------------------------------------
++namespace {
++U32 poseMovementMask()
++{
++    return AGENT_CONTROL_AT_POS | AGENT_CONTROL_AT_NEG |
++        AGENT_CONTROL_LEFT_POS | AGENT_CONTROL_LEFT_NEG |
++        AGENT_CONTROL_UP_POS | AGENT_CONTROL_UP_NEG |
++        AGENT_CONTROL_PITCH_POS | AGENT_CONTROL_PITCH_NEG |
++        AGENT_CONTROL_YAW_POS | AGENT_CONTROL_YAW_NEG |
++        AGENT_CONTROL_FAST_AT | AGENT_CONTROL_FAST_LEFT | AGENT_CONTROL_FAST_UP |
++        AGENT_CONTROL_NUDGE_AT_POS | AGENT_CONTROL_NUDGE_AT_NEG |
++        AGENT_CONTROL_NUDGE_LEFT_POS | AGENT_CONTROL_NUDGE_LEFT_NEG |
++        AGENT_CONTROL_NUDGE_UP_POS | AGENT_CONTROL_NUDGE_UP_NEG |
++        AGENT_CONTROL_TURN_LEFT | AGENT_CONTROL_TURN_RIGHT |
++        AGENT_CONTROL_STAND_UP | AGENT_CONTROL_SIT_ON_GROUND;
++}
++}
+ U32 LLAgent::getControlFlags()
+ {
++    if (AurexaPose::movementLocked())
++    {
++        // Remove queued movement as well as new input. Preserve flying/sitting state.
++        mControlFlags = (mControlFlags & ~poseMovementMask()) | AGENT_CONTROL_STOP;
++    }
+     return mControlFlags;
+ }
+ 
+@@ -1518,6 +1552,11 @@ U32 LLAgent::getControlFlags()
+ //-----------------------------------------------------------------------------
+ void LLAgent::setControlFlags(U32 mask)
+ {
++    if (AurexaPose::movementLocked())
++    {
++        mControlFlags &= ~poseMovementMask();
++        mask = (mask & ~poseMovementMask()) | AGENT_CONTROL_STOP;
++    }
+     if (AurexaRLV::blocked("unsit")) mask &= ~AGENT_CONTROL_STAND_UP;
+     if (AurexaRLV::blocked("fly")) mask &= ~AGENT_CONTROL_FLY;
+     mControlFlags |= mask;
+@@ -1824,6 +1863,12 @@ void LLAgent::stopAutoPilot(bool user_cancel)
+ //-----------------------------------------------------------------------------
+ void LLAgent::autoPilot(F32 *delta_yaw)
+ {
++    if (AurexaPose::movementLocked())
++    {
++        *delta_yaw = 0.f;
++        if (mAutoPilot) stopAutoPilot(true);
++        return;
++    }
+     if (mAutoPilot)
+     {
+         if (!mLeaderID.isNull())
+@@ -2011,6 +2056,7 @@ void LLAgent::autoPilot(F32 *delta_yaw)
+ //-----------------------------------------------------------------------------
+ void LLAgent::propagate(const F32 dt)
+ {
++    if (AurexaPose::movementLocked()) gAgentCamera.clearGeneralKeys();
+     // Update UI based on agent motion
+     LLFloaterMove *floater_move = LLFloaterReg::findTypedInstance<LLFloaterMove>("moveview");
+     if (floater_move)
+@@ -2076,7 +2122,7 @@ void LLAgent::updateAgentPosition(const F32 dt, const F32 yaw_radians, const S32
+ 
+     // static S32 cameraUpdateCount = 0;
+ 
+-    rotate(yaw_radians, 0, 0, 1);
++    if (!AurexaPose::movementLocked()) rotate(yaw_radians, 0, 0, 1);
+ 
+     //
+     // Check for water and land collision, set underwater flag
+diff --git a/indra/newview/llaurexapose.cpp b/indra/newview/llaurexapose.cpp
+index ca9c37e..57ad108 100644
+--- a/indra/newview/llaurexapose.cpp
++++ b/indra/newview/llaurexapose.cpp
+@@ -4,6 +4,8 @@
+ #include "llvoavatar.h"
+ #include "llviewerobjectlist.h"
+ #include "lljoint.h"
++#include "llagent.h"
++#include "llagentcamera.h"
+ #include "llsdutil_math.h"
+ #include <cmath>
+ #include <vector>
+@@ -15,6 +17,7 @@ LLVOAvatar* avatar() {
+  return object && object->isAvatar() && !object->isDead() ? static_cast<LLVOAvatar*>(object) : nullptr;
+ }
+ bool isTarget(const LLVOAvatar& av) { return session().target.notNull() && av.getID()==session().target; }
++bool movementLocked() { return !session().bones.empty() && avatar()!=nullptr; }
+ static void restore(LLVOAvatar& av) {
+  for(auto& entry:session().bones) if(entry.second.applied) {
+   if(auto* joint=av.getJoint(entry.first)) {
+@@ -26,12 +29,14 @@ static void restore(LLVOAvatar& av) {
+ void stop() {
+  if(auto* av=avatar()) { if(av->getSkeletonSerialNum()==session().serial) restore(*av);if(av->getRootJoint())av->getRootJoint()->updateWorldMatrixChildren();av->dirtyMesh(); }
+  session().target.setNull();session().bones.clear();session().selected.clear();past.clear();future.clear();
+- session().message="Pose ended. Normal animation restored. Local only.";
++ gAgentCamera.clearGeneralKeys();
++ session().message="Pose ended. Movement and normal animation restored.";
+ }
+ bool start(const LLUUID& id) {
+  stop();session().target=id;auto* av=avatar();
+  if(!av || av->getSkeletonJointCount()==0) {stop();session().message="Avatar not loaded. Choose a nearby rendered avatar.";return false;}
+  session().serial=av->getSkeletonSerialNum();
++ session().group="Body";session().move=false;
+  for(size_t i=0;i<av->getSkeletonJointCount();++i) {
+   auto* j=av->getSkeletonJoint(static_cast<S32>(i));if(!j)continue;
+   Bone b;b.base=j->getPosition();b.livePosition=b.base;b.rotation=j->getRotation();b.originalRotation=b.rotation;b.liveRotation=b.rotation;
+@@ -39,7 +44,10 @@ bool start(const LLUUID& id) {
+  }
+  if(session().bones.empty()){stop();session().message="Skeleton has no editable joints.";return false;}
+  session().selected=session().bones.count("mPelvis")?"mPelvis":session().bones.begin()->first;
+- session().message="LOCAL ONLY: edits are visible on your screen. End Pose restores animation.";return true;
++ gAgent.stopAutoPilot(true);
++ gAgentCamera.clearGeneralKeys();
++ gAgent.setControlFlags(AGENT_CONTROL_STOP);
++ session().message="Movement locked. Pick a joint, then drag a ring. End posing unlocks movement.";return true;
+ }
+ void beforeUpdate(LLVOAvatar& av) {
+  if(!isTarget(av))return;
+diff --git a/indra/newview/llaurexapose.h b/indra/newview/llaurexapose.h
+index c348174..5ed81a0 100644
+--- a/indra/newview/llaurexapose.h
++++ b/indra/newview/llaurexapose.h
+@@ -19,11 +19,12 @@ struct Session {
+  U32 serial = 0;
+  std::map<std::string,Bone> bones;
+  std::string selected, group = "Body", message = "Local only. Choose an avatar and start posing.";
+- bool move = false, handles = true;
++ bool move = false, handles = true, fine = false;
+ };
+ Session& session();
+ LLVOAvatar* avatar();
+ bool isTarget(const LLVOAvatar& av);
++bool movementLocked();
+ bool start(const LLUUID& id);
+ void stop();
+ void beforeUpdate(LLVOAvatar& av);
+diff --git a/indra/newview/llfloateraurexapose.cpp b/indra/newview/llfloateraurexapose.cpp
+index b53efc7..e78dfd7 100644
+--- a/indra/newview/llfloateraurexapose.cpp
++++ b/indra/newview/llfloateraurexapose.cpp
+@@ -19,6 +19,7 @@
+ #include "lltextbox.h"
+ #include "llfocusmgr.h"
+ #include "llrender.h"
++#include "llfontgl.h"
+ #include "llrender2dutils.h"
+ #include "lluicolortable.h"
+ #include "llavatarnamecache.h"
+@@ -39,6 +40,24 @@ bool covered(S32 x,S32 y){
+  }
+  return false;
+ }
++std::string boneLabel(const std::string& name) {
++ static const std::map<std::string,std::string> labels={
++  {"mPelvis","Hips"},{"mTorso","Waist"},{"mChest","Chest"},{"mNeck","Neck"},{"mHead","Head"},
++  {"mCollarLeft","Left collarbone"},{"mCollarRight","Right collarbone"},
++  {"mShoulderLeft","Left upper arm"},{"mShoulderRight","Right upper arm"},
++  {"mElbowLeft","Left elbow"},{"mElbowRight","Right elbow"},
++  {"mWristLeft","Left wrist"},{"mWristRight","Right wrist"},
++  {"mHipLeft","Left thigh"},{"mHipRight","Right thigh"},
++  {"mKneeLeft","Left knee"},{"mKneeRight","Right knee"},
++  {"mAnkleLeft","Left ankle"},{"mAnkleRight","Right ankle"},
++  {"mFootLeft","Left foot"},{"mFootRight","Right foot"}};
++ auto found=labels.find(name);if(found!=labels.end())return found->second;
++ std::string label;
++ for(size_t i=(name.size()>1 && name[0]=='m'?1:0);i<name.size();++i){
++  char c=name[i];if(!label.empty() && c>='A' && c<='Z')label+=' ';label+=c;
++ }
++ return label;
++}
+ class PoseCanvas final:public LLPanel {
+ public:
+  struct Params:public LLInitParam::Block<Params,LLPanel::Params>{};
+@@ -50,33 +69,73 @@ public:
+   if(av)for(const auto& e:mPoints){
+    auto* joint=av->getJoint(e.first);if(!joint)continue;
+    auto parent=joint->getParent();if(parent){auto p=mPoints.find(parent->getName());if(p!=mPoints.end())gl_line_2d(ll_round(e.second.x),ll_round(e.second.y),ll_round(p->second.x),ll_round(p->second.y),accent);}
+-   F32 radius=e.first==s.selected?6.f:3.f;
+-   gGL.color4f(0.f,0.f,0.f,.85f);gl_circle_2d(e.second.x,e.second.y,radius+2.f,12,true);
+-   LLColor4 fill=e.first==s.selected?accent:(mWorld?LLColor4(1.f,1.f,1.f,1.f):ink);
+-   gGL.color4fv(fill.mV);gl_circle_2d(e.second.x,e.second.y,radius,12,true);
++   F32 radius=e.first==s.selected?7.f:4.f;
++   gGL.color4f(0.f,0.f,0.f,.85f);gl_circle_2d(e.second.x,e.second.y,radius+2.f,16,true);
++   LLColor4 fill=e.first==s.selected?accent:(mWorld?LLColor4::white:ink);
++   gGL.color4fv(fill.mV);gl_circle_2d(e.second.x,e.second.y,radius,16,true);
+   }
+-  auto point=mPoints.find(s.selected);if(point!=mPoints.end()){
+-   for(S32 i=0;i<3;++i){LLColor4 color(i==0?1.f:.2f,i==1?1.f:.2f,i==2?1.f:.2f,1.f);gl_line_2d(ll_round(point->second.x),ll_round(point->second.y),ll_round(mAxes[i].x),ll_round(mAxes[i].y),color);gGL.color4fv(color.mV);gl_circle_2d(mAxes[i].x,mAxes[i].y,6.f,16,true);}
+-   if(!s.move){gGL.color4fv(accent.mV);gl_circle_2d(point->second.x,point->second.y,28.f,40,false);}
++  auto point=mPoints.find(s.selected);if(point==mPoints.end())return;
++  Point center=gFocusMgr.getMouseCapture()==this?mCenter:controlCenter(point->second);
++  if(distance(center,point->second)>1.f)gl_line_2d(ll_round(point->second.x),ll_round(point->second.y),ll_round(center.x),ll_round(center.y),accent);
++  for(S32 i=0;i<3;++i){
++   LLColor4 color(i==0?1.f:.3f,i==1?1.f:.3f,i==2?1.f:.3f,1.f);
++   Point label=mAxes[i];
++   if(s.move){
++    gl_line_2d(ll_round(center.x),ll_round(center.y),ll_round(label.x),ll_round(label.y),color);
++    gGL.color4fv(color.mV);gl_circle_2d(label.x,label.y,9.f,20,true);
++   }else{
++    F32 radius=ringRadius(i);
++    gGL.color4f(0.f,0.f,0.f,.8f);gl_circle_2d(center.x,center.y,radius-1.f,64,false);gl_circle_2d(center.x,center.y,radius+1.f,64,false);
++    gGL.color4fv(color.mV);gl_circle_2d(center.x,center.y,radius,64,false);
++    // Labels sit on separate quadrants; color is not the only axis identifier.
++    F32 angle=static_cast<F32>(i)*2.0943951f;
++    label={center.x+radius*std::cos(angle),center.y+radius*std::sin(angle)};
++    gGL.color4f(0.f,0.f,0.f,.85f);gl_circle_2d(label.x,label.y,10.f,20,true);
++   }
++   const char* labels[]={"X","Y","Z"};
++   LLFontGL::getFontSansSerifSmall()->renderUTF8(labels[i],0,ll_round(label.x),ll_round(label.y),s.move?LLColor4::black:color,LLFontGL::HCENTER,LLFontGL::VCENTER,LLFontGL::BOLD,LLFontGL::NO_SHADOW);
+   }
+  }
+  bool handleMouseDown(S32 x,S32 y,MASK) override {
+   rebuild();if(mWorld && covered(x,y))return false;
+   Point p{static_cast<F32>(x),static_cast<F32>(y)};auto& s=AurexaPose::session();
+-  if(mPoints.count(s.selected))for(S32 i=0;i<3;++i)if(distance(p,mAxes[i])<100.f){
+-   mAxis=i;mStart=p;mValues=AurexaPose::values();AurexaPose::checkpoint();gFocusMgr.setMouseCapture(this);return true;
++  auto selected=mPoints.find(s.selected);
++  if(selected!=mPoints.end()){
++   Point center=controlCenter(selected->second);
++   F32 radius=std::sqrt(distance(p,center));
++   for(S32 i=0;i<3;++i)if(s.move?distance(p,mAxes[i])<144.f:std::abs(radius-ringRadius(i))<6.f){
++    mAxis=i;mLast=p;mCenter=center;mValues=AurexaPose::values();mBone=s.selected;mTarget=s.target;mMove=s.move;
++    AurexaPose::checkpoint();gFocusMgr.setMouseCapture(this);return true;
++   }
+   }
+-  F32 best=100.f;std::string pick;
++  F32 best=144.f;std::string pick;
+   for(const auto& e:mPoints){F32 d=distance(p,e.second);if(d<best){best=d;pick=e.first;}}
+   if(pick.empty())return !mWorld;s.selected=pick;return true;
+  }
+- bool handleHover(S32 x,S32 y,MASK) override {
+-  if(gFocusMgr.getMouseCapture()!=this)return false;
+-  LLVector3 v=mValues;F32 delta=static_cast<F32>(x)-mStart.x+static_cast<F32>(y)-mStart.y;
+-  v.mV[mAxis]+=delta*(AurexaPose::session().move?.002f:.5f);AurexaPose::edit(v);return true;
++ bool handleHover(S32 x,S32 y,MASK mask) override {
++  auto& s=AurexaPose::session();
++  if(gFocusMgr.getMouseCapture()!=this){setToolTip(std::string(s.move?"Drag X, Y or Z up/right to move that local axis. Hold Shift for fine control.":"Drag around a labeled ring to rotate that joint. X: roll, Y: pitch, Z: yaw. Hold Shift for fine control."));return false;}
++  if(s.selected!=mBone || s.target!=mTarget || s.move!=mMove){gFocusMgr.setMouseCapture(nullptr);return true;}
++  Point p{static_cast<F32>(x),static_cast<F32>(y)};
++  F32 factor=(s.fine || (mask & MASK_SHIFT))?.1f:1.f;
++  if(mMove)mValues.mV[mAxis]+=(p.x-mLast.x+p.y-mLast.y)*.002f*factor;
++  else if(distance(p,mCenter)>64.f && distance(mLast,mCenter)>64.f){
++   F32 angle=std::atan2(p.y-mCenter.y,p.x-mCenter.x)-std::atan2(mLast.y-mCenter.y,mLast.x-mCenter.x);
++   // Shortest signed arc prevents jumps when crossing the -pi/pi seam.
++   angle=std::atan2(std::sin(angle),std::cos(angle));
++   mValues.mV[mAxis]+=angle*RAD_TO_DEG*factor;
++   if(mValues.mV[mAxis]>180.f)mValues.mV[mAxis]-=360.f;
++   if(mValues.mV[mAxis]<-180.f)mValues.mV[mAxis]+=360.f;
++  }
++  mLast=p;AurexaPose::edit(mValues);return true;
+  }
+  bool handleMouseUp(S32,S32,MASK) override {if(gFocusMgr.getMouseCapture()!=this)return false;gFocusMgr.setMouseCapture(nullptr);return true;}
+ private:
++ Point controlCenter(Point p) const {
++  if(!mWorld){p.x=llclamp(p.x,76.f,static_cast<F32>(getRect().getWidth())-76.f);p.y=llclamp(p.y,76.f,static_cast<F32>(getRect().getHeight())-76.f);}
++  return p;
++ }
++ static F32 ringRadius(S32 axis){return 30.f+static_cast<F32>(axis)*17.f;}
+  void rebuild(){
+   mPoints.clear();auto& s=AurexaPose::session();auto* av=AurexaPose::avatar();if(!av || (mWorld && !s.handles))return;
+   for(const auto& e:s.bones)if(AurexaPose::included(e.first))if(auto* j=av->getJoint(e.first)){
+@@ -88,22 +147,22 @@ private:
+   if(!mWorld && !mPoints.empty()){
+    F32 left=mPoints.begin()->second.x,right=left,bottom=mPoints.begin()->second.y,top=bottom;
+    for(const auto& p:mPoints){left=llmin(left,p.second.x);right=llmax(right,p.second.x);bottom=llmin(bottom,p.second.y);top=llmax(top,p.second.y);}
+-   F32 scale=llmin((getRect().getWidth()-90.f)/llmax(1.f,right-left),(getRect().getHeight()-90.f)/llmax(1.f,top-bottom));
++   F32 scale=llmin((getRect().getWidth()-96.f)/llmax(1.f,right-left),(getRect().getHeight()-96.f)/llmax(1.f,top-bottom));
+    for(auto& p:mPoints){p.second.x=(p.second.x-(left+right)*.5f)*scale+getRect().getWidth()*.5f;p.second.y=(p.second.y-(bottom+top)*.5f)*scale+getRect().getHeight()*.5f;}
+   }
+   auto point=mPoints.find(s.selected);if(point==mPoints.end())return;
+-  // Axis handles are screen controls for LOCAL X/Y/Z, not world translation arrows.
+-  // Labelled colors match the numeric inspector; dragging up/right increases value.
+-  mAxes[0]={point->second.x+42.f,point->second.y};
+-  mAxes[1]={point->second.x,point->second.y+42.f};
+-  mAxes[2]={point->second.x-30.f,point->second.y-30.f};
++  Point center=controlCenter(point->second);
++  mAxes[0]={center.x+42.f,center.y};
++  mAxes[1]={center.x,center.y+42.f};
++  mAxes[2]={center.x-30.f,center.y-30.f};
+  }
+- bool mWorld;S32 mAxis=0;Point mStart;LLVector3 mValues;
++ bool mWorld,mMove=false;S32 mAxis=0;Point mLast,mCenter;LLVector3 mValues;LLUUID mTarget;std::string mBone;
+  std::map<std::string,Point> mPoints;Point mAxes[3];
+ };
+ }
+ LLFloaterAurexaPose::~LLFloaterAurexaPose(){end();}
+ void LLFloaterAurexaPose::end(){
++ if(gFocusMgr.childHasMouseCapture(this))gFocusMgr.setMouseCapture(nullptr);
+  if(auto* overlay=mOverlay.get()){if(gFocusMgr.childHasMouseCapture(overlay))gFocusMgr.setMouseCapture(nullptr);delete overlay;}mOverlay.markDead();AurexaPose::stop();
+ }
+ void LLFloaterAurexaPose::onClose(bool){end();}
+@@ -115,24 +174,46 @@ void LLFloaterAurexaPose::targets(){
+ }
+ void LLFloaterAurexaPose::bones(){
+  auto* list=getChild<LLScrollListCtrl>("bones");list->deleteAllItems();std::string search=getChild<LLLineEditor>("search")->getText();LLStringUtil::toLower(search);
+- for(const auto& e:AurexaPose::session().bones){std::string lower=e.first;LLStringUtil::toLower(lower);if(!AurexaPose::included(e.first) || (!search.empty() && lower.find(search)==std::string::npos))continue;LLSD row;row["value"]=e.first;row["columns"][0]["column"]="bone";row["columns"][0]["value"]=e.first;list->addElement(row);}
++ for(const auto& e:AurexaPose::session().bones){std::string lower=e.first+" "+boneLabel(e.first);LLStringUtil::toLower(lower);if(!AurexaPose::included(e.first) || (!search.empty() && lower.find(search)==std::string::npos))continue;LLSD row;row["value"]=e.first;row["columns"][0]["column"]="bone";row["columns"][0]["value"]=boneLabel(e.first);list->addElement(row);}
+  list->setValue(AurexaPose::session().selected);
+ }
+ void LLFloaterAurexaPose::saved(){auto* combo=getChild<LLComboBox>("saved");combo->removeall();LLSD library=gSavedSettings.getLLSD("AurexaSavedPoses");for(auto i=library.beginMap();i!=library.endMap();++i)combo->add(i->first,i->first);}
+ void LLFloaterAurexaPose::controls(){
+  auto v=AurexaPose::values();mDisplayed=v;bool move=AurexaPose::session().move;const char* ids[]={"x","y","z"};
+  for(S32 i=0;i<3;++i){auto* slider=getChild<LLSliderCtrl>(ids[i]);slider->setMinValue(move?-2.f:-180.f);slider->setMaxValue(move?2.f:180.f);slider->setIncrement(move?.001f:.5f);slider->setValue(v.mV[i]);}
+- getChild<LLTextBox>("selected")->setText(AurexaPose::session().selected.empty()?"Select a bone":AurexaPose::session().selected);
+- getChild<LLTextBox>("units")->setText(std::string(move ? "LOCAL POSITION OFFSET (metres)" : "LOCAL ROTATION (degrees)"));
++ getChild<LLTextBox>("selected")->setText(AurexaPose::session().selected.empty()?std::string("Select a joint"):boneLabel(AurexaPose::session().selected)+"  /  "+AurexaPose::session().selected);
++ getChild<LLTextBox>("units")->setText(std::string(move ? "Position offset in metres - small changes recommended" : "Rotation in degrees - drag a ring or use the +/- buttons"));
++ const char* rotateLabels[]={"X / Roll","Y / Pitch","Z / Yaw"};
++ const char* moveLabels[]={"X offset","Y offset","Z offset"};
++ for(S32 i=0;i<3;++i){
++  auto* slider=getChild<LLSliderCtrl>(ids[i]);
++  slider->setLabel(std::string(move?moveLabels[i]:rotateLabels[i]));
++  slider->setToolTip(std::string(move?"Local position offset in metres. Small changes avoid stretching.":"Local joint rotation in degrees. Orientation depends on the joint. Drag a ring, use +/- or type a value."));
++ }
+ }
+ bool LLFloaterAurexaPose::postBuild(){
+  auto* host=getChild<LLPanel>("preview");PoseCanvas::Params p;p.name="skeleton_preview";p.rect=host->getLocalRect();p.follows.flags=FOLLOWS_ALL;p.mouse_opaque=true;host->addChild(new PoseCanvas(p,false));
+  getChild<LLButton>("refresh")->setClickedCallback([this](LLUICtrl*,const LLSD&){targets();});
+- getChild<LLButton>("start")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaPose::start(getChild<LLComboBox>("target")->getValue().asUUID());bones();controls();});
++ getChild<LLButton>("start")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaPose::start(getChild<LLComboBox>("target")->getValue().asUUID());getChild<LLComboBox>("group")->setValue(AurexaPose::session().group);getChild<LLLineEditor>("search")->setValue(std::string());bones();controls();});
+  getChild<LLButton>("end")->setClickedCallback([](LLUICtrl*,const LLSD&){AurexaPose::stop();});
+- getChild<LLComboBox>("group")->setCommitCallback([this](LLUICtrl*,const LLSD&){AurexaPose::session().group=getChild<LLComboBox>("group")->getValue().asString();bones();});
++ getChild<LLCheckBoxCtrl>("fine")->setCommitCallback([this](LLUICtrl*,const LLSD&){AurexaPose::session().fine=getChild<LLCheckBoxCtrl>("fine")->getValue().asBoolean();});
++ getChild<LLComboBox>("group")->setCommitCallback([this](LLUICtrl*,const LLSD&){auto& state=AurexaPose::session();state.group=getChild<LLComboBox>("group")->getValue().asString();
++  if(!AurexaPose::included(state.selected)){
++   state.selected.clear();for(const auto& e:state.bones)if(AurexaPose::included(e.first)){state.selected=e.first;break;}
++  }
++  bones();controls();});
+  getChild<LLScrollListCtrl>("bones")->setCommitCallback([this](LLUICtrl*,const LLSD&){AurexaPose::session().selected=getChild<LLScrollListCtrl>("bones")->getSelectedValue().asString();controls();});
+- getChild<LLComboBox>("mode")->setCommitCallback([this](LLUICtrl*,const LLSD&){AurexaPose::session().move=getChild<LLComboBox>("mode")->getValue().asString()=="move";controls();});
++ getChild<LLButton>("rotate_mode")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaPose::session().move=false;controls();});
++ getChild<LLButton>("move_mode")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaPose::session().move=true;controls();});
++ const char* axes[]={"x","y","z"};
++ for(S32 axis=0;axis<3;++axis)for(S32 direction:{-1,1}){
++  std::string id=std::string(axes[axis])+(direction<0?"_less":"_more");
++  getChild<LLButton>(id)->setClickedCallback([this,axis,direction](LLUICtrl*,const LLSD&){
++   auto& state=AurexaPose::session();auto v=AurexaPose::values();
++   F32 step=state.move?(state.fine?.001f:.01f):(state.fine?.5f:5.f);
++   v.mV[axis]+=static_cast<F32>(direction)*step;AurexaPose::checkpoint();AurexaPose::edit(v);controls();
++  });
++ }
+  getChild<LLCheckBoxCtrl>("handles")->setCommitCallback([this](LLUICtrl*,const LLSD&){AurexaPose::session().handles=getChild<LLCheckBoxCtrl>("handles")->getValue().asBoolean();});
+  for(const char* id:{"x","y","z"})getChild<LLSliderCtrl>(id)->setCommitCallback([this](LLUICtrl*,const LLSD&){
+   if(!mSliderTransaction)AurexaPose::checkpoint();mSliderTransaction=gFocusMgr.getMouseCapture()!=nullptr;
+@@ -151,14 +232,14 @@ bool LLFloaterAurexaPose::postBuild(){
+ }
+ void LLFloaterAurexaPose::onOpen(const LLSD&){
+  if(!mPositioned){const LLRect bounds=gViewerWindow->getRootView()->getLocalRect();setOrigin(llmax(0,bounds.getWidth()-getRect().getWidth()-12),llmax(0,bounds.getHeight()-getRect().getHeight()-40));mPositioned=true;}
+- targets();saved();if(gFloaterView)gFloaterView->adjustToFitScreen(this,false);if(mOverlay.isDead()){
++ targets();saved();getChild<LLComboBox>("group")->setValue(AurexaPose::session().group);controls();if(gFloaterView)gFloaterView->adjustToFitScreen(this,false);if(mOverlay.isDead()){
+   auto* root=gViewerWindow->getRootView();PoseCanvas::Params p;p.name="aurexa_pose_handles";p.rect=root->getLocalRect();p.follows.flags=FOLLOWS_ALL;p.mouse_opaque=false;auto* overlay=new PoseCanvas(p,true);root->addChildInBack(overlay);mOverlay=overlay->getHandle();
+  }
+ }
+ void LLFloaterAurexaPose::draw(){
+  auto& s=AurexaPose::session();if(s.target.notNull() && !AurexaPose::avatar()){AurexaPose::stop();s.message="Avatar left view. Pose session ended.";}
+- std::string editing="LOCAL ONLY — choose an avatar and Start Pose";
+- if(s.target.notNull()){LLAvatarName name;editing="LOCAL ONLY — editing "+(LLAvatarNameCache::get(s.target,&name)?name.getDisplayName():s.target.asString());}
++ std::string editing="Ready - choose an avatar, then Start posing";
++ if(s.target.notNull()){LLAvatarName name;editing="Movement locked / Local only / "+(LLAvatarNameCache::get(s.target,&name)?name.getDisplayName():s.target.asString());}
+  getChild<LLTextBox>("intro")->setText(editing);
+  std::string search=getChild<LLLineEditor>("search")->getText();
+  if(mTarget!=s.target || mGroup!=s.group || mSearch!=search){mTarget=s.target;mGroup=s.group;mSearch=search;bones();}
+@@ -166,7 +247,15 @@ void LLFloaterAurexaPose::draw(){
+  if(!gFocusMgr.getMouseCapture())mSliderTransaction=false;
+  if(!mSliderTransaction && AurexaPose::values()!=mDisplayed)controls();
+  getChild<LLTextBox>("status")->setText(s.message);
+- bool active=!s.bones.empty();for(const char* id:{"x","y","z","undo","redo","reset_bone","reset_all","mirror","save","load","export"})getChild<LLUICtrl>(id)->setEnabled(active);
++ getChild<LLButton>("rotate_mode")->setToggleState(!s.move);
++ getChild<LLButton>("move_mode")->setToggleState(s.move);
++ bool active=!s.bones.empty();
++ getChild<LLCheckBoxCtrl>("fine")->setValue(s.fine);
++ getChild<LLCheckBoxCtrl>("handles")->setValue(s.handles);
++ getChild<LLButton>("end")->setEnabled(active);
++ for(const char* id:{"x_less","x_more","y_less","y_more","z_less","z_more"})getChild<LLButton>(id)->setEnabled(active && !s.selected.empty());
++ for(const char* id:{"undo","redo","reset_all","save","load","export","import"})getChild<LLUICtrl>(id)->setEnabled(active);
++ for(const char* id:{"x","y","z","reset_bone","mirror"})getChild<LLUICtrl>(id)->setEnabled(active && !s.selected.empty());
+  LLFloater::draw();
+ }
+ void LLFloaterAurexaPose::file(bool importing){
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_pose.xml b/indra/newview/skins/default/xui/en/floater_aurexa_pose.xml
+index b48ad7c..91ce02f 100644
+--- a/indra/newview/skins/default/xui/en/floater_aurexa_pose.xml
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_pose.xml
+@@ -1,33 +1,43 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<floater name="aurexa_pose" title="Aurexa • Pose Studio — Local" width="760" height="790" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+- <text name="intro" left="20" top="36" width="720" height="22" text_color="AurexaText" font="SansSerifBold">POSE STUDIO   /   Local only — nobody else receives these edits</text>
+- <combo_box name="target" left="20" top="68" width="340" height="28" tool_tip="Choose yourself or a nearby avatar. Choosing alone does not start posing." />
+- <button name="refresh" label="Refresh" left="370" top="68" width="110" height="28" tool_tip="Refresh nearby avatars within 96 metres." />
+- <button name="start" label="Start Pose" left="490" top="68" width="120" height="28" tool_tip="Capture the selected avatar's current pose locally." />
+- <button name="end" label="End Pose" left="620" top="68" width="120" height="28" tool_tip="Restore normal animation. Closing this window also ends posing." />
+- <combo_box name="group" left="20" top="110" width="150" height="28"><combo_box.item label="Body" value="Body"/><combo_box.item label="Hands" value="Hands"/><combo_box.item label="Face" value="Face"/><combo_box.item label="Wings" value="Wings"/><combo_box.item label="Tail" value="Tail"/><combo_box.item label="All bones" value="All"/></combo_box>
+- <line_editor name="search" left="180" top="110" width="200" height="28" label="Find a bone…" max_length_bytes="80" />
+- <combo_box name="mode" left="400" top="110" width="130" height="28"><combo_box.item label="Rotate" value="rotate"/><combo_box.item label="Move" value="move"/></combo_box>
+- <check_box name="handles" left="550" top="110" width="190" height="28" label="On-avatar handles" initial_value="true" />
+- <text name="help" left="20" top="148" width="720" height="26" text_color="AurexaMuted">Click a bone, then drag a colored handle up/right to increase its local axis value. Red X · Green Y · Blue Z.</text>
+- <panel name="preview" left="20" top="184" width="400" height="316" border="true" background_visible="false" />
+- <scroll_list name="bones" left="440" top="184" width="300" height="316" draw_heading="true" commit_on_selection_change="true"><scroll_list.columns name="bone" label="Bones — selection matches both views" width="290"/></scroll_list>
+- <text name="selected" left="20" top="514" width="430" height="24" font="SansSerifBold" text_color="AurexaText">Select a bone</text>
+- <text name="units" left="20" top="540" width="430" height="20" text_color="AurexaMuted">LOCAL ROTATION (degrees)</text>
+- <slider name="x" label="X" left="20" top="568" width="430" height="26" label_width="24" min_val="-180" max_val="180" increment="0.5" decimal_digits="3" show_text="true" can_edit_text="true" />
+- <slider name="y" label="Y" left="20" top="600" width="430" height="26" label_width="24" min_val="-180" max_val="180" increment="0.5" decimal_digits="3" show_text="true" can_edit_text="true" />
+- <slider name="z" label="Z" left="20" top="632" width="430" height="26" label_width="24" min_val="-180" max_val="180" increment="0.5" decimal_digits="3" show_text="true" can_edit_text="true" />
+- <button name="undo" label="Undo" left="470" top="550" width="125" height="28"/>
+- <button name="redo" label="Redo" left="610" top="550" width="130" height="28"/>
+- <button name="reset_bone" label="Reset bone" left="470" top="588" width="125" height="28"/>
+- <button name="reset_all" label="Reset pose" left="610" top="588" width="130" height="28"/>
+- <button name="mirror" label="Mirror to opposite side" left="470" top="626" width="270" height="28" tool_tip="Reflect across local Y. Custom asymmetrical skeletons may require adjustments." />
+- <combo_box name="saved" left="20" top="678" width="300" height="28" tool_tip="Your locally saved poses."/>
+- <line_editor name="pose_name" left="340" top="678" width="270" height="28" label="Name this pose…" max_length_bytes="80" />
+- <button name="save" label="Save new" left="620" top="678" width="120" height="28"/>
+- <button name="load" label="Load pose" left="20" top="716" width="120" height="28"/>
+- <button name="delete" label="Remove saved" left="150" top="716" width="140" height="28"/>
+- <button name="import" label="Import XML" left="340" top="716" width="130" height="28"/>
+- <button name="export" label="Export XML" left="480" top="716" width="130" height="28"/>
+- <text name="status" left="20" top="752" width="720" height="30" text_color="AurexaMuted" word_wrap="true">Choose an avatar and start posing.</text>
++<floater name="aurexa_pose" title="Aurexa • Pose Studio" width="760" height="790" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
++ <text name="intro" left="20" top="36" width="720" height="22" text_color="AurexaText" font="SansSerifBold">Ready - choose an avatar, then Start posing</text>
++ <text name="step_one" left="20" top="65" width="720" height="20" text_color="AurexaMuted">01 / CHOOSE YOUR AVATAR     Your movement locks while posing. Camera controls stay available.</text>
++ <combo_box name="target" left="20" top="92" width="300" height="30" tool_tip="Choose yourself or a nearby avatar. Edits are local: other people will not see this pose." />
++ <button name="refresh" label="Refresh" left="330" top="92" width="90" height="30" tool_tip="Update the nearby avatar list." />
++ <button name="start" label="Start posing" left="430" top="92" width="145" height="30" tool_tip="Capture the chosen avatar's pose and lock your movement. Starting again replaces the current unsaved pose." />
++ <button name="end" label="End posing / Unlock" left="585" top="92" width="155" height="30" tool_tip="Restore movement and animation. Closing this window does the same. Save first to keep your pose." />
++ <text name="step_two" left="20" top="139" width="720" height="20" text_color="AurexaMuted">02 / PICK A JOINT     Click a dot on the avatar or diagram, or choose a joint from the list.</text>
++ <combo_box name="group" left="20" top="166" width="155" height="28"><combo_box.item label="Body" value="Body"/><combo_box.item label="Hands / fingers" value="Hands"/><combo_box.item label="Face / eyes" value="Face"/><combo_box.item label="Wings" value="Wings"/><combo_box.item label="Tail" value="Tail"/><combo_box.item label="All joints" value="All"/></combo_box>
++ <line_editor name="search" left="185" top="166" width="245" height="28" label="Search: elbow, wrist, knee…" max_length_bytes="80" tool_tip="Search by friendly name or skeleton ID." />
++ <check_box name="handles" left="455" top="166" width="275" height="28" label="Show controls on avatar" initial_value="true" />
++ <panel name="preview" left="20" top="206" width="380" height="250" border="true" background_visible="false" tool_tip="Live joint diagram. Selection matches the avatar and the joint list." />
++ <scroll_list name="bones" left="416" top="206" width="324" height="250" draw_heading="true" commit_on_selection_change="true"><scroll_list.columns name="bone" label="Choose a joint" width="310"/></scroll_list>
++ <text name="selected" left="20" top="470" width="720" height="24" font="SansSerifBold" text_color="AurexaText">Select a joint</text>
++ <button name="rotate_mode" label="Rotate joint" left="20" top="503" width="150" height="30" tool_tip="Drag around a ring: X roll, Y pitch, Z yaw. These are local joint axes; their orientation varies between bones." />
++ <button name="move_mode" label="Move joint" left="180" top="503" width="150" height="30" tool_tip="Advanced: offset this joint from its captured location. Use small changes to avoid stretching the avatar." />
++ <check_box name="fine" label="Fine adjustment" left="350" top="503" width="175" height="30" tool_tip="One tenth drag speed. Step buttons use 0.5 degrees or 1 mm. Hold Shift while dragging for the same precision." />
++ <button name="undo" label="Undo" left="550" top="503" width="90" height="30" tool_tip="Undo the last drag, step, reset or loaded pose."/>
++ <button name="redo" label="Redo" left="650" top="503" width="90" height="30"/>
++ <text name="units" left="20" top="541" width="720" height="20" text_color="AurexaMuted">Rotation in degrees - drag a ring or use the +/- buttons</text>
++ <slider name="x" label="X / Roll" left="20" top="568" width="420" height="26" label_width="80" min_val="-180" max_val="180" increment="0.5" decimal_digits="3" show_text="true" can_edit_text="true" tool_tip="Rotate around the joint local X axis; the red ring." />
++ <button name="x_less" label="−" left="450" top="568" width="36" height="26" tool_tip="Decrease X: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
++ <button name="x_more" label="+" left="494" top="568" width="36" height="26" tool_tip="Increase X: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
++ <slider name="y" label="Y / Pitch" left="20" top="600" width="420" height="26" label_width="80" min_val="-180" max_val="180" increment="0.5" decimal_digits="3" show_text="true" can_edit_text="true" tool_tip="Rotate around the joint local Y axis; the green ring." />
++ <button name="y_less" label="−" left="450" top="600" width="36" height="26" tool_tip="Decrease Y: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
++ <button name="y_more" label="+" left="494" top="600" width="36" height="26" tool_tip="Increase Y: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
++ <slider name="z" label="Z / Yaw" left="20" top="632" width="420" height="26" label_width="80" min_val="-180" max_val="180" increment="0.5" decimal_digits="3" show_text="true" can_edit_text="true" tool_tip="Rotate around the joint local Z axis; the blue ring." />
++ <button name="z_less" label="−" left="450" top="632" width="36" height="26" tool_tip="Decrease Z: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
++ <button name="z_more" label="+" left="494" top="632" width="36" height="26" tool_tip="Increase Z: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
++ <button name="reset_bone" label="Reset this joint" left="550" top="568" width="190" height="26" tool_tip="Restore the selected joint to the pose captured when you started."/>
++ <button name="mirror" label="Copy to other side" left="550" top="600" width="190" height="26" tool_tip="Mirror a left/right joint to its partner. Custom asymmetric rigs may need adjustments."/>
++ <button name="reset_all" label="Reset whole pose" left="550" top="632" width="190" height="26" tool_tip="Restore all joints to the captured pose. Undo is available."/>
++ <text name="step_three" left="20" top="670" width="720" height="20" text_color="AurexaMuted">03 / KEEP YOUR POSE     Saved on this computer. Import / export to share an Aurexa pose file.</text>
++ <combo_box name="saved" left="20" top="696" width="245" height="26" tool_tip="Your saved poses."/>
++ <button name="load" label="Load" left="275" top="696" width="70" height="26"/>
++ <button name="delete" label="Remove" left="355" top="696" width="75" height="26" tool_tip="Remove the selected saved pose from your local library."/>
++ <line_editor name="pose_name" left="450" top="696" width="190" height="26" label="Name this pose…" max_length_bytes="80" />
++ <button name="save" label="Save new" left="650" top="696" width="90" height="26"/>
++ <button name="import" label="Import…" left="20" top="732" width="100" height="26"/>
++ <button name="export" label="Export…" left="130" top="732" width="100" height="26"/>
++ <text name="status" left="250" top="732" width="490" height="44" text_color="AurexaMuted" word_wrap="true">Choose an avatar and start posing. Edits are local only.</text>
+ </floater>

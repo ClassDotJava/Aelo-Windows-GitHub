@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_overhead" title="Name tags &amp; speech" width="480" height="650" can_resize="true" save_rect="true" reuse_instance="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold" min_width="420" min_height="420">
+  <scroll_container name="overhead_scroll" left="0" top="25" width="480" height="625" follows="all" layout="topleft" opaque="false">
+    <panel name="overhead_content" width="460" height="650" layout="topleft" background_visible="false">
+      <panel name="canvas" left="0" top="25" width="420" height="303" layout="topleft" follows="all" background_visible="false" bg_opaque_image="AurexaChromeNeutral" bg_alpha_image="AurexaChromeNeutral" background_opaque="true" bg_opaque_color="AurexaSurfaceTint" bg_alpha_color="AurexaSurfaceTint" />
+      <text name="hint" left="22" top="42" width="376" height="44" layout="topleft" text_color="AurexaMuted" word_wrap="true" font="SansSerifSmall" follows="left|top" font_shadow="none">A compact name badge stays below each message. The pointer keeps speech visually attached to its speaker.</text>
+      <check_box name="enabled" label="Show avatar chat bubbles" control_name="UseChatBubbles" left="22" top="96" width="376" height="24" layout="topleft" follows="left|top" />
+      <spinner name="gap" label="Space above name badge" control_name="AurexaSpeechGap" left="22" top="138" width="376" height="24" label_width="270" layout="topleft" min_val="12" max_val="36" increment="2" decimal_digits="0" follows="left|top" />
+      <spinner name="name_opacity" label="Name badge opacity" control_name="AurexaNameOpacity" left="22" top="178" width="376" height="24" label_width="270" layout="topleft" min_val="0.78" max_val="1" increment="0.05" decimal_digits="2" follows="left|top" />
+      <spinner name="speech_opacity" label="Speech bubble opacity" control_name="ChatBubbleOpacity" left="22" top="218" width="376" height="24" label_width="270" layout="topleft" min_val="0.78" max_val="1" increment="0.05" decimal_digits="2" follows="left|top" />
+      <text name="note" left="22" top="253" width="376" height="28" layout="topleft" text_color="AurexaText" word_wrap="true" font="SansSerifSmall" follows="left|top" use_ellipses="true" font_shadow="none">Opacity keeps white text readable against bright scenes.</text>
+      <check_box name="stable_labels" label="Keep text bright while zooming" control_name="AurexaStableOverhead" left="22" top="286" width="376" height="24" layout="topleft" follows="left|top" />
+      <slider name="voice_self_scale" left="22" top="334" width="416" height="30" layout="topleft" label="My mic / speaking indicator" label_width="230" min_val=".5" max_val="3" increment=".05" decimal_digits="2" control_name="AurexaVoiceSelfScale" />
+      <slider name="voice_others_scale" left="22" top="380" width="416" height="30" layout="topleft" label="Other people’s indicators" label_width="230" min_val=".5" max_val="3" increment=".05" decimal_digits="2" control_name="AurexaVoiceOthersScale" />
+      <check_box name="voice_muted_marker" left="22" top="426" width="416" height="28" layout="topleft" label="Show local mute / closed-mic marker" control_name="AurexaVoiceShowMutedIndicator" />
+      <aurexa_voice_scale_preview name="voice_scale_preview" left="22" top="468" width="416" height="130" layout="topleft" background_visible="false" />
+      <text name="voice_scale_note" left="22" top="606" width="416" height="36" layout="topleft" word_wrap="true" text_color="AurexaMuted">50%–300%, saved per account. Changes apply immediately; existing distance sizing and voice hide rules remain.</text>
+    </panel>
+  </scroll_container>
+</floater>

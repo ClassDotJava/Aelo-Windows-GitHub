@@ -1,0 +1,23 @@
+diff --git a/indra/newview/llaurexaalpha.cpp b/indra/newview/llaurexaalpha.cpp
+index 53ad3a6..f8b0f25 100644
+--- a/indra/newview/llaurexaalpha.cpp
++++ b/indra/newview/llaurexaalpha.cpp
+@@ -64,14 +64,16 @@ void request(const std::string& key){
+   LLSD result=adapter->postJsonAndSuspend(http,server+"/alpha/check",data,options,headers);
+   const auto code=LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
+   checking=false;
+-  if(code && int(code.getStatus())==200){
++  // LLCore stores HTTP response numbers in getType(); getStatus() is its
++  // internal success/error code (zero for HTTP 200).
++  if(code && int(code.getType())==200){
+    if(result["needs_key"].asBoolean()){allowed=false;cache.erase("lease");message="Enter the alpha key supplied by the Aurexa owner.";}
+    else if(validLease(result["lease"])){
+     cache["lease"]=result["lease"];cache["last_seen"]=LLDate::now().secondsSinceEpoch();if(result.has("session"))cache["session"]=result["session"];
+     allowed=true;message=result["required"].asBoolean()?"Activated. You can sign in to Second Life.":"Alpha keys are not required. You can sign in.";
+    }else {allowed=false;cache.erase("lease");message="Access response could not be verified. Contact the Aurexa owner.";}
+    save();
+-  }else if(int(code.getStatus())==403 || int(code.getStatus())==409 || int(code.getStatus())==401){
++  }else if(int(code.getType())==403 || int(code.getType())==409 || int(code.getType())==401){
+    allowed=false;cache.erase("lease");cache.erase("session");save();message=result["error"].asString();if(message.empty())message="Alpha access was rejected. Contact the owner.";
+   }else {
+    allowed=validLease(cache["lease"]);message=allowed?"Server unavailable. Your previously verified access is temporarily valid.":"Cannot check alpha access. Check your connection or contact the owner, then Retry.";

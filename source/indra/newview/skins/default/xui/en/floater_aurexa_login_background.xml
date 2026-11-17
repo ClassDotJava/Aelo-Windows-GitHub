@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aurexa_login_background" title="Aelo • Wallpaper" width="520" height="610" can_resize="false" single_instance="true" reuse_instance="true" positioning="centered" layout="topleft">
+ <text name="intro" left="20" top="40" width="480" height="48" word_wrap="true" text_color="AurexaText">Choose a GIF, PNG, or JPG for the login screen and Home panel.</text>
+ <button name="choose" label="Choose wallpaper…" left="20" top="102" width="230" height="32" />
+ <button name="restore" label="Restore theme background" left="270" top="102" width="230" height="32" />
+ <check_box name="fit" label="Fit whole image (off = fill screen and crop edges)" control_name="AurexaLoginBackgroundFit" left="20" top="150" width="480" height="26" />
+ <slider name="dim" label="Darken image" label_width="140" control_name="AurexaLoginBackgroundDim" min_val="0" max_val="0.8" increment="0.05" decimal_digits="2" show_text="true" left="20" top="190" width="480" height="28" />
+ <check_box name="animate" label="Animate theme background and logo" control_name="AurexaLoginAnimate" left="20" top="234" width="480" height="26" />
+ <check_box name="low_power" label="Low power · static artwork" control_name="AurexaLoginLowPower" left="20" top="270" width="480" height="26" />
+ <check_box name="reduced" label="Reduce motion throughout Aelo" control_name="AurexaReducedMotion" left="20" top="306" width="480" height="26" />
+ <check_box name="music" label="Play original theme ambience (off = muted)" control_name="AurexaLoginMusic" left="20" top="348" width="480" height="26" />
+ <slider name="volume" label="Ambience volume" label_width="140" control_name="AurexaLoginMusicVolume" min_val="0" max_val="1" increment="0.05" decimal_digits="2" show_text="true" left="20" top="386" width="480" height="28" />
+ <text name="behavior" left="20" top="432" width="480" height="48" word_wrap="true" text_color="AurexaMuted">Theme motion updates at most 15 times per second. Motion and ambience pause when Aelo loses focus. Low graphics settings use static artwork.</text>
+ <text name="status" left="20" top="492" width="480" height="50" word_wrap="true" text_color="AurexaText">Custom images are static and saved only on this computer. Restore the theme background to see its animation.</text>
+ <button name="done" label="Done" left="350" top="560" width="150" height="32" />
+</floater>

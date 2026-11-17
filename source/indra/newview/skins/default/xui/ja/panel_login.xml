@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="panel_login">
+  <panel.string name="forgot_password_url">https://secondlife.com/my/account/request.php?lang=ja-JP</panel.string>
+  <panel.string name="sign_up_url">https://join.secondlife.com/?lang=ja</panel.string>
+  <scroll_container name="login_scroll">
+    <panel name="login_canvas">
+      <panel name="login_card">
+        <combo_box name="username_combo" label="Username" tool_tip="登録時に自分で選んだユーザー名（例：bobsmith12、Steller Sunshineなど）" />
+        <line_editor name="password_edit" label="パスワード" />
+        <check_box name="remember_name" label="名前を記録" tool_tip="すでに記憶されているユーザーは、「私」＞「初期設定」＞「詳細設定」＞「記憶されたユーザー名」から削除できます。" />
+        <check_box name="remember_password" label="パスワードを記録" />
+        <button name="connect_btn" label="ログイン" />
+        <text name="forgot_password_text">パスワードに関するヘルプ</text>
+        <button name="sign_btn" label="サインアップ" />
+        <panel name="login_options">
+          <combo_box name="start_location_combo" label="お気に入りの場所">
+            <combo_box.item name="MyLastLocation" label="最後にいた場所" />
+            <combo_box.item name="MyHome" label="ホーム" />
+          </combo_box>
+          <layout_stack name="login_stack">
+            <layout_panel name="grid_panel">
+              <combo_box name="server_combo" label="Select grid" />
+            </layout_panel>
+          </layout_stack>
+        </panel>
+      </panel>
+    </panel>
+  </scroll_container>
+</panel>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="build options floater" title="Grid options" layout="topleft"
+         width="356" height="208" min_width="356" min_height="208" can_resize="true"
+         legacy_header_height="18" help_topic="build_options_floater" save_rect="true">
+  <text name="grid_unit_label" left="16" top="38" width="148" height="22" text_color="AurexaText"
+        word_wrap="true" follows="left|top">Grid spacing (m)</text>
+  <spinner name="GridResolution" control_name="GridResolution" left="176" top="36"
+           width="156" height="24" follows="left|top" initial_value="1" min_val="0.01" max_val="5"
+           tool_tip="Grid spacing in meters"/>
+  <text name="grid_extent_label" left="16" top="74" width="148" height="22" text_color="AurexaText"
+        word_wrap="true" follows="left|top">Grid extent (m)</text>
+  <spinner name="GridDrawSize" control_name="GridDrawSize" left="176" top="72"
+           width="156" height="24" follows="left|top" decimal_digits="1" increment="0.5"
+           initial_value="5" min_val="1" max_val="50" tool_tip="Grid extent in meters"/>
+  <text name="grid_opacity_label" left="16" top="112" width="148" height="22" text_color="AurexaText"
+        word_wrap="true" follows="left|top">Grid opacity</text>
+  <slider name="GridOpacity" control_name="GridOpacity" left="176" top="110" width="156"
+          height="24" follows="left|top" increment="0.05" initial_value="0.7" show_text="false"/>
+  <check_box name="GridSubUnit" control_name="GridSubUnit" label="Snap to sub-units"
+             left="16" top="154" width="316" height="24" follows="left|top" word_wrap="down"/>
+</floater>

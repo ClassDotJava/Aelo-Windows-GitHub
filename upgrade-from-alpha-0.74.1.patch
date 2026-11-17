@@ -1,0 +1,183 @@
+--- a/indra/newview/app_settings/commands.xml
++++ b/indra/newview/app_settings/commands.xml
+@@ -41,7 +41,7 @@
+   <command name="aurexa_rlv" available_in_toybox="true" icon="Command_Preferences_Icon" label_ref="Command_Aurexa_rlv_Label" tooltip_ref="Command_Aurexa_rlv_Tooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aurexa_rlv" is_running_function="Floater.IsOpen" is_running_parameters="aurexa_rlv" />
+   <command name="aurexa_sounds" available_in_toybox="true" icon="Command_Preferences_Icon" label_ref="Command_Aurexa_sounds_Label" tooltip_ref="Command_Aurexa_sounds_Tooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aurexa_sounds" is_running_function="Floater.IsOpen" is_running_parameters="aurexa_sounds" />
+   <command name="aurexa_dock" available_in_toybox="true" icon="Command_Preferences_Icon" label_ref="Command_Aurexa_dock_Label" tooltip_ref="Command_Aurexa_dock_Tooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aurexa_dock" is_running_function="Floater.IsOpen" is_running_parameters="aurexa_dock" />
+-  <command name="aurexa_tools" available_in_toybox="true" icon="Command_Preferences_Icon" label_ref="Command_Aurexa_tools_Label" tooltip_ref="Command_Aurexa_tools_Tooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aurexa_tools" is_running_function="Floater.IsOpen" is_running_parameters="aurexa_tools" />
++  <command name="aurexa_tools" available_in_toybox="true" icon="Command_Preferences_Icon" label_ref="Command_Aurexa_tools_Label" tooltip_ref="Command_Aurexa_tools_Tooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aurexa_toolbar_tools" is_running_function="Floater.IsOpen" is_running_parameters="aurexa_toolbar_tools" />
+   <command name="aurexa_overhead" available_in_toybox="true" icon="Command_Chat_Icon" label_ref="Command_Aurexa_overhead_Label" tooltip_ref="Command_Aurexa_overhead_Tooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aurexa_overhead" is_running_function="Floater.IsOpen" is_running_parameters="aurexa_overhead" />
+   <command name="aurexa_help" available_in_toybox="true" icon="Command_Preferences_Icon" label_ref="Command_Aurexa_help_Label" tooltip_ref="Command_Aurexa_help_Tooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aurexa_help" is_running_function="Floater.IsOpen" is_running_parameters="aurexa_help" />
+   <command name="aurexa_login_background" available_in_toybox="true" icon="Command_Preferences_Icon" label_ref="Command_Aurexa_login_background_Label" tooltip_ref="Command_Aurexa_login_background_Tooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aurexa_login_background" is_running_function="Floater.IsOpen" is_running_parameters="aurexa_login_background" />
+--- a/indra/newview/llaurexatheme.cpp
++++ b/indra/newview/llaurexatheme.cpp
+@@ -333,7 +333,7 @@
+ 
+ bool LLFloaterAurexaDock::postBuild()
+ {
+-    getChild<LLButton>("choose_tools")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_tools"); });
++    getChild<LLButton>("choose_tools")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_toolbar_tools"); });
+     getChild<LLUICtrl>("interface_scale")->setCommitCallback([](LLUICtrl*, const LLSD&) {
+         if (gViewerWindow) gViewerWindow->requestResolutionUpdate();
+     });
+@@ -436,12 +436,12 @@
+ }
+ 
+ 
+-int LLFloaterAurexaTools::targetLocation() const
++int LLFloaterAurexaToolbarTools::targetLocation() const
+ {
+     return llclamp(getChild<LLComboBox>("target")->getValue().asInteger(),
+         int(LLToolBarEnums::TOOLBAR_FIRST), int(LLToolBarEnums::TOOLBAR_LAST));
+ }
+-std::string LLFloaterAurexaTools::signature() const
++std::string LLFloaterAurexaToolbarTools::signature() const
+ {
+     if (!gToolBarView) return "";
+     auto* toolbar = gToolBarView->getToolbar(LLToolBarEnums::EToolBarLocation(targetLocation()));
+@@ -451,7 +451,7 @@
+         result += id.uuid().asString();
+     return result;
+ }
+-bool LLFloaterAurexaTools::postBuild()
++bool LLFloaterAurexaToolbarTools::postBuild()
+ {
+     getChild<LLComboBox>("target")->setCommitCallback([this](LLUICtrl*, const LLSD&) { refresh(); });
+     getChild<LLLineEditor>("search_tools")->setKeystrokeCallback([this](LLLineEditor*, void*) { refresh(); }, nullptr);
+@@ -468,7 +468,7 @@
+     getChild<LLButton>("done")->setClickedCallback([this](LLUICtrl*, const LLSD&) { closeFloater(); });
+     return true;
+ }
+-void LLFloaterAurexaTools::onOpen(const LLSD& key)
++void LLFloaterAurexaToolbarTools::onOpen(const LLSD& key)
+ {
+     LLFloater::onOpen(key);
+     getChild<LLLineEditor>("search_tools")->setText(std::string());
+@@ -476,12 +476,12 @@
+         "4" : "3");
+     refresh();
+ }
+-void LLFloaterAurexaTools::draw()
++void LLFloaterAurexaToolbarTools::draw()
+ {
+     if (signature() != mSignature) refresh();
+     LLFloater::draw();
+ }
+-void LLFloaterAurexaTools::refresh()
++void LLFloaterAurexaToolbarTools::refresh()
+ {
+     if (!gToolBarView) return;
+     auto* toolbar = gToolBarView->getToolbar(LLToolBarEnums::EToolBarLocation(targetLocation()));
+@@ -527,7 +527,7 @@
+     mSignature = signature();
+     updateActions();
+ }
+-void LLFloaterAurexaTools::updateActions()
++void LLFloaterAurexaToolbarTools::updateActions()
+ {
+     if (!gToolBarView) return;
+     auto* toolbar = gToolBarView->getToolbar(LLToolBarEnums::EToolBarLocation(targetLocation()));
+@@ -542,7 +542,7 @@
+     getChild<LLButton>("move_down")->setEnabled(rank >= 0 && rank + 1 < int(toolbar->getCommandsList().size()));
+     getChild<LLTextBox>("tool_details")->setText(command ? LLTrans::getString(command->tooltipRef()) : "Select a tool, then choose Add. Your wheel and docks keep separate tool lists.");
+ }
+-void LLFloaterAurexaTools::change(int action)
++void LLFloaterAurexaToolbarTools::change(int action)
+ {
+     if (!gToolBarView) return;
+     const auto location = LLToolBarEnums::EToolBarLocation(targetLocation());
+--- a/indra/newview/llaurexatheme.h
++++ b/indra/newview/llaurexatheme.h
+@@ -23,11 +23,11 @@
+     explicit LLFloaterAurexaDock(const LLSD& key) : LLFloater(key) {}
+     bool postBuild() override;
+ };
+-class LLFloaterAurexaTools final : public LLFloater
++class LLFloaterAurexaToolbarTools final : public LLFloater
+ {
+     friend class LLFloaterReg;
+ public:
+-    explicit LLFloaterAurexaTools(const LLSD& key) : LLFloater(key) {}
++    explicit LLFloaterAurexaToolbarTools(const LLSD& key) : LLFloater(key) {}
+     bool postBuild() override;
+     void onOpen(const LLSD& key) override;
+     void draw() override;
+--- a/indra/newview/lltoolbarview.cpp
++++ b/indra/newview/lltoolbarview.cpp
+@@ -115,8 +115,8 @@
+     mToolbars[LLToolBarEnums::TOOLBAR_RADIAL] = wheel;
+     wheel->getCenterLayoutPanel()->setLocationId(LLToolBarEnums::TOOLBAR_RADIAL);
+     getChild<LLButton>("wheel_toggle")->setClickedCallback([this](LLUICtrl*, const LLSD&) { mWheelOpen = !mWheelOpen; });
+-    getChild<LLButton>("wheel_customize")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_tools"); });
+-    getChild<LLButton>("wheel_edit")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_tools"); });
++    getChild<LLButton>("wheel_customize")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_toolbar_tools"); });
++    getChild<LLButton>("wheel_edit")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_toolbar_tools"); });
+     getChild<LLButton>("wheel_previous")->setClickedCallback([wheel](LLUICtrl*, const LLSD&) { wheel->setRadialPage(wheel->getRadialPage() - 1); });
+     getChild<LLButton>("wheel_next")->setClickedCallback([wheel](LLUICtrl*, const LLSD&) { wheel->setRadialPage(wheel->getRadialPage() + 1); });
+     wheel->setButtonEnterCallback([this](LLView* button) {
+@@ -708,7 +708,7 @@
+     const bool radial = useRadial();
+     bool dock_interaction = isToolDragged();
+     // Opening the tool picker pins docks so editing never chases moving icons.
+-    if (auto* picker = LLFloaterReg::findInstance("aurexa_tools")) dock_interaction |= picker->getVisible();
++    if (auto* picker = LLFloaterReg::findInstance("aurexa_toolbar_tools")) dock_interaction |= picker->getVisible();
+     if (auto* picker = LLFloaterReg::findInstance("toybox")) dock_interaction |= picker->getVisible();
+     for (const char* group : {"incoming_call", "outgoing_call"})
+     {
+--- a/indra/newview/llviewerfloaterreg.cpp
++++ b/indra/newview/llviewerfloaterreg.cpp
+@@ -346,7 +346,7 @@
+         [](LLUICtrl*, const LLSD&) { return LLAurexaAO::instance().enabled(); });
+     LLFloaterReg::add("aurexa_rlv", "floater_aurexa_rlv.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaRLV>);
+     LLFloaterReg::add("aurexa_sounds", "floater_aurexa_sounds.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaSounds>);
+-    LLFloaterReg::add("aurexa_tools", "floater_aurexa_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTools>);
++    LLFloaterReg::add("aurexa_toolbar_tools", "floater_aurexa_toolbar_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaToolbarTools>);
+     LLFloaterReg::add("aurexa_dock", "floater_aurexa_dock.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaDock>);
+     LLFloaterReg::add("aurexa_tools", "floater_aurexa_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTools>);
+     LLFloaterReg::add("aurexa_experience", "floater_aurexa_experience.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaExperience>);
+--- /dev/null
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_toolbar_tools.xml
+@@ -0,0 +1,32 @@
++<?xml version='1.0' encoding='utf-8'?>
++<floater name="aurexa_toolbar_tools" title="Aurexa / Your tools" width="640" height="596" can_resize="false" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
++  <text name="heading" left="24" top="42" width="592" height="28" font="SansSerifLarge" text_color="AurexaText" follows="left|top" font_shadow="none">Everything you need, where you want it.</text>
++  <text name="layout_label" left="24" top="86" width="280" height="18" text_color="AurexaMuted" follows="left|top" font_shadow="none">ON SCREEN • ALL THEMES</text>
++  <combo_box name="toolbar_layout" control_name="AurexaToolbarLayout" left="24" top="110" width="280" height="30" follows="left|top">
++    <item label="Theme default (Life / Mecha = wheel)" value="theme" />
++    <item label="Radial tools wheel" value="radial" />
++    <item label="Edge docks" value="docks" />
++  </combo_box>
++  <text name="target_label" left="324" top="86" width="292" height="18" text_color="AurexaMuted" follows="left|top" font_shadow="none">EDIT THIS TOOL LIST</text>
++  <combo_box name="target" left="324" top="110" width="292" height="30" follows="left|top">
++    <item label="Tools wheel • all themes" value="4" />
++    <item label="Bottom dock • this workspace" value="3" />
++    <item label="Left dock • this workspace" value="1" />
++    <item label="Right dock • this workspace" value="2" />
++  </combo_box>
++  <line_editor name="search_tools" label="Search available tools…" left="24" top="160" width="280" height="30" follows="left|top" />
++  <text name="chosen_label" left="324" top="166" width="292" height="20" text_color="AurexaText" follows="left|top" font_shadow="none">YOUR ORDER</text>
++  <scroll_list name="available" left="24" top="202" width="280" height="228" draw_heading="false" multi_select="false" follows="left|top">
++    <column name="name" width="260" />
++  </scroll_list>
++  <scroll_list name="chosen" left="324" top="202" width="292" height="228" draw_heading="false" multi_select="false" follows="left|top">
++    <column name="name" width="272" />
++  </scroll_list>
++  <button name="add_tool" label="Add selected tool →" left="24" top="442" width="280" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
++  <button name="remove_tool" label="Remove" left="324" top="442" width="100" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
++  <button name="move_up" label="Move up" left="434" top="442" width="86" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
++  <button name="move_down" label="Move down" left="530" top="442" width="86" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
++  <text name="tool_details" left="24" top="488" width="592" height="36" word_wrap="true" text_color="AurexaMuted" follows="left|top" font_shadow="none" />
++  <text name="tools_status" left="24" top="542" width="470" height="36" word_wrap="true" text_color="AurexaText" follows="left|top" font_shadow="none" />
++  <button name="done" label="Done" left="514" top="542" width="102" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
++</floater>
+--- a/indra/newview/skins/default/xui/en/menu_toolbars.xml
++++ b/indra/newview/skins/default/xui/en/menu_toolbars.xml
+@@ -13,7 +13,7 @@
+                   layout="topleft"
+                   name="Choose Buttons">
+     <menu_item_call.on_click function="Floater.Show"
+-                             parameter="aurexa_tools" />
++                             parameter="aurexa_toolbar_tools" />
+   </menu_item_call>
+   <menu_item_separator layout="topleft" />
+   <menu_item_check label="Icons and labels"

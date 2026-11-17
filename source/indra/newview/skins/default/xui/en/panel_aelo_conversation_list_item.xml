@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="conversation_list_item" width="280" height="38" follows="left|top|right"
+       layout="topleft" mouse_opaque="false">
+  <avatar_icon name="avatar_icon" left="6" top="5" width="28" height="28" default_icon_name="Generic_Person" visible="false" />
+  <group_icon name="group_icon" left="6" top="5" width="28" height="28" default_icon_name="Generic_Group" visible="false" />
+  <icon name="nearby_chat_icon" left="6" top="5" width="28" height="28" image_name="Nearby_chat_icon" visible="false" />
+  <text name="conversation_title" left="43" right="-51" top="3" height="16" follows="left|right|top"
+        font="SansSerifSmallBold" use_ellipses="true" mouse_opaque="false" />
+  <text name="aelo_preview" left="43" right="-38" top="20" height="15" follows="left|right|top"
+        font="SansSerifSmall" text_color="AurexaMuted" text_readonly_color="AurexaMuted" use_ellipses="true" mouse_opaque="false" />
+  <text name="aelo_unread" right="-5" width="39" top="20" height="15" follows="right|top"
+        font="SansSerifSmallBold" halign="right" text_color="AurexaText" text_readonly_color="AurexaText" mouse_opaque="false" />
+  <panel name="call_icon_panel" right="-26" width="20" top="2" height="16" follows="right|top" mouse_opaque="false" visible="false">
+    <icon name="selected_icon" left="1" top="0" width="17" height="16" image_name="Conv_toolbar_open_call" mouse_opaque="false" />
+  </panel>
+  <output_monitor name="speaking_indicator" right="-5" top="1" width="18" height="18" follows="right|top"
+                  auto_update="true" draw_border="false" visible="false" />
+</panel>

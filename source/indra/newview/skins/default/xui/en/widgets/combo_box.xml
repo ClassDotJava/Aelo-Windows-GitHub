@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<combo_box font="SansSerifSmall" list_position="below" max_chars="20" height="23" follows="right|top">
+  <combo_box.combo_button name="Combobox Button" hover_glow_amount="0.15" font="SansSerifSmall" scale_image="true" image_unselected="ComboButton_Off" image_selected="ComboButton_Selected" image_disabled="ComboButton_Disabled" />
+  <combo_box.drop_down_button name="Drop Down Button" hover_glow_amount="0.15" font="SansSerifSmall" scale_image="true" pad_right="22" halign="left" tab_stop="true" follows="all" image_unselected="AurexaGlassLight" image_selected="AurexaGlassLight" image_pressed="AurexaGlassLight" image_pressed_selected="AurexaGlassLight" image_disabled="AurexaGlassLight" image_overlay="AurexaChevronDown" image_overlay_alignment="right" image_overlay_color="AurexaText" image_overlay_selected_color="AurexaText" image_color="AurexaSurfaceTint" selected_image_color="AurexaSurfaceTint" label_color="AurexaText" label_color_selected="AurexaText" label_shadow="false" pad_left="8" />
+  <combo_box.combo_list bg_writeable_color="ComboListBgColor" background_visible="true" />
+  <combo_box.combo_editor name="Combo Text Entry" select_on_focus="true" font="SansSerifSmall" text_tentative_color="TextFgColor" />
+</combo_box>

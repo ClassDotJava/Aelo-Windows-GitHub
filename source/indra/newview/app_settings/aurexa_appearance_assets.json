@@ -1,0 +1,461 @@
+{
+  "schema_version": 1,
+  "creator": "Aelo contributors",
+  "license": "CC0-1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "asset_source": "tools/generate_aelo_appearance_assets.py",
+  "vector_interface_source": "../llui/llaeloappearance.h",
+  "assets": [
+    {
+      "path": "app_settings/aurexa_audio/aelo_error.wav",
+      "sha256": "c8c875660e78a71169c204539f0122c1fa391b8b3be6737fcbc42dc5b45ef669"
+    },
+    {
+      "path": "app_settings/aurexa_audio/aelo_press.wav",
+      "sha256": "0746b362bebb82a7772925d574b7b63a7677b76e263d0fc385beb3b0cc4d2cae"
+    },
+    {
+      "path": "app_settings/aurexa_audio/aelo_toast.wav",
+      "sha256": "c30e4938cf168eadcd1336ee017ee9608130d6405281551179e88f77e159391b"
+    },
+    {
+      "path": "app_settings/aurexa_audio/aelo_toggle.wav",
+      "sha256": "b37494058400ac4f2e54c1928865bcc28b4b6ccfa3cac21393659b3bd84eae3d"
+    },
+    {
+      "path": "cursors_mac/aelo_frost_hand_128.png",
+      "sha256": "52d4565406abed5eb7ccb0978367d5475878ad60e041ee202920b0253eceff40"
+    },
+    {
+      "path": "cursors_mac/aelo_frost_hand_32.png",
+      "sha256": "b864e7fbd771c3dfcc408df890dedc51d41e4e348f9b0f4612870f743410b190"
+    },
+    {
+      "path": "cursors_mac/aelo_frost_hand_64.png",
+      "sha256": "2edd55830901c9adc5ef28f186a66deccd1c9148ef31c16afdad0d25b910d943"
+    },
+    {
+      "path": "cursors_mac/aelo_frost_pointer_128.png",
+      "sha256": "0bb1404a8cae0746401072cbf465100fbf28ac415ba29be263db1361da5804e6"
+    },
+    {
+      "path": "cursors_mac/aelo_frost_pointer_32.png",
+      "sha256": "859d1e95e46ce605c50285a5dc4665cf6bd14ec437ba1424d93ca1fbbf376363"
+    },
+    {
+      "path": "cursors_mac/aelo_frost_pointer_64.png",
+      "sha256": "6defa5fd2996b364f6894538b0202816e28fa32ad31672e93880d74efb1ae925"
+    },
+    {
+      "path": "cursors_mac/aelo_grab_128.png",
+      "sha256": "04337068acc58291e4441c53f77f5a7bb1dd433715adb518a512d9dad678292a"
+    },
+    {
+      "path": "cursors_mac/aelo_grab_32.png",
+      "sha256": "4626a2b60bd82d94e32c980f007249b19a08f174260816e71f9dba050ea8b4a8"
+    },
+    {
+      "path": "cursors_mac/aelo_grab_64.png",
+      "sha256": "6db55e5c032596df752c6ad85b61949e0d0110cb8ce2ec09426fc6fa55569d08"
+    },
+    {
+      "path": "cursors_mac/aelo_grabbing_128.png",
+      "sha256": "322b49820c951b32fb89620d14ccd3836357ce623cae5f21ba6e8f1693594ec4"
+    },
+    {
+      "path": "cursors_mac/aelo_grabbing_32.png",
+      "sha256": "f267763d3b46c23f6ed069e350d85f89730c5d5104f64e511f7e4c682cadabcb"
+    },
+    {
+      "path": "cursors_mac/aelo_grabbing_64.png",
+      "sha256": "7fa0619b688efef6b15295d5e06e7fe8fa8c58028ea80061efb2892edaebe9ca"
+    },
+    {
+      "path": "cursors_mac/aelo_hand_128.png",
+      "sha256": "cd23b770961a87866b9a5a4cf6f95760f23c952bc923f9d49b43a100b5f51671"
+    },
+    {
+      "path": "cursors_mac/aelo_hand_32.png",
+      "sha256": "d403279c6e4201621b2655b5a10af9ee46d9305066c4a1755664b4026950543d"
+    },
+    {
+      "path": "cursors_mac/aelo_hand_64.png",
+      "sha256": "3c06b483cdb8ffc0db7f187a7ef956ecadb764510acdd017f6088726b8bde5c9"
+    },
+    {
+      "path": "cursors_mac/aelo_pointer_128.png",
+      "sha256": "4826b2990084548a37a093cb72550287434c4248970bdcd8bf371942e88b162a"
+    },
+    {
+      "path": "cursors_mac/aelo_pointer_32.png",
+      "sha256": "24a879d54facf71982f821ea81856fb3e431b230c2af84baff2058173a9faf59"
+    },
+    {
+      "path": "cursors_mac/aelo_pointer_64.png",
+      "sha256": "c85d2ac98297a25256dfcf78ec1d18fc043f271924afe6a71660f48beefa746e"
+    },
+    {
+      "path": "cursors_mac/aelo_rose_hand_128.png",
+      "sha256": "1e5e73a5db944c42c99da0282b672e48da76e094c322a169bfd75c3055346026"
+    },
+    {
+      "path": "cursors_mac/aelo_rose_hand_32.png",
+      "sha256": "4c9f5212addccca1c50e45bee6d379ff8064ca53861a35396e391da29fe78d93"
+    },
+    {
+      "path": "cursors_mac/aelo_rose_hand_64.png",
+      "sha256": "7eed2cd05eb0eb5583a8ffeca3a50f5afbcb8e900e5e4ec8f5dc7a0a8f300ec1"
+    },
+    {
+      "path": "cursors_mac/aelo_rose_pointer_128.png",
+      "sha256": "1a3e028f748701f127ad5d91f97da381638ae07cdec9f6f27a57a7cebcc74bd6"
+    },
+    {
+      "path": "cursors_mac/aelo_rose_pointer_32.png",
+      "sha256": "e0f7b9ce317b0739819aae351b4ed3bfd38ac6a73d2c655961eb7fb5a75bd0bb"
+    },
+    {
+      "path": "cursors_mac/aelo_rose_pointer_64.png",
+      "sha256": "9692ae1b3898d428f79494559bbf4fd1e92656d734cc4d75608b6210f4a22dd0"
+    },
+    {
+      "path": "cursors_mac/aelo_sizenesw_128.png",
+      "sha256": "b59e0106eead3b6e82997ae915f922311b418fb10c44822df7671ea1c6b6ceb0"
+    },
+    {
+      "path": "cursors_mac/aelo_sizenesw_32.png",
+      "sha256": "08c3a7a3a5f0d387293682255707bd2eb25d61ad7e1d198b3b49fc48382d5820"
+    },
+    {
+      "path": "cursors_mac/aelo_sizenesw_64.png",
+      "sha256": "249e565ad59bd48713b8c6da2727834795feff9cf1a2213c363cdfedee859fa6"
+    },
+    {
+      "path": "cursors_mac/aelo_sizens_128.png",
+      "sha256": "072c819f9d8a64444b14577febc0974c583991b87bf6a734716681059dcfb7b6"
+    },
+    {
+      "path": "cursors_mac/aelo_sizens_32.png",
+      "sha256": "58ac6de543641bf93d100cb194eecf9674fd8f1b9e72bfea708ca7ef9d113cf0"
+    },
+    {
+      "path": "cursors_mac/aelo_sizens_64.png",
+      "sha256": "0427132b3f17850c021d07a3e804d42317614e9476b9ff90518d140ecac678e1"
+    },
+    {
+      "path": "cursors_mac/aelo_sizenwse_128.png",
+      "sha256": "7e3026f5c42cd2446156ee68952c850ee98d24f8ef488f0430637990e3631ac6"
+    },
+    {
+      "path": "cursors_mac/aelo_sizenwse_32.png",
+      "sha256": "acbb33c33347ef95cf2f57baebcf351c1febab8b1cd3647b81232ea39182b675"
+    },
+    {
+      "path": "cursors_mac/aelo_sizenwse_64.png",
+      "sha256": "3ed885e44fb2798624ea9dd07548a89194b3a42acbac08f5ce268eb40ab519da"
+    },
+    {
+      "path": "cursors_mac/aelo_sizewe_128.png",
+      "sha256": "277a6535f9cc80a8b52eff59afe9c09e1641c8d61fe69fce5e90243ec9cecec7"
+    },
+    {
+      "path": "cursors_mac/aelo_sizewe_32.png",
+      "sha256": "0f45e9b57cfd2339f43dbe0310067b9cddef8612848fcf515ccc16b79255c402"
+    },
+    {
+      "path": "cursors_mac/aelo_sizewe_64.png",
+      "sha256": "69bf9a96b787e27037e7b15606cc52e59a2682b28dd52b090029b26853226ae5"
+    },
+    {
+      "path": "cursors_mac/aelo_text_128.png",
+      "sha256": "bf842a299cf8eea30e6c6d2fbb0847b2dc47ce5493bb75c3ae2d28d638658439"
+    },
+    {
+      "path": "cursors_mac/aelo_text_32.png",
+      "sha256": "a2554926ce7be1860d37a744dcc44450b9d3a9e2f9224e6d31d4ce2bfcde111a"
+    },
+    {
+      "path": "cursors_mac/aelo_text_64.png",
+      "sha256": "10da8768e2c73b7f9330f4c4eb8d64677306b83f462df7cd910624660f5d6250"
+    },
+    {
+      "path": "res/aelo_frost_hand.cur",
+      "sha256": "52f69974219f61256975d2692282dd9f94a0d4134f7483388a98e498ad9345c8"
+    },
+    {
+      "path": "res/aelo_frost_pointer.cur",
+      "sha256": "e34ae63cbcd2f9228c059ce399d4c4ea794cc540746c3abb2ad6669bd1a344ac"
+    },
+    {
+      "path": "res/aelo_grab.cur",
+      "sha256": "da31e90eeca3042469b12254dcb93d509d6a361bfa7bdcb82cb1fb7c59ece949"
+    },
+    {
+      "path": "res/aelo_grabbing.cur",
+      "sha256": "0df3d78168b05284b318f54ff38c099af3fa65f9c2da25fde7da7f4cda6b21a2"
+    },
+    {
+      "path": "res/aelo_hand.cur",
+      "sha256": "c47c15243c5b824b3d8d0e1ddf742ebc324d61e69a208d4b7e313f969485e8ca"
+    },
+    {
+      "path": "res/aelo_pointer.cur",
+      "sha256": "6f904baf18d4be12a87786bf2cab51ad1eda9b6cb31f3a59cb8c5d5c1786bfe7"
+    },
+    {
+      "path": "res/aelo_rose_hand.cur",
+      "sha256": "be9825c8ce7d2cc380318f328d4192da18a46be28a2a28122726a61a61fc8331"
+    },
+    {
+      "path": "res/aelo_rose_pointer.cur",
+      "sha256": "598f15184871565548caa374519cec4e5f56b03735cbd724a67777f4eaab1a44"
+    },
+    {
+      "path": "res/aelo_sizenesw.cur",
+      "sha256": "f3822c0eea7fc8f3269309f63ffe16c28ec96facf002eacfc512bea84a9635e1"
+    },
+    {
+      "path": "res/aelo_sizens.cur",
+      "sha256": "ac48dd5bc5a64de26e78faa161e7e632d8919b20b894d0b9c70980de7cdea177"
+    },
+    {
+      "path": "res/aelo_sizenwse.cur",
+      "sha256": "e91ddc9e9477ac925033945ba12dfbf4d688ee8fb271ec38f90c65777d32172d"
+    },
+    {
+      "path": "res/aelo_sizewe.cur",
+      "sha256": "38b15a2119edd6513d1e2f29927d5dcec7b456e08e5e66706ad33ee7c3bc1dcc"
+    },
+    {
+      "path": "res/aelo_text.cur",
+      "sha256": "c70c47569bd9f8ec5f82bd2338ae5d057e673990e82373e52ef7090ee57bc7ef"
+    }
+  ],
+  "retired_texture_paths": [
+    "skins/default/textures/aurexa/ChromeHeartsCard.png",
+    "skins/default/textures/aurexa/ChromeHeartsCheckOff.png",
+    "skins/default/textures/aurexa/ChromeHeartsCheckOn.png",
+    "skins/default/textures/aurexa/ChromeHeartsControl.png",
+    "skins/default/textures/aurexa/ChromeHeartsDockOutline.png",
+    "skins/default/textures/aurexa/ChromeHeartsDockTile.png",
+    "skins/default/textures/aurexa/ChromeHeartsEmblem.png",
+    "skins/default/textures/aurexa/ChromeHeartsFocusOutline.png",
+    "skins/default/textures/aurexa/ChromeHeartsHover.png",
+    "skins/default/textures/aurexa/ChromeHeartsRadioOff.png",
+    "skins/default/textures/aurexa/ChromeHeartsRadioOn.png",
+    "skins/default/textures/aurexa/ChromeHeartsSelected.png",
+    "skins/default/textures/aurexa/ChromeHeartsSurface.png",
+    "skins/default/textures/aurexa/KittyCard.png",
+    "skins/default/textures/aurexa/KittyCheckOff.png",
+    "skins/default/textures/aurexa/KittyCheckOn.png",
+    "skins/default/textures/aurexa/KittyControl.png",
+    "skins/default/textures/aurexa/KittyDockOutline.png",
+    "skins/default/textures/aurexa/KittyDockTile.png",
+    "skins/default/textures/aurexa/KittyDock_360capture.png",
+    "skins/default/textures/aurexa/KittyDock_aboutland.png",
+    "skins/default/textures/aurexa/KittyDock_appearance.png",
+    "skins/default/textures/aurexa/KittyDock_aurexa_ao.png",
+    "skins/default/textures/aurexa/KittyDock_aurexa_ao_settings.png",
+    "skins/default/textures/aurexa/KittyDock_aurexa_environment.png",
+    "skins/default/textures/aurexa/KittyDock_aurexa_home.png",
+    "skins/default/textures/aurexa/KittyDock_aurexa_nearby.png",
+    "skins/default/textures/aurexa/KittyDock_aurexa_theme.png",
+    "skins/default/textures/aurexa/KittyDock_avatar.png",
+    "skins/default/textures/aurexa/KittyDock_build.png",
+    "skins/default/textures/aurexa/KittyDock_chat.png",
+    "skins/default/textures/aurexa/KittyDock_compass.png",
+    "skins/default/textures/aurexa/KittyDock_destinations.png",
+    "skins/default/textures/aurexa/KittyDock_gestures.png",
+    "skins/default/textures/aurexa/KittyDock_gridstatus.png",
+    "skins/default/textures/aurexa/KittyDock_inventory.png",
+    "skins/default/textures/aurexa/KittyDock_map.png",
+    "skins/default/textures/aurexa/KittyDock_marketplace.png",
+    "skins/default/textures/aurexa/KittyDock_marketplacelistings.png",
+    "skins/default/textures/aurexa/KittyDock_minimap.png",
+    "skins/default/textures/aurexa/KittyDock_move.png",
+    "skins/default/textures/aurexa/KittyDock_myenvironments.png",
+    "skins/default/textures/aurexa/KittyDock_people.png",
+    "skins/default/textures/aurexa/KittyDock_performance.png",
+    "skins/default/textures/aurexa/KittyDock_picks.png",
+    "skins/default/textures/aurexa/KittyDock_places.png",
+    "skins/default/textures/aurexa/KittyDock_preferences.png",
+    "skins/default/textures/aurexa/KittyDock_profile.png",
+    "skins/default/textures/aurexa/KittyDock_reporter.png",
+    "skins/default/textures/aurexa/KittyDock_search.png",
+    "skins/default/textures/aurexa/KittyDock_snapshot.png",
+    "skins/default/textures/aurexa/KittyDock_speak.png",
+    "skins/default/textures/aurexa/KittyDock_view.png",
+    "skins/default/textures/aurexa/KittyEmblem.png",
+    "skins/default/textures/aurexa/KittyFocusOutline.png",
+    "skins/default/textures/aurexa/KittyHover.png",
+    "skins/default/textures/aurexa/KittyNose.png",
+    "skins/default/textures/aurexa/KittyRadioOff.png",
+    "skins/default/textures/aurexa/KittyRadioOn.png",
+    "skins/default/textures/aurexa/KittySelected.png",
+    "skins/default/textures/aurexa/KittySurface.png",
+    "skins/default/textures/aurexa/KuromiCard.png",
+    "skins/default/textures/aurexa/KuromiCheckOff.png",
+    "skins/default/textures/aurexa/KuromiCheckOn.png",
+    "skins/default/textures/aurexa/KuromiControl.png",
+    "skins/default/textures/aurexa/KuromiDockOutline.png",
+    "skins/default/textures/aurexa/KuromiDockTile.png",
+    "skins/default/textures/aurexa/KuromiDock_360capture.png",
+    "skins/default/textures/aurexa/KuromiDock_aboutland.png",
+    "skins/default/textures/aurexa/KuromiDock_appearance.png",
+    "skins/default/textures/aurexa/KuromiDock_aurexa_ao.png",
+    "skins/default/textures/aurexa/KuromiDock_aurexa_ao_settings.png",
+    "skins/default/textures/aurexa/KuromiDock_aurexa_environment.png",
+    "skins/default/textures/aurexa/KuromiDock_aurexa_home.png",
+    "skins/default/textures/aurexa/KuromiDock_aurexa_nearby.png",
+    "skins/default/textures/aurexa/KuromiDock_aurexa_theme.png",
+    "skins/default/textures/aurexa/KuromiDock_avatar.png",
+    "skins/default/textures/aurexa/KuromiDock_build.png",
+    "skins/default/textures/aurexa/KuromiDock_chat.png",
+    "skins/default/textures/aurexa/KuromiDock_compass.png",
+    "skins/default/textures/aurexa/KuromiDock_destinations.png",
+    "skins/default/textures/aurexa/KuromiDock_gestures.png",
+    "skins/default/textures/aurexa/KuromiDock_gridstatus.png",
+    "skins/default/textures/aurexa/KuromiDock_inventory.png",
+    "skins/default/textures/aurexa/KuromiDock_map.png",
+    "skins/default/textures/aurexa/KuromiDock_marketplace.png",
+    "skins/default/textures/aurexa/KuromiDock_marketplacelistings.png",
+    "skins/default/textures/aurexa/KuromiDock_minimap.png",
+    "skins/default/textures/aurexa/KuromiDock_move.png",
+    "skins/default/textures/aurexa/KuromiDock_myenvironments.png",
+    "skins/default/textures/aurexa/KuromiDock_people.png",
+    "skins/default/textures/aurexa/KuromiDock_performance.png",
+    "skins/default/textures/aurexa/KuromiDock_picks.png",
+    "skins/default/textures/aurexa/KuromiDock_places.png",
+    "skins/default/textures/aurexa/KuromiDock_preferences.png",
+    "skins/default/textures/aurexa/KuromiDock_profile.png",
+    "skins/default/textures/aurexa/KuromiDock_reporter.png",
+    "skins/default/textures/aurexa/KuromiDock_search.png",
+    "skins/default/textures/aurexa/KuromiDock_snapshot.png",
+    "skins/default/textures/aurexa/KuromiDock_speak.png",
+    "skins/default/textures/aurexa/KuromiDock_view.png",
+    "skins/default/textures/aurexa/KuromiEmblem.png",
+    "skins/default/textures/aurexa/KuromiFocusOutline.png",
+    "skins/default/textures/aurexa/KuromiHover.png",
+    "skins/default/textures/aurexa/KuromiRadioOff.png",
+    "skins/default/textures/aurexa/KuromiRadioOn.png",
+    "skins/default/textures/aurexa/KuromiSelected.png",
+    "skins/default/textures/aurexa/KuromiSurface.png",
+    "skins/default/textures/aurexa/chrome49/Backdrop.png",
+    "skins/default/textures/aurexa/chrome49/Card.png",
+    "skins/default/textures/aurexa/chrome49/CheckOff.png",
+    "skins/default/textures/aurexa/chrome49/CheckOn.png",
+    "skins/default/textures/aurexa/chrome49/Control.png",
+    "skins/default/textures/aurexa/chrome49/DockOutline.png",
+    "skins/default/textures/aurexa/chrome49/DockTile.png",
+    "skins/default/textures/aurexa/chrome49/Emblem.png",
+    "skins/default/textures/aurexa/chrome49/FocusOutline.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_360capture.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aboutland.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_appearance.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_ao.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_ao_settings.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_camera_motion.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_creator.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_dock.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_environment.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_graphics.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_help.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_home.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_login_background.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_nearby.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_overhead.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_packer.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_rlv.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_shop.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_sounds.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_sparkles.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_theme.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_aurexa_tools.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_avatar.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_build.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_chat.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_compass.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_destinations.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_gestures.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_gridstatus.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_inventory.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_map.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_marketplace.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_marketplacelistings.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_minimap.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_move.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_myenvironments.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_people.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_performance.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_picks.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_places.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_preferences.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_profile.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_reporter.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_search.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_snapshot.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_speak.png",
+    "skins/default/textures/aurexa/chrome49/Glyph_view.png",
+    "skins/default/textures/aurexa/chrome49/Hover.png",
+    "skins/default/textures/aurexa/chrome49/Preview.png",
+    "skins/default/textures/aurexa/chrome49/Preview_selected.png",
+    "skins/default/textures/aurexa/chrome49/RadioOff.png",
+    "skins/default/textures/aurexa/chrome49/RadioOn.png",
+    "skins/default/textures/aurexa/chrome49/Selected.png",
+    "skins/default/textures/aurexa/chrome49/SpeechPointer.png",
+    "skins/default/textures/aurexa/chrome49/Surface.png",
+    "skins/default/textures/aurexa/login39/ChromeHearts_SpeechPointer.png",
+    "skins/default/textures/aurexa/login39/Kitty_SpeechPointer.png",
+    "skins/default/textures/aurexa/login39/Kuromi_SpeechPointer.png",
+    "skins/default/textures/aurexa/login39/chrome_hearts_Backdrop.png",
+    "skins/default/textures/aurexa/login39/kitty_Backdrop.png",
+    "skins/default/textures/aurexa/login39/kuromi_Backdrop.png",
+    "skins/default/textures/aurexa/login70/chrome_hearts_Card.png",
+    "skins/default/textures/aurexa/login70/chrome_hearts_Surface.png",
+    "skins/default/textures/aurexa/login70/kitty_Card.png",
+    "skins/default/textures/aurexa/login70/kitty_Surface.png",
+    "skins/default/textures/aurexa/login70/kuromi_Card.png",
+    "skins/default/textures/aurexa/login70/kuromi_Surface.png",
+    "skins/default/textures/aurexa/stickers/chrome_hearts_stickers.png",
+    "skins/default/textures/aurexa/stickers/chrome_hearts_stickers.svg",
+    "skins/default/textures/aurexa/stickers/chrome_hearts_stickers_preview.svg",
+    "skins/default/textures/aurexa/stickers/kitty_stickers.png",
+    "skins/default/textures/aurexa/stickers/kitty_stickers.svg",
+    "skins/default/textures/aurexa/stickers/kitty_stickers_preview.svg",
+    "skins/default/textures/aurexa/stickers/kuromi_stickers.png",
+    "skins/default/textures/aurexa/stickers/kuromi_stickers.svg",
+    "skins/default/textures/aurexa/stickers/kuromi_stickers_preview.svg",
+    "skins/default/textures/aurexa/theme_cards41/chrome_hearts.png",
+    "skins/default/textures/aurexa/theme_cards41/chrome_hearts_selected.png",
+    "skins/default/textures/aurexa/theme_cards41/kitty.png",
+    "skins/default/textures/aurexa/theme_cards41/kitty_selected.png",
+    "skins/default/textures/aurexa/theme_cards41/kuromi.png",
+    "skins/default/textures/aurexa/theme_cards41/kuromi_selected.png",
+    "skins/default/textures/aurexa/workspace40/ChromeHeartsCard.png",
+    "skins/default/textures/aurexa/workspace40/ChromeHeartsControl.png",
+    "skins/default/textures/aurexa/workspace40/ChromeHeartsFocusOutline.png",
+    "skins/default/textures/aurexa/workspace40/ChromeHeartsHover.png",
+    "skins/default/textures/aurexa/workspace40/ChromeHeartsSelected.png",
+    "skins/default/textures/aurexa/workspace40/ChromeHeartsSpeechPointer.png",
+    "skins/default/textures/aurexa/workspace40/ChromeHeartsSurface.png",
+    "skins/default/textures/aurexa/workspace40/KittyCard.png",
+    "skins/default/textures/aurexa/workspace40/KittyControl.png",
+    "skins/default/textures/aurexa/workspace40/KittyFocusOutline.png",
+    "skins/default/textures/aurexa/workspace40/KittyHover.png",
+    "skins/default/textures/aurexa/workspace40/KittySelected.png",
+    "skins/default/textures/aurexa/workspace40/KittySpeechPointer.png",
+    "skins/default/textures/aurexa/workspace40/KittySurface.png",
+    "skins/default/textures/aurexa/workspace40/KuromiCard.png",
+    "skins/default/textures/aurexa/workspace40/KuromiControl.png",
+    "skins/default/textures/aurexa/workspace40/KuromiFocusOutline.png",
+    "skins/default/textures/aurexa/workspace40/KuromiHover.png",
+    "skins/default/textures/aurexa/workspace40/KuromiSelected.png",
+    "skins/default/textures/aurexa/workspace40/KuromiSpeechPointer.png",
+    "skins/default/textures/aurexa/workspace40/KuromiSurface.png",
+    "skins/default/textures/icons/SL_Logo.png",
+    "skins/default/textures/windows/first_login_image.jpg",
+    "skins/default/textures/windows/login_sl_logo.png",
+    "skins/default/textures/windows/login_sl_logo_horizontal.png",
+    "skins/default/textures/windows/login_sl_logo_small.png"
+  ]
+}

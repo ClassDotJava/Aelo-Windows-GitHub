@@ -1,0 +1,1122 @@
+<?xml version='1.0' encoding='utf-8'?>
+<llsd>
+  <map>
+    <key>AeloPictureNoticeSources</key>
+    <map>
+      <key>Comment</key><string>Private picture notification overrides for contacts and groups.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>LLSD</string>
+      <key>Value</key><map />
+    </map>
+    <key>AeloDownloadedHudPacks</key>
+    <map>
+      <key>Comment</key><string>Local list of shop HUD themes successfully downloaded by this account.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>LLSD</string>
+      <key>Value</key><map />
+    </map>
+    <key>AeloRLVConsent</key>
+    <map>
+      <key>Comment</key><string>This account accepted the experimental RLV consent prompt.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloRLVTrustedObjects</key>
+    <map>
+      <key>Comment</key><string>Local allow and block decisions for owned RLV objects.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>LLSD</string>
+      <key>Value</key><map />
+    </map>
+    <key>AeloGoToBookmarks</key>
+    <map>
+      <key>Comment</key><string>Local destination bookmarks saved through Go to.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>LLSD</string>
+      <key>Value</key><array />
+    </map>
+    <key>RPOrbitToolLayouts</key>
+    <map>
+      <key>Comment</key><string>Tool placements and dock sizes for each Orbit layout profile.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>LLSD</string>
+      <key>Value</key><map />
+    </map>
+    <key>RPOrbitToolProfile</key>
+    <map>
+      <key>Comment</key><string>Selected Orbit layout profile.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>String</string>
+      <key>Value</key><string>Everyday</string>
+    </map>
+    <key>AurexaWindowViews</key>
+    <map>
+      <key>Comment</key><string>Orbit window scale, size and position by monitor and DPI.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>LLSD</string>
+      <key>Value</key><map />
+    </map>
+    <key>AurexaWardrobeVaultTidyState</key>
+    <map>
+      <key>Comment</key>
+      <string>Private Wardrobe and Vault grouping patterns, filing rules and batch history.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaWardrobeVaultState</key>
+    <map>
+      <key>Comment</key>
+      <string>Local Wardrobe &amp; Vault navigation, tags, favorites and unread state.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaUseChatPack</key>
+    <map>
+      <key>Comment</key>
+      <string>AurexaUseChatPack</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AurexaUsePremiumTheme</key>
+    <map>
+      <key>Comment</key>
+      <string>AurexaUsePremiumTheme</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloFavoriteChatGifs</key>
+    <map>
+      <key>Comment</key><string>GIF links saved from the chat transcript.</string>
+      <key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array />
+    </map>
+    <key>AeloHiddenMediaSenders</key>
+    <map>
+      <key>Comment</key><string>Senders whose media previews are hidden locally.</string>
+      <key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map />
+    </map>
+    <key>AurexaPinnedConversations</key>
+    <map>
+      <key>Comment</key>
+      <string>AurexaPinnedConversations</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaPersonColors</key>
+    <map>
+      <key>Comment</key>
+      <string>AurexaPersonColors</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaEffectsPresets</key>
+    <map>
+      <key>Comment</key>
+      <string>AurexaEffectsPresets</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaFavoritePeople</key>
+    <map>
+      <key>Comment</key>
+      <string>Private favorite avatar IDs for this account.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaHighlightPeople</key>
+    <map>
+      <key>Comment</key>
+      <string>Highlight friend and favorite names locally.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AurexaFriendColor</key>
+    <map>
+      <key>Comment</key>
+      <string>Local name highlight color.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Color4</string>
+      <key>Value</key>
+      <array>
+        <real>0.4</real>
+        <real>0.82</real>
+        <real>1</real>
+        <real>1</real>
+      </array>
+    </map>
+    <key>AurexaFavoriteColor</key>
+    <map>
+      <key>Comment</key>
+      <string>Local name highlight color.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Color4</string>
+      <key>Value</key>
+      <array>
+        <real>1</real>
+        <real>0.7</real>
+        <real>0.85</real>
+        <real>1</real>
+      </array>
+    </map>
+    <key>AurexaCreatorData</key>
+    <map>
+      <key>Comment</key>
+      <string>Creator collections, named camera bookmarks and workspace layouts for this account.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaRadialCommands</key>
+    <map>
+      <key>Comment</key>
+      <string>Ordered wheel tools, independent of edge docks and shared by all themes for this account.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <array>
+        <string>inventory</string>
+        <string>appearance</string>
+        <string>aurexa_ao</string>
+        <string>chat</string>
+        <string>aurexa_nearby</string>
+        <string>view</string>
+        <string>aurexa_environment</string>
+        <string>aurexa_theme</string>
+      </array>
+    </map>
+    <key>AurexaDashboardLayoutApplied</key>
+    <map>
+      <key>Comment</key>
+      <string>Migrate an unmodified prior toolbar arrangement once; keep customized commands.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaCollectionV2Applied</key>
+    <map>
+      <key>Comment</key>
+      <string>Start the redesigned Collection in compact list mode once.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaEverydayButtonsAdded</key>
+    <map>
+      <key>Comment</key>
+      <string>Add quick nearby chat and personal environment controls once.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaWorkspaceLayoutApplied</key>
+    <map>
+      <key>Comment</key>
+      <string>Adopt grouped Aelo docks once for the previous default layout.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaDockDefaultsApplied</key>
+    <map>
+      <key>Comment</key>
+      <string>The larger icon dock presentation has been applied once; preserve later toolbar display choices.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaAOButtonAdded</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo AO toolbar button has been offered to this account.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AvatarHoverOffsetZ</key>
+    <map>
+      <key>Comment</key>
+      <string>After-everything-else fixup for avatar Z position.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.0</real>
+    </map>
+    <key>DoNotDisturbResponseChanged</key>
+    <map>
+      <key>Comment</key>
+      <string>Does user's do not disturb mode message differ from default?</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>DoNotDisturbModeResponse</key>
+    <map>
+      <key>Comment</key>
+      <string>Auto response to instant messages while in do not disturb mode.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>This resident has turned on 'Do Not Disturb' and will see your message later.</string>
+    </map>
+    <key>ConversationsExpandMessagePaneFirst</key>
+    <map>
+      <key>Comment</key>
+      <string>Expand either messages or conversations list pane from Conversations compact mode.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>ConversationsListPaneCollapsed</key>
+    <map>
+      <key>Comment</key>
+      <string>Stores the expanded/collapsed state of the conversations list pane in Conversations floater.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>ConversationsListPaneWidth</key>
+    <map>
+      <key>Comment</key>
+      <string>Conversations floater list pane width.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>205</integer>
+    </map>
+    <key>ConversationsMessagePaneCollapsed</key>
+    <map>
+      <key>Comment</key>
+      <string>Stores the expanded/collapsed state of Conversations floater message pane.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>ConversationsMessagePaneWidth</key>
+    <map>
+      <key>Comment</key>
+      <string>Conversations floater message pane width.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>412</integer>
+    </map>
+    <key>ConversationsParticipantListCollapsed</key>
+    <map>
+      <key>Comment</key>
+      <string>Stores the expanded/collapsed state of Nearby chat participant list</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>NavigationBarRatio</key>
+    <map>
+      <key>Comment</key>
+      <string>The ratio between the width of Navigation layout panel and the width of whole Navigation layout stack</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.6</real>
+    </map>
+    <key>InstantMessageLogPath</key>
+    <map>
+      <key>Comment</key>
+      <string>Path to your log files.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>InventoryInboxHeight</key>
+    <map>
+      <key>Comment</key>
+      <string>Inventory inbox panel height in Inventory floater.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>200</integer>
+    </map>
+    <key>InventoryInboxToggleState</key>
+    <map>
+      <key>Comment</key>
+      <string>Stores the open/closed state of inventory Received Items panel.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>LastInventoryInboxActivity</key>
+    <map>
+      <key>Comment</key>
+      <string>The last time the received items inbox was poked by the user.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>LastLogoff</key>
+    <map>
+      <key>Comment</key>
+      <string>Last logoff</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>LastPostcardRecipient</key>
+    <map>
+      <key>Comment</key>
+      <string>Last recipient of postcard</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>LogNearbyChat</key>
+    <map>
+      <key>Comment</key>
+      <string>Log Nearby Chat messages to a file. Is used instead of LogChat but with the "1" default value.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>LogTimestamp</key>
+    <map>
+      <key>Comment</key>
+      <string>Log Timestamp</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>LogShowHistory</key>
+    <map>
+      <key>Comment</key>
+      <string>Log Show History</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>LogTimestampDate</key>
+    <map>
+      <key>Comment</key>
+      <string>Include Date with Timestamp</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>FetchGroupChatHistory</key>
+    <map>
+      <key>Comment</key>
+      <string>Fetch recent messages from group chat servers when a group window opens</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>VoiceCallsFriendsOnly</key>
+    <map>
+      <key>Comment</key>
+      <string>Only accept voice calls and receive IMs from residents on your friends list</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>VoiceEffectDefault</key>
+    <map>
+      <key>Comment</key>
+      <string>Selected Voice Morph</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>00000000-0000-0000-0000-000000000000</string>
+    </map>
+    <key>LogFileNamewithDate</key>
+    <map>
+      <key>Comment</key>
+      <string>Add Date Stamp to chat and IM Logs with format chat-YYYY-MM-DD and 'IM file name'-YYYY-MM. To view old logs goto ..\Second Life\[login name]</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>PreviousScreenshotForReport</key>
+    <map>
+      <key>Comment</key>
+      <string>Use Previous Screenshot for Abuse report</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>LogChat</key>
+    <map>
+      <key>Comment</key>
+      <string>Obsolete - this setting is no longer used and has no effect.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>LogChatIM</key>
+    <map>
+      <key>Comment</key>
+      <string>Obsolete - this setting is no longer used and has no effect.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>LogChatTimestamp</key>
+    <map>
+      <key>Comment</key>
+      <string>Obsolete - this setting is no longer used and has no effect.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>TranslatingEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Translation prefs are set</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>KeepConversationLogTranscripts</key>
+    <map>
+      <key>Comment</key>
+      <string>Keep a conversation log and transcripts 2 - both, 1 - logs, 0 - none</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>2</integer>
+    </map>
+    <key>NearbyChatIsNotTornOff</key>
+    <map>
+      <key>Comment</key>
+      <string>saving torn-off state of the nearby chat between sessions</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>NearbyChatIsNotCollapsed</key>
+    <map>
+      <key>Comment</key>
+      <string>Saving expanded/collapsed state of the nearby chat between sessions</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>ShowFavoritesOnLogin</key>
+    <map>
+      <key>Comment</key>
+      <string>Determines whether favorites of last logged in user will be saved on exit from viewer and shown on login screen</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>ModelUploadFolder</key>
+    <map>
+      <key>Comment</key>
+      <string>All model uploads will be stored in this directory (UUID)</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>PBRUploadFolder</key>
+    <map>
+      <key>Comment</key>
+      <string>All pbr uploads will be stored in this directory (UUID)</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>TextureUploadFolder</key>
+    <map>
+      <key>Comment</key>
+      <string>All image(texture) uploads will be stored in this directory (UUID)</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>SoundUploadFolder</key>
+    <map>
+      <key>Comment</key>
+      <string>All sound uploads will be stored in this directory (UUID)</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>AnimationUploadFolder</key>
+    <map>
+      <key>Comment</key>
+      <string>All animation uploads will be stored in this directory (UUID)</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>SnapshotBaseDir</key>
+    <map>
+      <key>Comment</key>
+      <string>Path to last snapshot save location</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>SnapshotBaseName</key>
+    <map>
+      <key>Comment</key>
+      <string>Pattern for naming snapshots</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>Snapshot</string>
+    </map>
+    <key>ExperienceSearchMaturity</key>
+    <map>
+      <key>Comment</key>
+      <string>Setting for the user's preferred Max Content rating for Experiences search (Default rating is General)</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>2</integer>
+    </map>
+    <key>AurexaJointFixes</key>
+    <map>
+      <key>Comment</key>
+      <string>Per-account Aelo tool state</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaEventSubscriptions</key>
+    <map>
+      <key>Comment</key>
+      <string>Per-account Aelo tool state</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaEventNotified</key>
+    <map>
+      <key>Comment</key>
+      <string>Per-account Aelo tool state</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaPersonalEvents</key>
+    <map>
+      <key>Comment</key>
+      <string>Private per-avatar workspace preferences.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaCreatorFavorites</key>
+    <map>
+      <key>Comment</key>
+      <string>Private per-avatar workspace preferences.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloPhotoScenes</key>
+    <map>
+      <key>Comment</key>
+      <string>Per-account camera scenes</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloActivitySpotifyConnected</key>
+    <map>
+      <key>Comment</key><string>Resume a connected Spotify Activity Card session while this viewer is active.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><boolean>0</boolean>
+    </map>
+    <key>AeloActivityLocalSpotify</key>
+    <map>
+      <key>Comment</key><string>Show local Spotify metadata on my Activity Card.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><boolean>0</boolean>
+    </map>
+    <key>AeloActivityShareWatch</key>
+    <map>
+      <key>Comment</key><string>Include a generic Watch Together status in opted-in viewer activity sharing.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><boolean>0</boolean>
+    </map>
+    <key>AeloActivityWatchAsked</key>
+    <map>
+      <key>Comment</key><string>Whether the viewer has shown the first-use Watch Together sharing notice.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><boolean>0</boolean>
+    </map>
+    <key>AeloShareSpotify</key>
+    <map>
+      <key>Comment</key>
+      <string>Share playing Spotify metadata with nearby Aelo users, requires connected shop account</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
+    </map>
+    <key>AeloHideRole</key>
+    <map>
+      <key>Comment</key>
+      <string>Hide your official display role without removing assignment</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
+    </map>
+    <key>AurexaRPEnabled</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
+    </map>
+    <key>AurexaRPPauseAway</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AurexaRPSounds</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
+    </map>
+    <key>AurexaRPConsequences</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AurexaRPAutoFood</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AurexaRPWardrobeLock</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AurexaRPAllowHUDs</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AurexaRPAllowAccessories</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
+    </map>
+    <key>AurexaRPAllowDetach</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AurexaRPDecayScale</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
+    </map>
+    <key>AurexaRPZoneSpeed</key>
+    <map>
+      <key>Comment</key>
+      <string>Roleplay zone interaction speed multiplier</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
+    </map>
+    <key>AurexaRPItemSpeed</key>
+    <map>
+      <key>Comment</key>
+      <string>Roleplay home object and world food interaction speed multiplier</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
+    </map>
+    <key>AurexaRPInteractionSpeeds</key>
+    <map>
+      <key>Comment</key>
+      <string>Local Roleplay speed overrides by interaction group and activity</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AurexaRPHUDScale</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
+    </map>
+    <key>AurexaRPWardrobeRadius</key>
+    <map>
+      <key>Comment</key>
+      <string>Local, opt-in roleplay preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>3.0</real>
+    </map>
+    <key>AurexaTransparencyAutoAdd</key>
+    <map>
+      <key>Comment</key>
+      <string>Shop connections / local transparency</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaUploadSkipSmall</key>
+    <map>
+      <key>Comment</key>
+      <string>Shop connections / local transparency</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AurexaUploadNoAskUnder</key>
+    <map>
+      <key>Comment</key>
+      <string>Shop connections / local transparency</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+      <key>AurexaRPHUDOpacity</key>
+    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>
+    <key>AurexaRPHUDHorizontal</key>
+    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>false</boolean></map>
+    <key>AurexaRPHUDCompact</key>
+    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>false</boolean></map>
+    <key>AurexaRPHUDFrame</key>
+    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>auto</string></map>
+    <key>AurexaRPHUDFill</key>
+    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>auto</string></map>
+    <key>AurexaRPHUDIcon0</key>
+    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>heart</string></map>
+    <key>AurexaRPHUDIcon1</key>
+    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>food</string></map>
+    <key>AurexaRPHUDIcon2</key>
+    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>drop</string></map>
+    <key>AurexaRPHUDIcon3</key>
+    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>shield</string></map>
+<key>AurexaStickerFavorites</key><map><key>Comment</key><string>Profile sticker library preferences</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array/></map>
+<key>AeloHiddenProfileStickers</key><map><key>Comment</key><string>Profiles whose stickers this account hides locally</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array/></map>
+<key>AurexaStickerRecent</key><map><key>Comment</key><string>Profile sticker library preferences</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array/></map>
+<key>AurexaVoiceSelfScale</key><map><key>Comment</key><string>Local overhead voice indicator presentation</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>
+<key>AurexaVoiceOthersScale</key><map><key>Comment</key><string>Local overhead voice indicator presentation</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>
+<key>AurexaVoiceShowMutedIndicator</key><map><key>Comment</key><string>Local overhead voice indicator presentation</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>true</boolean></map>
+<key>AurexaOnboardingProgress</key><map><key>Comment</key><string>Versioned optional setup checklist, completed and skipped steps.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map /></map>
+    <key>RPOrbitTravelNames</key>
+    <map>
+      <key>Comment</key>
+      <string>Display names for landmark slots in Orbit.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>RPOrbitTravelOrder</key>
+    <map>
+      <key>Comment</key>
+      <string>Local order of the nine Orbit travel slots.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <array />
+    </map>
+    <key>RPOrbitTravelColors</key>
+    <map>
+      <key>Comment</key>
+      <string>Theme accent indexes for landmark slots in Orbit.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+</map>
+</llsd>

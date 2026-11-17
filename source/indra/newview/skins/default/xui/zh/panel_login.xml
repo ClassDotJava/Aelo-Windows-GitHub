@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="panel_login">
+  <panel.string name="forgot_password_url">http://secondlife.com/account/request.php</panel.string>
+  <panel.string name="sign_up_url">https://join.secondlife.com/</panel.string>
+  <scroll_container name="login_scroll">
+    <panel name="login_canvas">
+      <panel name="login_card">
+        <combo_box name="username_combo" label="使用者名稱" tool_tip="使用者名稱是你註冊時所挑選的，例如 bobsmith12 或 Steller Sunshine" />
+        <line_editor name="password_edit" label="密碼" />
+        <button name="connect_btn" label="登入" />
+        <text name="forgot_password_text">忘記密碼</text>
+        <button name="sign_btn" label="註冊" />
+        <panel name="login_options">
+          <combo_box name="start_location_combo" label="我的最愛">
+            <combo_box.item name="MyLastLocation" label="我上一次位置" />
+            <combo_box.item name="MyHome" label="我的家" />
+          </combo_box>
+          <layout_stack name="login_stack">
+            <layout_panel name="grid_panel">
+              <combo_box name="server_combo" label="選擇模擬世界" />
+            </layout_panel>
+          </layout_stack>
+        </panel>
+      </panel>
+    </panel>
+  </scroll_container>
+</panel>

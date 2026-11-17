@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_chat_media_player" title="Chat media" layout="topleft" positioning="centered"
+         width="676" height="492" min_width="426" min_height="358" can_resize="true"
+         can_minimize="false" single_instance="true" reuse_instance="true" save_rect="true">
+  <web_browser name="chat_player_browser" left="8" right="-8" top="25" bottom="-8" layout="topleft"
+               follows="all" border_visible="false" trusted_content="false" />
+</floater>

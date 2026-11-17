@@ -1,0 +1,71 @@
+<?xml version='1.0' encoding='utf-8'?>
+<panel follows="all" height="423" label="Things" layout="topleft" min_height="300" min_width="240" name="main inventory panel">
+  <panel.string name="Itemcount">
+  </panel.string>
+  <panel.string name="ItemcountFetching">
+    Fetching [ITEM_COUNT] Items and [CATEGORY_COUNT] Folders... [FILTER]
+  </panel.string>
+  <panel.string name="ItemcountCompleted">
+    [ITEM_COUNT] Items and [CATEGORY_COUNT] Folders [FILTER]
+  </panel.string>
+  <panel.string name="ItemcountUnknown">
+    Fetched [ITEM_COUNT] Items and [CATEGORY_COUNT] Folders [FILTER]
+  </panel.string>
+  <panel.string name="inventory_title">Folders</panel.string>
+  <panel.string name="default_mode_btn">Multi_Folder_Mode</panel.string>
+  <panel.string name="single_folder_mode_btn">Single_Folder_Mode</panel.string>
+  <text type="string" length="1" follows="left|top|right" height="13" layout="topleft" left="12" right="-12" name="ItemcountText" text_color="AurexaMuted" use_ellipses="true" top_pad="0" font_shadow="none">
+    Items:
+  </text>
+  <layout_stack follows="left|top|right" height="78" animate="false" top_pad="12" left="12" right="-12" orientation="horizontal" name="top_stack">
+    <layout_panel border="false" bevel_style="in" user_resize="false" auto_resize="false" height="78" width="65" name="nav_buttons" visible="false">
+      <button follows="top|left" height="23" image_selected="Single_Folder_Back" image_pressed="Single_Folder_Back" image_unselected="Single_Folder_Back" scale_image="false" layout="topleft" left="3" top="2" name="back_btn" tool_tip="Back" width="20" hover_glow_amount="0.16" draw_focus_border="true" label_shadow="false" />
+      <button follows="top|left" height="23" image_selected="Single_Folder_Forward" image_pressed="Single_Folder_Forward" image_unselected="Single_Folder_Forward" scale_image="false" layout="topleft" left_pad="1" name="forward_btn" tool_tip="Forward" width="20" hover_glow_amount="0.16" draw_focus_border="true" label_shadow="false" />
+      <button follows="top|left" height="23" image_selected="Single_Folder_Up" image_pressed="Single_Folder_Up" image_unselected="Single_Folder_Up" scale_image="false" layout="topleft" left_pad="1" name="up_btn" tool_tip="Go up one level" width="20" hover_glow_amount="0.16" draw_focus_border="true" label_shadow="false" />
+    </layout_panel>
+    <layout_panel border="false" bevel_style="in" user_resize="false" height="78" width="381" visible="true" name="filter_layout_panel">
+      <combo_box height="32" layout="topleft" left="0" top="0" name="search_type" tool_tip="Search by" follows="top|left" width="83">
+        <item label="Name" name="Name" value="search_by_name" />
+        <item label="Creator" name="Creator" value="search_by_creator" />
+        <item label="Description" name="Description" value="search_by_description" />
+        <item label="UUID" name="UUID" value="search_by_UUID" />
+      </combo_box>
+      <menu_button follows="top|left" tool_tip="Search visibility options" height="32" image_overlay="Inv_Toolbar_SearchVisibility" layout="topleft" name="options_visibility_btn" width="30" left="89" top="0" label_shadow="false" draw_focus_border="true" />
+      <filter_editor text_pad_left="10" follows="left|top|right" height="32" label="Search your folders and items" layout="topleft" max_length_chars="300" highlight_text_field="true" name="inventory search editor" width="256" left="125" top="0" />
+      <menu_button follows="left|top" tool_tip="Actions" height="30" image_hover_unselected="AurexaGlassSurface" image_selected="AurexaGlassSelected" image_unselected="AurexaChromeNeutral" layout="topleft" name="options_gear_btn" width="72" left="0" top="42" image_pressed="AurexaGlassPressed" label_color="White" hover_glow_amount="0.16" label="Actions" label_shadow="false" draw_focus_border="true" />
+      <menu_button follows="left|top" tool_tip="View &amp; sort options" height="30" image_hover_unselected="AurexaGlassSurface" image_selected="AurexaGlassSelected" image_unselected="AurexaChromeNeutral" layout="topleft" name="view_btn" width="62" left="80" top="42" image_pressed="AurexaGlassPressed" label_color="White" hover_glow_amount="0.16" label="Sort" label_shadow="false" draw_focus_border="true" />
+      <button follows="left|top" height="30" image_hover_unselected="AurexaGlassSurface" image_selected="AurexaGlassSelected" image_unselected="AurexaChromeNeutral" layout="topleft" name="add_btn" tool_tip="Create new item" width="58" hover_glow_amount="0.16" draw_focus_border="true" left="150" top="42" image_pressed="AurexaGlassPressed" label_color="White" label="New" label_shadow="false" />
+      <button follows="left|top" tool_tip="Switch between the full folder tree and one folder at a time. In folder view, use Sort for list or thumbnail options." height="30" image_hover_unselected="AurexaGlassSurface" image_selected="AurexaGlassSelected" image_unselected="AurexaChromeNeutral" layout="topleft" name="view_mode_btn" width="140" hover_glow_amount="0.16" draw_focus_border="true" left="216" top="42" image_pressed="AurexaGlassPressed" label_color="White" label_shadow="false" label="Folder view" />
+    </layout_panel>
+  </layout_stack>
+  <panel follows="all" halign="center" height="311" layout="topleft" left="3" right="-3" name="default_inventory_panel" top="112">
+    <tab_container follows="all" halign="center" height="311" layout="topleft" left="0" name="inventory filter tabs" tab_height="30" tab_position="top" tab_min_width="100" use_tab_offset="true" top="0">
+      <inventory_panel bg_opaque_color="DkGray2" bg_alpha_color="DkGray2" background_visible="false" border="false" bevel_style="none" follows="all" label="All folders" help_topic="my_inventory_tab" layout="topleft" name="All Items" sort_order_setting="InventorySortOrder" show_item_link_overlays="true" preinitialize_views="false" scroll.reserve_scroll_corner="false">
+        <folder double_click_override="true" />
+      </inventory_panel>
+      <recent_inventory_panel bg_opaque_color="DkGray2" bg_alpha_color="DkGray2" background_visible="false" border="false" bevel_style="none" follows="all" label="Recent" help_topic="recent_inventory_tab" layout="topleft" name="Recent Items" show_item_link_overlays="true" preinitialize_views="false" scroll.reserve_scroll_corner="false">
+        <folder double_click_override="true" />
+      </recent_inventory_panel>
+      <inventory_panel name="Worn Items" label="Wearing" show_empty_message="false" follows="all" layout="topleft" bg_opaque_color="DkGray2" bg_alpha_color="DkGray2" background_visible="false" preinitialize_views="false" border="false" bevel_style="none" scroll.reserve_scroll_corner="false">
+        <folder double_click_override="true" />
+      </inventory_panel>
+      <favorites_inventory_panel bg_opaque_color="DkGray2" bg_alpha_color="DkGray2" background_visible="false" border="false" bevel_style="none" follows="all" label="Favorites" help_topic="recent_inventory_tab" layout="topleft" name="Favorites" show_item_link_overlays="true" preinitialize_views="false" scroll.reserve_scroll_corner="false">
+        <folder double_click_override="true" />
+      </favorites_inventory_panel>
+    </tab_container>
+  </panel>
+  <panel follows="all" halign="center" height="311" layout="topleft" left="7" name="combination_view_inventory" visible="false" top="112">
+    <layout_stack follows="all" layout="topleft" height="311" name="combination_view_stack" animate="false" drag_handle_thickness="6" drag_handle_first_indent="18" drag_handle_second_indent="18" drag_handle_shift="5" show_drag_handle="true" top="0" left="0" orientation="vertical">
+      <layout_panel border="false" bevel_style="in" user_resize="true" auto_resize="true" height="248" min_width="150" name="comb_gallery_layout">
+        <panel class="inventory_gallery" filename="panel_inventory_gallery.xml" left="0" top="1" height="248" name="comb_gallery_view_inv" background_visible="true" follows="all" layout="topleft">
+        </panel>
+      </layout_panel>
+      <layout_panel border="false" bevel_style="in" user_resize="true" auto_resize="true" height="127" min_height="100" name="comb_inventory_layout">
+        <single_folder_inventory_panel name="comb_single_folder_inv" follows="all" left="0" top="1" height="127" layout="topleft" show_item_link_overlays="true" bg_opaque_color="DkGray2" bg_alpha_color="DkGray2" background_visible="false" border="false" bevel_style="none" scroll.reserve_scroll_corner="false">
+          <item single_folder_mode="true" folder_indentation="-8" />
+          <folder single_folder_mode="true" folder_indentation="-8" />
+        </single_folder_inventory_panel>
+      </layout_panel>
+    </layout_stack>
+  </panel>
+</panel>

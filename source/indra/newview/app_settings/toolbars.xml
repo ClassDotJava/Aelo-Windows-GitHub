@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<toolbars>
+  <bottom_toolbar button_display_mode="icons_only">
+    <command name="move"/><command name="view"/><command name="aurexa_nearby"/>
+    <command name="speak"/><command name="aurexa_environment"/><command name="snapshot"/>
+    <command name="map"/><command name="search"/>
+  </bottom_toolbar>
+  <left_toolbar button_display_mode="icons_with_text">
+    <command name="aurexa_home"/><command name="inventory"/><command name="appearance"/>
+    <command name="aurexa_ao"/><command name="chat"/><command name="people"/>
+    <command name="places"/><command name="aurexa_theme"/><command name="profile"/>
+  </left_toolbar>
+  <right_toolbar button_display_mode="icons_only">
+    <command name="avatar"/><command name="destinations"/><command name="minimap"/>
+    <command name="performance"/><command name="voice"/>
+  </right_toolbar>
+</toolbars>

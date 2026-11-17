@@ -1,0 +1,97 @@
+name: Build Aelo for Windows
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Validate the kit, configure Visual Studio, or build the Windows installer
+        type: choice
+        options: [build, configure, check]
+        default: build
+      jobs:
+        description: Parallel build projects (use 1 if memory is tight)
+        type: choice
+        options: ['1', '2']
+        default: '1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aelo-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    timeout-minutes: 360
+    env:
+      AUTOBUILD_GITHUB_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Verify source and Windows tools
+        shell: pwsh
+        run: |
+          python -u PREPARE_WINDOWS_REPOSITORY.py --validate-only
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p test_build_guard.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $visualStudio = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$visualStudio) { throw 'Visual Studio 2022 C++ tools are required.' }
+          python -c "import os; from package_aurexa import find_nsis; print(find_nsis(os.environ))"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-PSDrive -Name ($env:RUNNER_TEMP.Substring(0, 1)) | Select-Object Used, Free
+      - name: Configure or build the installer
+        if: inputs.mode != 'check'
+        shell: pwsh
+        env:
+          AELO_WINDOWS_MODE: ${{ inputs.mode }}
+          AELO_WINDOWS_JOBS: ${{ inputs.jobs }}
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'aelo-windows'
+          $buildArgs = @('--work-dir', $work, '--jobs', $env:AELO_WINDOWS_JOBS)
+          if ($env:AELO_WINDOWS_MODE -eq 'configure') { $buildArgs += '--configure-only' }
+          else { $buildArgs += '--installer' }
+          python -u build_aurexa.py @buildArgs 2>&1 | Tee-Object -FilePath aelo-windows-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify installer and matching source outputs
+        if: inputs.mode == 'build'
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -LiteralPath dist -File -Recurse -Filter 'AeloViewer_*_Setup.exe')
+          if ($installers.Count -ne 1) { throw 'Expected exactly one Windows setup executable.' }
+          $installer = $installers[0]
+          $sourceName = $installer.Name -replace '_Setup\.exe$', '_Source.zip'
+          $source = Get-Item -LiteralPath (Join-Path $installer.DirectoryName $sourceName) -ErrorAction Stop
+          $sums = Get-Content -LiteralPath (Join-Path $installer.DirectoryName 'SHA256SUMS.txt') -Raw
+          foreach ($file in @($installer, $source)) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if (!$sums.Contains("$hash  $($file.Name)")) { throw "Checksum mismatch for $($file.Name)" }
+          }
+      - name: Upload Windows x64 installer and source
+        if: inputs.mode == 'build'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Aelo-Windows-x64
+          path: |
+            dist/**/AeloViewer_*_Setup.exe
+            dist/**/AeloViewer_*_Source.zip
+            dist/**/SHA256SUMS.txt
+            dist/**/READ_ME.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Upload Windows build log
+        if: always() && inputs.mode != 'check'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Aelo-Windows-build-log
+          path: aelo-windows-build.log
+          if-no-files-found: warn
+          retention-days: 7

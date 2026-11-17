@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_watch_together" title="Aelo / Watch Together" width="1100" height="850" min_width="520" min_height="540" can_resize="true" save_rect="true" layout="topleft" header_height="25">
+  <button name="watch_connect" left="12" top="34" width="110" height="28" follows="left|top" layout="topleft" label="Connect" tool_tip="Connect your verified avatar, or renew an expired Watch Together session." />
+  <button name="watch_mini" left="132" top="34" width="86" height="28" follows="left|top" layout="topleft" label="Mini" />
+  <button name="watch_expand" left="228" top="34" width="86" height="28" follows="left|top" layout="topleft" label="Expand" />
+  <button name="watch_dock" left="324" top="34" width="62" height="28" follows="left|top" layout="topleft" label="Dock" visible="false" />
+  <button name="watch_fullscreen" left="394" top="34" width="92" height="28" follows="left|top" layout="topleft" label="Fullscreen" visible="false" />
+  <button name="watch_exit_mode" left="12" top="68" width="120" height="28" follows="left|top" layout="topleft" label="Exit mode · Esc" visible="false" />
+  <text name="watch_status" left="140" top="68" width="948" height="38" follows="left|right|top" layout="topleft" word_wrap="true">Connect your avatar to create a private room or join friends.</text>
+  <web_browser name="watch_browser" left="8" top="112" width="1084" height="730" follows="all" layout="topleft" />
+</floater>

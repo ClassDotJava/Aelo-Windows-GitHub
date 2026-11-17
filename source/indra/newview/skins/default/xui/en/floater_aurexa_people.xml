@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_people" title="Your people • Aelo" width="540" height="610" min_width="460" min_height="470" can_resize="true" save_rect="true" reuse_instance="true" layout="topleft">
+ <text name="title" left="24" top="42" width="492" height="32" follows="left|right|top" font="SansSerifLarge" text_color="AurexaText">Keep your people close</text>
+ <text name="hint" left="24" top="84" width="492" height="40" follows="left|right|top" word_wrap="true" text_color="AurexaMuted">Favorites are private to this account. They do not change friendship, online visibility or permissions.</text>
+ <scroll_list name="favorites" left="24" top="134" width="492" height="222" follows="all" draw_heading="false" multi_select="false">
+  <scroll_list.columns name="name" label="Favorites" relative_width="1" />
+ </scroll_list>
+ <button name="add" label="Add person" left="24" top="368" width="98" height="30" follows="left|bottom" />
+ <button name="remove" label="Remove" left="132" top="368" width="86" height="30" follows="left|bottom" />
+ <button name="message" label="Message" left="314" top="368" width="94" height="30" follows="right|bottom" />
+ <button name="profile" label="Profile" left="418" top="368" width="98" height="30" follows="right|bottom" />
+ <check_box name="highlight" label="Highlight friends and favorites" left="24" top="418" width="320" height="24" follows="left|bottom" />
+ <color_swatch name="friend_color" label="Friends" left="24" top="460" width="110" height="54" follows="left|bottom" can_apply_immediately="false" />
+ <color_swatch name="favorite_color" label="Favorites" left="152" top="460" width="110" height="54" follows="left|bottom" can_apply_immediately="false" />
+ <text name="colors_hint" left="278" top="460" width="238" height="54" follows="left|right|bottom" word_wrap="true" font="SansSerifSmall" text_color="AurexaMuted">Private colors apply to names in chat and on name tags. Personal overrides take priority.</text>
+<color_swatch name="person_color" label="Selected person" left="24" top="530" width="130" height="54" follows="left|bottom" can_apply_immediately="false" /><button name="reset_color" label="Use default color" left="180" top="545" width="180" height="30" follows="left|bottom" /></floater>

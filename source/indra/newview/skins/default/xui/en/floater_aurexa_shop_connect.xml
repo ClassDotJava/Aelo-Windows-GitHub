@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_shop_connect" title="Welcome · Connect your shop account" width="580" height="480" can_resize="false" save_rect="true" layout="topleft">
+  <text name="intro" left="20" top="38" width="540" height="82" layout="topleft" word_wrap="true" text_color="AurexaText">Browse decorations freely. Connect a passwordless shop account to your Second Life avatar to buy and use purchases. Your Second Life password is never sent to the shop.</text>
+  <text name="status" left="20" top="132" width="540" height="86" layout="topleft" word_wrap="true" text_color="AurexaText">Choose Connect, Create account, or Maybe later.</text>
+  <text name="code" left="20" top="232" width="540" height="32" layout="topleft" word_wrap="true" text_color="AurexaText">Your avatar will be filled in on the website.</text>
+  <button name="connect" left="20" top="282" width="260" height="34" layout="topleft" label="Connect your shop account" />
+  <button name="create" left="300" top="282" width="260" height="34" layout="topleft" label="Create account" />
+  <button name="website" left="20" top="334" width="540" height="32" layout="topleft" label="Open account page in Shop" />
+  <button name="later" left="20" top="390" width="540" height="32" layout="topleft" label="Maybe later · browse without linking" />
+  <text name="privacy" left="20" top="438" width="540" height="30" layout="topleft" word_wrap="true" text_color="AurexaText">Connect and Create open the website storefront. The account page shows each verification step.</text>
+</floater>

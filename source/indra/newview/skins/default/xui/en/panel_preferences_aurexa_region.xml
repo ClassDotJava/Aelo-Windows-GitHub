@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="aurexa_region" label="People &amp; Region" width="517" height="408" layout="topleft">
+  <text name="heading" left="18" top="20" width="470" height="30" font="SansSerifLarge" value="People &amp; Region" />
+  <check_box name="isolate" left="18" top="68" width="470" height="24" label="Show objects only on my current parcel" control_name="AurexaParcelIsolation" />
+  <text name="info" left="18" top="104" width="470" height="64" word_wrap="true" value="Hides objects on other parcels locally. Avatars, attachments and terrain remain. Incoming simulator downloads continue." />
+  <check_box name="arrivals" left="18" top="184" width="470" height="24" label="Notify me when avatars appear in this region" control_name="AurexaRegionArrivals" />
+  <text name="privacy" left="18" top="222" width="470" height="64" word_wrap="true" value="Uses the visible region avatar list. An arrival can mean somebody became visible; this is not a complete region entry log." />
+</panel>

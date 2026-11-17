@@ -1,0 +1,39 @@
+--- a/indra/llui/lltoolbar.h
++++ b/indra/llui/lltoolbar.h
+@@ -64,24 +64,24 @@
+     LLToolBarButton(const Params& p);
+     ~LLToolBarButton();
+ 
+-    bool handleMouseDown(S32 x, S32 y, MASK mask);
+-    bool handleHover(S32 x, S32 y, MASK mask);
+-
+-    void reshape(S32 width, S32 height, bool called_from_parent = true);
+-    void setEnabled(bool enabled);
++    bool handleMouseDown(S32 x, S32 y, MASK mask) override;
++    bool handleHover(S32 x, S32 y, MASK mask) override;
++
++    void reshape(S32 width, S32 height, bool called_from_parent = true) override;
++    void setEnabled(bool enabled) override;
+     void setCommandId(const LLCommandId& id) { mId = id; }
+     LLCommandId getCommandId() const { return mId; }
+ 
+     void setStartDragCallback(tool_startdrag_callback_t cb)   { mStartDragItemCallback  = cb; }
+     void setHandleDragCallback(tool_handledrag_callback_t cb) { mHandleDragItemCallback = cb; }
+ 
+-    void onMouseEnter(S32 x, S32 y, MASK mask);
+-    void onMouseLeave(S32 x, S32 y, MASK mask);
+-    void onMouseCaptureLost();
+-
+-    void onCommit();
+-
+-    virtual const std::string getToolTip() const;
++    void onMouseEnter(S32 x, S32 y, MASK mask) override;
++    void onMouseLeave(S32 x, S32 y, MASK mask) override;
++    void onMouseCaptureLost() override;
++
++    void onCommit() override;
++
++    virtual const std::string getToolTip() const override;
+ 
+ private:
+     void callIfEnabled(LLUICtrl::commit_callback_t commit, LLUICtrl* ctrl, const LLSD& param );

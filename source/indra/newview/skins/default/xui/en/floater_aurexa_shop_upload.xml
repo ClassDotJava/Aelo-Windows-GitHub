@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_shop_upload" title="Upload · Review grid and shop charges" width="580" height="600" can_resize="false" layout="topleft">
+  <text name="intro" left="20" top="36" width="540" height="72" layout="topleft" word_wrap="true" text_color="AurexaText">The grid texture-upload charge goes to Linden Lab. The separate listing fee goes to the shop. Both use your actual L$ balance; no prepaid upload credit is used.</text>
+  <text name="fees" left="20" top="124" width="540" height="142" layout="topleft" word_wrap="true" text_color="AurexaText">Calculating current charges…</text>
+  <text name="status" left="20" top="284" width="540" height="100" layout="topleft" word_wrap="true" text_color="AurexaText">Loading the prepared upload…</text>
+  <check_box name="skip_small" left="20" top="402" width="540" height="28" layout="topleft" label="Skip future upload warnings below my chosen limit" control_name="AurexaUploadSkipSmall" />
+  <spinner name="limit" left="20" top="442" width="540" height="28" layout="topleft" label="Only skip totals below L$" label_width="300" min_val="0" max_val="100000" decimal_digits="0" control_name="AurexaUploadNoAskUnder" />
+  <button name="upload" left="20" top="490" width="350" height="32" layout="topleft" label="Upload and pay listed fees" />
+  <button name="cancel" left="386" top="490" width="174" height="32" layout="topleft" label="Cancel" />
+  <button name="buy_linden" left="20" top="544" width="260" height="32" layout="topleft" label="Buy L$" />
+  <button name="reload" left="300" top="544" width="260" height="32" layout="topleft" label="Reload / resume" />
+</floater>

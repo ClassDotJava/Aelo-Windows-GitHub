@@ -1,0 +1,13 @@
+diff --git a/indra/newview/llpanelprofile.cpp b/indra/newview/llpanelprofile.cpp
+index 9784d55..092e50b 100644
+--- a/indra/newview/llpanelprofile.cpp
++++ b/indra/newview/llpanelprofile.cpp
+@@ -954,7 +954,7 @@ void LLPanelProfileSecondLife::onOpen(const LLSD& key)
+     childSetVisible("groups_panel", true);
+     childSetVisible("aurexa_decorate", true);
+     getChild<LLButton>("aurexa_decorate")->setLabel(own_profile ? "Decorate" : AurexaSocial::favorite(getAvatarId()) ? "Unfavorite" : "Favorite");
+-    getChild<LLButton>("aurexa_decorate")->setToolTip(own_profile ? "Decorate your profile" : "Private favorite on this account; no notification is sent");
++    getChild<LLButton>("aurexa_decorate")->setToolTip(LLStringExplicit(own_profile ? "Decorate your profile" : "Private favorite on this account; no notification is sent"));
+     childSetVisible("aurexa_details", false);
+     getChild<LLButton>("aurexa_toggle_details")->setToggleState(false);
+     getChild<LLButton>("aurexa_primary")->setLabel(own_profile ? "Edit Profile" : "Message");

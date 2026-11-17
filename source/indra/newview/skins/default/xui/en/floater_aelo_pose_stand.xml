@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_pose_stand" title="Pose Stand" width="372" height="133"
+         can_resize="false" can_minimize="true" single_instance="true" reuse_instance="true" background_visible="true"
+         save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
+  <combo_box name="pose" label="Pose preset" left="14" top="35" width="344" height="26"
+             layout="topleft" follows="left|right|top" allow_text_entry="false"
+             tool_tip="Choose a pose for your avatar." />
+  <check_box name="lock" label="Lock movement" control_name="AeloPoseStandLockMovement"
+             left="14" top="69" width="152" height="25" layout="topleft" follows="left|top"
+             tool_tip="Hold your avatar in place while posing. Camera and attachment editing remain available." />
+  <button name="play" label="Play pose" left="174" top="69" width="86" height="25"
+          layout="topleft" follows="top|right" draw_focus_border="true" />
+  <button name="stop" label="Stop pose" left="269" top="69" width="89" height="25"
+          layout="topleft" follows="top|right" draw_focus_border="true" />
+  <text name="status" left="14" top="102" width="344" height="24" layout="topleft"
+        follows="left|right|top" font="SansSerifSmall" text_color="AurexaMuted"
+        use_ellipses="true" font_shadow="none" />
+</floater>

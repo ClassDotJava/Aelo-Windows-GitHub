@@ -1,0 +1,59 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_stickers" title="Decorate · Profile sticker studio" width="900" height="760" min_width="700" min_height="440" can_resize="true" save_rect="true" layout="topleft">
+  <scroll_container name="sticker_studio_scroll" left="8" top="34" width="884" height="718" follows="all" layout="topleft" opaque="false">
+    <panel name="sticker_studio_content" width="860" height="856" layout="topleft" background_visible="false">
+      <text name="library_label" left="16" top="12" width="824" height="26" layout="topleft" text_color="AurexaText" font="SansSerifBold">YOUR STICKER LIBRARY</text>
+      <line_editor name="search" left="16" top="52" width="400" height="30" layout="topleft" max_length="96" label="Search stickers" />
+      <combo_box name="category" left="440" top="52" width="400" height="30" layout="topleft">
+        <combo_box.item label="All stickers" value="all" />
+        <combo_box.item label="Owned" value="owned" />
+        <combo_box.item label="Locked" value="locked" />
+        <combo_box.item label="Favorites" value="favorites" />
+        <combo_box.item label="Recently placed" value="recent" />
+        <combo_box.item label="Theme collections" value="themes" />
+        <combo_box.item label="Creator stickers" value="creator" />
+        <combo_box.item label="Animated" value="animated" />
+        <combo_box.item label="Static" value="static" />
+      </combo_box>
+      <text name="status" left="16" top="98" width="824" height="42" layout="topleft" word_wrap="true" text_color="AurexaText">Connect Decoration Shop to load your stickers.</text>
+      <panel name="library_host" left="16" top="154" width="416" height="400" layout="topleft" background_visible="true" />
+      <combo_box name="packs" left="464" top="154" width="376" height="30" layout="topleft" />
+      <combo_box name="variant" left="464" top="198" width="376" height="30" layout="topleft">
+        <combo_box.item label="Design 1" value="0" />
+        <combo_box.item label="Design 2" value="1" />
+        <combo_box.item label="Design 3" value="2" />
+      </combo_box>
+      <panel name="preview" left="464" top="242" width="128" height="128" layout="topleft" background_visible="true" />
+      <scroll_list name="placements" left="608" top="242" width="232" height="166" layout="topleft" draw_heading="true" allow_multiple_selection="true">
+        <scroll_list.columns name="name" label="Placed stickers" width="162" />
+        <scroll_list.columns name="design" label="Design" width="52" />
+      </scroll_list>
+      <spinner name="x" left="464" top="430" width="176" height="28" layout="topleft" label="Across" label_width="72" min_val="0" max_val="1" initial_value=".75" increment=".01" decimal_digits="2" />
+      <spinner name="y" left="656" top="430" width="184" height="28" layout="topleft" label="Up" label_width="72" min_val="0" max_val="1" initial_value=".72" increment=".01" decimal_digits="2" />
+      <spinner name="size" left="464" top="474" width="176" height="28" layout="topleft" label="Size" label_width="72" min_val="16" max_val="128" initial_value="96" increment="1" decimal_digits="0" />
+      <spinner name="rotation" left="656" top="474" width="184" height="28" layout="topleft" label="Rotate" label_width="72" min_val="-180" max_val="180" initial_value="0" increment="1" decimal_digits="0" />
+      <button name="undo" left="16" top="576" width="96" height="30" layout="topleft" label="Undo" />
+      <button name="redo" left="120" top="576" width="96" height="30" layout="topleft" label="Redo" />
+      <button name="copy" left="224" top="576" width="96" height="30" layout="topleft" label="Copy" />
+      <button name="paste" left="328" top="576" width="96" height="30" layout="topleft" label="Paste" />
+      <button name="favorite" left="16" top="624" width="132" height="30" layout="topleft" label="Favorite pack" />
+      <button name="flip_x" left="156" top="624" width="132" height="30" layout="topleft" label="Flip left/right" />
+      <button name="flip_y" left="296" top="624" width="132" height="30" layout="topleft" label="Flip up/down" />
+      <button name="back" left="464" top="522" width="176" height="32" layout="topleft" label="Layer back" />
+      <button name="front" left="656" top="522" width="184" height="32" layout="topleft" label="Layer forward" />
+      <button name="add" left="464" top="570" width="176" height="32" layout="topleft" label="Place selected" />
+      <button name="remove" left="656" top="570" width="184" height="32" layout="topleft" label="Remove selected" />
+      <button name="shop" left="16" top="676" width="200" height="32" layout="topleft" label="Decoration Shop" />
+      <button name="reload" left="232" top="676" width="200" height="32" layout="topleft" label="Reload collection" />
+      <button name="save" left="16" top="732" width="400" height="32" layout="topleft" label="Save profile stickers" />
+      <button name="discard" left="440" top="732" width="400" height="32" layout="topleft" label="Discard unsaved edits" />
+      <combo_box name="placement_layer" left="464" top="619" width="176" height="30" layout="topleft">
+        <combo_box.item label="Behind cards" value="behind" />
+        <combo_box.item label="On top" value="top" />
+      </combo_box>
+      <spinner name="opacity" left="656" top="619" width="184" height="30" layout="topleft" label="Opacity" label_width="72" min_val="0" max_val="1" initial_value="1" increment=".05" decimal_digits="2" />
+      <text name="transform_help" left="464" top="661" width="376" height="58" layout="topleft" word_wrap="true" text_color="AurexaMuted">Drag a thumbnail onto your profile. Use position fields or handles to move, resize and rotate. On-top art is masked around profile content.</text>
+      <text name="help" left="16" top="790" width="824" height="52" layout="topleft" word_wrap="true" text_color="AurexaMuted">The new layout supports 30 placements and three active animations. The Legacy layout supports 12 placements. Save to share your edits.</text>
+    </panel>
+  </scroll_container>
+</floater>

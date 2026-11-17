@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_now_playing" title="Aelo · Now playing" width="400" height="350" can_resize="true" min_width="340" min_height="350" save_rect="true" layout="topleft">
+ <text name="brand" left="20" top="40" width="360" height="22" follows="left|top|right" text_color="AurexaMuted">SPOTIFY · YOUR NAME TAG</text>
+ <text name="song" left="20" top="74" width="360" height="32" follows="left|top|right" font="SansSerifLarge" use_ellipses="true">Your music, here.</text>
+ <text name="artist" left="20" top="110" width="360" height="28" follows="left|top|right" use_ellipses="true" />
+ <text name="status" left="20" top="146" width="360" height="46" follows="left|top|right" word_wrap="true">Enable below to show song and artist.</text>
+ <check_box name="enabled" left="20" top="200" width="360" height="24" label="Show Spotify song and artist" control_name="AeloSpotifyNowPlaying" />
+ <check_box name="share" left="20" top="230" width="360" height="24" label="Share playing song with other Aelo users" control_name="AeloShareSpotify" />
+ <check_box name="hide_role" left="20" top="260" width="360" height="24" label="Hide my official role badge" control_name="AeloHideRole" />
+ <text name="privacy" left="20" top="294" width="360" height="46" word_wrap="true" text_color="AurexaMuted" follows="left|top|right">Sharing needs a connected shop account. Song and artist are public while playing; they expire after disconnecting. No chat messages are sent.</text>
+</floater>

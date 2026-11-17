@@ -1,0 +1,67 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_graphics" title="Aelo • Cinematic graphics" width="720" height="798" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <panel name="canvas" left="0" top="25" width="720" height="773" layout="topleft" follows="left|top" background_visible="false" background_opaque="true" bg_opaque_image="AurexaChromeNeutral" bg_alpha_image="AurexaChromeNeutral" bg_opaque_color="White" bg_alpha_color="White" mouse_opaque="false" />
+  <text name="heading" left="24" top="42" width="672" height="32" layout="topleft" follows="left|top" text_color="AurexaText" font="SansSerifLarge" word_wrap="true" font_shadow="none">A different light.</text>
+  <text name="hint" left="24" top="80" width="672" height="38" layout="topleft" follows="left|top" text_color="AurexaMuted" font="SansSerifSmall" word_wrap="true" font_shadow="none">Choose a color look, then the quality your computer can comfortably run. Your original settings stay available with Restore.</text>
+  <text name="look_label" left="24" top="122" width="536" height="18" layout="topleft" follows="left|top" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" font_shadow="none">COLOR LOOK</text>
+  <combo_box name="look" left="24" top="146" width="546" height="30" layout="topleft" follows="left|top" tool_tip="Choosing a look does not apply it until you press Apply look" />
+  <button name="apply_look" left="582" top="146" width="114" height="30" layout="topleft" follows="left|top" label="Apply look" tool_tip="Apply the selected color look, ACES tone mapping, controlled bloom and stable exposure" draw_focus_border="true" label_color="AurexaText" label_shadow="false" />
+  <text name="quality_label" left="24" top="190" width="536" height="18" layout="topleft" follows="left|top" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" font_shadow="none">RENDER QUALITY</text>
+  <combo_box name="quality" left="24" top="214" width="546" height="30" layout="topleft" follows="left|top" tool_tip="Everyday costs less; Photo increases shadow resolution and enables high-quality edge smoothing where supported. Frame rate depends on your hardware and scene." />
+  <button name="apply_quality" left="582" top="214" width="114" height="30" layout="topleft" follows="left|top" label="Apply quality" tool_tip="Apply quality" draw_focus_border="true" label_color="AurexaText" label_shadow="false" />
+  <text name="quality_note" left="24" top="256" width="672" height="26" layout="topleft" follows="left|top" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" font_shadow="none">Quality may briefly pause the viewer while shaders update. Photo costs more GPU time.</text>
+  <text name="color_heading" left="24" top="294" width="310" height="24" layout="topleft" follows="left|top" text_color="AurexaText" font="SansSerifBold" word_wrap="true" font_shadow="none">Fine-tune color</text>
+  <text name="camera_heading" left="374" top="294" width="322" height="24" layout="topleft" follows="left|top" text_color="AurexaText" font="SansSerifBold" word_wrap="true" font_shadow="none">Clarity &amp; camera</text>
+  <slider name="contrast" left="24" top="332" width="282" height="28" layout="topleft" follows="left|top" label="Contrast" label_width="114" min_val="0.5" max_val="2" initial_value="1.1" increment="0.01" decimal_digits="2" show_text="true" tool_tip="Gentle contrast curve; preserves the black and white endpoints" />
+  <slider name="saturation" left="24" top="372" width="282" height="28" layout="topleft" follows="left|top" label="Saturation" label_width="114" min_val="0" max_val="2.5" initial_value="0.94" increment="0.01" decimal_digits="2" show_text="true" tool_tip="Color intensity, without changing scene materials" />
+  <slider name="warmth" left="24" top="412" width="282" height="28" layout="topleft" follows="left|top" label="Warmth" label_width="114" min_val="-1" max_val="1" initial_value="-0.06" increment="0.01" decimal_digits="2" show_text="true" tool_tip="Negative cools the image; positive adds a subtle warm tint" />
+  <slider name="strength" left="24" top="452" width="282" height="28" layout="topleft" follows="left|top" label="Look strength" label_width="114" min_val="0" max_val="1" initial_value="0.8" increment="0.01" decimal_digits="2" show_text="true" tool_tip="Blend the color grade with the ungraded tone mapped image; exposure and tone mapping stay active" />
+  <slider name="tone_mix" left="24" top="492" width="282" height="28" layout="topleft" follows="left|top" label="Tone mapping" label_width="114" min_val="0" max_val="1" initial_value="0.95" increment="0.01" decimal_digits="2" show_text="true" tool_tip="Balance linear lighting and ACES tone mapping while the color look is enabled" />
+  <slider name="exposure" left="374" top="332" width="282" height="28" layout="topleft" follows="left|top" label="Exposure" label_width="114" min_val="0.5" max_val="4" initial_value="1" increment="0.02" decimal_digits="2" show_text="true" tool_tip="Scene exposure in HDR mode; sky lighting also affects the result" />
+  <slider name="sharpness" left="374" top="372" width="282" height="28" layout="topleft" follows="left|top" label="Sharpening" label_width="114" min_val="0" max_val="1" initial_value="0.2" increment="0.02" decimal_digits="2" show_text="true" tool_tip="Native contrast-adaptive sharpening; high values can create halos" />
+  <check_box name="depth_of_field" left="374" top="412" width="322" height="26" layout="topleft" follows="left|top" label="Depth of field (photo blur)" tool_tip="Optional native camera blur. Leave off for everyday use. Focus the camera on your subject with Alt-click.">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <slider name="aperture" left="374" top="452" width="282" height="28" layout="topleft" follows="left|top" label="Aperture" label_width="114" min_val="1.4" max_val="22" initial_value="9" increment="0.1" decimal_digits="2" show_text="true" tool_tip="Lower f-number gives more blur when depth of field is enabled" />
+  <check_box name="lock_exposure" left="374" top="492" width="322" height="26" layout="topleft" follows="left|top" label="Keep exposure steady" tool_tip="Stops automatic exposure adaptation when moving or zooming; does not freeze the sky, sun or local lights">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <slider name="shadow_softness" left="374" top="536" width="282" height="28" layout="topleft" follows="left|top" label="Shadow softness" label_width="114" min_val="0" max_val="3" initial_value="1.4" increment="0.05" decimal_digits="2" show_text="true" tool_tip="Lower for sharper shadow edges. Changes the shadow filter without increasing shadow resolution." />
+  <slider name="shadow_sharpness" left="374" top="536" width="312" height="28" layout="topleft" follows="left|top" label="Aelo shadow sharpness" label_width="151" min_val="0" max_val="1" initial_value="0.5" increment="0.05" decimal_digits="2" show_text="true" visible="false" tool_tip="Increase for crisp edges on Aelo sun, moon and projector shadows. Applies immediately." />
+  <check_box name="grade_enabled" left="24" top="586" width="310" height="26" layout="topleft" follows="left|top" label="Enable Aelo color look" tool_tip="Disable the grade and its tone-mix override to compare. Restore also returns quality, exposure and camera settings.">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <check_box name="stable_shadow_filter" left="374" top="568" width="322" height="24" layout="topleft" follows="left|top" label="Aelo shadows &amp; contact lighting" tool_tip="Changes sun, moon, and projector shadow sampling, ambient occlusion, and reflection shading. Enables shadows and AO if available.">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <slider name="material_glints" left="374" top="596" width="282" height="28" layout="topleft" follows="left|top" label="Material glints" label_width="114" min_val="0" max_val="1" initial_value="0" increment="0.05" decimal_digits="2" show_text="true" tool_tip="Adds light- and camera-dependent highlights to glossy PBR and legacy materials." />
+  <slider name="contact_depth" left="374" top="632" width="282" height="28" layout="topleft" follows="left|top" label="Contact depth" label_width="114" min_val="0" max_val="2" initial_value="1" increment="0.05" decimal_digits="2" show_text="true" tool_tip="Strength of ambient occlusion and short-range sun and moon contact shadows." />
+  <check_box name="precision_ao" left="24" top="609" width="304" height="21" layout="topleft"
+             label="Precision contact AO" tool_tip="Adds a fourth directional occlusion slice. Requires Aelo contact lighting and ambient occlusion.">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <slider name="highlight_bloom" left="24" top="632" width="282" height="28" layout="topleft" follows="left|top" label="Highlight bloom" label_width="114" min_val="0" max_val="1" initial_value="0.18" increment="0.01" decimal_digits="2" show_text="true" tool_tip="Adjust the glow around emissive highlights." />
+  <combo_box name="lighting_preview" left="24" top="525" width="256" height="28" layout="topleft" follows="left|top" tool_tip="Inspect the rendered scene, directional shadows, or ambient occlusion. Closes with this window." />
+  <text name="lighting_status" left="24" top="557" width="328" height="29" layout="topleft" follows="left|top" text_color="AurexaMuted" font="SansSerifSmall" word_wrap="true" font_shadow="none" />
+  <text name="shadow_resolution_label" left="24" top="675" width="158" height="19" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">Shadow map resolution</text>
+  <combo_box name="shadow_resolution" left="185" top="669" width="142" height="30" layout="topleft" follows="left|top" tool_tip="Higher shadow resolution preserves thinner details and costs more GPU memory. The active map size is shown under Lighting preview. Aelo limits larger requests to fit your GPU." />
+  <text name="status" left="24" top="705" width="328" height="42" layout="topleft" follows="left|top" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" font_shadow="none">Color look is off. Apply a look to begin.</text>
+  <button name="restore" left="24" top="750" width="266" height="32" layout="topleft" follows="left|top" label="Restore previous settings" tool_tip="Restore the settings captured before your first graphics edit in this panel, including quality and depth of field" draw_focus_border="true" label_color="AurexaText" label_shadow="false" />
+  <button name="sky" left="304" top="750" width="186" height="32" layout="topleft" follows="left|top" label="Sky &amp; lighting" tool_tip="Sky &amp; lighting" draw_focus_border="true" label_color="AurexaText" label_shadow="false" />
+  <button name="advanced" left="504" top="750" width="192" height="32" layout="topleft" follows="left|top" label="Advanced graphics" tool_tip="Advanced graphics" draw_focus_border="true" label_color="AurexaText" label_shadow="false" />
+  <button name="sparkles" left="374" top="669" width="148" height="30" follows="left|top" layout="topleft" label="Legacy reflections…" tool_tip="Automatic reflection compatibility for existing glossy legacy materials" label_shadow="false" draw_focus_border="true" />
+  <button name="effects" label="Color lab &amp; lens effects…" left="530" top="669" width="166" height="30" follows="left|top" layout="topleft" tool_tip="Open Color lab and lens effects" />
+  <check_box name="realism_timings" left="374" top="705" width="103" height="20" label="Timings"
+             control_name="AeloRealismTimings" tool_tip="Measure GPU scene passes and CPU render time locally. Hover the readout for details.">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <check_box name="realism_governor" left="480" top="705" width="120" height="20" label="Adaptive FPS"
+             control_name="AeloRealismGovernor" tool_tip="Reduce graphics cost after sustained GPU load and restore quality when there is headroom.">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <spinner name="realism_fps" left="605" top="703" width="91" height="23" label="FPS" label_width="29"
+           control_name="AeloRealismTargetFPS" min_val="24" max_val="240" initial_value="60"
+           increment="1" decimal_digits="0" tool_tip="Target frame rate. 30, 60, 90, and 120 are common display targets." />
+  <text name="realism_status" left="374" top="730" width="322" height="17" layout="topleft"
+        font="SansSerifSmall" text_color="AurexaText" use_ellipses="true" mouse_opaque="true" />
+</floater>

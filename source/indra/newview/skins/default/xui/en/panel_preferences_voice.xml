@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<panel
+ border="true"
+ follows="all"
+ height="576"
+ label="Voice"
+ layout="topleft"
+ left="102"
+ name="voice_panel"
+ top="1"
+ width="517">
+    <slider
+     control_name="AudioLevelVoice"
+     disabled_control="MuteAudio"
+     follows="left|top"
+     height="24"
+     increment="0.025"
+     initial_value="0.5"
+     label="Voice Chat"
+     label_width="120"
+     layout="topleft"
+     left="20"
+     top="14"
+     name="Voice Volume"
+     show_text="false"
+     slider_label.halign="right"
+     volume="true"
+     width="296">
+     <slider.commit_callback
+       function="Pref.setControlFalse"
+       parameter="MuteVoice" />
+    </slider>
+    <button
+     control_name="MuteVoice"
+     disabled_control="MuteAudio"
+     follows="left|top"
+     height="18"
+     image_selected="AudioMute_Off"
+     image_unselected="Audio_Off"
+     is_toggle="true"
+     layout="topleft"
+
+     name="mute_audio_voice"
+     tab_stop="false"
+     width="18" left="322" top="18"/>
+    <check_box
+     label_text.halign="left"
+     follows="left|top"
+     height="24"
+     control_name ="EnableVoiceChat"
+     disabled_control="CmdLineDisableVoice"
+     label="Enabled"
+     layout="topleft"
+
+
+     name="enable_voice_check"
+     width="142" left="354" top="15"/>
+    <text
+     layout="topleft"
+     follows="left|top"
+     height="24"
+     width="220"
+     name="noise_suppression_label"
+     left="20"
+
+     halign="right" top="57">
+     Microphone Noise Suppression
+    </text>
+    <combo_box
+     control_name="VoiceNoiseSuppressionLevel"
+     enabled_control="EnableVoiceChat"
+     follows="left|top"
+     layout="topleft"
+
+
+     width="220"
+     height="30"
+     name="noise_suppression_combo" left="250" top="54">
+     <item
+      label="Off"
+      name="noise_suppression_none"
+      value="0"/>
+     <item
+      label="Low"
+      name="noise_suppression_low"
+      value="1"/>
+     <item
+      label="Moderate"
+      name="noise_suppression_moderate"
+      value="2"/>
+     <item
+      label="High"
+      name="noise_suppression_high"
+      value="3"/>
+     <item
+      label="Max"
+      name="noise_suppression_max"
+      value="4"/>
+    </combo_box>
+    <text
+     type="string"
+     length="1"
+     follows="left|top"
+     layout="topleft"
+     left="20"
+
+     name="Listen from"
+     width="220"
+     height="24"
+     halign="right" top="98">
+     Hear voice from
+    </text>
+    <combo_box
+     enabled_control="EnableVoiceChat"
+     control_name="VoiceEarLocation"
+     follows="left|top"
+     layout="topleft"
+
+
+     width="220"
+     height="30"
+     name="ear_location_combo" left="250" top="95">
+     <item
+      label="Camera position"
+      name="camera_position"
+      value="0" />
+     <item
+      label="Avatar position"
+      name="avatar_position"
+      value="1" />
+    </combo_box>
+    <check_box
+     control_name="LipSyncEnabled"
+     enabled_control="EnableVoiceChat"
+     follows="left|top"
+     height="26"
+     label="Move avatar lips when speaking"
+     layout="topleft"
+     left="20"
+     name="enable_lip_sync"
+
+     width="450" top="137"/>
+    <check_box
+     follows="left|top"
+     enabled_control="EnableVoiceChat"
+     control_name="PushToTalkToggle"
+     height="26"
+     label="Toggle speak on/off with toolbar button"
+     layout="topleft"
+     left="20"
+     name="push_to_talk_toggle_check"
+     width="450"
+     tool_tip="When in toggle mode, press and release the trigger key ONCE to switch your microphone on or off. When not in toggle mode, the microphone broadcasts your voice only while the trigger is being held down." top="167"/>
+    <check_box
+     name="gesture_audio_play_btn"
+     control_name="EnableGestureSounds"
+     disabled_control="MuteAudio"
+     value="true"
+     follows="left|top"
+     layout="topleft"
+     height="26"
+     tool_tip="Check this to hear sounds from gestures"
+     label="Play sounds from gestures"
+
+     left="20" top="287" width="450"/>
+    <check_box
+     control_name="VoiceEchoCancellation"
+     enabled_control="EnableVoiceChat"
+     height="26"
+     tool_tip="Check to enable voice echo cancellation"
+     label="Echo Cancellation"
+     layout="topleft"
+     left="20"
+     name="enable_echo_cancellation"
+
+     width="450" top="197" follows="left|top"/>
+    <check_box
+     control_name="VoiceAutomaticGainControl"
+     enabled_control="EnableVoiceChat"
+     height="26"
+     tool_tip="Check to enable automatic gain control"
+     label="Automatic Gain Control"
+     layout="topleft"
+     name="voice_automatic_gain_control"
+     left="20"
+
+     width="450" top="227" follows="left|top"/>
+    <check_box
+     control_name="VoiceVisualizerEnabled"
+     enabled_control="EnableVoiceChat"
+     height="26"
+     tool_tip="Check to show voice dot indicator above avatars"
+     label="Show voice dot above avatars"
+     layout="topleft"
+     name="voice_dot_visualizer"
+     left="20"
+
+     width="450" top="257" follows="left|top"/>
+    <button
+     control_name="ShowDeviceSettings"
+     enabled_control="EnableVoiceChat"
+     follows="left|top"
+     height="28"
+     is_toggle="true"
+     label="Voice Input/Output devices"
+     layout="topleft"
+     left="20"
+
+     name="device_settings_btn"
+     width="258" top="326">
+    </button>
+    <panel
+     layout="topleft"
+     filename="panel_sound_devices.xml"
+     visiblity_control="ShowDeviceSettings"
+     name="device_settings_panel"
+
+     width="480"
+     left="18"
+     class="panel_voice_device_settings" top="360" height="200" follows="left|top"/>
+</panel>

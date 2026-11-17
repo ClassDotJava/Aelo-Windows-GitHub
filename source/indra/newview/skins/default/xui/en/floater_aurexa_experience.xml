@@ -1,0 +1,105 @@
+<floater name="aurexa_experience" title="Aelo • Experience studio" width="680" height="640" can_resize="true" reuse_instance="true" layout="topleft" min_width="620" min_height="520">
+  <tab_container name="tabs" left="12" top="34" width="656" height="594" tab_position="top" layout="topleft" follows="all">
+    <panel name="graphics" label="Color lab" width="650" height="560" layout="topleft">
+      <scroll_container name="graphics_scroll" left="0" top="0" width="650" height="560" layout="topleft" follows="all" opaque="false">
+        <panel name="graphics_content" left="0" top="0" width="650" height="576" layout="topleft" background_visible="false">
+          <text name="intro" left="20" top="18" width="600" height="36" word_wrap="true" text_color="AurexaText">Style the world. Interface colors stay untouched. Enable the color look to use lens effects.</text>
+          <combo_box name="look" left="20" top="64" width="420" height="28">
+            <combo_box.item label="Clean / neutral" value="neutral" />
+            <combo_box.item label="Noir • silver contrast" value="noir" />
+            <combo_box.item label="Sunset • peach light" value="sunset" />
+            <combo_box.item label="Cinema • teal &amp; gold" value="teal_gold" />
+            <combo_box.item label="Dream • soft pastel" value="dream" />
+            <combo_box.item label="Film • mellow shadows" value="film" />
+            <combo_box.item label="Ice • blue steel" value="ice" />
+          </combo_box>
+          <button name="apply" label="Apply preset" left="460" top="64" width="156" height="28" />
+          <slider name="AurexaEffectsVignette" label="Vignette" left="20" top="110" width="292" height="28" label_width="112" min_val="0" max_val="1" initial_value="0" increment=".01" decimal_digits="2" show_text="true" />
+          <slider name="AurexaEffectsGrain" label="Grain" left="330" top="110" width="292" height="28" label_width="112" min_val="0" max_val="1" initial_value="0" increment=".01" decimal_digits="2" show_text="true" />
+          <slider name="AurexaEffectsChromatic" label="Color fringe" left="20" top="150" width="292" height="28" label_width="112" min_val="0" max_val="1" initial_value="0" increment=".01" decimal_digits="2" show_text="true" tool_tip="Separate red and blue near screen edges. Use sparingly." />
+          <slider name="AurexaEffectsVibrance" label="Vibrance" left="330" top="150" width="292" height="28" label_width="112" min_val="-1" max_val="1" initial_value="0" increment=".01" decimal_digits="2" show_text="true" />
+          <slider name="AurexaEffectsBlackPoint" label="Black point" left="20" top="190" width="292" height="28" label_width="112" min_val="0" max_val="0.4" initial_value="0" increment=".01" decimal_digits="2" show_text="true" tool_tip="Darken the shadow floor. High values can hide shadow details." />
+          <slider name="AurexaEffectsWhitePoint" label="White point" left="330" top="190" width="292" height="28" label_width="112" min_val="0.5" max_val="1" initial_value="1" increment=".01" decimal_digits="2" show_text="true" tool_tip="Set the highlight ceiling. Lower values brighten highlights." />
+          <slider name="AurexaEffectsGamma" label="Gamma" left="20" top="230" width="292" height="28" label_width="112" min_val="0.5" max_val="2" initial_value="1" increment=".01" decimal_digits="2" show_text="true" />
+          <slider name="AurexaEffectsFade" label="Fade" left="330" top="230" width="292" height="28" label_width="112" min_val="0" max_val="0.5" initial_value="0" increment=".01" decimal_digits="2" show_text="true" />
+          <slider name="AurexaEffectsLUTStrength" label="Palette mix" left="20" top="270" width="292" height="28" label_width="112" min_val="0" max_val="1" initial_value="0" increment=".01" decimal_digits="2" show_text="true" tool_tip="Blend the selected color palette with the scene." />
+          <check_box name="AurexaGraphicsEnabled" label="Enable color look" left="20" top="320" width="590" height="26" />
+          <check_box name="compare" label="Before / after: bypass color and lens effects" left="20" top="354" width="590" height="26" control_name="AurexaEffectsCompare" />
+          <check_box name="RenderGlow" label="Bloom (native glow)" left="20" top="390" width="280" height="26" />
+          <slider name="RenderGlowStrength" label="Bloom amount" left="320" top="390" width="292" height="28" label_width="112" min_val="0" max_val="2" initial_value="1" increment=".01" decimal_digits="2" show_text="true" />
+          <line_editor name="preset_name" left="20" top="432" width="420" height="28" max_length_chars="48" label="Name this look" />
+          <button name="save" label="Save look" left="460" top="432" width="156" height="28" />
+          <combo_box name="saved" left="20" top="472" width="300" height="28" />
+          <button name="load" label="Load" left="330" top="472" width="90" height="28" />
+          <button name="delete" label="Delete" left="430" top="472" width="85" height="28" />
+          <button name="restore" label="Restore" left="525" top="472" width="91" height="28" />
+          <text name="restore_note" left="20" top="516" width="600" height="36" word_wrap="true" text_color="AurexaText">Restore returns the settings captured before your first Color lab edit. Up to 32 personal looks.</text>
+        </panel>
+      </scroll_container>
+    </panel>
+    <panel name="everyday" label="Everyday" width="650" height="560" layout="topleft">
+      <scroll_container name="everyday_scroll" left="0" top="0" width="650" height="560" layout="topleft" follows="all" opaque="false">
+        <panel name="everyday_content" left="0" top="0" width="650" height="826" layout="topleft" background_visible="false">
+          <text name="music_label" left="20" top="20" width="600" height="36" word_wrap="true" text_color="AurexaText">Parcel music • separate from parcel video</text>
+          <combo_box name="music" left="20" top="64" width="420" height="28">
+            <combo_box.item label="Manual • only when I press Play" value="manual" />
+            <combo_box.item label="Ask before playing in a new parcel" value="ask" />
+            <combo_box.item label="Automatically play parcel music" value="auto" />
+          </combo_box>
+          <button name="stop_music" label="Stop music" left="460" top="64" width="156" height="28" />
+          <text name="music_hint" left="20" top="106" width="600" height="36" word_wrap="true" text_color="AurexaText">Stop stays stopped across teleports. Use the media Play button to resume. Parcel video keeps its existing preference.</text>
+          <check_box name="shopping" label="Shopping focus • reduce world distance while browsing" left="20" top="170" width="590" height="26" control_name="AurexaShoppingFocus" />
+          <slider name="distance" label="Draw distance" left="20" top="210" width="590" height="28" label_width="112" min_val="32" max_val="128" initial_value="48" increment=".01" decimal_digits="2" show_text="true" control_name="AurexaShoppingDistance" />
+          <text name="shopping_hint" left="20" top="258" width="600" height="60" word_wrap="true" text_color="AurexaText">Marketplace keeps its current page. Focus mode restores your previous distance when you leave the browser. It cannot accelerate a slow Marketplace server.</text>
+          <check_box name="modern_chat" label="Modern chat bubbles (new messages; reopen chat to reflow)" left="20" top="350" width="590" height="30" control_name="AurexaModernChat" />
+          <check_box name="motion" label="Reduce interface motion" left="20" top="398" width="590" height="28" control_name="AurexaReducedMotion" />
+          <combo_box name="family" left="20" top="540" width="285" height="30" control_name="AurexaConversationFontFamily">
+            <combo_box.item label="Font • Sans serif" value="SansSerif" />
+            <combo_box.item label="Font • Monospace" value="Monospace" />
+            <combo_box.item value="AurexaCafe" label="Font • Café handwritten" />
+            <combo_box.item value="AurexaGothic" label="Font • Gothic display" />
+          </combo_box>
+          <combo_box name="size" left="330" top="540" width="285" height="30" control_name="AurexaConversationFontSize">
+            <combo_box.item label="Small text" value="small" />
+            <combo_box.item label="Medium text" value="medium" />
+            <combo_box.item label="Large text" value="large" />
+          </combo_box>
+          <check_box name="use_premium" label="Use my equipped premium theme" left="20" top="590" width="590" height="30" control_name="AurexaUsePremiumTheme" />
+          <check_box name="use_pack" label="Use my equipped chat pack" left="20" top="634" width="590" height="30" control_name="AurexaUseChatPack" />
+          <check_box name="premium_motion" label="Animate premium buttons" left="20" top="446" width="590" height="28" control_name="AurexaPremiumMotion" />
+          <slider name="chat_fx_intensity" label="Chat pack strength" left="20" top="490" width="590" height="28" min_val="0" max_val="1" increment="0.05" control_name="AurexaChatEffectIntensity" label_width="180" />
+          <check_box name="text_effects" label="Show text decorations" tool_tip="Equip a Text Effect separately from your chat pack. Each active Aelo sender uses their own effect. Reduce motion keeps static ink." left="20" top="678" width="590" height="30" control_name="AurexaChatTextEffects" />
+          <slider name="letter_fx_intensity" label="Text strength" left="20" top="722" width="590" height="28" min_val="0" max_val="1" increment="0.05" control_name="AurexaLetterEffectIntensity" label_width="180" />
+          <button name="shop_packs" label="Browse shop packs" left="20" top="770" width="590" height="32" />
+        </panel>
+      </scroll_container>
+    </panel>
+    <panel name="shoes" label="Shoe contact" width="650" height="560" layout="topleft">
+      <scroll_container name="shoes_scroll" left="0" top="0" width="650" height="560" layout="topleft" follows="all" opaque="false">
+        <panel name="shoes_content" left="0" top="0" width="650" height="560" layout="topleft" background_visible="false">
+          <text name="shoe_intro" left="20" top="20" width="600" height="36" word_wrap="true" text_color="AurexaText">Automatic mesh shoe height</text>
+          <check_box name="auto_shoes" label="Detect the bottom of loaded shoes automatically" left="20" top="70" width="590" height="26" control_name="AurexaAutoShoeHeight" />
+          <text name="shoe_hint" left="20" top="116" width="600" height="84" word_wrap="true" text_color="AurexaText">No face selection or material changes. Detection holds while moving, sitting, flying or posing, and when mesh or floor contact is uncertain. A manual hover-height change pauses automation.</text>
+          <slider name="bias" label="Sole clearance" left="20" top="220" width="590" height="28" label_width="112" min_val="-0.05" max_val="0.1" initial_value="0" increment=".01" decimal_digits="2" show_text="true" control_name="AurexaShoeBias" />
+          <slider name="maximum" label="Maximum lift" left="20" top="270" width="590" height="28" label_width="112" min_val="0.05" max_val="0.5" initial_value="0.45" increment=".01" decimal_digits="2" show_text="true" control_name="AurexaShoeMaxOffset" />
+          <slider name="smooth" label="Smoothing" left="20" top="320" width="590" height="28" label_width="112" min_val="0.1" max_val="2" initial_value="0.35" increment=".01" decimal_digits="2" show_text="true" control_name="AurexaShoeSmoothing" />
+          <text name="shoe_status" left="20" top="390" width="600" height="90" word_wrap="true" text_color="AurexaText">Automatic shoe height is off.</text>
+        </panel>
+      </scroll_container>
+    </panel>
+    <panel name="conversations" label="Chat hub" width="650" height="560" layout="topleft">
+      <scroll_container name="conversations_scroll" left="0" top="0" width="650" height="560" layout="topleft" follows="all" opaque="false">
+        <panel name="conversations_content" left="0" top="0" width="650" height="575" layout="topleft" background_visible="false">
+          <text name="hub_hint" left="20" top="20" width="600" height="55" word_wrap="true">Your active conversations. Pins stay private and sort first here. Use Pin in any IM or group conversation. Closed sessions appear again when reopened.</text>
+          <scroll_list name="chats" left="20" top="90" width="600" height="370" draw_heading="false">
+            <scroll_list.columns name="name" label="Conversation" relative_width="1" />
+          </scroll_list>
+          <button name="open_chat" label="Open conversation" left="20" top="480" width="192" height="32" />
+          <button name="unpin_chat" label="Unpin" left="224" top="480" width="192" height="32" />
+          <button name="nearby_chat" label="Nearby chat" left="428" top="480" width="192" height="32" />
+          <check_box name="pack_sounds" label="Play my chat pack’s message sound (quiet, rate limited)" left="20" top="525" width="600" height="26" control_name="AurexaChatPackSounds" />
+        </panel>
+      </scroll_container>
+    </panel>
+  </tab_container>
+</floater>

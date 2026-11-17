@@ -1,0 +1,454 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<panel
+ border="true"
+ follows="left|top|right|bottom"
+ height="486"
+ label="Graphics"
+ layout="topleft"
+ left="102"
+ name="Display panel"
+ top="1"
+ width="517">
+
+  <text
+    follows="left|top"
+    height="23"
+    layout="topleft"
+    left="18"
+    top="12"
+    width="106">
+      Preset in use:
+  </text>
+
+  <text
+    follows="left|top"
+    height="23"
+    layout="topleft"
+
+    name="preset_text"
+    top="12"
+    width="358" left="126">
+      (None)
+  </text>
+
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    height="24"
+    layout="topleft"
+    left="18"
+    name="QualitySpeed"
+
+    width="98" top="53">
+      Quality &amp; speed:
+  </text>
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    halign="center"
+    height="24"
+    layout="topleft"
+    left="118"
+    name="ShadersPrefText"
+
+    width="80" top="53">
+       Low
+  </text>
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    halign="center"
+    height="24"
+    layout="topleft"
+
+    name="ShadersPrefText2"
+
+    width="80" left="205" top="53">
+       Mid
+  </text>
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    halign="center"
+    height="24"
+    layout="topleft"
+
+    name="ShadersPrefText3"
+
+    width="80" left="292" top="53">
+       High
+  </text>
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    halign="center"
+    height="24"
+    layout="topleft"
+
+    name="ShadersPrefText4"
+
+    width="80" left="377" top="53">
+       Ultra
+  </text>
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    halign="right"
+    height="20"
+    layout="topleft"
+    left="92"
+    name="FasterText"
+
+    width="58" top="80">
+      Faster
+  </text>
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    height="20"
+    layout="topleft"
+
+    name="BetterText"
+
+    width="70" left="432" top="80">
+      Better
+  </text>
+  <icon
+    color="DkGray0"
+    height="14"
+    image_name="Rounded_Square"
+    layout="topleft"
+    left="158"
+    name="LowGraphicsDivet"
+
+    width="2" top="82" follows="left|top"/>
+  <icon
+    color="DkGray0"
+    height="14"
+    image_name="Rounded_Square"
+    layout="topleft"
+
+    name="LowMidGraphicsDivet"
+    width="2" left="201" top="82" follows="left|top"/>
+  <icon
+    color="DkGray0"
+    height="14"
+    image_name="Rounded_Square"
+    layout="topleft"
+
+    name="MidGraphicsDivet"
+
+    width="2" left="244" top="82" follows="left|top"/>
+  <icon
+    color="DkGray0"
+    height="14"
+    image_name="Rounded_Square"
+    layout="topleft"
+
+    name="MidHighGraphicsDivet"
+
+    width="2" left="287" top="82" follows="left|top"/>
+  <icon
+    color="DkGray0"
+    height="14"
+    image_name="Rounded_Square"
+    layout="topleft"
+
+    name="HighGraphicsDivet"
+
+    width="2" left="330" top="82" follows="left|top"/>
+  <icon
+    color="DkGray0"
+    height="14"
+    image_name="Rounded_Square"
+    layout="topleft"
+
+    name="HighUltraGraphicsDivet"
+
+    width="2" left="373" top="82" follows="left|top"/>
+  <icon
+    color="DkGray0"
+    height="14"
+    image_name="Rounded_Square"
+    layout="topleft"
+
+    name="UltraGraphicsDivet"
+
+    width="2" left="416" top="82" follows="left|top"/>
+  <slider
+    control_name="RenderQualityPerformance"
+    decimal_digits="0"
+    follows="left|top"
+    height="24"
+    increment="1"
+    initial_value="0"
+    layout="topleft"
+    left="151"
+    max_val="6"
+    name="QualityPerformanceSelection"
+    show_text="false"
+
+    width="277" top="77">
+    <slider.commit_callback
+      function="Pref.QualityPerformance"/>
+  </slider>
+
+<!-- This block shows Basic Settings -->
+
+  <slider
+    control_name="RenderFarClip"
+    decimal_digits="0"
+    follows="left|top"
+    height="25"
+    increment="8"
+    initial_value="160"
+    label="Draw distance:"
+    label_width="187"
+    layout="topleft"
+    left="18"
+    min_val="64"
+    max_val="512"
+    name="DrawDistance"
+
+    width="450" top="117"/>
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    height="24"
+    layout="topleft"
+
+    name="DrawDistanceMeterText2"
+
+    width="32" left="478" top="118">
+     m
+  </text>
+
+  <button
+  height="28"
+  label="Automatic adjustments settings"
+  layout="topleft"
+  left="18"
+  name="AutoAdjustmentsButton"
+
+  width="245" top="158" follows="left|top">
+    <button.commit_callback
+      function="Pref.AutoAdjustments"/>
+  </button>
+
+    <text
+      type="string"
+      length="1"
+      follows="left|top"
+      height="24"
+      layout="topleft"
+      left="18"
+
+      width="212"
+      name="AvatarComplexityModeLabel"
+      text_readonly_color="LabelDisabledColor" top="202">
+        Avatar display:
+    </text>
+    <combo_box
+     control_name="RenderAvatarComplexityMode"
+     height="30"
+     layout="topleft"
+
+
+     name="AvatarComplexityMode"
+     width="244" left="248" top="199" follows="left|top">
+        <combo_box.item
+         label="Limit by complexity"
+         name="0"
+         value="0"/>
+        <combo_box.item
+         label="Always show friends"
+         name="1"
+         value="1"/>
+        <combo_box.item
+         label="Only show friends"
+         name="2"
+         value="2"/>
+    </combo_box>
+
+  <slider
+    control_name="IndirectMaxComplexity"
+    tool_tip="Controls at what point a visually complex avatar is drawn as a JellyDoll"
+    follows="left|top"
+    height="24"
+    initial_value="101"
+    increment="1"
+    label="Avatar maximum complexity:"
+    label_width="187"
+    layout="topleft"
+    left="18"
+    min_val="1"
+    max_val="101"
+    name="IndirectMaxComplexity"
+    show_text="false"
+
+    width="410" top="239">
+    <slider.commit_callback
+      function="Pref.UpdateIndirectMaxComplexity"
+      parameter="IndirectMaxComlexityText" />
+  </slider>
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    height="24"
+    layout="topleft"
+
+
+    text_readonly_color="LabelDisabledColor"
+    name="IndirectMaxComplexityText"
+    width="72" left="440" top="239">
+       0
+  </text>
+
+  <slider
+    control_name="IndirectMaxNonImpostors"
+    name="IndirectMaxNonImpostors"
+    decimal_digits="0"
+    increment="1"
+    initial_value="12"
+    show_text="false"
+    min_val="1"
+    max_val="66"
+    label="Max. animated avatars:"
+    follows="left|top"
+    layout="topleft"
+    height="24"
+    label_width="187"
+    left="18"
+
+    width="410" top="274">
+      <slider.commit_callback
+        function="Pref.UpdateIndirectMaxNonImpostors"
+        parameter="IndirectNonImpostorsText" />
+  </slider>
+  <text
+    type="string"
+    length="1"
+    follows="left|top"
+    height="24"
+    layout="topleft"
+
+
+    text_readonly_color="LabelDisabledColor"
+    name="IndirectMaxNonImpostorsText"
+    width="72" left="440" top="274">
+      0
+  </text>
+
+  <button
+    height="28"
+    label="Exceptions..."
+    layout="topleft"
+    left="18"
+    name="RenderExceptionsButton"
+
+    width="150" top="308" follows="left|top">
+    <button.commit_callback
+      function="Pref.RenderExceptions"/>
+  </button>
+
+  <slider
+    control_name="RenderExposure"
+    enabled_control="RenderDisableVintageMode"
+    decimal_digits="1"
+    follows="left|top"
+    height="24"
+    increment="0.1"
+    initial_value="160"
+    label="Brightness (exposure)"
+    label_width="187"
+    layout="topleft"
+    left="18"
+    min_val="0.5"
+    max_val="4.0"
+    name="RenderExposure"
+    show_text="true"
+
+    width="446" top="351">
+  </slider>
+
+<!-- End of Basic Settings block -->
+
+  <button
+    follows="left|top"
+    height="28"
+    label="Save settings as a preset..."
+    layout="topleft"
+    left="18"
+    name="PrefSaveButton"
+    top="391"
+    width="210">
+    <button.commit_callback
+      function="Pref.PrefSave"
+      parameter="graphic" />
+  </button>
+
+  <button
+    follows="left|top"
+    height="28"
+    label="Load preset..."
+    layout="topleft"
+
+    name="PrefLoadButton"
+
+    width="125" left="237" top="391">
+    <button.commit_callback
+      function="Pref.PrefLoad"
+	  parameter="graphic"/>
+  </button>
+
+  <button
+    follows="left|top"
+    height="28"
+    label="Delete preset..."
+    layout="topleft"
+
+    name="PrefDeleteButton"
+
+    width="125" left="371" top="391">
+    <button.commit_callback
+      function="Pref.PrefDelete"
+	  parameter="graphic"/>
+  </button>
+
+  <button
+    follows="left|top"
+    height="28"
+    label="Reset to recommended settings"
+    layout="topleft"
+    left="18"
+    name="Defaults"
+
+    width="247" top="438">
+    <button.commit_callback
+      function="Pref.HardwareDefaults" />
+  </button>
+
+  <button
+    follows="left|top"
+    height="28"
+    label="Advanced Settings..."
+    layout="topleft"
+
+    name="AdvancedSettings"
+
+    width="221" left="275" top="438">
+    <button.commit_callback
+      function="Pref.Advanced"
+      parameter="advanced" />
+  </button>
+
+</panel>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="rprigpreview" label="Rig Preview" width="944" height="704" layout="topleft" background_visible="false">
+  <text name="view_label" left="12" top="15" width="34" height="18" layout="topleft" text_color="AurexaText">View</text>
+  <combo_box name="view" left="48" top="8" width="118" height="26" layout="topleft" tool_tip="Choose a camera direction or a close-up of either hand" />
+  <button name="reset_view" left="173" top="8" width="82" height="26" layout="topleft" label="Reset view" tool_tip="Reset orbit, pan, and zoom" />
+  <text name="light_label" left="264" top="15" width="33" height="18" layout="topleft" text_color="AurexaText">Light</text>
+  <combo_box name="lighting" left="300" top="8" width="110" height="26" layout="topleft" tool_tip="Change the lighting of the preview mesh" />
+  <text name="background_label" left="419" top="15" width="74" height="18" layout="topleft" text_color="AurexaText">Background</text>
+  <combo_box name="background" left="495" top="8" width="112" height="26" layout="topleft" tool_tip="Choose a background for the preview" />
+  <button name="fit_model" left="616" top="8" width="98" height="26" layout="topleft" label="Fit model" tool_tip="Center and zoom to the imported mesh" />
+  <button name="focus" left="833" top="8" width="98" height="26" layout="topleft" label="Focus view" tool_tip="Toggle the Objects, Rig, and Motion panels" />
+
+  <panel name="left_panel" left="12" top="48" width="170" height="394" layout="topleft" background_visible="false">
+    <text name="objects_label" left="0" top="0" width="170" height="22" layout="topleft" font="SansSerifBold" text_color="AurexaText">Object</text>
+    <text name="model" left="0" top="26" width="170" height="36" layout="topleft" text_color="AurexaMuted" word_wrap="true">No model loaded</text>
+    <button name="browse" left="0" top="67" width="119" height="25" layout="topleft" label="Browse GLB…" tool_tip="Choose a local GLB with embedded geometry" />
+    <button name="clear" left="125" top="67" width="45" height="25" layout="topleft" label="Clear" tool_tip="Cancel the current load and remove the preview object" />
+    <check_box name="show_model" left="0" top="99" width="170" height="22" layout="topleft" label="Show model" initial_value="true" tool_tip="Toggle the local model in the preview" />
+    <text name="rig_label" left="0" top="138" width="170" height="22" layout="topleft" font="SansSerifBold" text_color="AurexaText">Rig</text>
+    <combo_box name="rig" left="0" top="164" width="170" height="25" layout="topleft" tool_tip="Use your avatar's captured skeleton or the bundled standard skeleton" />
+    <combo_box name="offsets" left="0" top="195" width="170" height="25" layout="topleft" tool_tip="Choose whether to include your avatar's active attachment offsets" />
+    <button name="refresh" left="0" top="226" width="170" height="25" layout="topleft" label="Refresh from my avatar" tool_tip="Capture the local joint positions and scales again" />
+    <check_box name="skeleton" left="0" top="258" width="170" height="22" layout="topleft" label="Show skeleton" initial_value="true" tool_tip="Show the Bento joints over the model" />
+    <check_box name="show_body" left="0" top="284" width="170" height="22" layout="topleft" label="Show standard body" initial_value="true" tool_tip="Display the bundled avatar body as a reference surface" />
+    <combo_box name="worn" left="0" top="315" width="170" height="25" layout="topleft" tool_tip="Choose one of your own worn meshes to use as a reference surface" />
+    <button name="refresh_worn" left="0" top="348" width="170" height="25" layout="topleft" label="Refresh worn mesh" tool_tip="Check which worn meshes are loaded and update the selected surface" />
+  </panel>
+
+  <panel name="viewport_host" left="194" top="48" width="538" height="575" layout="topleft" background_visible="false"
+         tool_tip="Drag to orbit. Shift-drag to pan. Scroll to zoom." />
+  <text name="rig_status" left="194" top="628" width="538" height="26" layout="topleft" text_color="AurexaText" word_wrap="true">Loading skeleton…</text>
+
+  <panel name="right_panel" left="744" top="48" width="188" height="606" layout="topleft" background_visible="false">
+    <text name="motion_label" left="0" top="0" width="188" height="22" layout="topleft" font="SansSerifBold" text_color="AurexaText">Motion</text>
+    <combo_box name="motion" left="0" top="26" width="188" height="27" layout="topleft" tool_tip="Choose a motion to apply to the preview rig" />
+    <combo_box name="hand" left="0" top="59" width="188" height="25" layout="topleft" tool_tip="Choose which Bento fingers move in Finger Wiggle" />
+    <button name="play" left="0" top="91" width="89" height="27" layout="topleft" label="Play" tool_tip="Play or pause the selected motion" />
+    <button name="restart" left="96" top="91" width="92" height="27" layout="topleft" label="Restart" tool_tip="Pause and return to the first frame" />
+    <check_box name="loop" left="0" top="125" width="188" height="22" layout="topleft" label="Loop playback" initial_value="true" tool_tip="Repeat the motion until paused" />
+    <slider name="timeline" left="0" top="155" width="188" height="23" layout="topleft" label="Frame" label_width="47" min_val="0" max_val="1" increment=".001" tool_tip="Pause and scrub to a point in the motion" />
+    <slider name="speed" left="0" top="184" width="188" height="23" layout="topleft" label="Speed" label_width="47" min_val=".25" max_val="2" increment=".25" initial_value="1" show_text="true" tool_tip="Set playback speed from one quarter to twice normal" />
+    <button name="previous_frame" left="0" top="215" width="89" height="25" layout="topleft" label="Prev frame" tool_tip="Step backward by one frame at 30 frames per second" />
+    <button name="next_frame" left="96" top="215" width="92" height="25" layout="topleft" label="Next frame" tool_tip="Step forward by one frame at 30 frames per second" />
+    <text name="checks_label" left="0" top="257" width="188" height="22" layout="topleft" font="SansSerifBold" text_color="AurexaText">Mesh checks</text>
+    <text name="checks" left="0" top="284" width="188" height="65" layout="topleft" text_color="AurexaMuted" word_wrap="true">Load a GLB to check its geometry and weights.</text>
+  </panel>
+  <text name="status" left="12" top="661" width="920" height="34" layout="topleft" word_wrap="true" text_color="AurexaMuted">Drop a local GLB, or play a motion on the skeleton.</text>
+</panel>

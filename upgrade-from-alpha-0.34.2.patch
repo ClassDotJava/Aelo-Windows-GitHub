@@ -1,0 +1,615 @@
+diff --git a/indra/newview/app_settings/settings.xml b/indra/newview/app_settings/settings.xml
+index 81e4466..874f379 100644
+--- a/indra/newview/app_settings/settings.xml
++++ b/indra/newview/app_settings/settings.xml
+@@ -2,6 +2,8 @@
+ <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+   xsi:noNamespaceSchemaLocation="llsd.xsd">
+ <map>
++<key>AurexaCreatorPhotoGuides</key><map><key>Comment</key><string>Temporary rule-of-thirds UI guides. Disable Include UI when exporting photos without guides.</string><key>Persist</key><integer>0</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
++
+   <key>AurexaCameraSmooth</key><map><key>Comment</key><string>Enable independent cinematic pan, orbit and zoom smoothing in third person.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+   <key>AurexaCameraSmoothTime</key><map><key>Comment</key><string>Camera movement half-life in seconds; zero is immediate.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.15</real></map>
+   <key>AurexaTrackingResponse</key><map><key>Comment</key><string>Bone/object tracking spring response time in seconds; zero is immediate.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.25</real></map>
+diff --git a/indra/newview/app_settings/settings_per_account.xml b/indra/newview/app_settings/settings_per_account.xml
+index cfd12d6..e9ffbf2 100644
+--- a/indra/newview/app_settings/settings_per_account.xml
++++ b/indra/newview/app_settings/settings_per_account.xml
+@@ -1,5 +1,7 @@
+ <llsd>
+     <map>
++<key>AurexaCreatorData</key><map><key>Comment</key><string>Creator collections, named camera bookmarks and workspace layouts for this account.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map /></map>
++
+ <key>AurexaRadialCommands</key><map><key>Comment</key><string>Ordered wheel tools, independent of edge docks and shared by all themes for this account.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array><string>inventory</string><string>appearance</string><string>aurexa_ao</string><string>chat</string><string>aurexa_nearby</string><string>view</string><string>aurexa_environment</string><string>aurexa_theme</string></array></map>
+ 
+ <key>AurexaDashboardLayoutApplied</key><map><key>Comment</key><string>Migrate an unmodified prior toolbar arrangement once; keep customized commands.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+diff --git a/indra/newview/installers/windows/aurexa_release.txt b/indra/newview/installers/windows/aurexa_release.txt
+index 48789d5..56736c9 100644
+--- a/indra/newview/installers/windows/aurexa_release.txt
++++ b/indra/newview/installers/windows/aurexa_release.txt
+@@ -1,3 +1,4 @@
++Aurexa 0.35 - Creator Workspace: layouts, camera bookmarks, collections, rename and alignment previews, audits and native creator-tool integration.
+ Aurexa 0.34.2: sparkle diagnostic views and runtime status logging.
+ Aurexa 0.34.1: register sparkle texture through the native sampler binding.
+ Aurexa 0.34: compact diamond glints, adjustable color fire, and matte dock backgrounds.
+diff --git a/indra/newview/llaurexacreatorpolicy.h b/indra/newview/llaurexacreatorpolicy.h
+new file mode 100644
+index 0000000..c44377c
+--- /dev/null
++++ b/indra/newview/llaurexacreatorpolicy.h
+@@ -0,0 +1,33 @@
++/** Aurexa creator input policies. SPDX-License-Identifier: LGPL-2.1-only */
++#pragma once
++#include <string>
++#include <cmath>
++#include <vector>
++namespace AurexaCreatorPolicy {
++// Expand template tokens only; token-looking text in existing names is literal.
++inline std::string rename(const std::string& pattern,const std::string& original,int number)
++{
++ std::string result;
++ for(size_t i=0;i<pattern.size();) {
++    if(pattern.compare(i,6,"{name}")==0){result+=original;i+=6;}
++    else if(pattern.compare(i,3,"{n}")==0){result+=std::to_string(number);i+=3;}
++    else result+=pattern[i++];
++ }
++ return result;
++}
++inline std::vector<float> aligned(const std::vector<float>& sorted, bool spacing) {
++ if(sorted.size()<2)return sorted;
++ float mean=0.f;for(float value:sorted)mean+=value/static_cast<float>(sorted.size());
++ std::vector<float> result(sorted.size(),mean);
++ if(spacing) for(size_t i=0;i<result.size();++i)result[i]=sorted.front()+(sorted.back()-sorted.front())*static_cast<float>(i)/static_cast<float>(result.size()-1);
++ return result;
++}
++inline bool validName(const std::string& name) {
++ if(name.empty()||name.size()>63)return false;
++ for(unsigned char c:name)if(c<32||c==127)return false;
++ return name.find_first_not_of(' ')!=std::string::npos;
++}
++inline bool validCamera(double distance,double fov) {
++ return std::isfinite(distance)&&distance<=256.0&&distance>=0.0&&std::isfinite(fov)&&fov>0.01&&fov<3.14;
++}
++}
+diff --git a/indra/newview/llaurexaworkspace.cpp b/indra/newview/llaurexaworkspace.cpp
+index 65a0f92..d6e59c8 100644
+--- a/indra/newview/llaurexaworkspace.cpp
++++ b/indra/newview/llaurexaworkspace.cpp
+@@ -320,7 +320,7 @@ void LLFloaterAurexaEnvironment::useSharedLighting()
+ bool LLFloaterAurexaHome::postBuild()
+ {
+     mAuthoredRect = getRect();
+-    for (const char* name : {"background", "brand", "workspace_caption", "open_collection", "open_outfits", "open_ao", "open_chat", "open_people", "open_map", "open_theme", "open_settings", "brand_footer", "collection_search", "search_go", "resident_name", "greeting", "intro", "location_card", "balance_card", "session_card", "location_label", "region_name", "balance_label", "balance_value", "world_label", "return_world", "collection_card", "collection_kicker", "collection_title", "collection_hint", "quick_collection", "quick_outfits", "world_card", "world_heading", "world_hint", "quick_sky", "quick_nearby", "social_card", "social_heading", "quick_chat", "quick_ao", "quick_graphics"})
++    for (const char* name : {"background", "brand", "workspace_caption", "open_creator", "open_collection", "open_outfits", "open_ao", "open_chat", "open_people", "open_map", "open_theme", "open_settings", "brand_footer", "collection_search", "search_go", "resident_name", "greeting", "intro", "location_card", "balance_card", "session_card", "location_label", "region_name", "balance_label", "balance_value", "world_label", "return_world", "collection_card", "collection_kicker", "collection_title", "collection_hint", "quick_collection", "quick_outfits", "world_card", "world_heading", "world_hint", "quick_sky", "quick_nearby", "social_card", "social_heading", "quick_chat", "quick_ao", "quick_graphics"})
+     {
+         auto* control = getChild<LLView>(name);
+         mAuthoredControls[name] = {control->getRect(), control->getVisible()};
+@@ -329,7 +329,7 @@ bool LLFloaterAurexaHome::postBuild()
+          {"open_outfits", "appearance"}, {"open_ao", "aurexa_ao"},
+          {"open_chat", "im_container"}, {"open_people", "people"},
+          {"open_map", "world_map"}, {"open_theme", "aurexa_theme"},
+-         {"open_settings", "preferences"}, {"quick_nearby", "aurexa_nearby"},
++         {"open_settings", "preferences"}, {"open_creator", "aurexa_creator"}, {"quick_nearby", "aurexa_nearby"},
+          {"quick_sky", "aurexa_environment"}, {"quick_collection", "aurexa_inventory"},
+          {"quick_outfits", "appearance"}, {"quick_ao", "aurexa_ao"},
+          {"quick_chat", "im_container"}, {"quick_graphics", "aurexa_graphics"}})
+@@ -539,3 +539,318 @@ bool LLFloaterAurexaSparkles::postBuild()
+     getChild<LLButton>("done")->setClickedCallback([this](LLUICtrl*, const LLSD&) { gSavedSettings.setS32("AurexaSparkleDebug", 0); closeFloater(); });
+     return true;
+ }
++
++// Creator workbench: reuse permission-aware viewer tools for world edits.
++#include "llfloateraurexa.h"
++#include "llaurexacreatorpolicy.h"
++#include "llinventorypanel.h"
++#include "llinventorybridge.h"
++#include "llfolderviewmodelinventory.h"
++#include "llfolderviewitem.h"
++#include "llscrolllistctrl.h"
++#include "llscrolllistitem.h"
++#include "lltexteditor.h"
++#include "llselectmgr.h"
++#include "llviewerobject.h"
++#include "llviewerobjectlist.h"
++#include "llmanip.h"
++#include "llviewertexture.h"
++#include "llfloatertools.h"
++#include "llmaterialeditor.h"
++#include "llagentcamera.h"
++#include "llviewercamera.h"
++#include "llsdutil_math.h"
++#include "llviewerwindow.h"
++#include <sstream>
++#include <set>
++
++namespace {
++struct CreatorPage { const char* title; const char* help; std::array<const char*,4> actions; };
++const CreatorPage creatorPages[] = {
++ {"Creator Workspace", "Choose a workspace preset below. Save captures positions of the supported open tools; Restore previous reverses the most recent layout change.", {"Apply layout", "Save layout", "Restore previous", "Open collection"}},
++ {"Material Studio", "Select an editable object or faces in the world. Surface controls edit textures, tint, repeats and transparency. PBR editor opens the native permission-aware material editor.", {"Surface controls", "PBR editor", "Lighting presets", "Inspect selection"}},
++ {"Precision Build", "Select objects in the world. Use numeric transforms or preview centre alignment / even spacing below. Batch alignment supports editable, movable whole objects in one region; attachments and individual linked parts are excluded.", {"Transform controls", "Grid options", "Preview alignment", "Apply alignment"}},
++ {"Outfit Workshop", "Use Wearing to inspect attachments and clothing layers, add or remove items, and save outfits. Collection retains its existing Add to outfit and drag-and-drop behavior.", {"Outfits & wearing", "Open collection", "Animation override", "Capture inventory"}},
++ {"Product Photo Studio", "Set a camera bookmark, choose lighting, then open Snapshot to select resolution and save a photo. Camera bookmarks are location-specific. This does not create a backdrop object.", {"Snapshot", "Lighting presets", "Camera controls", "Graphics & exposure"}},
++ {"Pose & Camera Studio", "Name a bookmark below. Save records camera position, focus and field of view. Recall works within 256 metres of its focus; motion and bone/object tracking remain in Camera motion.", {"Save camera", "Recall camera", "Delete camera", "Motion & tracking"}},
++ {"Packaging Assistant", "Select a product folder or items in Aurexa Collection, then Capture inventory. Audit checks direct folder contents only. Missing instructions, landmark and image are suggestions, not mandatory requirements.", {"Capture inventory", "Audit package", "Open selected", "Open collection"}},
++ {"Permission Inspector", "Capture inventory to inspect current and next-owner permissions. An object's internal contents may further restrict it. These checks never change permissions or certify a product for sale.", {"Capture inventory", "Audit permissions", "Inspect world", "Open selected"}},
++ {"Batch Rename", "Capture up to 100 inventory items. Pattern supports {name} and {n}, for example Aurexa Ring - {n}. Preview locks the target IDs and old names; Apply rechecks eligibility and skips anything changed meanwhile.", {"Capture inventory", "Preview names", "Apply preview", "Open collection"}},
++ {"Inventory Collections", "Local named collections keep original folders intact. Capture items, enter a collection name and Add. Select a collection to load it; select a row then Remove to remove only that reference.", {"Capture inventory", "Add to collection", "Remove selected", "Open selected"}},
++ {"Performance Inspector", "Select world objects and Inspect. Counts cover selected objects only, at their currently loaded detail level. Texture dimensions cover resident base-color textures, not every PBR map or download size.", {"Inspect world", "Graphics options", "Surface controls", "Open collection"}},
++ {"Upload Preflight", "Use the upload buttons below to open native file selection and preview. Review dimensions, mesh LODs, physics, permissions and the quoted cost there before uploading. Opening this page does not upload or charge anything.", {"", "", "", ""}},
++ {"Product Workbench", "Keep your product selection together: capture its inventory, audit the package, inspect the rezzed object and take a product photo. Use a named collection to retain the project between sessions.", {"Capture inventory", "Audit package", "Inspect world", "Snapshot"}},
++ {"Material & Lighting Bench", "Compare a rezzed or attached product under daylight, golden hour, night or your saved studio skies using Lighting presets. Exposure and camera bookmarks help make comparisons consistent.", {"Lighting presets", "Graphics & exposure", "PBR editor", "Camera bookmarks"}}
++};
++const char* creatorWindows[] = {"aurexa_inventory", "appearance", "build", "camera", "snapshot", "aurexa_environment", "aurexa_camera_motion", "aurexa_graphics"};
++std::string permissionText(U32 mask) {
++ return std::string(mask & PERM_COPY ? "Copy " : "No-copy ") + (mask & PERM_MODIFY ? "Modify " : "No-modify ") + (mask & PERM_TRANSFER ? "Transfer" : "No-transfer");
++}
++void creatorBuild(LLFloaterTools::EInfoPanel panel) {
++ if (auto* f=LLFloaterReg::showTypedInstance<LLFloaterTools>("build")) { f->setTool(LLSD("Edit")); f->showPanel(panel); }
++}
++LLSD creatorData() { return gSavedPerAccountSettings.getLLSD("AurexaCreatorData"); }
++std::string creatorName(LLFloater* f) {
++ std::string name=f->getChild<LLLineEditor>("project_name")->getText(); LLStringUtil::trim(name); return name;
++}
++}
++
++bool LLFloaterAurexaCreator::postBuild()
++{
++ for (S32 i=0;i<14;++i) getChild<LLButton>("page_"+std::to_string(i))->setClickedCallback([this,i](LLUICtrl*,const LLSD&){page(i);});
++ for (S32 i=0;i<4;++i) getChild<LLButton>("action_"+std::to_string(i))->setClickedCallback([this,i](LLUICtrl*,const LLSD&){action(i);});
++ getChild<LLScrollListCtrl>("items")->setDoubleClickCallback([this](){openItem();});
++ getChild<LLComboBox>("alignment")->setCommitCallback([this](LLUICtrl*,const LLSD&){mAlignment=LLSD();getChild<LLButton>("action_3")->setEnabled(false);});
++ getChild<LLComboBox>("saved_names")->setCommitCallback([this](LLUICtrl* c,const LLSD&){
++    getChild<LLLineEditor>("project_name")->setText(c->getValue().asString());
++    if(mPage==9) collection(3);
++ });
++ getChild<LLLineEditor>("pattern")->setKeystrokeCallback([this](LLLineEditor*,void*) {mRename.clear();getChild<LLButton>("action_2")->setEnabled(false);},nullptr);
++ page(0); return true;
++}
++void LLFloaterAurexaCreator::onOpen(const LLSD& key)
++{
++ LLFloater::onOpen(key);
++ if(mAccount!=gAgent.getID()) {mItems.clear();mRename.clear();mLayoutBefore=LLSD();mAccount=gAgent.getID();listItems(mItems);}
++ if(gFloaterView) gFloaterView->adjustToFitScreen(this,false);
++ page(mPage);
++}
++void LLFloaterAurexaCreator::report(const std::string& text) { getChild<LLTextEditor>("report")->setText(text); }
++void LLFloaterAurexaCreator::page(S32 index)
++{
++ mPage=llclamp(index,0,13); const auto& p=creatorPages[mPage];
++ getChild<LLTextBox>("heading")->setText(std::string(p.title));
++ getChild<LLTextBox>("help")->setText(std::string(p.help));
++ for(S32 i=0;i<14;++i)getChild<LLButton>("page_"+std::to_string(i))->setToggleState(i==mPage);
++ for(S32 i=0;i<4;++i) { auto* b=getChild<LLButton>("action_"+std::to_string(i));b->setLabel(p.actions[i]);b->setToolTip(std::string(p.actions[i]));b->setVisible(mPage!=11);b->setEnabled(true); }
++ getChild<LLButton>("action_2")->setEnabled(mPage!=8 || !mRename.empty());
++ getChild<LLButton>("action_3")->setEnabled(mPage!=2 || mAlignment.isArray());
++ getChild<LLView>("alignment")->setVisible(mPage==2);
++ getChild<LLView>("photo_guides")->setVisible(mPage==4);
++ for(const char* n:{"upload_image","upload_model","upload_sound","upload_animation"})getChild<LLView>(n)->setVisible(mPage==11);
++ const bool named=mPage==0||mPage==5||mPage==9;
++ for(const char* n:{"project_name","name_label","saved_names"})getChild<LLView>(n)->setVisible(named);
++ getChild<LLView>("pattern")->setVisible(mPage==8);getChild<LLView>("pattern_label")->setVisible(mPage==8);
++ auto* names=getChild<LLComboBox>("saved_names");names->removeall();
++ if(named) {
++    const LLSD data=creatorData()[mPage==0?"layouts":mPage==5?"cameras":"collections"];
++    for(auto i=data.beginMap();i!=data.endMap();++i)names->add(i->first,LLSD(i->first));
++    if(mPage==0) for(const char* n:{"Building","Outfits","Photography"})if(!data.has(n))names->add(n,LLSD(n));
++ }
++ report("Ready. Inventory and world selections are captured only when you request them.");
++}
++void LLFloaterAurexaCreator::listItems(const std::vector<LLUUID>& ids)
++{
++ auto* list=getChild<LLScrollListCtrl>("items");list->deleteAllItems();
++ for(const auto& id:ids) {
++    auto* obj=gInventory.getObject(id);LLSD row;row["value"]=id;
++    row["columns"][0]["column"]="name";row["columns"][0]["value"]=obj?obj->getName():"Unavailable inventory reference";
++    row["columns"][1]["column"]="detail";row["columns"][1]["value"]=gInventory.getCategory(id)?"Folder":gInventory.getItem(id)?LLAssetType::lookupHumanReadable(gInventory.getItem(id)->getActualType()):"Missing";
++    list->addElement(row);
++ }
++}
++void LLFloaterAurexaCreator::captureInventory()
++{
++ mItems.clear();mRename.clear();
++ if(auto* f=LLFloaterReg::findTypedInstance<LLFloaterAurexa>("aurexa_inventory")) if(f->getVisible()) mItems=f->creatorSelection();
++ if(mItems.empty()) if(auto* panel=LLInventoryPanel::getActiveInventoryPanel(false)) {
++    for(auto* row:panel->getSelectedItems()) if(auto* model=dynamic_cast<LLFolderViewModelItemInventory*>(row->getViewModelItem()))mItems.push_back(model->getUUID());
++ }
++ if(mItems.size()>100) {mItems.clear();report("Select no more than 100 items or folders at a time. Nothing captured.");return;}
++ listItems(mItems);getChild<LLButton>("action_2")->setEnabled(mPage!=8);
++ report(mItems.empty()?"Select items or a product folder in Aurexa Collection first, then Capture inventory.":std::to_string(mItems.size())+" inventory references captured. Existing folders are unchanged.");
++}
++void LLFloaterAurexaCreator::openItem()
++{
++ auto* row=getChild<LLScrollListCtrl>("items")->getFirstSelected();if(!row){report("Select a row first.");return;}
++ const LLUUID id=row->getUUID();
++ if(gInventory.getCategory(id)) {LLSD key;key["folder"]=id;LLFloaterReg::showInstance("aurexa_inventory",key);}
++ else if(auto* item=gInventory.getItem(id)) {
++    LLSD key;key["search"]=item->getName();LLFloaterReg::showInstance("aurexa_inventory",key);
++ } else report("This inventory reference is unavailable. It may have been deleted or not fetched yet.");
++}
++void LLFloaterAurexaCreator::inspectInventory(bool packaging)
++{
++ if(mItems.empty()){report("Capture inventory first.");return;}
++ std::set<LLUUID> ids; std::ostringstream out; bool incomplete=false;
++ for(const auto& id:mItems) {
++    if(gInventory.getCategory(id)) {
++        if(!gInventory.isCategoryComplete(id)){incomplete=true;LLInventoryModelBackgroundFetch::instance().start(id,false);}
++        LLInventoryModel::cat_array_t* cats=nullptr;LLInventoryModel::item_array_t* items=nullptr;
++        gInventory.getDirectDescendentsOf(id,cats,items);
++        if(cats && !cats->empty())out<<"Subfolders excluded from this audit: "<<cats->size()<<"\n";
++        if(items)for(auto& item:*items)ids.insert(item->getUUID());
++    } else ids.insert(id);
++ }
++ if(ids.size()>500){report("This audit is limited to 500 direct items. Select a smaller product folder.");return;}
++ S32 products=0,notes=0,landmarks=0,images=0,links=0;std::set<U32> masks;
++ for(const auto& id:ids) {
++    auto* item=gInventory.getItem(id);if(!item||!item->isFinished()){incomplete=true;continue;}
++    if(item->getIsLinkType()){++links;out<<item->getName()<<": link reference; target permissions not audited\n";continue;}
++    const auto type=item->getActualType();
++    products+=type==LLAssetType::AT_OBJECT||type==LLAssetType::AT_CLOTHING||type==LLAssetType::AT_BODYPART;
++    notes+=type==LLAssetType::AT_NOTECARD;landmarks+=type==LLAssetType::AT_LANDMARK;
++    images+=type==LLAssetType::AT_TEXTURE;
++    const auto& perms=item->getPermissions();masks.insert(perms.getMaskNextOwner() & (PERM_COPY|PERM_MODIFY|PERM_TRANSFER));
++    out<<item->getName()<<"\n  Current: "<<permissionText(perms.getMaskOwner())<<"\n  Next owner: "<<permissionText(perms.getMaskNextOwner())<<"\n";
++    if(!(perms.getMaskOwner()&PERM_TRANSFER))out<<"  Cannot transfer this item with current owner permissions.\n";
++ }
++ std::ostringstream summary;
++ if(incomplete)summary<<"INCOMPLETE: fetching inventory. Run the audit again after it loads.\n\n";
++ summary<<ids.size()<<" direct items reviewed. "<<links<<" link references.\n";
++ if(masks.size()>1)summary<<"Mixed next-owner permission settings: review whether this is intentional.\n";
++ if(packaging) summary<<"Product items: "<<products<<" | Notecards: "<<notes<<" | Landmarks: "<<landmarks<<" | Images: "<<images<<"\n"
++    <<(!products?"No object or wearable found; check your product type.\n":"")<<(!notes?"Consider adding instructions.\n":"")<<(!landmarks?"Optional: include a store landmark.\n":"")<<(!images?"Optional: include a preview image.\n":"");
++ summary<<"Object contents can impose additional restrictions. No permissions were changed.\n\n"<<out.str();report(summary.str());
++}
++void LLFloaterAurexaCreator::inspectWorld()
++{
++ auto selection=LLSelectMgr::getInstance()->getSelection();std::ostringstream out;U64 triangles=0,pixels=0;S32 count=0,unknown=0;std::set<LLUUID> textures;
++ for(auto it=selection->begin();it!=selection->end();++it) {
++    auto* node=*it;auto* obj=node->getObject();if(!obj)continue;
++    if(++count>500){report("Select no more than 500 world objects for inspection.");return;}
++    const U32 tris=obj->getTriangleCount();triangles+=tris;
++    out<<(node->mValid?node->mName:std::string("Object details pending"))<<": "<<tris<<" loaded triangles, "<<S32(obj->getNumTEs())<<" faces\n";
++    if(node->mValid&&node->mPermissions)out<<"  Next owner: "<<permissionText(node->mPermissions->getMaskNextOwner())<<"\n";
++    for(S32 face=0;face<obj->getNumTEs();++face) if(auto* tex=obj->getTEImage(static_cast<U8>(face))) if(textures.insert(tex->getID()).second) {
++        const S32 w=tex->getFullWidth(),h=tex->getFullHeight();
++        if(w<=0||h<=0)++unknown;else {pixels+=static_cast<U64>(w)*static_cast<U64>(h);if(w>=2048||h>=2048)out<<"  Large base texture: "<<w<<" x "<<h<<" (check whether this resolution is needed).\n";}
++    }
++ }
++ std::ostringstream summary;summary<<count<<" selected objects | "<<triangles<<" currently loaded triangles\n"<<textures.size()<<" unique base textures | "<<pixels<<" full-resolution pixels | "<<unknown<<" dimensions unavailable\nNot a land-impact calculation; linked children are included only if selected.\n\n"<<out.str();report(count?summary.str():"Select a rezzed or attached object in the world first.");
++}
++void LLFloaterAurexaCreator::previewNames()
++{
++ mRename.clear();std::string pattern=getChild<LLLineEditor>("pattern")->getText();LLStringUtil::trim(pattern);
++ auto* panel=LLInventoryPanel::getActiveInventoryPanel(false);
++ if(!panel){LLFloaterReg::showInstance("inventory");report("Open the folder inventory, then Preview names again. Its permission-aware rename bridge is required.");return;}
++ if(mItems.empty()){report("Capture items first.");return;}
++ if(pattern.empty()){report("Enter a rename pattern first.");return;}
++ std::ostringstream out;S32 n=0;
++ for(const auto& id:mItems) {
++    auto* item=gInventory.getItem(id);if(!item||item->getIsLinkType()||!gInventory.isObjectDescendentOf(id,gInventory.getRootFolderID())){out<<"Skipped folder, link or non-owned inventory reference.\n";continue;}
++    LLItemBridge bridge(panel,panel->getRootFolder(),id);if(!bridge.isItemRenameable()){out<<"Skipped: "<<item->getName()<<" (not renameable).\n";continue;}
++    std::string after=AurexaCreatorPolicy::rename(pattern,item->getName(),++n);
++    if(!AurexaCreatorPolicy::validName(after)){out<<"Skipped: generated name exceeds 63 UTF-8 bytes or is empty.\n";continue;}
++    if(after==item->getName())continue;
++    mRename.push_back({id,item->getName(),after});out<<item->getName()<<"  ->  "<<after<<"\n";
++ }
++ report("PREVIEW ONLY - "+std::to_string(mRename.size())+" renames. Click Apply preview to request these changes.\n\n"+out.str());getChild<LLButton>("action_2")->setEnabled(!mRename.empty());
++}
++void LLFloaterAurexaCreator::applyNames()
++{
++ auto* panel=LLInventoryPanel::getActiveInventoryPanel(false);if(!panel){report("Open folder inventory and preview again.");return;}
++ S32 sent=0,skipped=0;
++ for(const auto& entry:mRename){auto* item=gInventory.getItem(entry.id);LLItemBridge bridge(panel,panel->getRootFolder(),entry.id);
++    if(!item||item->getName()!=entry.before||item->getIsLinkType()||!bridge.isItemRenameable()){++skipped;continue;}
++    bridge.renameItem(entry.after);++sent;
++ }
++ mRename.clear();getChild<LLButton>("action_2")->setEnabled(false);report(std::to_string(sent)+" rename requests sent; "+std::to_string(skipped)+" skipped because they changed or are no longer eligible. Server completion is asynchronous; check inventory before distributing.");
++}
++void LLFloaterAurexaCreator::collection(S32 operation)
++{
++ const std::string name=creatorName(this);if(name.empty()){report("Enter a collection name or select a saved collection.");return;}
++ LLSD data=creatorData();LLSD& collections=data["collections"];LLSD& entries=collections[name];
++ std::set<LLUUID> ids;for(auto i=entries.beginArray();i!=entries.endArray();++i)ids.insert(i->asUUID());
++ if(operation==1){if(mItems.empty()){report("Capture inventory first.");return;}ids.insert(mItems.begin(),mItems.end());}
++ if(operation==2){auto* row=getChild<LLScrollListCtrl>("items")->getFirstSelected();if(!row){report("Select a collection row to remove.");return;}ids.erase(row->getUUID());}
++ if(ids.size()>500||collections.size()>100){report("Limit: 100 collections with up to 500 references each.");return;}
++ if(operation!=3){entries=LLSD::emptyArray();for(const auto& id:ids)entries.append(id);gSavedPerAccountSettings.setLLSD("AurexaCreatorData",data);}
++ mItems.assign(ids.begin(),ids.end());listItems(mItems);page(9);report(std::to_string(ids.size())+" references in "+name+". Original inventory unchanged. Names such as Work in progress or Ready to sell can be used as project tags.");
++}
++void LLFloaterAurexaCreator::camera(S32 operation)
++{
++ const std::string name=creatorName(this);if(name.empty()){report("Name the camera bookmark first.");return;}
++ LLSD data=creatorData();auto& cameras=data["cameras"];
++ if(operation==0){if(cameras.size()>=100&&!cameras.has(name)){report("Limit: 100 camera bookmarks.");return;}auto& c=cameras[name];c["position"]=ll_sd_from_vector3d(gAgentCamera.getCameraPositionGlobal());c["focus"]=ll_sd_from_vector3d(gAgentCamera.getFocusGlobal());c["fov"]=LLViewerCamera::getInstance()->getView();c["roll"]=gAgentCamera.getAurexaRoll();}
++ if(operation==1){if(gAgentCamera.cameraMouselook() || gAgentCamera.isAurexaTracking()){report("Leave mouselook and stop camera tracking before recalling a fixed bookmark.");return;}if(!cameras.has(name)){report("No saved camera with that name.");return;}const auto& c=cameras[name];const LLVector3d focus=ll_vector3d_from_sd(c["focus"]);
++    if(!AurexaCreatorPolicy::validCamera((focus-gAgent.getPositionGlobal()).length(),c["fov"].asReal()) || !ll_vector3d_from_sd(c["position"]).isFinite()){report("Return within 256 metres of this bookmark before recalling it.");return;}
++    gAgentCamera.setFocusOnAvatar(false,false);
++    gAgentCamera.setAurexaRoll(static_cast<F32>(c["roll"].asReal()));
++    gAgentCamera.setCameraPosAndFocusGlobal(ll_vector3d_from_sd(c["position"]),focus,LLUUID::null);LLViewerCamera::getInstance()->setView(F32(c["fov"].asReal()));
++ }
++ if(operation==2)cameras.erase(name);
++ gSavedPerAccountSettings.setLLSD("AurexaCreatorData",data);page(5);report(operation==0?"Camera bookmark saved.":operation==1?"Camera recalled. Active tracking may move the camera again; disable tracking for a fixed product shot.":"Camera bookmark deleted.");
++}
++void LLFloaterAurexaCreator::layout(S32 operation)
++{
++ auto capture=[](){LLSD result=LLSD::emptyMap();for(const char* n:creatorWindows)if(auto* f=LLFloaterReg::findInstance(n)){const auto rect=f->getRect();result[n]["left"]=rect.mLeft;result[n]["bottom"]=rect.mBottom;result[n]["visible"]=f->getVisible();}return result;};
++ auto apply=[](const LLSD& positions){for(auto i=positions.beginMap();i!=positions.endMap();++i){auto* f=LLFloaterReg::findInstance(i->first);if(i->second["visible"].asBoolean())f=LLFloaterReg::showInstance(i->first);if(!f)continue;if(!i->second["visible"].asBoolean()){f->closeFloater();continue;}f->setOrigin(i->second["left"].asInteger(),i->second["bottom"].asInteger());if(gFloaterView)gFloaterView->adjustToFitScreen(f,false);}};
++ if(operation==2){if(mLayoutBefore.isUndefined()){report("No previous layout captured this session.");return;}apply(mLayoutBefore);mLayoutBefore=LLSD();report("Previous supported tool positions restored.");return;}
++ const std::string name=creatorName(this);if(name.empty()){report("Choose Building, Outfits or Photography, or enter a saved layout name.");return;}
++ LLSD data=creatorData();auto& layouts=data["layouts"];
++ if(operation==1){if(layouts.size()>=30&&!layouts.has(name)){report("Limit: 30 layouts.");return;}layouts[name]=capture();gSavedPerAccountSettings.setLLSD("AurexaCreatorData",data);page(0);report("Open-tool positions saved as "+name+".");return;}
++ LLSD positions=layouts[name];
++ if(positions.isUndefined()) {
++    std::vector<std::string> windows;
++    if(name=="Building")windows={"build","aurexa_inventory"};else if(name=="Outfits")windows={"appearance","aurexa_inventory"};else if(name=="Photography")windows={"camera","aurexa_environment","snapshot"};else{report("No layout saved with that name.");return;}
++    const S32 width=gFloaterView?gFloaterView->getRect().getWidth():1280;
++    const S32 height=gFloaterView?gFloaterView->getRect().getHeight():720;
++    for(size_t i=0;i<windows.size();++i){auto* f=LLFloaterReg::getInstance(windows[i]);if(!f)continue;positions[windows[i]]["left"]=i==1?llmax(16,width-f->getRect().getWidth()-16):16;positions[windows[i]]["bottom"]=name=="Photography"&&i==0?80:llmax(80,height-f->getRect().getHeight()-32);positions[windows[i]]["visible"]=true;}
++ }
++ mLayoutBefore=capture();for(auto i=positions.beginMap();i!=positions.endMap();++i)if(!mLayoutBefore.has(i->first))mLayoutBefore[i->first]["visible"]=false;
++ apply(positions);report("Layout applied. Existing tools remain available. Save after arranging them to your preference.");
++}
++void LLFloaterAurexaCreator::action(S32 n)
++{
++ if(mAccount!=gAgent.getID()){mItems.clear();mRename.clear();mAlignment=LLSD();mLayoutBefore=LLSD();mAccount=gAgent.getID();listItems(mItems);}
++ if(!gAgent.getRegion()||gAgent.getID().isNull()){report("Log in and wait for the region to load first.");return;}
++ auto show=[](const char* name){LLFloaterReg::showInstance(name);};
++ auto material=[this](){if(LLMaterialEditor::canModifyObjectsMaterial())LLMaterialEditor::loadLive();else report("Select editable object faces with supported material permissions first.");};
++ switch(mPage){
++ case 0:if(n<3)layout(n);else show("aurexa_inventory");break;
++ case 1:if(n==0)creatorBuild(LLFloaterTools::PANEL_FACE);else if(n==1)material();else if(n==2)show("aurexa_environment");else inspectWorld();break;
++ case 2:if(n==0)creatorBuild(LLFloaterTools::PANEL_OBJECT);else if(n==1)show("build_options");else alignObjects(n==3);break;
++ case 3:if(n==0)show("appearance");else if(n==1)show("aurexa_inventory");else if(n==2)show("aurexa_ao");else captureInventory();break;
++ case 4:show(n==0?"snapshot":n==1?"aurexa_environment":n==2?"camera":"aurexa_graphics");break;
++ case 5:if(n<3)camera(n);else show("aurexa_camera_motion");break;
++ case 6:if(n==0)captureInventory();else if(n==1)inspectInventory(true);else if(n==2)openItem();else show("aurexa_inventory");break;
++ case 7:if(n==0)captureInventory();else if(n==1)inspectInventory(false);else if(n==2)inspectWorld();else openItem();break;
++ case 8:if(n==0)captureInventory();else if(n==1)previewNames();else if(n==2)applyNames();else show("aurexa_inventory");break;
++ case 9:if(n==0)captureInventory();else if(n<3)collection(n);else openItem();break;
++ case 10:if(n==0)inspectWorld();else if(n==1)show("aurexa_graphics");else if(n==2)creatorBuild(LLFloaterTools::PANEL_FACE);else show("aurexa_inventory");break;
++ case 12:if(n==0)captureInventory();else if(n==1)inspectInventory(true);else if(n==2)inspectWorld();else show("snapshot");break;
++ case 13:if(n==0)show("aurexa_environment");else if(n==1)show("aurexa_graphics");else if(n==2)material();else page(5);break;
++ default:break;
++ }
++}
++
++void LLFloaterAurexaCreator::alignObjects(bool apply)
++{
++ auto* mgr=LLSelectMgr::getInstance();auto selection=mgr->getSelection();
++ if(gSavedSettings.getBOOL("EditLinkedParts") || mgr->getTEMode()){report("Turn off Edit linked parts and face-selection mode before aligning whole objects.");return;}
++ std::vector<LLViewerObject*> objects;
++ LLViewerRegion* region=nullptr;
++ for(auto it=selection->root_begin();it!=selection->root_end();++it) {
++    auto* node=*it;auto* object=node->getObject();
++    if(!object || !node->mValid || node->mIndividualSelection || object->isAttachment() ||
++       object->getRootEdit()!=object || !object->permMove() || !object->permModify() ||
++       !mgr->selectGetRootsNonPermanentEnforced() || (region && region!=object->getRegion())) {
++        mAlignment=LLSD();getChild<LLButton>("action_3")->setEnabled(false);report("Select complete, editable and movable objects in one region. Locked, permanent, attached or individual linked parts cannot be batch-aligned.");return;
++    }
++    region=object->getRegion();objects.push_back(object);
++ }
++ if(objects.size()<2 || objects.size()>100){report("Select between 2 and 100 whole objects.");return;}
++ if(!apply) {
++    const S32 mode=llclamp(getChild<LLComboBox>("alignment")->getValue().asInteger(),0,5);const S32 axis=mode%3;
++    std::sort(objects.begin(),objects.end(),[axis](LLViewerObject* a,LLViewerObject* b){const F32 x=a->getPositionEdit().mV[axis],y=b->getPositionEdit().mV[axis];return x==y?a->getID()<b->getID():x<y;});
++    std::vector<float> coordinates;for(auto* object:objects)coordinates.push_back(object->getPositionEdit().mV[axis]);
++    const auto aligned=AurexaCreatorPolicy::aligned(coordinates,mode>=3);
++    mAlignment=LLSD::emptyArray();std::ostringstream out;
++    for(size_t i=0;i<objects.size();++i){auto* object=objects[i];const LLVector3 before=object->getPositionEdit();LLVector3 after=before;
++        after.mV[axis]=aligned[i];
++        LLSD entry;entry["id"]=object->getID();entry["region"]=object->getRegion()->getRegionID();entry["before"]=ll_sd_from_vector3(before);entry["after"]=ll_sd_from_vector3(after);mAlignment.append(entry);
++        out<<object->getID()<<": "<<before.mV[axis]<<" -> "<<after.mV[axis]<<" metres\n";
++    }
++    getChild<LLButton>("action_3")->setEnabled(true);report("PREVIEW ONLY. Alignment uses object centres; spacing does not account for object widths. Apply sends position changes.\n\n"+out.str());return;
++ }
++ if(!mAlignment.isArray() || static_cast<size_t>(mAlignment.size())!=objects.size()){report("Preview the current selection first.");return;}
++ for(auto entry_it=mAlignment.beginArray();entry_it!=mAlignment.endArray();++entry_it) {
++    const auto& entry=*entry_it;
++    auto* object=gObjectList.findObject(entry["id"].asUUID());
++    if(!object || !object->getRegion() || object->getRegion()->getRegionID()!=entry["region"].asUUID() || std::find(objects.begin(),objects.end(),object)==objects.end() || (object->getPositionEdit()-ll_vector3_from_sd(entry["before"])).length()>.0001f){mAlignment=LLSD();getChild<LLButton>("action_3")->setEnabled(false);report("Selection or positions changed. Preview again before applying.");return;}
++ }
++ mgr->saveSelectedObjectTransform(SELECT_ACTION_TYPE_MOVE);
++ for(auto entry_it=mAlignment.beginArray();entry_it!=mAlignment.endArray();++entry_it){const auto& entry=*entry_it;auto* object=gObjectList.findObject(entry["id"].asUUID());object->setPositionEdit(ll_vector3_from_sd(entry["after"]));LLManip::rebuild(object);}
++ mgr->sendMultipleUpdate(UPD_POSITION);mgr->updateSelectionCenter();mAlignment=LLSD();getChild<LLButton>("action_3")->setEnabled(false);report("Alignment sent. The simulator applies its normal edit and movement rules.");
++}
+diff --git a/indra/newview/llaurexaworkspace.h b/indra/newview/llaurexaworkspace.h
+index aa093e6..d276103 100644
+--- a/indra/newview/llaurexaworkspace.h
++++ b/indra/newview/llaurexaworkspace.h
+@@ -80,4 +80,33 @@ public:
+     explicit LLFloaterAurexaSparkles(const LLSD& key) : LLFloater(key) {}
+     bool postBuild() override;
+ };
++class LLFloaterAurexaCreator final : public LLFloater
++{
++public:
++    explicit LLFloaterAurexaCreator(const LLSD& key) : LLFloater(key) {}
++    bool postBuild() override;
++    void onOpen(const LLSD& key) override;
++private:
++    void page(S32 index);
++    void action(S32 index);
++    void captureInventory();
++    void inspectInventory(bool packaging);
++    void inspectWorld();
++    void previewNames();
++    void alignObjects(bool apply);
++    LLSD mAlignment;
++    void applyNames();
++    void collection(S32 action);
++    void camera(S32 action);
++    void layout(S32 action);
++    void report(const std::string& text);
++    void listItems(const std::vector<LLUUID>& ids);
++    void openItem();
++    std::vector<LLUUID> mItems;
++    struct Rename { LLUUID id; std::string before, after; };
++    std::vector<Rename> mRename;
++    LLUUID mAccount;
++    S32 mPage = 0;
++    LLSD mLayoutBefore;
++};
+ #endif
+diff --git a/indra/newview/llfloateraurexa.cpp b/indra/newview/llfloateraurexa.cpp
+index 4f376af..cf7f47b 100644
+--- a/indra/newview/llfloateraurexa.cpp
++++ b/indra/newview/llfloateraurexa.cpp
+@@ -385,6 +385,7 @@ void LLFloaterAurexa::onOpen(const LLSD& key)
+     if (!mIndexed) switchSection(mSection);
+     else if (mSection == "wearing") filterItems(false);
+     else renderPage();
++    if (key.has("folder") && gInventory.getCategory(key["folder"].asUUID())) openFolder(key["folder"].asUUID());
+     if (mPendingOpenKey.has("search"))
+     {
+         switchSection("inventory");
+diff --git a/indra/newview/llfloateraurexa.h b/indra/newview/llfloateraurexa.h
+index deb6620..9475c23 100644
+--- a/indra/newview/llfloateraurexa.h
++++ b/indra/newview/llfloateraurexa.h
+@@ -25,6 +25,11 @@ public:
+     explicit LLFloaterAurexa(const LLSD& key);
+     ~LLFloaterAurexa() override;
+     bool postBuild() override;
++    std::vector<LLUUID> creatorSelection() const
++    {
++        if (!mChecked.empty()) return {mChecked.begin(), mChecked.end()};
++        return mSelected.notNull() ? std::vector<LLUUID>{mSelected} : std::vector<LLUUID>{};
++    }
+     void onOpen(const LLSD& key) override;
+     void draw() override;
+     void reshape(S32 width, S32 height, bool called_from_parent = true) override;
+diff --git a/indra/newview/llviewerfloaterreg.cpp b/indra/newview/llviewerfloaterreg.cpp
+index 7c7397a..2dbc721 100644
+--- a/indra/newview/llviewerfloaterreg.cpp
++++ b/indra/newview/llviewerfloaterreg.cpp
+@@ -343,6 +343,7 @@ void LLViewerFloaterReg::registerFloaters()
+     LLFloaterReg::add("aurexa_camera_motion", "floater_aurexa_camera_motion.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaCameraMotion>);
+     LLFloaterReg::add("aurexa_sparkles", "floater_aurexa_sparkles.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaSparkles>);
+     LLFloaterReg::add("aurexa_graphics", "floater_aurexa_graphics.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaGraphics>);
++    LLFloaterReg::add("aurexa_creator", "floater_aurexa_creator.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaCreator>);
+     LLFloaterReg::add("aurexa_home", "floater_aurexa_home.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaHome>);
+     LLFloaterReg::add("aurexa_environment", "floater_aurexa_environment.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaEnvironment>);
+     LLFloaterReg::add("aurexa_overhead", "floater_aurexa_overhead.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloater>);
+diff --git a/indra/newview/llviewerwindow.cpp b/indra/newview/llviewerwindow.cpp
+index 7f0469d..b0bbef8 100644
+--- a/indra/newview/llviewerwindow.cpp
++++ b/indra/newview/llviewerwindow.cpp
+@@ -2964,6 +2964,20 @@ void LLViewerWindow::draw()
+             stop_glerror();
+         }
+ 
++        if (gAgent.getRegion() && gSavedSettings.getBOOL("AurexaCreatorPhotoGuides") && !gAgentCamera.cameraMouselook())
++        {
++            const S32 width=getWindowWidthScaled(), height=getWindowHeightScaled();
++            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
++            for(S32 part=1;part<=2;++part)
++            {
++                const S32 x=width*part/3, y=height*part/3;
++                gl_line_2d(x+1,0,x+1,height,LLColor4(0.f,0.f,0.f,.65f));
++                gl_line_2d(0,y+1,width,y+1,LLColor4(0.f,0.f,0.f,.65f));
++                gl_line_2d(x,0,x,height,LLColor4(1.f,1.f,1.f,.6f));
++                gl_line_2d(0,y,width,y,LLColor4(1.f,1.f,1.f,.6f));
++            }
++        }
++
+         // Draw all nested UI views.
+         // No translation needed, this view is glued to 0,0
+         mRootView->draw();
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_creator.xml b/indra/newview/skins/default/xui/en/floater_aurexa_creator.xml
+new file mode 100644
+index 0000000..5def3d6
+--- /dev/null
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_creator.xml
+@@ -0,0 +1,62 @@
++<?xml version="1.0" encoding="utf-8"?>
++<floater name="aurexa_creator" title="Aurexa • Creator Workspace" width="960" height="700" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
++  <text name="brand" left="16" top="39" width="198" height="28" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="AurexaText">CREATE / AUREXA</text>
++  <button name="page_0" left="14" top="82" width="198" height="32" layout="topleft" follows="left|top" label="Workspace" tool_tip="Workspace" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_1" left="14" top="121" width="198" height="32" layout="topleft" follows="left|top" label="Materials" tool_tip="Materials" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_2" left="14" top="160" width="198" height="32" layout="topleft" follows="left|top" label="Precision build" tool_tip="Precision build" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_3" left="14" top="199" width="198" height="32" layout="topleft" follows="left|top" label="Outfits" tool_tip="Outfits" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_4" left="14" top="238" width="198" height="32" layout="topleft" follows="left|top" label="Product photos" tool_tip="Product photos" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_5" left="14" top="277" width="198" height="32" layout="topleft" follows="left|top" label="Pose &amp; camera" tool_tip="Pose &amp; camera" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_6" left="14" top="316" width="198" height="32" layout="topleft" follows="left|top" label="Packaging" tool_tip="Packaging" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_7" left="14" top="355" width="198" height="32" layout="topleft" follows="left|top" label="Permissions" tool_tip="Permissions" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_8" left="14" top="394" width="198" height="32" layout="topleft" follows="left|top" label="Batch rename" tool_tip="Batch rename" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_9" left="14" top="433" width="198" height="32" layout="topleft" follows="left|top" label="Collections" tool_tip="Collections" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_10" left="14" top="472" width="198" height="32" layout="topleft" follows="left|top" label="Performance" tool_tip="Performance" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_11" left="14" top="511" width="198" height="32" layout="topleft" follows="left|top" label="Upload preflight" tool_tip="Upload preflight" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_12" left="14" top="550" width="198" height="32" layout="topleft" follows="left|top" label="Product workbench" tool_tip="Product workbench" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <button name="page_13" left="14" top="589" width="198" height="32" layout="topleft" follows="left|top" label="Lighting bench" tool_tip="Lighting bench" halign="left" pad_left="12" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_color_selected="AurexaSelectedInk" />
++  <text name="heading" left="234" top="40" width="706" height="30" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="AurexaText" />
++  <text name="help" left="234" top="82" width="706" height="82" layout="topleft" follows="left|top" word_wrap="true" text_color="AurexaText" />
++  <text name="name_label" left="234" top="174" width="60" height="24" layout="topleft" follows="left|top" text_color="AurexaText">Name</text>
++  <line_editor name="project_name" left="298" top="170" width="312" height="30" layout="topleft" follows="left|top" max_length_bytes="80" label="Name your project or bookmark" />
++  <combo_box name="saved_names" left="622" top="170" width="318" height="30" layout="topleft" follows="left|top" tool_tip="Choose a saved name or workspace preset" />
++  <text name="pattern_label" left="234" top="174" width="60" height="24" layout="topleft" follows="left|top" text_color="AurexaText">Pattern</text>
++  <line_editor name="pattern" left="298" top="170" width="642" height="30" layout="topleft" follows="left|top" max_length_bytes="160" default_text="Aurexa - {name} - {n}" />
++  <button name="action_0" left="234" top="214" width="170" height="34" layout="topleft" follows="left|top" label="Action" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" />
++  <button name="action_1" left="412" top="214" width="170" height="34" layout="topleft" follows="left|top" label="Action" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" />
++  <button name="action_2" left="590" top="214" width="170" height="34" layout="topleft" follows="left|top" label="Action" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" />
++  <button name="action_3" left="768" top="214" width="170" height="34" layout="topleft" follows="left|top" label="Action" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" />
++  <button name="upload_image" left="234" top="214" width="170" height="34" layout="topleft" follows="left|top" label="Image…" tool_tip="Open native upload preview; review the cost before confirming">
++    <button.commit_callback function="File.UploadImage" parameter="" />
++    <button.enable_callback function="File.EnableUpload" />
++  </button>
++  <button name="upload_model" left="412" top="214" width="170" height="34" layout="topleft" follows="left|top" label="Mesh…" tool_tip="Open native upload preview; review the cost before confirming">
++    <button.commit_callback function="File.UploadModel" parameter="" />
++    <button.enable_callback function="File.EnableUploadModel" />
++  </button>
++  <button name="upload_sound" left="590" top="214" width="170" height="34" layout="topleft" follows="left|top" label="Sound…" tool_tip="Open native upload preview; review the cost before confirming">
++    <button.commit_callback function="File.UploadSound" parameter="" />
++    <button.enable_callback function="File.EnableUpload" />
++  </button>
++  <button name="upload_animation" left="768" top="214" width="170" height="34" layout="topleft" follows="left|top" label="Animation…" tool_tip="Open native upload preview; review the cost before confirming">
++    <button.commit_callback function="File.UploadAnim" parameter="" />
++    <button.enable_callback function="File.EnableUpload" />
++  </button>
++  <text name="selection_label" left="234" top="264" width="706" height="20" layout="topleft" follows="left|top" text_color="AurexaText">Captured inventory / collection references — double-click a row to browse</text>
++  <scroll_list name="items" left="234" top="290" width="706" height="148" layout="topleft" follows="left|top" draw_heading="true" multi_select="false">
++    <scroll_list.columns name="name" label="Item or folder" width="496" />
++    <scroll_list.columns name="detail" label="Type" width="188" />
++  </scroll_list>
++  <text_editor name="report" left="234" top="450" width="706" height="224" layout="topleft" follows="left|top" read_only="true" word_wrap="true" text_color="AurexaText" border_visible="true" max_length="262144" />
++  <text name="footer" left="16" top="645" width="196" height="40" layout="topleft" follows="left|top" font="SansSerifSmall" word_wrap="true" text_color="AurexaText">Your folders stay yours.
++Tools respect existing permissions.</text>
++  <combo_box name="alignment" left="234" top="170" width="706" height="30" layout="topleft" follows="left|top">
++    <combo_box.item label="Align centres — X" value="0" />
++    <combo_box.item label="Align centres — Y" value="1" />
++    <combo_box.item label="Align centres — Z" value="2" />
++    <combo_box.item label="Evenly space centres — X" value="3" />
++    <combo_box.item label="Evenly space centres — Y" value="4" />
++    <combo_box.item label="Evenly space centres — Z" value="5" />
++  </combo_box>
++  <check_box name="photo_guides" left="234" top="170" width="706" height="30" layout="topleft" follows="left|top" label="Rule-of-thirds guides (uncheck Include UI in Snapshot to omit guides)" control_name="AurexaCreatorPhotoGuides" />
++</floater>
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_home.xml b/indra/newview/skins/default/xui/en/floater_aurexa_home.xml
+index 241205e..57ed8c0 100644
+--- a/indra/newview/skins/default/xui/en/floater_aurexa_home.xml
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_home.xml
+@@ -1,4 +1,4 @@
+-<?xml version='1.0' encoding='utf-8'?>
++<?xml version="1.0" encoding="utf-8"?>
+ <floater name="aurexa_home" title="Aurexa • Home" width="1020" height="620" can_resize="false" save_rect="true" reuse_instance="true" single_instance="true" positioning="centered" layout="topleft" header_height="25" legacy_header_height="25">
+   <panel name="background" left="0" top="24" width="1020" height="596" layout="topleft" follows="left|top" background_visible="true" background_opaque="true" bg_opaque_image="AurexaDashboardSurface" bg_alpha_image="AurexaDashboardSurface" bg_opaque_color="White" bg_alpha_color="White" mouse_opaque="false" />
+   <text name="brand" left="24" top="46" width="142" height="30" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="0.90 0.93 0.94 1" font_shadow="none" use_ellipses="true">AUREXA</text>
+@@ -42,4 +42,5 @@
+   <button name="quick_chat" left="230" top="549" width="232" height="32" layout="topleft" follows="left|top" label="Conversations" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_pressed_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" image_hover_selected="AurexaDashboardSelected" image_color="White" selected_image_color="AurexaSelected" label_color="0.85 0.89 0.90 1" label_color_selected="AurexaSelectedInk" label_shadow="false" halign="left" pad_left="14" pad_right="10" hover_glow_amount="0.10" draw_focus_border="true" tool_tip="Conversations" image_overlay="AurexaGlyph_chat" image_overlay_alignment="left" image_overlay_color="0.55 0.83 0.77 1" image_overlay_selected_color="AurexaSelectedInk" image_top_pad="8" image_bottom_pad="8" imgoverlay_label_space="10" />
+   <button name="quick_ao" left="474" top="549" width="244" height="32" layout="topleft" follows="left|top" label="Animation override" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_pressed_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" image_hover_selected="AurexaDashboardSelected" image_color="White" selected_image_color="AurexaSelected" label_color="0.85 0.89 0.90 1" label_color_selected="AurexaSelectedInk" label_shadow="false" halign="left" pad_left="14" pad_right="10" hover_glow_amount="0.10" draw_focus_border="true" tool_tip="Animation override" image_overlay="AurexaGlyph_aurexa_ao" image_overlay_alignment="left" image_overlay_color="0.55 0.83 0.77 1" image_overlay_selected_color="AurexaSelectedInk" image_top_pad="8" image_bottom_pad="8" imgoverlay_label_space="10" />
+   <button name="quick_graphics" label="Cinematic graphics" left="762" top="536" width="220" height="40" layout="topleft" follows="left|top" tool_tip="Aurexa color looks and graphics quality" label_color="White" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" selected_image_color="AurexaSelected" label_color_selected="AurexaSelectedInk" pad_left="14" halign="left" draw_focus_border="true" />
+-</floater>
+\ No newline at end of file
++  <button name="open_creator" left="14" top="410" width="176" height="38" layout="topleft" follows="left|top" label="Creator Workspace" image_unselected="AurexaTransparent" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_pressed_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" image_hover_selected="AurexaDashboardSelected" image_color="White" selected_image_color="AurexaSelected" label_color="0.85 0.89 0.90 1" label_color_selected="AurexaSelectedInk" label_shadow="false" halign="left" pad_left="14" pad_right="10" hover_glow_amount="0.10" draw_focus_border="true" tool_tip="Build, photograph, organize and package products" image_overlay_alignment="left" image_overlay_color="0.55 0.83 0.77 1" image_overlay_selected_color="AurexaSelectedInk" image_top_pad="8" image_bottom_pad="8" imgoverlay_label_space="10" />
++</floater>
+diff --git a/indra/newview/skins/default/xui/en/menu_viewer.xml b/indra/newview/skins/default/xui/en/menu_viewer.xml
+index b9d209e..dd26c25 100644
+--- a/indra/newview/skins/default/xui/en/menu_viewer.xml
++++ b/indra/newview/skins/default/xui/en/menu_viewer.xml
+@@ -10,6 +10,7 @@
+      tear_off="true">
+       <menu_item_call label="RLV (experimental)…" name="AurexaRLV"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_rlv" /></menu_item_call>
+       <menu_item_call label="Cinematic Graphics…" name="AurexaGraphics"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_graphics" /></menu_item_call>
++      <menu_item_call label="Creator Workspace…" name="AurexaCreator"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_creator" /></menu_item_call>
+       <menu_item_call label="Aurexa Home" name="Aurexa Home"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_home" /></menu_item_call>
+     <menu_item_call
+        label="Profile..."

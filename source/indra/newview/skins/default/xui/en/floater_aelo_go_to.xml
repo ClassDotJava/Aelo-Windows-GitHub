@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_go_to" title="Go to" layout="topleft" positioning="centered"
+         width="520" height="504" min_width="480" min_height="464" can_resize="true"
+         single_instance="true" save_rect="true">
+  <text name="destination_label" left="16" top="32" right="-16" height="20"
+        follows="left|top|right" text_color="AurexaText" font="SansSerifBold">Destination</text>
+  <line_editor name="destination" left="16" top="56" right="-120" height="28"
+               follows="left|top|right" max_length_bytes="1024"
+               label="Region name, coordinates, or SLURL"/>
+  <button name="check_destination" label="Check" right="-16" top="56" width="96" height="28"
+          follows="right|top"/>
+  <text name="destination_status" left="16" top="96" right="-16" height="56"
+        follows="left|right|top" word_wrap="true" text_color="AurexaText"/>
+  <text name="landmark_heading" left="16" top="162" right="-16" height="20"
+        follows="left|right|top" text_color="AurexaText" font="SansSerifBold">Landmarks and Favorites</text>
+  <line_editor name="landmark_search" left="16" top="188" right="-152" height="26"
+               follows="left|right|top" max_length_bytes="255" label="Search by landmark name"/>
+  <button name="preview_landmark" label="Preview landmark" right="-16" top="188" width="128"
+          height="26" follows="right|top" enabled="false"/>
+  <scroll_list name="landmark_results" left="16" right="-16" top="222" bottom="-142"
+               follows="all" draw_heading="false" multi_select="false">
+    <column name="name" label="Landmark" dynamic_width="true"/>
+  </scroll_list>
+  <check_box name="clipboard_suggestions" label="Suggest copied SLURLs in Notification Center"
+             control_name="AeloGoToClipboard" left="16" right="-16" bottom="-104" height="24"
+             follows="left|right|bottom"/>
+  <combo_box name="recent_destinations" label="Recent destinations" left="16" bottom="-68"
+             width="182" height="26" follows="left|bottom"/>
+  <combo_box name="saved_destinations" label="Bookmarks" left_pad="8" bottom="-68"
+             width="148" height="26" follows="left|bottom"/>
+  <button name="places" label="Open Places" right="-16" bottom="-68" width="100" height="26"
+          follows="right|bottom"/>
+  <button name="destination_map" label="Map" left="16" bottom="-16" width="82" height="28"
+          follows="left|bottom" enabled="false"/>
+  <button name="save_destination" label="Save bookmark" left_pad="8" bottom="-16" width="144"
+          height="28" follows="left|bottom" enabled="false"/>
+  <button name="travel" label="[ACTION]" right="-16" bottom="-16" width="128"
+          height="28" follows="right|bottom" enabled="false"/>
+</floater>

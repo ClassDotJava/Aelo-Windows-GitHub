@@ -1,0 +1,13 @@
+diff --git a/indra/newview/llfloateraurexapose.cpp b/indra/newview/llfloateraurexapose.cpp
+index 37b13f7..b53efc7 100644
+--- a/indra/newview/llfloateraurexapose.cpp
++++ b/indra/newview/llfloateraurexapose.cpp
+@@ -123,7 +123,7 @@ void LLFloaterAurexaPose::controls(){
+  auto v=AurexaPose::values();mDisplayed=v;bool move=AurexaPose::session().move;const char* ids[]={"x","y","z"};
+  for(S32 i=0;i<3;++i){auto* slider=getChild<LLSliderCtrl>(ids[i]);slider->setMinValue(move?-2.f:-180.f);slider->setMaxValue(move?2.f:180.f);slider->setIncrement(move?.001f:.5f);slider->setValue(v.mV[i]);}
+  getChild<LLTextBox>("selected")->setText(AurexaPose::session().selected.empty()?"Select a bone":AurexaPose::session().selected);
+- getChild<LLTextBox>("units")->setText(move?"LOCAL POSITION OFFSET (metres)":"LOCAL ROTATION (degrees)");
++ getChild<LLTextBox>("units")->setText(std::string(move ? "LOCAL POSITION OFFSET (metres)" : "LOCAL ROTATION (degrees)"));
+ }
+ bool LLFloaterAurexaPose::postBuild(){
+  auto* host=getChild<LLPanel>("preview");PoseCanvas::Params p;p.name="skeleton_preview";p.rect=host->getLocalRect();p.follows.flags=FOLLOWS_ALL;p.mouse_opaque=true;host->addChild(new PoseCanvas(p,false));

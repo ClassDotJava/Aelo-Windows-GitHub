@@ -1,0 +1,887 @@
+/** Region-bound photo scenes, no simulator objects or avatar teleports.
+ * SPDX-License-Identifier: LGPL-2.1-only */
+#include "llviewerprecompiledheaders.h"
+#include "llaelophotostudio.h"
+#include "llaurexavisibility.h"
+#include "llaelophotopolicy.h"
+#include "llaeloflycam.h"
+#include "rpposer.h"
+#include "lltoolfocus.h"
+#include "llwindow.h"
+#include "llaeloflycampolicy.h"
+#include "llagent.h"
+#include "llviewerregion.h"
+#include "llviewercontrol.h"
+#include "llviewercamera.h"
+#include "llbutton.h"
+#include "lllineeditor.h"
+#include "llcombobox.h"
+#include "llcheckboxctrl.h"
+#include "llspinctrl.h"
+#include "lltextbox.h"
+#include "llfloaterreg.h"
+#include "llframetimer.h"
+#include "llfilepicker.h"
+#include "llsdserialize.h"
+#include "llsdutil_math.h"
+#include "llenvironment.h"
+#include "llsettingsvo.h"
+#include "llviewerwindow.h"
+#include "llimagepng.h"
+#include "llselectmgr.h"
+#include "llscrolllistctrl.h"
+#include "llviewerobjectlist.h"
+#include "llviewerobject.h"
+#include "llsnapshotmodel.h"
+#include "llagentcamera.h"
+#include "lltabcontainer.h"
+#include "llsliderctrl.h"
+#include "llviewertexturelist.h"
+#include "llviewershadermgr.h"
+#include "llrender.h"
+#include "llrender2dutils.h"
+#include "llrendertarget.h"
+#include "pipeline.h"
+#include "lldrawable.h"
+#include "llspatialpartition.h"
+#include "llaurexapose.h"
+#include "llaurexaworkspace.h"
+#include "llfocusmgr.h"
+#include "llavatarnamecache.h"
+#include "llrootview.h"
+#include "llmodaldialog.h"
+#include "lltoolmgr.h"
+#include "llnotificationsutil.h"
+#include <set>
+#include <vector>
+#include <new>
+#include <limits>
+#include <fstream>
+#include <cmath>
+namespace {
+bool suppressTags=false;
+bool studioActive=false,isolating=false,capturing=false,choosingSubject=false,alphaGrading=false;
+S32 matte=-1,readWidth=0,readHeight=0;
+std::set<LLUUID>& subjects=AurexaVisibility::keptSubjects();std::set<LLUUID>& excludedSubjects=AurexaVisibility::excludedSubjects();
+bool keepAttachments=true;
+std::vector<F32> mattePixels[2];
+F32 frameAspect=1.f,guideOpacity=.65f;
+std::string guideKind="thirds";
+LLSD path;
+S32 segment=0;
+F64 began=0.,pausedAt=0.;
+bool moving=false,paused=false,looping=false;
+LLUUID trackedObject;
+LLUUID focusObject;
+bool focusLocked=false,followSubject=false;
+const char* lookKeys[]={"RenderHDREnabled","RenderExposure","RenderCASSharpness","RenderDepthOfField","CameraFNumber",
+ "AurexaGraphicsEnabled","AurexaGraphicsContrast","AurexaGraphicsSaturation","AurexaGraphicsWarmth","AurexaGraphicsStrength","AurexaGraphicsToneMix",
+ "AurexaEffectsLUT","AurexaEffectsLUTStrength","AurexaEffectsVignette","AurexaEffectsGrain","AurexaEffectsChromatic","AurexaEffectsVibrance","AurexaEffectsBlackPoint","AurexaEffectsWhitePoint","AurexaEffectsGamma","AurexaEffectsFade",
+ "RenderGlow","RenderGlowStrength","AurexaEffectsCompare","AurexaCreatorPhotoGuides","AeloPhotoHideTags"};
+void rebuildSubjects(bool immediate=false){
+ std::set<LLSpatialGroup*> groups;
+ for(S32 i=0;i<gObjectList.getNumObjects();++i)if(auto* object=gObjectList.getObject(i))
+  if(!object->isDead()&&object->mDrawable){
+   gPipeline.markRebuild(object->mDrawable,LLDrawable::REBUILD_ALL);
+   if(auto* group=object->mDrawable->getSpatialGroup())if(!group->isDead())groups.insert(group);
+  }
+ // Drawables alone can take the mesh-only path, retaining the old shared draw
+ // batches. Invalidate their groups so hidden faces are removed from every pass.
+ for(auto* group:groups){group->setState(LLSpatialGroup::GEOM_DIRTY);gPipeline.markRebuild(group);}
+ if(immediate)for(auto* group:groups)group->rebuildGeom();
+}
+class PhotoPreview final:public LLPanel {
+public:
+ std::function<LLViewerTexture*()> texture;
+ PhotoPreview():LLPanel(LLPanel::Params()){}
+ void draw() override {
+  LLPanel::draw();const auto r=getLocalRect();
+  gl_rect_2d(r,LLColor4(0.f,0.f,0.f,1.f));
+  if(auto* image=texture?texture():nullptr){
+   const auto fit=AeloPhotoPolicy::frame(r.getWidth(),r.getHeight(),F64(image->getWidth())/llmax(1,image->getHeight()));
+   gl_draw_scaled_image(fit.left,fit.bottom,fit.width,fit.height,image,LLColor4::white);
+  }
+ }
+};
+LLSD scenes(){auto s=gSavedPerAccountSettings.getLLSD("AeloPhotoScenes");return s.isMap()?s:LLSD::emptyMap();}
+void store(const LLSD& s){gSavedPerAccountSettings.setLLSD("AeloPhotoScenes",s);}
+std::string title(LLFloater* f){auto name=f->getChild<LLLineEditor>("scene_name")->getText();LLStringUtil::trim(name);return name;}
+bool validFrame(const LLSD& s){
+ if(!s.isMap() || s["region"].asUUID().isNull() || !s["position"].isArray() || s["position"].size()!=3 || !ll_vector3d_from_sd(s["position"]).isFinite())return false;
+ for(const char* k:{"yaw","pitch","roll","fov","seconds","hold"})if(!s[k].isReal() || !std::isfinite(s[k].asReal()))return false;
+ if(s.has("look")){
+  if(!s["look"].isMap())return false;
+  for(const char* key:lookKeys)if(s["look"].has(key)){
+   const auto value=s["look"][key];auto control=gSavedSettings.getControl(key);
+   if(!control || value.type()!=control->getValue().type())return false;
+   if(value.isReal() && (!std::isfinite(value.asReal()) || std::abs(value.asReal())>1000.))return false;
+  }
+ }
+ if(s.has("focus_distance") && (!s["focus_distance"].isReal() || !std::isfinite(s["focus_distance"].asReal()) || s["focus_distance"].asReal()<.1 || s["focus_distance"].asReal()>256.))return false;
+ return std::abs(s["pitch"].asReal())<=1.5 && s["fov"].asReal()>=.1 && s["fov"].asReal()<=2.5 && s["seconds"].asReal()>=.1 && s["seconds"].asReal()<=120. && s["hold"].asReal()>=0. && s["hold"].asReal()<=120.;
+}
+void applyLook(const LLSD& frame){
+ const LLSD values=frame["look"];
+ for(const char* key:lookKeys)if(values.has(key))if(auto c=gSavedSettings.getControl(key))c->setValue(values[key]);
+ if(frame["sky"].isMap()){
+  auto sky=LLSettingsVOSky::buildSky(frame["sky"]);
+  if(sky){auto& env=LLEnvironment::instance();env.setEnvironment(LLEnvironment::ENV_LOCAL,sky);env.setSelectedEnvironment(LLEnvironment::ENV_LOCAL,LLEnvironment::TRANSITION_INSTANT);}
+ }
+ gSavedSettings.setBOOL("AurexaEffectsCompare",false);
+}
+LLSD interpolate(const LLSD& a,const LLSD& b,F32 t){
+ LLSD s=a;
+ s["position"]=ll_sd_from_vector3d(ll_vector3d_from_sd(a["position"])*(1.-t)+ll_vector3d_from_sd(b["position"])*F64(t));
+ for(const char* k:{"yaw","roll"})s[k]=AeloFlycamPolicy::angle(F32(a[k].asReal()),F32(b[k].asReal()),t);
+ for(const char* k:{"pitch","fov"})s[k]=F32(a[k].asReal()*(1.-t)+b[k].asReal()*t);
+ if(trackedObject.notNull()){
+  if(auto* object=gObjectList.findObject(trackedObject)){
+   const auto delta=gAgent.getPosGlobalFromAgent(object->getRenderPosition())-ll_vector3d_from_sd(s["position"]);
+   const F64 distance=delta.length();if(distance>.1){s["yaw"]=std::atan2(delta.mdV[1],delta.mdV[0]);s["pitch"]=F64(AeloFlycamPolicy::pitch(F32(std::asin(llclamp(delta.mdV[2]/distance,-1.,1.)))));s["focus_distance"]=distance;}
+  }
+ }
+ return s;
+}
+void gradeCutout(LLRenderTarget& source,LLRenderTarget& target){
+ gGL.flush();
+ struct GradeScope {
+  bool before=alphaGrading;GLfloat clear[4];
+  LLGLDisable blend{GL_BLEND},scissor{GL_SCISSOR_TEST},stencil{GL_STENCIL_TEST},cull{GL_CULL_FACE};
+  GradeScope(){glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);alphaGrading=true;}
+  ~GradeScope(){alphaGrading=before;glClearColor(clear[0],clear[1],clear[2],clear[3]);}
+ } scope;
+ // UI clip/stencil state must not leave an ungraded frame around the export.
+ // Initialize every pixel even if a later draw fails or misses a raster edge.
+ target.bindTarget();glClearColor(0.f,0.f,0.f,0.f);target.clear(GL_COLOR_BUFFER_BIT);target.flush();
+ // The final image stores straight RGB. UI alpha blending would premultiply
+ // soft edges against an uninitialized target and can leave colored fringes.
+ gPipeline.tonemap(&source,&target,true);
+}
+LLPointer<LLImageRaw> capturePhoto(S32 width,S32 height,bool cutout){
+ if(choosingSubject)return nullptr;
+ if(cutout){if(!isolating||!LLPipeline::sRenderDeferred)return nullptr;rebuildSubjects(true);}
+ gGL.flush();
+ struct Guard {
+  bool before=suppressTags;
+  LLGLDisable scissor{GL_SCISSOR_TEST},stencil{GL_STENCIL_TEST};
+  GLfloat clear[4];
+  GLint viewport[4];LLGLSLShader* shader=LLGLSLShader::sCurBoundShaderPtr;
+  Guard(){gGL.flush();glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);glGetIntegerv(GL_VIEWPORT,viewport);gGL.matrixMode(LLRender::MM_PROJECTION);gGL.pushMatrix();gGL.matrixMode(LLRender::MM_MODELVIEW);gGL.pushMatrix();capturing=true;suppressTags=true;}
+  ~Guard(){
+   capturing=false;alphaGrading=false;suppressTags=before;matte=-1;for(auto& pixels:mattePixels)std::vector<F32>().swap(pixels);
+   gGL.flush();gGL.matrixMode(LLRender::MM_PROJECTION);gGL.popMatrix();gGL.matrixMode(LLRender::MM_MODELVIEW);gGL.popMatrix();
+   for(int i=0;i<4;++i)gGLViewport[i]=viewport[i];glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
+   glClearColor(clear[0],clear[1],clear[2],clear[3]);
+   gGL.setSceneBlendType(LLRender::BT_ALPHA);if(shader)shader->bind();else gUIProgram.bind();
+  }
+ } guard;
+ LLPointer<LLImageRaw> rgb=new LLImageRaw;
+ if(!cutout){
+  if(!gViewerWindow->rawSnapshot(rgb,width,height,false,false,false,false,true,false,false,LLSnapshotModel::SNAPSHOT_TYPE_COLOR))return nullptr;
+  return rgb;
+ }
+ if(!isolating||!LLPipeline::sRenderDeferred)return nullptr;
+ for(matte=0;matte<2;++matte){
+  if(!gViewerWindow->rawSnapshot(rgb,width,height,false,false,false,false,true,true,false,LLSnapshotModel::SNAPSHOT_TYPE_COLOR))return nullptr;
+  if(readWidth!=width||readHeight!=height||!std::all_of(mattePixels[matte].begin(),mattePixels[matte].end(),[](F32 value){return std::isfinite(value);}))return nullptr;
+ }
+ matte=-1;
+ const size_t count=size_t(width)*height;
+ std::vector<F32> straight(count*4);
+ for(size_t i=0;i<count;++i)straight[i*4+3]=AeloPhotoPolicy::unmatte(&mattePixels[0][i*3],&mattePixels[1][i*3],&straight[i*4]);
+ for(auto& pixels:mattePixels)std::vector<F32>().swap(pixels);
+ // Grade straight RGB, then restore its coverage. Color filters must never
+ // color the clear pixels or turn semi-transparent hair into a dark fringe.
+ LLRenderTarget source,target;
+ if(!source.allocate(width,height,GL_RGBA16F,false)||!target.allocate(width,height,GL_RGBA,false))return nullptr;
+ gGL.getTexUnit(0)->bind(&source);
+ glTexSubImage2D(GL_TEXTURE_2D,0,0,0,width,height,GL_RGBA,GL_FLOAT,straight.data());
+ gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+ GLint viewport[4];glGetIntegerv(GL_VIEWPORT,viewport);
+ gradeCutout(source,target);
+ LLPointer<LLImageRaw> output=new LLImageRaw(width,height,4);
+ if(output->isBufferInvalid()){glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);return nullptr;}
+ target.bindTarget();glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,output->getData());target.flush();
+ glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
+ for(size_t i=0;i<count;++i){U8* pixel=output->getData()+i*4;pixel[3]=U8(llclamp(straight[i*4+3]*255.f,0.f,255.f)+.5f);if(!pixel[3])pixel[0]=pixel[1]=pixel[2]=0;}
+ return output;
+}
+}
+bool AeloPhoto::hidingTags(){return AurexaVisibility::active()||suppressTags||(studioActive&&gSavedSettings.getBOOL("AeloPhotoHideTags"));}
+bool AeloPhoto::cameraMode(){return studioActive;}
+bool AeloPhoto::hideLoadingEffects()
+{
+ if(AurexaVisibility::active())return true;
+ if(!studioActive)return false;
+ if(gSavedSettings.getBOOL("AeloPhotoHideTags"))return true;
+ const auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio");
+ return studio&&studio->cleanView();
+}
+bool AeloPhoto::takeNativeCamera(){
+ if(!studioActive)return false;
+ auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio");
+ return studio&&studio->takeNativeCamera();
+}
+bool LLFloaterAeloPhotoStudio::takeNativeCamera(){
+ const bool overriding=AeloFlycam::controlsCamera();
+ if(overriding)AeloFlycam::setNavigation(false);
+ AeloPhoto::stop();
+ focusObject.setNull();focusLocked=followSubject=false;
+ getChild<LLCheckBoxCtrl>("focus_lock")->setValue(false);
+ getChild<LLCheckBoxCtrl>("follow_target")->setValue(false);
+ return overriding;
+}
+void AeloPhoto::updateWorkspace(){
+ if(studioActive)if(auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio"))studio->updateWorkspace();
+}
+bool AeloPhoto::followingTarget(){return studioActive&&followSubject;}
+bool AeloPhoto::focusTarget(LLVector3d& target){
+ if(!studioActive||!focusLocked||focusObject.isNull())return false;
+ auto* object=gObjectList.findObject(focusObject);if(!object||object->isDead())return false;
+ LLVector3 point=object->getRenderPosition();
+ if(auto* avatar=dynamic_cast<LLVOAvatar*>(object)){
+  auto* left=avatar->getJoint("mFaceEyeAltLeft");auto* right=avatar->getJoint("mFaceEyeAltRight");
+  if(left&&right)point=(left->getWorldPosition()+right->getWorldPosition())*.5f;
+  else if(auto* head=avatar->getJoint("mHead"))point=head->getWorldPosition();
+ }
+ target=gAgent.getPosGlobalFromAgent(point);return target.isFinite();
+}
+bool AeloPhoto::mattePass(){return capturing&&matte>=0&&matte<2;}
+bool AeloPhoto::backgroundColor(LLColor4& color){
+ if(!isolatingSubjects()||choosingSubject||LLPipeline::sShadowRender||LLPipeline::sReflectionRender||LLPipeline::sRenderingHUDs)return false;
+ const F32 shade=mattePass()?F32(matte):0.f;
+ color=LLColor4(shade,shade,shade,0.f);return true;
+}
+bool AeloPhoto::gradingCutout(){return alphaGrading;}
+bool AeloPhoto::prepareRead(S32 width,S32 height){
+ if(!mattePass())return true;
+ if(width<1||height<1||width>4096||height>4096)return false;
+ try{mattePixels[matte].assign(size_t(width)*height*3,std::numeric_limits<F32>::quiet_NaN());}catch(const std::bad_alloc&){return false;}
+ readWidth=width;readHeight=height;return true;
+}
+void AeloPhoto::readLine(S32 x,S32 y,S32 width,S32 pixelOffset){
+ if(!mattePass()||pixelOffset<0||size_t(pixelOffset+width)*3>mattePixels[matte].size())return;
+ glReadPixels(x,y,width,1,GL_RGB,GL_FLOAT,mattePixels[matte].data()+size_t(pixelOffset)*3);
+}
+void AeloPhoto::refreshVisibility(){rebuildSubjects(true);}
+bool AeloPhoto::isolatingSubjects(){return AurexaVisibility::active()||(studioActive&&isolating);}
+bool AeloPhoto::hideObject(LLViewerObject* object){
+ if(AurexaVisibility::active())return choosingSubject?false:AurexaVisibility::hidden(object);
+ if(!studioActive||!isolating||choosingSubject||!object)return false;
+ // Exclusions win, including an attachment below a retained avatar/linkset.
+ for(auto* current=object;current;current=dynamic_cast<LLViewerObject*>(current->getParent()))if(excludedSubjects.count(current->getID()))return true;
+ if(object->isAttachment()){
+  if(auto* avatar=object->getAvatar();avatar&&excludedSubjects.count(avatar->getID()))return true;
+  if(!keepAttachments){for(auto* current=object;current&&!current->isAvatar();current=dynamic_cast<LLViewerObject*>(current->getParent()))if(subjects.count(current->getID()))return false;return true;}
+  if(auto* avatar=object->getAvatar()){if(excludedSubjects.count(avatar->getID()))return true;if(subjects.count(avatar->getID()))return false;}
+ }
+ for(auto* current=object;current;current=dynamic_cast<LLViewerObject*>(current->getParent()))if(subjects.count(current->getID()))return false;
+ auto* root=object->getRootEdit();return !root||!subjects.count(root->getID());
+}
+bool AeloPhoto::pickSubject(S32 x,S32 y,MASK mask){
+ if(!studioActive)return false;
+ if(auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio"))return studio->pickSubject(x,y,mask);
+ return false;
+}
+AeloPhoto::RenderScope::RenderScope(){
+ const bool local=AurexaVisibility::active();mActive=!choosingSubject&&(local||(studioActive&&isolating&&!LLPipeline::sReflectionRender&&!LLPipeline::sShadowRender));
+ if(!mActive)return;mOcclusion=LLPipeline::sUseOcclusion;LLPipeline::sUseOcclusion=0;gPipeline.pushRenderTypeMask();
+ using namespace AurexaVisibilityPolicy;
+ if(local&&AurexaVisibility::empty()){gPipeline.andRenderTypeMask(LLPipeline::END_RENDER_TYPES);return;}
+ if(!local||!AurexaVisibility::category(Sky))gPipeline.clearRenderTypeMask(LLPipeline::RENDER_TYPE_SKY,LLPipeline::RENDER_TYPE_WL_SKY,LLPipeline::RENDER_TYPE_CLOUDS,LLPipeline::END_RENDER_TYPES);
+ if(!local||!AurexaVisibility::category(Terrain))gPipeline.clearRenderTypeMask(LLPipeline::RENDER_TYPE_TERRAIN,LLPipeline::RENDER_TYPE_GRASS,LLPipeline::RENDER_TYPE_TREE,LLPipeline::END_RENDER_TYPES);
+ if(!local||!AurexaVisibility::category(Water))gPipeline.clearRenderTypeMask(LLPipeline::RENDER_TYPE_VOIDWATER,LLPipeline::RENDER_TYPE_WATER,LLPipeline::END_RENDER_TYPES);
+ if(!local||!AurexaVisibility::category(Particles))gPipeline.clearRenderTypeMask(LLPipeline::RENDER_TYPE_PARTICLES,LLPipeline::RENDER_TYPE_HUD_PARTICLES,LLPipeline::END_RENDER_TYPES);
+ gPipeline.clearRenderTypeMask(LLPipeline::RENDER_TYPE_HUD,LLPipeline::RENDER_TYPE_HUD_PARTICLES,LLPipeline::END_RENDER_TYPES);
+}
+AeloPhoto::RenderScope::~RenderScope(){if(mActive){gPipeline.popRenderTypeMask();LLPipeline::sUseOcclusion=mOcclusion;}}
+void AeloPhoto::renderBackground(){
+ LLColor4 background;if(!backgroundColor(background))return;
+ gGL.flush();LLGLDisable blend(GL_BLEND);LLGLDisable cull(GL_CULL_FACE);LLGLDepthTest depth(AurexaVisibility::active()&&AurexaVisibility::empty()?GL_FALSE:GL_TRUE,GL_FALSE,GL_LEQUAL);
+ gGL.matrixMode(LLRender::MM_PROJECTION);gGL.pushMatrix();gGL.loadIdentity();
+ gGL.matrixMode(LLRender::MM_MODELVIEW);gGL.pushMatrix();gGL.loadIdentity();
+ gDebugProgram.bind();gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+ const int tiles=1;
+ for(int y=0;y<tiles;++y)for(int x=0;x<tiles;++x){
+  gGL.diffuseColor4fv(background.mV);
+  const F32 left=-1.f+2.f*x/tiles,right=-1.f+2.f*(x+1)/tiles,bottom=-1.f+2.f*y/tiles,top=-1.f+2.f*(y+1)/tiles;
+  gGL.begin(LLRender::TRIANGLES);gGL.vertex3f(left,bottom,1.f);gGL.vertex3f(right,bottom,1.f);gGL.vertex3f(right,top,1.f);
+  gGL.vertex3f(left,bottom,1.f);gGL.vertex3f(right,top,1.f);gGL.vertex3f(left,top,1.f);gGL.end();
+ }
+ gGL.flush();gDebugProgram.unbind();gGL.popMatrix();gGL.matrixMode(LLRender::MM_PROJECTION);gGL.popMatrix();gGL.matrixMode(LLRender::MM_MODELVIEW);
+}
+void AeloPhoto::drawGuides(S32 width,S32 height){
+ if(capturing||!gAgent.getRegion()||gAgentCamera.cameraMouselook()||!gSavedSettings.getBOOL("AurexaCreatorPhotoGuides"))return;
+ const auto f=AeloPhotoPolicy::frame(width,height,studioActive?frameAspect:F64(width)/llmax(1,height));
+ const LLColor4 ink(1,1,1,studioActive?guideOpacity:.6f),shadow(0,0,0,.6f);
+ auto line=[&](S32 x,S32 y,S32 xx,S32 yy){gl_line_2d(x+1,y-1,xx+1,yy-1,shadow);gl_line_2d(x,y,xx,yy,ink);};
+ gl_rect_2d(f.left,f.bottom+f.height,f.left+f.width,f.bottom,ink,false);
+ const std::string kind=studioActive?guideKind:"thirds";
+ if(kind=="thirds")for(int i=1;i<=2;++i){line(f.left+f.width*i/3,f.bottom,f.left+f.width*i/3,f.bottom+f.height);line(f.left,f.bottom+f.height*i/3,f.left+f.width,f.bottom+f.height*i/3);}
+ if(kind=="center"){line(f.left+f.width/2,f.bottom,f.left+f.width/2,f.bottom+f.height);line(f.left,f.bottom+f.height/2,f.left+f.width,f.bottom+f.height/2);}
+ if(kind=="diagonal"){line(f.left,f.bottom,f.left+f.width,f.bottom+f.height);line(f.left,f.bottom+f.height,f.left+f.width,f.bottom);}
+}
+bool AeloPhoto::playing(){return moving && !paused;}
+void AeloPhoto::pause(){if(moving&&!paused){paused=true;pausedAt=LLFrameTimer::getElapsedSeconds();}}
+void AeloPhoto::stop(){moving=paused=false;path=LLSD();trackedObject.setNull();}
+void AeloPhoto::tick(){
+ if(!playing() || path.size()<2)return;
+ if(trackedObject.notNull() && !gObjectList.findObject(trackedObject)){pause();return;}
+ const auto& a=path[segment];const auto& b=path[segment+1];
+ const F64 elapsed=LLFrameTimer::getElapsedSeconds()-began-a["hold"].asReal();
+ const F32 fraction=llclamp(F32(elapsed/b["seconds"].asReal()),0.f,1.f);
+ if(!AeloFlycam::restore(interpolate(a,b,b["ease"].asBoolean()?AeloFlycamPolicy::ease(fraction):fraction))){stop();return;}
+ if(fraction>=1.f){
+  if(segment==path.size()-2 && elapsed<b["seconds"].asReal()+b["hold"].asReal())return;
+  ++segment;began=LLFrameTimer::getElapsedSeconds();
+  if(segment>=path.size()-1){if(looping){segment=0;AeloFlycam::restore(path[0]);}else stop();}
+ }
+}
+void LLFloaterAeloPhotoStudio::status(const std::string& message){getChild<LLTextBox>("status")->setText(message);}
+void LLFloaterAeloPhotoStudio::refresh(){
+ const auto selected=getChild<LLComboBox>("scenes")->getValue();auto* list=getChild<LLComboBox>("scenes");list->removeall();const LLSD all=scenes();
+ for(auto i=all.beginMap();i!=all.endMap();++i)list->add(i->first,i->first);list->setValue(selected);
+ auto* frames=getChild<LLComboBox>("frames");const auto frame=frames->getValue();frames->removeall();const auto data=all[title(this)]["frames"];
+ for(S32 i=0;i<data.size();++i)frames->add(std::to_string(i+1)+" · "+data[i]["name"].asString(),LLSD(i));frames->setValue(frame);
+}
+void LLFloaterAeloPhotoStudio::saveFrame(){
+ if(!gAgent.getRegion()){status("Sign in and wait for the region to load.");return;}
+ const auto name=title(this);if(name.empty() || utf8str_to_wstring(name).size()>48){status("Name your scene (1–48 characters).");return;}
+ auto all=scenes();if(all.size()>=32&&!all.has(name)){status("You have 32 scenes. Delete one first.");return;}
+ auto& frames=all[name]["frames"];if(!frames.isArray())frames=LLSD::emptyArray();if(frames.size()>=64){status("Maximum 64 viewpoints per scene.");return;}
+ auto s=AeloFlycam::capture();
+ if(frames.size() && frames[0]["region"].asUUID()!=s["region"].asUUID()){status("Use a new scene for this region.");return;}
+ s["name"]=getChild<LLLineEditor>("frame_name")->getText().substr(0,96);s["seconds"]=getChild<LLSpinCtrl>("seconds")->getValue().asReal();s["hold"]=getChild<LLSpinCtrl>("hold")->getValue().asReal();s["ease"]=getChild<LLCheckBoxCtrl>("easing")->getValue().asBoolean();
+ for(const auto* key:lookKeys)if(auto c=gSavedSettings.getControl(key))s["look"][key]=c->getValue();
+ if(auto sky=LLEnvironment::instance().getCurrentSky())s["sky"]=sky->getSettings();
+ if(AurexaPose::session().target==gAgent.getID())s["pose"]=AurexaPose::snapshot();
+ frames.append(s);store(all);refresh();getChild<LLComboBox>("frames")->setValue(frames.size()-1);status("Saved viewpoint with lens, roll, sky and color settings. Recall stays local to this region.");
+}
+void LLFloaterAeloPhotoStudio::recall(){
+ const auto data=scenes()[title(this)]["frames"];const S32 n=getChild<LLComboBox>("frames")->getValue().asInteger();
+ if(n<0||n>=data.size()){status("Select a saved viewpoint.");return;}
+ AeloPhoto::stop();if(!AeloFlycam::restore(data[n])){status("Return to this viewpoint's region, within 256 m. Exit native joystick flycam or appearance editing.");return;}
+ if(getChild<LLCheckBoxCtrl>("restore_look")->getValue().asBoolean())applyLook(data[n]);
+ restorePose(data[n]);
+ status("Viewpoint recalled. Flycam holds your framing; Esc returns to your avatar.");
+}
+void LLFloaterAeloPhotoStudio::play(){
+ if(moving && paused){began+=LLFrameTimer::getElapsedSeconds()-pausedAt;paused=false;return;}
+ auto data=scenes()[title(this)]["frames"];if(data.size()<2){status("Save at least two viewpoints to make a camera path.");return;}
+ for(const auto& s:llsd::inArray(data))if(!validFrame(s) || !gAgent.getRegion() || s["region"].asUUID()!=gAgent.getRegion()->getRegionID() || (ll_vector3d_from_sd(s["position"])-gAgent.getPositionGlobal()).length()>256.){status("All viewpoints must be in this region and within 256 m.");return;}
+ if(!AeloFlycam::restore(data[0])){status("Exit appearance editing or native joystick flycam first.");return;}
+ if(getChild<LLCheckBoxCtrl>("restore_look")->getValue().asBoolean())applyLook(data[0]);
+ restorePose(data[0]);
+ trackedObject.setNull();
+ if(getChild<LLCheckBoxCtrl>("track_selected")->getValue().asBoolean()){
+  auto selected=LLSelectMgr::instance().getSelection();
+  for(auto it=selected->begin();it!=selected->end();++it)if(auto* object=(*it)->getObject()){trackedObject=object->getID();break;}
+  if(trackedObject.isNull()){status("Select a world object before enabling target tracking.");return;}
+ }
+ path=data;segment=0;began=LLFrameTimer::getElapsedSeconds();moving=true;paused=false;looping=getChild<LLCheckBoxCtrl>("loop")->getValue().asBoolean();status("Playing camera path. Pause to inspect; Stop holds the current view. Esc returns to avatar.");
+}
+void LLFloaterAeloPhotoStudio::transfer(bool importing){
+ auto& picker=LLFilePicker::instance();
+ if(importing){
+  if(!picker.getOpenFile(LLFilePicker::FFLOAD_XML))return;
+  std::ifstream in(picker.getFirstFile(),std::ios::binary|std::ios::ate);if(!in || in.tellg()>1024*1024){status("Scene file must be smaller than 1 MB.");return;}in.seekg(0);LLSD doc;
+  if(LLSDSerialize::fromXML(doc,in)<=0 || doc["format"].asString()!="aelo-scene-1" || !doc["scene"]["frames"].isArray() || doc["scene"]["frames"].size()<1 || doc["scene"]["frames"].size()>64){status("Invalid Aelo scene file.");return;}
+  for(const auto& s:llsd::inArray(doc["scene"]["frames"]))if(!validFrame(s)){status("Invalid camera values. Nothing imported.");return;}
+  const auto name=title(this);auto all=scenes();if(name.empty()||name.size()>96||all.has(name)||all.size()>=32){status("Enter a new scene name; existing scenes are never overwritten on import.");return;}
+  // Only allowlisted graphics values will ever be applied. No paths, commands or network URLs.
+  all[name]=doc["scene"];store(all);refresh();status("Scene imported. Select a viewpoint to recall in its original region.");
+ }else{
+  const auto scene=scenes()[title(this)];if(!scene["frames"].isArray()){status("Save or select a scene first.");return;}
+  if(!picker.getSaveFile(LLFilePicker::FFSAVE_XML,"Aelo-scene.xml"))return;
+  std::ofstream out(picker.getFirstFile());LLSD doc;doc["format"]="aelo-scene-1";doc["scene"]=scene;LLSDSerialize::toPrettyXML(doc,out);status(out?"Scene exported. It contains camera locations and your saved sky settings.":"Could not write scene file.");
+ }
+}
+void LLFloaterAeloPhotoStudio::applyLens(){
+ AeloPhoto::stop();auto state=AeloFlycam::capture();
+ state["fov"]=2.*std::atan(12./getChild<LLSpinCtrl>("lens_mm")->getValue().asReal());
+ state["roll"]=getChild<LLSpinCtrl>("roll")->getValue().asReal()*DEG_TO_RAD;
+ state["focus_distance"]=getChild<LLSpinCtrl>("focus_distance")->getValue().asReal();
+ status(AeloFlycam::restore(state)?"Lens and focus updated.":"Wait for the region to load and exit native joystick flycam or appearance editing.");
+}
+void LLFloaterAeloPhotoStudio::syncAspect(){
+ auto* width=getChild<LLSpinCtrl>("resolution");auto* height=getChild<LLSpinCtrl>("image_height");
+ const auto aspect=getChild<LLComboBox>("aspect")->getValue().asString();
+ F64 ratio=aspect=="portrait"?.8:aspect=="tall"?.75:aspect=="landscape"?1.5:aspect=="wide"?16./9.:1.;
+ const auto size=AeloPhotoPolicy::dimensions(width->getValue().asInteger(),height->getValue().asInteger(),aspect=="custom"?0.:ratio);
+ width->setValue(size.width);height->setValue(size.height);frameAspect=F32(size.width)/size.height;
+}
+void LLFloaterAeloPhotoStudio::isolate(){
+ const bool next=getChild<LLCheckBoxCtrl>("cutout")->getValue().asBoolean();
+ keepAttachments=getChild<LLCheckBoxCtrl>("keep_attachments")->getValue().asBoolean();isolating=next;
+ AurexaVisibility::enable(next);AurexaVisibility::setCategory(AurexaVisibilityPolicy::MyAvatar,getChild<LLCheckBoxCtrl>("keep_self")->getValue().asBoolean());
+ AurexaVisibility::subjects(subjects,excludedSubjects,keepAttachments);rebuildSubjects();refreshSubjects();
+}
+void LLFloaterAeloPhotoStudio::refreshSubjects(){
+ auto* list=getChild<LLScrollListCtrl>("subject_list");uuid_vec_t selected;
+ for(auto* row:list->getAllSelected())selected.push_back(row->getValue().asUUID());list->deleteAllItems();
+ auto append=[list](const LLUUID& id,bool hidden){
+  auto* object=gObjectList.findObject(id);std::string label=id.asString();
+  if(object&&object->isAvatar()){LLAvatarName name;if(LLAvatarNameCache::get(id,&name))label=name.getCompleteName();}
+  else if(object){if(auto* node=LLSelectMgr::instance().getSelection()->findNode(object);node&&!node->mName.empty())label=node->mName;}
+  LLSD row;row["value"]=id;row["columns"][0]["column"]="subject";row["columns"][0]["value"]=(hidden?"HIDE · ":"KEEP · ")+label;list->addElement(row);
+ };
+ for(const auto& id:subjects)append(id,false);for(const auto& id:excludedSubjects)append(id,true);list->selectMultiple(selected);
+ getChild<LLCheckBoxCtrl>("keep_self")->setValue(AurexaVisibility::active()?AurexaVisibility::category(AurexaVisibilityPolicy::MyAvatar)||subjects.count(gAgent.getID())!=0:subjects.count(gAgent.getID())!=0);
+ const std::string text=isolating?std::to_string(subjects.size())+" explicit keeps; "+std::to_string(excludedSubjects.size())+" hidden. Use Show only for render categories.":"Full scene. Your keep-list is retained for the next transparent photo.";
+ getChild<LLTextBox>("subject_status")->setText(text);
+}
+bool LLFloaterAeloPhotoStudio::addSubject(LLViewerObject* object,bool exclude,bool update){
+ if(!object||object->isDead())return false;
+ if(!object->isAvatar())object=object->getRootEdit();if(!object)return false;
+ if(subjects.size()+excludedSubjects.size()>=128&&!subjects.count(object->getID())&&!excludedSubjects.count(object->getID())){status("Keep-list limit: remove an entry before adding another.");return false;}
+ const auto id=object->getID();if(exclude){subjects.erase(id);excludedSubjects.insert(id);}else{excludedSubjects.erase(id);subjects.insert(id);}
+ if(update){getChild<LLCheckBoxCtrl>("cutout")->setValue(true);isolate();}
+ return true;
+}
+bool LLFloaterAeloPhotoStudio::pickSubject(S32 x,S32 y,MASK){
+ if(!mSession||!mSubjectPick)return false;
+ const bool exclude=mSubjectPick==2;mSubjectPick=0;
+ const auto pick=gViewerWindow->pickImmediate(x,y,true,true);auto object=pick.getObject();choosingSubject=false;
+ if(object){LLViewerObject* chosen=object.get();if(!exclude&&object->isAttachment()&&object->getAvatar())chosen=object->getAvatar();
+  if(addSubject(chosen,exclude,false)){getChild<LLCheckBoxCtrl>("cutout")->setValue(true);status(exclude?"Hidden from transparent photos. Remove its HIDE entry to restore it.":"Added to your keep-list. Pick again to add another person or object.");}
+ }else status("No person or object was hit. Choose Pick in world and try again.");
+ // Reapply geometry even after an empty hit, a dead object or the list limit.
+ isolate();
+ selectPage("output");return true;
+}
+void LLFloaterAeloPhotoStudio::startFraming(const std::string& page){
+ if(!mSession||(!AeloFlycam::active()&&!AeloFlycam::start()))return;
+ AeloFlycam::setNavigation(true);
+ mReturnPage=page;if(mSubjectPick){mSubjectPick=0;choosingSubject=false;rebuildSubjects();}AeloPhoto::stop();focusLocked=followSubject=false;
+ getChild<LLCheckBoxCtrl>("focus_lock")->setValue(false);getChild<LLCheckBoxCtrl>("follow_target")->setValue(false);
+ setCleanView(true);AeloFlycam::setMouseLook(true);
+ status("WASD moves, Q/E rolls, R/F rises or lowers. Tab releases the cursor. Esc stops free camera.");
+}
+void LLFloaterAeloPhotoStudio::poseControls(){
+ auto& pose=AurexaPose::session();auto* list=getChild<LLComboBox>("pose_bone");list->removeall();
+ if(pose.target==gAgent.getID())for(const auto& bone:pose.bones)list->add(bone.first,bone.first);
+ list->setValue(pose.selected);
+ const auto values=AurexaPose::values();
+ const bool move=pose.move;
+ for(S32 i=0;i<3;++i){
+  const char axis=char('X'+i);
+  auto* slider=getChild<LLSliderCtrl>(std::string("pose_")+char('x'+i));
+  slider->setLabel(std::string(move?"Move ":"Rotate ")+axis+(move?" · metres":" · degrees"));
+  slider->setMinValue(move?-2.f:-180.f);slider->setMaxValue(move?2.f:180.f);
+  slider->setIncrement(move?.001f:.5f);slider->setPrecision(move?3:1);
+  slider->setValue(values.mV[i]);
+ }
+ for(const char* id:{"pose_rotate","pose_move"})getChild<LLButton>(id)->setVisible(RPPoser::enabled());
+ getChild<LLButton>("pose_rotate")->setToggleState(!move);
+ getChild<LLButton>("pose_move")->setToggleState(move);
+}
+void LLFloaterAeloPhotoStudio::restorePose(const LLSD& frame){
+ if(!getChild<LLCheckBoxCtrl>("restore_pose")->getValue().asBoolean()||!frame["pose"].isMap())return;
+ auto& pose=AurexaPose::session();if(pose.target.notNull()&&pose.target!=gAgent.getID()){status("The saved pose was skipped because another avatar has an active pose session.");return;}
+ if(pose.target.isNull()){if(!AurexaPose::start(gAgent.getID()))return;mOwnPose=true;mPoseGeneration=pose.generation;}
+ AurexaPose::checkpoint();if(!AurexaPose::load(frame["pose"]))status("The saved pose was invalid and was not applied.");poseControls();
+}
+void LLFloaterAeloPhotoStudio::capture(bool save){
+ if(mSubjectPick){status("Finish choosing a subject, or press Esc, before capturing.");return;}
+ if(!mSession||!gAgent.getRegion()||gAgent.getID()!=mAccount||gAgent.getRegion()->getRegionID()!=mRegion){status("Sign in and open Camera Mode in your current region first.");return;}
+ if(mCaptureAt>0.)return;
+ isolate(); // Read the current export choice even if a checkbox commit is pending.
+ if(getChild<LLCheckBoxCtrl>("cutout")->getValue().asBoolean()&&!std::any_of(subjects.begin(),subjects.end(),[](const LLUUID& id){auto* o=gObjectList.findObject(id);return o&&!o->isDead();})){status("No retained subject is loaded. Add a person or object before capturing.");return;}
+ AeloFlycam::setNavigation(false);syncAspect();mCaptureFile.clear();
+ if(save){auto& picker=LLFilePicker::instance();if(!picker.getSaveFile(LLFilePicker::FFSAVE_PNG,"Aelo-photo.png"))return;mCaptureFile=picker.getFirstFile();}
+ mSaveCapture=save;AeloPhoto::pause();mCaptureAt=LLFrameTimer::getElapsedSeconds()+getChild<LLSpinCtrl>("countdown")->getValue().asReal()+.15;
+ status(save?"Preparing your PNG…":"Preparing the exported-image preview…");
+}
+void LLFloaterAeloPhotoStudio::collapse(){mDockOpen=false;layoutWorkspace();gFocusMgr.setKeyboardFocus(nullptr);}
+void LLFloaterAeloPhotoStudio::rememberView(LLView* view,bool initial){
+ if(!view||view==this)return;
+ if(std::any_of(mBeforeViews.begin(),mBeforeViews.end(),[view](const ViewState& state){return state.view.get()==view;}))return;
+ ViewState state;state.view=view->getHandle();state.visible=initial&&view->getVisible();state.rect=view->getRect();
+ if(auto* floater=dynamic_cast<LLFloater*>(view)){state.floater=true;state.minimized=floater->isMinimized();}
+ mBeforeViews.push_back(state);
+}
+void LLFloaterAeloPhotoStudio::hideWorkspaceViews(bool initial){
+ if(!gViewerWindow)return;
+ // Hide holders, not their contents: toolbars may refresh their own visibility.
+ // Menus, tooltips, progress and modal dialogs retain their native hosts.
+ std::vector<LLView*> views;
+ for(const char* name:{"topinfo_bar_container","toolbar_view_holder","hint_holder","DebugView","console"}){
+  if(auto* view=gViewerWindow->getRootView()->findChild<LLView>(name))views.push_back(view);
+ }
+ // Keep the layout panel's height stable so existing window positions do not
+ // drift when its animation finishes. The workspace itself lives at root size.
+ if(auto* status=mStatusContainer.get()){
+  status->setMouseOpaque(false);for(auto* child:*status->getChildList())views.push_back(child);
+ }
+ if(gFloaterView)for(auto* view:*gFloaterView->getChildList()){
+  if(view==this)continue;
+  if(auto* modal=dynamic_cast<LLModalDialog*>(view);modal&&modal->isModal())continue;
+  views.push_back(view);
+ }
+ // Snapshot the entire set before a parent's visibility can affect dependents.
+ for(auto* view:views)rememberView(view,initial);
+ for(auto* view:views){
+  bool helper=false;std::set<LLView*> seen;
+  for(auto* current=view;current&&seen.insert(current).second;){
+   if(std::any_of(mHelpers.begin(),mHelpers.end(),[current](const LLHandle<LLView>& handle){return handle.get()==current;})){helper=true;break;}
+   auto* floater=dynamic_cast<LLFloater*>(current);current=floater?floater->getDependee():nullptr;
+  }
+  if(!helper){
+   // Bypass LLFloater's saved-visibility controls while temporarily hiding it.
+   if(dynamic_cast<LLFloater*>(view))view->LLView::setVisible(false);else view->setVisible(false);
+  }
+ }
+}
+void LLFloaterAeloPhotoStudio::beginWorkspace(){
+ if(mWorkspace)return;mWorkspace=true;mDockOpen=mClean=false;mBeforeViews.clear();mHelpers.clear();
+ if(auto* focus=dynamic_cast<LLView*>(gFocusMgr.getKeyboardFocus()))mBeforeFocus=focus->getHandle();else mBeforeFocus=LLHandle<LLView>();
+ if(auto* parent=getParent())mBeforeParent=parent->getHandle();
+ if(auto* status=gViewerWindow->getRootView()->findChild<LLView>("status_bar_container")){mStatusContainer=status->getHandle();mBeforeStatusMouse=status->getMouseOpaque();}
+ if(getParent())getParent()->removeChild(this);
+ // Below the native main UI: progress, tooltips, menus and modal/helper windows
+ // remain above the camera chrome, while the scene canvas spans the whole root.
+ gViewerWindow->getRootView()->addChildInBack(this);
+ if(mRestoreNativeView)mPoseOverlay=RPPoser::addStudioCanvas();
+ mBeforeHUD=LLPipeline::sShowHUDAttachments;mBeforeUIFeature=gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI);
+ auto& tools=LLToolMgr::instance();mBeforeToolset=tools.getCurrentToolset();mBeforeTool=mBeforeToolset?mBeforeToolset->getSelectedTool():nullptr;
+ hideWorkspaceViews(true);
+ if(gBasicToolset){tools.setCurrentToolset(gBasicToolset);gBasicToolset->selectFirstTool();mWorkspaceTool=gBasicToolset->getSelectedTool();}
+ gFocusMgr.setKeyboardFocus(nullptr);setCanDrag(false);setCanResize(false);setBorderVisible(false);setBackgroundVisible(false);
+ getChild<LLCheckBoxCtrl>("workspace_huds")->setValue(false);
+ gSavedSettings.setBOOL("AeloPhotoHideTags",true);
+ updateWorkspace();
+}
+void LLFloaterAeloPhotoStudio::restoreWorkspace(){
+ if(!mWorkspace)return;mWorkspace=false;
+ const bool sameAccount=gAgent.getID()==mAccount;
+ if(auto* parent=mBeforeParent.get();parent&&getParent()!=parent){if(getParent())getParent()->removeChild(this);parent->addChild(this);}
+ if(auto* status=mStatusContainer.get())status->setMouseOpaque(mBeforeStatusMouse);
+ mBeforeParent=mStatusContainer=LLHandle<LLView>();
+ if(sameAccount&&mBeforeToolset&&LLToolMgr::instanceExists()){
+  LLToolMgr::instance().setCurrentToolset(mBeforeToolset);if(mBeforeTool)mBeforeToolset->selectTool(mBeforeTool);
+ }
+ // Visibility is recorded once, before hiding. Repeated frames never replace it.
+ // Parents must restore first; LLFloater::setVisible also changes dependents.
+ auto depth=[](const ViewState& state){S32 count=0;std::set<LLFloater*> seen;auto* floater=dynamic_cast<LLFloater*>(state.view.get());
+  while(floater&&floater->getDependee()&&seen.insert(floater).second){++count;floater=floater->getDependee();}return count;};
+ std::stable_sort(mBeforeViews.begin(),mBeforeViews.end(),[&](const ViewState& a,const ViewState& b){return depth(a)<depth(b);});
+ for(const auto& state:mBeforeViews)if(auto* view=state.view.get()){
+  if(auto* floater=dynamic_cast<LLFloater*>(view);state.floater&&floater){
+   if(sameAccount){floater->setMinimized(state.minimized);floater->setShape(state.rect);}
+  }
+  view->setVisible(sameAccount&&state.visible);
+ }
+ mBeforeViews.clear();mHelpers.clear();
+ LLPipeline::sShowHUDAttachments=mBeforeHUD;
+ if(gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI)!=mBeforeUIFeature)LLPipeline::toggleRenderDebugFeature(LLPipeline::RENDER_DEBUG_FEATURE_UI);
+ mBeforeToolset=nullptr;mBeforeTool=mWorkspaceTool=nullptr;
+ if(sameAccount&&LLModalDialog::activeCount()==0){
+  if(auto* view=mBeforeFocus.get();view&&view->isInVisibleChain()){if(auto* control=dynamic_cast<LLUICtrl*>(view))control->setFocus(true);}
+  else gFocusMgr.setKeyboardFocus(nullptr);
+ }
+ mBeforeFocus=LLHandle<LLView>();
+ if(gViewerWindow)gViewerWindow->updateWorldViewRect();
+}
+void LLFloaterAeloPhotoStudio::selectPage(const std::string& name,bool open){
+ const auto key=name.find("tab_")==0?name:"tab_"+name;
+ if(!getChild<LLTabContainer>("studio_tabs")->selectTabByName(key))return;
+ if(open){AeloFlycam::setNavigation(false);if(mSubjectPick){mSubjectPick=0;choosingSubject=false;rebuildSubjects();}mDockOpen=true;mClean=false;}
+ const std::string id=key.substr(4);mReturnPage=id;
+ if(open&&id=="camera"){const auto state=AeloFlycam::capture();getChild<LLSpinCtrl>("lens_mm")->setValue(12./std::tan(state["fov"].asReal()/2.));getChild<LLSpinCtrl>("roll")->setValue(state["roll"].asReal()*RAD_TO_DEG);getChild<LLSpinCtrl>("focus_distance")->setValue(state["focus_distance"]);}
+ const std::map<std::string,std::string> labels{{"camera","Camera"},{"posing","Pose"},{"composition","Frame"},{"lighting","Light"},{"effects","Effects"},{"scenes","Scenes"},{"output","Export"}};
+ auto found=labels.find(id);if(found!=labels.end())getChild<LLTextBox>("heading")->setText(found->second);
+ for(const auto& entry:labels)getChild<LLButton>("workspace_"+entry.first)->setToggleState(entry.first==id&&mDockOpen);
+ layoutWorkspace();
+}
+void LLFloaterAeloPhotoStudio::showHelper(const std::string& name,const LLSD& key){
+ if(!mSession)return;AeloFlycam::setNavigation(false);
+ auto* helper=LLFloaterReg::getInstance(name);if(!helper)return;rememberView(helper,false);
+ if(!std::any_of(mHelpers.begin(),mHelpers.end(),[helper](const LLHandle<LLView>& handle){return handle.get()==helper;}))mHelpers.push_back(static_cast<LLView*>(helper)->getHandle());
+ LLFloaterReg::showInstance(name,key);
+}
+void LLFloaterAeloPhotoStudio::setCleanView(bool clean)
+{
+    mClean = clean;
+    layoutWorkspace();
+    if (clean) gFocusMgr.setKeyboardFocus(nullptr);
+}
+
+void LLFloaterAeloPhotoStudio::layoutWorkspace(){
+ if(!mWorkspace||!getParent())return;
+ const auto bounds=getParent()->getLocalRect();if(getRect()!=bounds)setShape(bounds);
+ const auto plan=AeloPhotoPolicy::workspace(bounds.getWidth(),bounds.getHeight(),mDockOpen,mClean);
+ if(auto* canvas=mPoseOverlay.get()){
+  const bool show=!mClean&&!mSubjectPick&&mReturnPage=="posing";
+  if(!show&&gFocusMgr.childHasMouseCapture(canvas))gFocusMgr.setMouseCapture(nullptr);
+  canvas->setVisible(show);
+ }
+ auto place=[this](const char* id,const AeloPhotoPolicy::Frame& rect){getChild<LLView>(id)->setShape(LLRect(rect.left,rect.bottom+rect.height,rect.left+rect.width,rect.bottom));};
+ place("workspace_topbar",plan.top);place("workspace_capturebar",plan.bottom);place("workspace_rail",plan.rail);place("settings_dock",plan.dock);place("workspace_restore",plan.restore);
+ getChild<LLView>("workspace_topbar")->setVisible(!mClean);getChild<LLView>("workspace_capturebar")->setVisible(!mClean);
+ getChild<LLView>("workspace_rail")->setVisible(plan.showRail);getChild<LLView>("settings_dock")->setVisible(plan.showDock);getChild<LLView>("workspace_restore")->setVisible(mClean);
+ const S32 width=bounds.getWidth(),top=plan.top.height,bottom=plan.bottom.height;
+ if(plan.compact){
+  place("workspace_brand",{16,top-34,width-32,26});
+  const S32 button=(width-48)/3;
+  place("workspace_clean",{16,10,button,32});place("workspace_controls",{24+button,10,button,32});place("exit",{32+2*button,10,button,32});
+  place("status",{16,bottom-54,width-32,40});const S32 half=(width-48)/2;
+  place("preview_capture",{16,12,half,34});place("capture",{32+half,12,half,34});
+ }else{
+  place("workspace_brand",{16,14,width-428,28});place("workspace_clean",{width-408,12,112,32});place("workspace_controls",{width-284,12,104,32});place("exit",{width-168,12,152,32});
+  place("status",{16,18,width-316,38});place("preview_capture",{width-284,20,112,34});place("capture",{width-160,20,144,34});
+ }
+ place("heading",{12,plan.dock.height-42,plan.dock.width-104,28});place("collapse",{plan.dock.width-88,plan.dock.height-42,76,28});
+ place("studio_tabs",{12,12,plan.dock.width-24,llmax(1,plan.dock.height-68)});
+ const S32 gap=llmin(8,plan.rail.height/14),height=llmin(40,(plan.rail.height-6*gap)/7);S32 row=0;
+ for(const char* id:{"camera","posing","composition","lighting","effects","scenes","output"}){
+  const auto name="workspace_"+std::string(id);place(name.c_str(),{0,plan.rail.height-height-row*(height+gap),plan.rail.width,height});++row;
+ }
+ const S32 restoreWidth=plan.restore.width;place("workspace_show",{8,6,restoreWidth-124,32});place("exit_clean",{restoreWidth-108,6,100,32});
+}
+void LLFloaterAeloPhotoStudio::updateWorkspace(){
+ if(!mSession||!mWorkspace||capturing)return;
+ if(mAccount!=gAgent.getID()||!gAgent.getRegion()||mRegion!=gAgent.getRegion()->getRegionID()||!AeloFlycam::active()){
+  restoreSession();setVisible(false);return;
+ }
+ hideWorkspaceViews(false);setCanDrag(false);setCanResize(false);
+ if(mWorkspaceTool&&gBasicToolset&&!LLToolMgr::instance().usingTransientTool()){
+  auto& tools=LLToolMgr::instance();if(tools.getCurrentToolset()!=gBasicToolset||gBasicToolset->getSelectedTool()!=mWorkspaceTool){tools.setCurrentToolset(gBasicToolset);gBasicToolset->selectTool(mWorkspaceTool);}
+ }
+ if(LLModalDialog::activeCount()==0&&!getVisible())setVisible(true);
+ LLPipeline::sShowHUDAttachments=getChild<LLCheckBoxCtrl>("workspace_huds")->getValue().asBoolean();
+ if(!gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI))LLPipeline::toggleRenderDebugFeature(LLPipeline::RENDER_DEBUG_FEATURE_UI);
+ layoutWorkspace();
+}
+bool LLFloaterAeloPhotoStudio::handleScrollWheel(S32 x,S32 y,S32 clicks){
+ return LLPanel::handleScrollWheel(x,y,clicks);
+}
+bool LLFloaterAeloPhotoStudio::postBuild(){
+ for(const char* page:{"camera","posing","composition","lighting","effects","scenes","output"}){
+  const std::string name=page;getChild<LLButton>("workspace_"+name)->setClickedCallback([this,name](LLUICtrl*,const LLSD&){selectPage(name);});
+ }
+ getChild<LLButton>("workspace_controls")->setClickedCallback([this](LLUICtrl*,const LLSD&){mDockOpen=!mDockOpen;mClean=false;layoutWorkspace();});
+ getChild<LLButton>("workspace_clean")->setClickedCallback([this](LLUICtrl*,const LLSD&){setCleanView(true);});
+ getChild<LLButton>("workspace_show")->setClickedCallback([this](LLUICtrl*,const LLSD&){setCleanView(false);});
+ getChild<LLButton>("exit_clean")->setClickedCallback([this](LLUICtrl*,const LLSD&){closeFloater();});
+ auto* preview=new PhotoPreview;preview->setName("photo_preview_surface");preview->setRect(getChild<LLPanel>("photo_preview")->getLocalRect());preview->setFollowsAll();
+ preview->texture=[this](){return mPreview.get();};getChild<LLPanel>("photo_preview")->addChild(preview);
+ getChild<LLComboBox>("scenes")->setCommitCallback([this](LLUICtrl* c,const LLSD&){getChild<LLLineEditor>("scene_name")->setText(c->getValue().asString());refresh();});
+ getChild<LLButton>("apply_lens")->setClickedCallback([this](LLUICtrl*,const LLSD&){applyLens();});
+ for(const char* id:{"lens_mm","roll","focus_distance"})getChild<LLSpinCtrl>(id)->setCommitCallback([this,id](LLUICtrl*,const LLSD&){if(std::string(id)=="focus_distance"){focusLocked=false;getChild<LLCheckBoxCtrl>("focus_lock")->setValue(false);}applyLens();});
+ getChild<LLButton>("level_roll")->setClickedCallback([this](LLUICtrl*,const LLSD&){getChild<LLSpinCtrl>("roll")->setValue(0.f);applyLens();});
+ getChild<LLButton>("flycam")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(AeloFlycam::navigating()){AeloFlycam::setNavigation(false);selectPage("camera");}else startFraming("camera");});
+ getChild<LLButton>("scene_setup")->setClickedCallback([this](LLUICtrl*,const LLSD&){startFraming("scenes");});
+ getChild<LLButton>("standard_snapshot")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+  if(getChild<LLCheckBoxCtrl>("cutout")->getValue().asBoolean()){selectPage("output");status("Use Transparent PNG here. Standard sharing tools export a full-scene photo.");return;}
+  showHelper("snapshot");
+ });
+ getChild<LLButton>("focus_self")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+  auto* avatar=gObjectList.findObject(gAgent.getID());if(!avatar){status("Wait for your avatar to finish loading.");return;}
+  focusObject=gAgent.getID();focusLocked=true;getChild<LLCheckBoxCtrl>("focus_lock")->setValue(true);
+  AeloPhoto::stop();auto state=AeloFlycam::capture();LLVector3d target=gAgent.getPosGlobalFromAgent(avatar->getRenderPosition());AeloPhoto::focusTarget(target);
+  auto position=ll_vector3d_from_sd(state["position"]);auto delta=target-position;F64 distance=delta.length();
+  if(distance<.2){position=target-LLVector3d(2,0,0);delta=target-position;distance=2.;}
+  state["position"]=ll_sd_from_vector3d(position);state["yaw"]=std::atan2(delta.mdV[1],delta.mdV[0]);state["pitch"]=F64(AeloFlycamPolicy::pitch(F32(std::asin(llclamp(delta.mdV[2]/distance,-1.,1.)))));state["focus_distance"]=distance;
+  status(AeloFlycam::restore(state)?"Focused on your avatar. Orbit controls now move around this point.":"Camera control is unavailable right now.");
+ });
+ getChild<LLButton>("focus_selected")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+  auto selection=LLSelectMgr::instance().getSelection();LLViewerObject* chosen=nullptr;for(auto it=selection->begin();it!=selection->end();++it)if(auto* object=(*it)->getObject()){chosen=object;break;}
+  if(!chosen&&subjects.size()==1)chosen=gObjectList.findObject(*subjects.begin());
+  if(!chosen){status("Select an object in the world or choose one isolated subject first.");return;}focusObject=chosen->getID();focusLocked=true;getChild<LLCheckBoxCtrl>("focus_lock")->setValue(true);
+  LLVector3d target;if(!AeloPhoto::focusTarget(target))return;auto state=AeloFlycam::capture();const auto delta=target-ll_vector3d_from_sd(state["position"]);const F64 distance=delta.length();if(distance<=.1)return;
+  state["yaw"]=std::atan2(delta.mdV[1],delta.mdV[0]);state["pitch"]=F64(AeloFlycamPolicy::pitch(F32(std::asin(llclamp(delta.mdV[2]/distance,-1.,1.)))));state["focus_distance"]=distance;AeloPhoto::stop();status(AeloFlycam::restore(state)?"Subject focused. Enable camera following to keep it centered.":"Camera control is unavailable.");
+ });
+ for(const auto& entry:std::vector<std::pair<std::string,LLVector3>>{{"orbit_left",{1,0,0}},{"orbit_right",{-1,0,0}},{"orbit_up",{0,1,0}},{"orbit_down",{0,-1,0}},{"zoom_in",{0,0,-1}},{"zoom_out",{0,0,1}}}){
+  const auto direction=entry.second;auto* button=getChild<LLButton>(entry.first);
+  button->setClickedCallback([direction](LLUICtrl*,const LLSD&){AeloPhoto::stop();AeloFlycam::orbit(direction.mV[0]*.06f,direction.mV[1]*.04f,direction.mV[2]*.06f);});
+  button->setHeldDownCallback([direction](LLUICtrl*,const LLSD&){AeloPhoto::stop();const F32 dt=llclamp(LLFrameTimer::getFrameDeltaTimeF32(),0.f,.1f);AeloFlycam::orbit(direction.mV[0]*dt,direction.mV[1]*dt,direction.mV[2]*dt);});
+ }
+ for(const char* id:{"resolution","image_height"})getChild<LLSpinCtrl>(id)->setCommitCallback([this](LLUICtrl*,const LLSD&){syncAspect();});
+ getChild<LLComboBox>("aspect")->setValue("square");getChild<LLComboBox>("aspect")->setCommitCallback([this](LLUICtrl*,const LLSD&){syncAspect();});
+ getChild<LLComboBox>("grid_kind")->setValue("thirds");getChild<LLComboBox>("isolation_subject")->setValue("self");
+ getChild<LLButton>("show_only")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_visibility");});
+ getChild<LLCheckBoxCtrl>("cutout")->setCommitCallback([this](LLUICtrl*,const LLSD&){isolate();});
+ getChild<LLButton>("add_subject")->setClickedCallback([this](LLUICtrl*,const LLSD&){const auto id=getChild<LLComboBox>("isolation_subject")->getValue().asString();addSubject(gObjectList.findObject(id=="self"?gAgent.getID():LLUUID(id)),false);});
+ getChild<LLCheckBoxCtrl>("keep_self")->setCommitCallback([this](LLUICtrl* c,const LLSD&){excludedSubjects.erase(gAgent.getID());if(c->getValue().asBoolean())subjects.insert(gAgent.getID());else subjects.erase(gAgent.getID());isolate();});
+ getChild<LLCheckBoxCtrl>("keep_attachments")->setCommitCallback([this](LLUICtrl*,const LLSD&){isolate();});
+ getChild<LLButton>("use_selection")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto selection=LLSelectMgr::instance().getSelection();bool any=false;for(auto it=selection->begin();it!=selection->end();++it)if(auto* object=(*it)->getObject()){any=addSubject(object,false,false)||any;}if(any){getChild<LLCheckBoxCtrl>("cutout")->setValue(true);isolate();}else status("Select objects first or use Pick in world.");});
+ for(const auto& entry:std::vector<std::pair<std::string,S32>>{{"pick_subject",1},{"exclude_subject",2}}){const auto mode=entry.second;getChild<LLButton>(entry.first)->setClickedCallback([this,mode](LLUICtrl*,const LLSD&){AeloFlycam::setNavigation(false);mCaptureAt=0.;mSubjectPick=mode;choosingSubject=true;rebuildSubjects();mDockOpen=false;mClean=false;layoutWorkspace();gFocusMgr.setKeyboardFocus(nullptr);status(mode==1?"Full scene shown for picking. Click a person or object to keep it. Capture waits until picking ends.":"Full scene shown for picking. Click an object or attachment to hide it. Esc cancels.");});}
+ getChild<LLButton>("remove_subject")->setClickedCallback([this](LLUICtrl*,const LLSD&){for(auto* row:getChild<LLScrollListCtrl>("subject_list")->getAllSelected()){const auto id=row->getValue().asUUID();subjects.erase(id);excludedSubjects.erase(id);}isolate();});
+ getChild<LLButton>("reset_subjects")->setClickedCallback([this](LLUICtrl*,const LLSD&){subjects.clear();subjects.insert(gAgent.getID());excludedSubjects.clear();getChild<LLCheckBoxCtrl>("keep_attachments")->setValue(true);isolate();});
+ getChild<LLButton>("pose_start")->setClickedCallback([this](LLUICtrl*,const LLSD&){
+  auto& pose=AurexaPose::session();if(pose.target.notNull()&&pose.target!=gAgent.getID()){status("End the other avatar's pose session before posing yourself here.");return;}
+  if(pose.target.isNull()){if(!AurexaPose::start(gAgent.getID())){status(pose.message);return;}mOwnPose=true;mPoseGeneration=pose.generation;}
+  poseControls();status(RPPoser::enabled()?"Select a joint on your avatar. Drag a colored ring to rotate or switch to Move. Alt-drag orbits the camera.":"Local pose started. Select a joint and adjust its rotation.");
+ });
+ getChild<LLButton>("pose_stop")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(mOwnPose&&AurexaPose::session().generation==mPoseGeneration)AurexaPose::stop();mOwnPose=false;poseControls();});
+ getChild<LLComboBox>("pose_bone")->setCommitCallback([this](LLUICtrl* c,const LLSD&){auto& pose=AurexaPose::session();if(pose.target==gAgent.getID()&&pose.bones.count(c->getValue().asString())){pose.selected=c->getValue().asString();poseControls();}});
+ for(const char* id:{"pose_rotate","pose_move"})getChild<LLButton>(id)->setClickedCallback([this,move=std::string(id)=="pose_move"](LLUICtrl*,const LLSD&){
+  auto& pose=AurexaPose::session();if(pose.target!=gAgent.getID()||pose.bones.empty())return;
+  pose.move=move;poseControls();
+ });
+ for(const char* id:{"pose_x","pose_y","pose_z"})getChild<LLSliderCtrl>(id)->setCommitCallback([this](LLUICtrl*,const LLSD&){if(AurexaPose::session().target!=gAgent.getID())return;AurexaPose::checkpoint();AurexaPose::edit(LLVector3(F32(getChild<LLSliderCtrl>("pose_x")->getValue().asReal()),F32(getChild<LLSliderCtrl>("pose_y")->getValue().asReal()),F32(getChild<LLSliderCtrl>("pose_z")->getValue().asReal())));});
+ getChild<LLButton>("pose_undo")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(AurexaPose::session().target==gAgent.getID()){AurexaPose::undo();poseControls();}});
+ getChild<LLButton>("pose_reset")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(AurexaPose::session().target==gAgent.getID()){AurexaPose::checkpoint();AurexaPose::reset(false);poseControls();}});
+ getChild<LLCheckBoxCtrl>("freeze_avatars")->setCommitCallback([this](LLUICtrl* c,const LLSD&){mPausedAvatars.clear();if(c->getValue().asBoolean())for(auto* character:LLCharacter::sInstances)if(auto* avatar=dynamic_cast<LLVOAvatar*>(character))if(!avatar->isDead())mPausedAvatars.push_back(avatar->requestPause());});
+ for(const auto* key:lookKeys)if(auto* control=findChild<LLUICtrl>(key))if(auto setting=gSavedSettings.getControl(key)){
+  control->setValue(setting->getValue());const std::string name=key;
+  if(name=="AurexaEffectsCompare"||name=="AurexaCreatorPhotoGuides"||name=="AeloPhotoHideTags")continue;
+  control->setCommitCallback([name](LLUICtrl* ctrl,const LLSD&){if(auto setting=gSavedSettings.getControl(name))setting->setValue(ctrl->getValue());if(name.find("Aurexa")==0){gSavedSettings.setBOOL("AurexaGraphicsEnabled",true);gSavedSettings.setF32("AurexaGraphicsStrength",1.f);gSavedSettings.setBOOL("AurexaEffectsCompare",false);if(gGLManager.mGLVersion>4.05f)gSavedSettings.setBOOL("RenderHDREnabled",true);}});
+ }
+ getChild<LLButton>("apply_look")->setClickedCallback([this](LLUICtrl*,const LLSD&){gSavedSettings.setString("AurexaEffectsLUT",getChild<LLComboBox>("look")->getValue().asString());gSavedSettings.setF32("AurexaEffectsLUTStrength",.8f);getChild<LLUICtrl>("AurexaEffectsLUTStrength")->setValue(.8f);gSavedSettings.setBOOL("AurexaGraphicsEnabled",true);gSavedSettings.setF32("AurexaGraphicsStrength",1.f);gSavedSettings.setBOOL("AurexaEffectsCompare",false);if(gGLManager.mGLVersion>4.05f)gSavedSettings.setBOOL("RenderHDREnabled",true);status("Palette added. Adjust its strength and combine it with the other effect sliders.");});
+ for(const auto& entry:std::vector<std::pair<std::string,LLUUID>>{{"light_day",LLEnvironment::KNOWN_SKY_MIDDAY},{"light_sunset",LLEnvironment::KNOWN_SKY_SUNSET},{"light_night",LLEnvironment::KNOWN_SKY_MIDNIGHT}}){
+  const auto asset=entry.second;getChild<LLButton>(entry.first)->setClickedCallback([this,asset](LLUICtrl*,const LLSD&){
+   const U64 ticket=++mLookRequest;const auto handle=getHandle();const auto account=mAccount;const auto region=mRegion;
+   LLSettingsVOBase::getSettingsAsset(asset,[handle,ticket,account,region](LLUUID,LLSettingsBase::ptr_t settings,S32 code,LLExtStat){
+    auto* self=dynamic_cast<LLFloaterAeloPhotoStudio*>(handle.get());if(!self||!self->mSession||ticket!=self->mLookRequest||account!=gAgent.getID()||!gAgent.getRegion()||region!=gAgent.getRegion()->getRegionID())return;
+    if(code||!settings){self->status("Lighting could not load. The current sky is unchanged.");return;}
+    auto& env=LLEnvironment::instance();env.setEnvironment(LLEnvironment::ENV_LOCAL,settings);env.setSelectedEnvironment(LLEnvironment::ENV_LOCAL,LLEnvironment::TRANSITION_INSTANT);self->status("Personal lighting applied. Your original environment is kept for exit.");
+   });
+  });
+ }
+ getChild<LLButton>("light_shared")->setClickedCallback([this](LLUICtrl*,const LLSD&){++mLookRequest;LLEnvironment::instance().setSharedEnvironment();});
+ for(const auto& entry:std::vector<std::pair<std::string,std::string>>{{"controller_setup","aelo_flycam"},{"classic_camera","camera"},{"advanced_pose","aurexa_pose"},{"lighting","aurexa_environment"},{"graphics","aurexa_experience"}}){const auto target=entry.second;getChild<LLButton>(entry.first)->setClickedCallback([this,target](LLUICtrl*,const LLSD&){if(target=="camera"){closeFloater();LLFloaterReg::showInstance(target);}else showHelper(target,target=="aurexa_experience"?LLSD("graphics"):LLSD());});}
+ getChild<LLButton>("save")->setClickedCallback([this](LLUICtrl*,const LLSD&){saveFrame();});getChild<LLButton>("recall")->setClickedCallback([this](LLUICtrl*,const LLSD&){recall();});
+ getChild<LLButton>("legacy_bookmarks")->setClickedCallback([this](LLUICtrl*,const LLSD&){closeFloater();LLFloaterReg::showInstance("aurexa_creator",LLSD(5));});
+ getChild<LLButton>("play")->setClickedCallback([this](LLUICtrl*,const LLSD&){play();});getChild<LLButton>("pause")->setClickedCallback([](LLUICtrl*,const LLSD&){AeloPhoto::pause();});getChild<LLButton>("stop")->setClickedCallback([](LLUICtrl*,const LLSD&){AeloPhoto::stop();});
+ getChild<LLButton>("remove")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto all=scenes();const auto name=title(this);const S32 i=getChild<LLComboBox>("frames")->getValue().asInteger();if(!all.has(name)||i<0||i>=all[name]["frames"].size())return;AeloPhoto::stop();all[name]["frames"].erase(i);if(all[name]["frames"].size()==0)all.erase(name);store(all);refresh();status("Viewpoint removed.");});
+ for(const auto* name:{"import","export"})getChild<LLButton>(name)->setClickedCallback([this,name](LLUICtrl*,const LLSD&){transfer(std::string(name)=="import");});
+ getChild<LLButton>("capture")->setClickedCallback([this](LLUICtrl*,const LLSD&){capture(true);});getChild<LLButton>("preview_capture")->setClickedCallback([this](LLUICtrl*,const LLSD&){capture(false);});
+ getChild<LLButton>("collapse")->setClickedCallback([this](LLUICtrl*,const LLSD&){collapse();});getChild<LLButton>("exit")->setClickedCallback([this](LLUICtrl*,const LLSD&){closeFloater();});
+ return true;
+}
+void LLFloaterAeloPhotoStudio::onOpen(const LLSD& key){
+ LLFloater::onOpen(key);setMinimized(false);
+ if(mSession&&(mAccount!=gAgent.getID()||!gAgent.getRegion()||mRegion!=gAgent.getRegion()->getRegionID()))restoreSession();
+ if(!mSession&&gAgent.getRegion()){
+  if(mAccount!=gAgent.getID()){mPhoto=nullptr;mPreview=nullptr;}
+  mAccount=gAgent.getID();mRegion=gAgent.getRegion()->getRegionID();mBeforeLook=LLSD::emptyMap();for(const char* name:lookKeys)if(auto setting=gSavedSettings.getControl(name))mBeforeLook[name]=setting->getValue();
+  auto& env=LLEnvironment::instance();mBeforeEnvironment=env.getSelectedEnvironment();
+  mBeforeSky=env.getEnvironmentFixedSky(LLEnvironment::ENV_LOCAL);if(mBeforeSky)mBeforeSky=mBeforeSky->buildClone();
+  mBeforeWater=env.getEnvironmentFixedWater(LLEnvironment::ENV_LOCAL);if(mBeforeWater)mBeforeWater=mBeforeWater->buildClone();
+  mBeforeDay=env.getEnvironmentDay(LLEnvironment::ENV_LOCAL);if(mBeforeDay)mBeforeDay=mBeforeDay->buildClone();
+  mBeforeDayLength=env.getEnvironmentDayLength(LLEnvironment::ENV_LOCAL);mBeforeDayOffset=env.getEnvironmentDayOffset(LLEnvironment::ENV_LOCAL);
+  mBeforeCamera=AeloFlycam::capture();mWasFlycam=AeloFlycam::active();mBeforeMouseLook=AeloFlycam::mouseLooking();mBeforeNavigation=AeloFlycam::navigating();
+  mRestoreNativeView=RPPoser::enabled();
+  if(mRestoreNativeView)mBeforeNativeView=gAgentCamera.capturePhotoView();
+  if(!mWasFlycam&&!AeloFlycam::start(false,true)){LLSD args;args["MESSAGE"]="Camera Mode is unavailable during teleport, avatar editing or joystick camera override. Finish that action and reopen Camera Mode.";LLNotificationsUtil::add("GenericAlert",args);setVisible(false);return;}
+  mSession=studioActive=true;AeloFlycam::setNavigation(false);choosingSubject=false;mSubjectPick=0;if(!AurexaVisibility::active()){subjects.clear();excludedSubjects.clear();}getChild<LLCheckBoxCtrl>("keep_attachments")->setValue(true);
+  getChild<LLCheckBoxCtrl>("cutout")->setValue(AurexaVisibility::active());getChild<LLCheckBoxCtrl>("keep_self")->setValue(AurexaVisibility::category(AurexaVisibilityPolicy::MyAvatar)||subjects.count(gAgent.getID())!=0);getChild<LLCheckBoxCtrl>("keep_look")->setValue(false);getChild<LLCheckBoxCtrl>("freeze_avatars")->setValue(false);
+  auto* subject=getChild<LLComboBox>("isolation_subject");subject->removeall();subject->add("My avatar and all attachments",LLSD("self"));
+  for(S32 i=0;i<gObjectList.getNumObjects();++i)if(auto* object=gObjectList.getObject(i))if(object->isAvatar()&&!object->isDead()&&object->getID()!=gAgent.getID()){
+   LLAvatarName name;const std::string label=LLAvatarNameCache::get(object->getID(),&name)?name.getCompleteName():object->getID().asString();subject->add("Avatar · "+label,LLSD(object->getID().asString()));
+  }subject->setValue("self");
+  focusObject.setNull();focusLocked=followSubject=false;getChild<LLCheckBoxCtrl>("focus_lock")->setValue(false);getChild<LLCheckBoxCtrl>("follow_target")->setValue(false);
+  gSavedSettings.setBOOL("AurexaCreatorPhotoGuides",true);
+  const auto state=AeloFlycam::capture();getChild<LLSpinCtrl>("lens_mm")->setValue(12./std::tan(state["fov"].asReal()/2.));getChild<LLSpinCtrl>("roll")->setValue(state["roll"].asReal()*RAD_TO_DEG);getChild<LLSpinCtrl>("focus_distance")->setValue(state["focus_distance"]);
+  for(const char* name:lookKeys)if(auto* control=findChild<LLUICtrl>(name))if(auto setting=gSavedSettings.getControl(name))control->setValue(setting->getValue());
+  getChild<LLComboBox>("look")->setValue(gSavedSettings.getString("AurexaEffectsLUT"));
+  beginWorkspace();refreshSubjects();status("Snapshot ready. Free camera is off. Enable it in Camera when you want WASD / mouse movement.");
+ }
+ if(!mSession){LLSD args;args["MESSAGE"]="Sign in and wait for a region before starting Camera Mode.";LLNotificationsUtil::add("GenericAlert",args);setVisible(false);return;}
+ refresh();poseControls();syncAspect();selectPage(key.isString()?key.asString():"camera");layoutWorkspace();
+}
+void LLFloaterAeloPhotoStudio::restoreSession(){
+ if(!mSession)return;mSession=studioActive=false;++mLookRequest;mCaptureAt=0.;AeloPhoto::stop();mPausedAvatars.clear();
+ if(gViewerWindow&&gFocusMgr.getMouseCapture()==LLToolCamera::getInstance()){
+  gFocusMgr.setMouseCapture(nullptr);
+  gViewerWindow->getWindow()->setMouseClipping(false);
+  gViewerWindow->getWindow()->releaseMouse();
+ }
+ if(auto* canvas=mPoseOverlay.get()){
+  if(gFocusMgr.childHasMouseCapture(canvas))gFocusMgr.setMouseCapture(nullptr);
+  delete canvas;
+  mPoseOverlay.markDead();
+ }
+ if(mOwnPose&&AurexaPose::session().generation==mPoseGeneration&&AurexaPose::session().target==mAccount)AurexaPose::stop();mOwnPose=false;
+ AeloFlycam::setNavigation(false);mSubjectPick=0;choosingSubject=false;isolating=false;if(!AurexaVisibility::active()){subjects.clear();excludedSubjects.clear();}if(gAgent.getRegion())rebuildSubjects();
+ if(auto* presets=LLFloaterReg::findTypedInstance<LLFloaterAurexaEnvironment>("aurexa_environment"))presets->cancelPendingPresets();
+ focusObject.setNull();focusLocked=followSubject=false;
+ const bool sameAccount=gAgent.getID()==mAccount;
+ const bool same=sameAccount&&gAgent.getRegion()&&gAgent.getRegion()->getRegionID()==mRegion&&
+                 gAgent.getTeleportState()==LLAgent::TELEPORT_NONE;
+ if(!getChild<LLCheckBoxCtrl>("keep_look")->getValue().asBoolean()){
+  for(const char* name:lookKeys)if(mBeforeLook.has(name))if(auto setting=gSavedSettings.getControl(name))setting->setValue(mBeforeLook[name]);
+  if(sameAccount){auto& env=LLEnvironment::instance();env.clearEnvironment(LLEnvironment::ENV_LOCAL);if(mBeforeDay)env.setEnvironment(LLEnvironment::ENV_LOCAL,mBeforeDay,mBeforeDayLength,mBeforeDayOffset);else if(mBeforeSky||mBeforeWater)env.setEnvironment(LLEnvironment::ENV_LOCAL,mBeforeSky,mBeforeWater);env.setSelectedEnvironment(mBeforeEnvironment,LLEnvironment::TRANSITION_INSTANT);}
+ }
+ if(mBeforeLook.has("AurexaCreatorPhotoGuides"))gSavedSettings.setBOOL("AurexaCreatorPhotoGuides",mBeforeLook["AurexaCreatorPhotoGuides"].asBoolean());
+ if(mBeforeLook.has("AeloPhotoHideTags"))gSavedSettings.setBOOL("AeloPhotoHideTags",mBeforeLook["AeloPhotoHideTags"].asBoolean());
+ if(mRestoreNativeView&&sameAccount&&gAgent.getRegion()){
+  gAgent.stopAutoPilot(true);
+  gAgent.setControlFlags(AGENT_CONTROL_STOP);
+ }
+ const bool resumedFlycam=same&&mWasFlycam&&AeloFlycam::restore(mBeforeCamera);
+ if(!resumedFlycam){
+  AeloFlycam::stop(!mRestoreNativeView);
+  if(!mRestoreNativeView)gAgentCamera.setAurexaRoll(F32(mBeforeCamera["roll"].asReal())*RAD_TO_DEG);
+ }
+ mBeforeSky.reset();mBeforeWater.reset();mBeforeDay.reset();
+ restoreWorkspace();
+ if(resumedFlycam){
+  AeloFlycam::setNavigation(mBeforeNavigation);
+  if(mBeforeMouseLook)AeloFlycam::setMouseLook(true);
+ }else if(mRestoreNativeView&&sameAccount&&gAgent.getRegion()){
+  if(!same||!gAgentCamera.restorePhotoView(mBeforeNativeView)){
+   gAgentCamera.setAurexaRoll(0.f);
+   gAgentCamera.setFocusOnAvatar(true,false,false);
+  }
+ }
+ mRestoreNativeView=false;
+}
+void LLFloaterAeloPhotoStudio::draw(){
+ if(mSession){getChild<LLCheckBoxCtrl>("cutout")->setValue(AurexaVisibility::active());getChild<LLCheckBoxCtrl>("keep_self")->setValue(AurexaVisibility::category(AurexaVisibilityPolicy::MyAvatar)||subjects.count(gAgent.getID())!=0);isolating=AurexaVisibility::active();}
+ // The viewer's UI update owns enter/exit/reparent operations, before drawing.
+ if(!mSession||!AeloFlycam::active())return;
+ if(mDockOpen&&mReturnPage=="posing"){
+  const auto& pose=AurexaPose::session();
+  if(getChild<LLComboBox>("pose_bone")->getValue().asString()!=pose.selected||
+     getChild<LLButton>("pose_move")->getToggleState()!=pose.move)poseControls();
+  if(gFocusMgr.getMouseCapture()==mPoseOverlay.get()&&mPoseOverlay.get()){
+   const auto values=AurexaPose::values();
+   for(S32 i=0;i<3;++i)getChild<LLSliderCtrl>(std::string("pose_")+char('x'+i))->setValue(values.mV[i]);
+  }
+ }
+ if(mSession&&isolating&&!std::any_of(subjects.begin(),subjects.end(),[](const LLUUID& id){auto* object=gObjectList.findObject(id);return object&&!object->isDead();})){
+  mCaptureAt=0.;status("Your retained subjects are no longer loaded. Transparent mode stays on; add a subject before capturing.");
+ }
+ focusLocked=getChild<LLCheckBoxCtrl>("focus_lock")->getValue().asBoolean();followSubject=getChild<LLCheckBoxCtrl>("follow_target")->getValue().asBoolean();
+ guideKind=getChild<LLComboBox>("grid_kind")->getValue().asString();guideOpacity=F32(getChild<LLSliderCtrl>("guide_opacity")->getValue().asReal());
+ if(mCaptureAt>0.&&mSession){
+  const F64 remaining=mCaptureAt-LLFrameTimer::getElapsedSeconds();
+  if(remaining>0.)status("Capture in "+std::to_string(S32(std::ceil(remaining)))+"…");
+  else {mCaptureAt=0.;try{
+   const S32 width=AeloPhotoPolicy::pixels(getChild<LLSpinCtrl>("resolution")->getValue().asInteger()),height=AeloPhotoPolicy::pixels(getChild<LLSpinCtrl>("image_height")->getValue().asInteger());
+   mPhoto=capturePhoto(width,height,getChild<LLCheckBoxCtrl>("cutout")->getValue().asBoolean());
+   if(mPhoto.isNull())status("Capture failed. Reduce resolution, check your subject selection, and try again.");
+   else {mPreview=LLViewerTextureManager::getLocalTexture(mPhoto.get(),false);bool ok=true;
+    if(mSaveCapture){LLPointer<LLImagePNG> png=new LLImagePNG;ok=png->encode(mPhoto,0.f)&&png->save(mCaptureFile);}
+    selectPage("output");status(ok?(mSaveCapture?"PNG saved. Export contains no interface or guides.":"Preview ready in Export. Transparent areas are displayed over black; PNG transparency is preserved."):"The image was captured, but the PNG could not be written. Choose another save location.");
+   }
+  }catch(const std::bad_alloc&){status("Not enough memory for this capture. Reduce the export dimensions and retry.");}}
+ }
+ getChild<LLButton>("flycam")->setToggleState(AeloFlycam::navigating());
+ getChild<LLButton>("capture")->setLabel(getChild<LLCheckBoxCtrl>("cutout")->getValue().asBoolean()?"Transparent PNG":"Save photo PNG");
+ for(const char* id:{"capture","preview_capture"})getChild<LLButton>(id)->setEnabled(mSession&&mCaptureAt==0.&&!mSubjectPick);
+ LLPanel::draw();
+}
+bool LLFloaterAeloPhotoStudio::handleKeyHere(KEY key,MASK mask){
+ auto* focus=dynamic_cast<LLUICtrl*>(gFocusMgr.getKeyboardFocus());
+ const bool worldFocus=!focus||!focus->isInVisibleChain()||focus==this;
+ if(key==KEY_TAB&&mask==MASK_NONE&&worldFocus){
+  if (AeloFlycam::navigating())
+  {
+      const bool release = AeloFlycam::mouseLooking();
+      AeloFlycam::setMouseLook(!release);
+      setCleanView(!release);
+  }
+  else if (mClean) setCleanView(false);
+  else startFraming(getChild<LLTabContainer>("studio_tabs")->getCurrentPanel()->getName().substr(4));
+  return true;
+ }
+ if(key=='U'&&mask==(MASK_CONTROL|MASK_SHIFT)){setCleanView(!mClean);return true;}
+ if(key==KEY_RETURN&&mask==MASK_NONE&&!(focus&&focus->isInVisibleChain()&&focus->acceptsTextInput())){capture(true);return true;}
+ if(key==KEY_ESCAPE){if(mSubjectPick){mSubjectPick=0;choosingSubject=false;rebuildSubjects();selectPage("output");status("Subject picking cancelled.");}else if(AeloFlycam::navigating()){AeloFlycam::setNavigation(false);selectPage(mReturnPage);}else if(mCaptureAt>0.){mCaptureAt=0.;status("Capture cancelled.");}else closeFloater();return true;}
+ return LLFloater::handleKeyHere(key,mask);
+}
+void LLFloaterAeloPhotoStudio::onClose(bool quitting){restoreSession();LLFloater::onClose(quitting);}
+LLFloaterAeloPhotoStudio::~LLFloaterAeloPhotoStudio(){restoreSession();}

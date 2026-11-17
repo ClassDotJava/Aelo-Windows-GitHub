@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aurexa_upload_costs" title="Confirm upload cost" width="580" height="510" can_resize="false" layout="topleft">
+ <text name="fees" left="20" top="40" width="540" height="210" layout="topleft" word_wrap="true" text_color="AurexaText" />
+ <check_box name="skip_small" left="20" top="268" width="540" height="28" layout="topleft" label="Don't ask again for uploads below my limit" control_name="AurexaUploadSkipSmall" />
+ <spinner name="limit" left="20" top="310" width="540" height="28" layout="topleft" label="Only skip totals below L$" label_width="300" min_val="0" max_val="100000" decimal_digits="0" control_name="AurexaUploadNoAskUnder" />
+ <button name="upload" left="20" top="370" width="260" height="34" layout="topleft" label="Upload" />
+ <button name="cancel" left="300" top="370" width="260" height="34" layout="topleft" label="Cancel" />
+ <button name="buy_linden" left="20" top="432" width="540" height="34" layout="topleft" label="Buy L$" />
+</floater>

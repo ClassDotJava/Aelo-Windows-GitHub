@@ -1,0 +1,250 @@
+diff --git a/indra/newview/llaeloflycam.cpp b/indra/newview/llaeloflycam.cpp
+--- a/indra/newview/llaeloflycam.cpp
++++ b/indra/newview/llaeloflycam.cpp
+@@ -22,6 +22,11 @@
+ #include "llfloaterreg.h"
+ #include "llaelophotostudio.h"
+ #include <cmath>
++#include <cstring>
++#if LL_WINDOWS
++#include <windows.h>
++#include <Xinput.h>
++#endif
+ namespace {
+ bool running=false;
+ LLUUID region;
+@@ -29,13 +34,52 @@
+ LLVector3 velocity,axes;
+ F32 yaw=0.f,pitch=0.f,turn=0.f,tilt=0.f,roll=0.f,targetYaw=0.f,targetPitch=0.f,targetRoll=0.f,fov=1.f,focusDistance=4.f;
+ F64 inputUntil=0.;
++std::string controllerStatus="Controller disabled.";
++struct GamepadInput { F32 forward=0.f,left=0.f,up=0.f,yaw=0.f,pitch=0.f,roll=0.f; };
++bool readGamepad(GamepadInput& out){
++ out=GamepadInput();
++#if LL_WINDOWS
++ using GetState=DWORD (WINAPI*)(DWORD,XINPUT_STATE*);
++ static GetState getState=[](){
++  GetState fn=nullptr;
++  HMODULE module=LoadLibraryExW(L"xinput1_4.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
++  if(!module)module=LoadLibraryExW(L"xinput9_1_0.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
++  if(module){const FARPROC address=GetProcAddress(module,"XInputGetState");static_assert(sizeof(fn)==sizeof(address),"XInput pointer size");std::memcpy(&fn,&address,sizeof(fn));}
++  return fn;
++ }();
++ // Missing devices are probed once a second; connected devices once a frame.
++ static DWORD selected=XUSER_MAX_COUNT;static F64 nextProbe=0.;
++ XINPUT_STATE state={};
++ if(!getState)return false;
++ if(selected<XUSER_MAX_COUNT && getState(selected,&state)!=ERROR_SUCCESS){selected=XUSER_MAX_COUNT;nextProbe=0.;}
++ if(selected==XUSER_MAX_COUNT){
++  const F64 now=LLFrameTimer::getElapsedSeconds();if(now<nextProbe)return false;nextProbe=now+1.;
++  for(DWORD index=0;index<XUSER_MAX_COUNT;++index)if(getState(index,&state)==ERROR_SUCCESS){selected=index;break;}
++  if(selected==XUSER_MAX_COUNT)return false;
++ }
++ const auto& pad=state.Gamepad;
++ const F32 dead=gSavedSettings.getF32("AeloFlycamDeadZone");
++ auto stick=[dead](SHORT value){return AeloFlycamPolicy::axis(F32(value)/(value<0?32768.f:32767.f),dead);};
++ out.forward=stick(pad.sThumbLY);out.left=-stick(pad.sThumbLX);
++ out.yaw=-stick(pad.sThumbRX);out.pitch=stick(pad.sThumbRY)*(gSavedSettings.getBOOL("AeloFlycamInvertY")?-1.f:1.f);
++ out.up=AeloFlycamPolicy::axis(F32(pad.bRightTrigger)/255.f,.12f)-AeloFlycamPolicy::axis(F32(pad.bLeftTrigger)/255.f,.12f);
++ out.roll=((pad.wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER)?1.f:0.f)-((pad.wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER)?1.f:0.f);
++ return true;
++#else
++ return false;
++#endif
++}
++bool acceptsCameraInput(){
++ auto* focused=dynamic_cast<LLUICtrl*>(gFocusMgr.getKeyboardFocus());
++ return gFocusMgr.getAppHasFocus() && !(focused && focused->acceptsTextInput());
++}
+ class LookPad final : public LLPanel {
+  S32 lastX=0,lastY=0;
+ public:
+  explicit LookPad(const LLPanel::Params& p):LLPanel(p){}
+  bool handleMouseDown(S32 x,S32 y,MASK) override {
+   if(!AeloFlycam::active())return false;
+-  lastX=x;lastY=y;gFocusMgr.setMouseCapture(this);setFocus(true);return true;
++  lastX=x;lastY=y;gFocusMgr.setMouseCapture(this);gFocusMgr.setKeyboardFocus(nullptr);return true;
+  }
+  bool handleHover(S32 x,S32 y,MASK) override {
+   if(gFocusMgr.getMouseCapture()!=this)return false;
+@@ -43,7 +87,18 @@
+   lastX=x;lastY=y;return true;
+  }
+  bool handleMouseUp(S32,S32,MASK) override {if(gFocusMgr.getMouseCapture()!=this)return false;gFocusMgr.setMouseCapture(nullptr);return true;}
++ bool handleRightMouseUp(S32 x,S32 y,MASK mask) override {return handleMouseUp(x,y,mask);}
+ };
++LookPad* worldLook=nullptr;
++}
++bool AeloFlycam::handlesKey(KEY key,MASK mask){
++ if(!running || !acceptsCameraInput() || (mask & (MASK_CONTROL|MASK_ALT)))return false;
++ return key=='W'||key=='A'||key=='S'||key=='D'||key=='Q'||key=='E'||key==KEY_LEFT||key==KEY_RIGHT||key==KEY_UP||key==KEY_DOWN;
++}
++bool AeloFlycam::beginWorldLook(S32 x,S32 y,MASK mask){
++ if(!running || !gFocusMgr.getAppHasFocus())return false;
++ if(!worldLook){LLPanel::Params p;p.name="aelo_world_look";p.rect=LLRect(0,0,0,0);worldLook=new LookPad(p);}
++ return worldLook->handleMouseDown(x,y,mask);
+ }
+ bool AeloFlycam::active(){return running;}
+ bool AeloFlycam::start(){
+@@ -61,6 +116,7 @@
+ }
+ void AeloFlycam::stop(){
+  if(!running)return;
++ if(worldLook && gFocusMgr.getMouseCapture()==worldLook)gFocusMgr.setMouseCapture(nullptr);
+  AeloPhoto::stop();running=false;axes.clear();velocity.clear();turn=tilt=0.f;
+  gAgentCamera.clearGeneralKeys();
+  gAgentCamera.changeCameraToThirdPerson(false);gAgentCamera.setFocusOnAvatar(true,true);
+@@ -93,17 +149,33 @@
+  if(!running)return;
+  if(!gAgent.getRegion() || gAgent.getRegion()->getRegionID()!=region || gAgent.getTeleportState()!=LLAgent::TELEPORT_NONE ||
+     gAgentCamera.cameraMouselook() || gAgentCamera.cameraCustomizeAvatar() || LLViewerJoystick::instance().getOverrideCamera()) {stop();return;}
+- if(!gFocusMgr.getAppHasFocus()){axes.clear();velocity.clear();turn=tilt=0.f;targetYaw=yaw;targetPitch=pitch;targetRoll=roll;AeloPhoto::pause();}
++ if(!gFocusMgr.getAppHasFocus()){if(worldLook && gFocusMgr.getMouseCapture()==worldLook)gFocusMgr.setMouseCapture(nullptr);axes.clear();velocity.clear();turn=tilt=0.f;targetYaw=yaw;targetPitch=pitch;targetRoll=roll;AeloPhoto::pause();}
+  else if(LLFrameTimer::getElapsedSeconds()>inputUntil){axes.clear();turn=tilt=0.f;}
+  F32 rollInput=0.f;LLVector3 frameAxes=axes;F32 frameTurn=turn,frameTilt=tilt;
+- auto* focusCtrl=dynamic_cast<LLUICtrl*>(gFocusMgr.getKeyboardFocus());
++ // Global camera input: independent of the floater draw/focus cycle.
++ const bool accept=acceptsCameraInput();
++ if(accept && gKeyboard && !(gKeyboard->currentMask(true)&(MASK_CONTROL|MASK_ALT))){
++  auto down=[](KEY key){return gKeyboard->getKeyDown(key)?1.f:0.f;};
++  frameAxes+=LLVector3(down('W')-down('S'),down('A')-down('D'),down('E')-down('Q'));
++  frameTurn+=down(KEY_LEFT)-down(KEY_RIGHT);frameTilt+=down(KEY_UP)-down(KEY_DOWN);
++ }
+  auto& joystick=LLViewerJoystick::instance();
+- if(gSavedSettings.getBOOL("AeloFlycamController") && joystick.isJoystickInitialized() && gFocusMgr.getAppHasFocus() && !(focusCtrl && focusCtrl->acceptsTextInput())){
+-  joystick.updateStatus();
+-  auto axis=[&](const char* key){const S32 index=gSavedSettings.getS32(key);return index<0||index>5?0.f:AeloFlycamPolicy::axis(joystick.getJoystickAxis(U32(index)),gSavedSettings.getF32("AeloFlycamDeadZone"));};
+-  frameAxes+=LLVector3(-axis("AeloFlycamAxisForward"),-axis("AeloFlycamAxisStrafe"),-axis("AeloFlycamAxisLift"));
+-  frameTurn-=axis("AeloFlycamAxisYaw");frameTilt+=axis("AeloFlycamAxisPitch")*(gSavedSettings.getBOOL("AeloFlycamInvertY")?1.f:-1.f);rollInput=axis("AeloFlycamAxisRoll");
+- }
++ if(gSavedSettings.getBOOL("AeloFlycamController")){
++  GamepadInput pad;
++  if(readGamepad(pad)){
++   controllerStatus="Xbox-compatible controller connected.";
++   if(accept){frameAxes+=LLVector3(pad.forward,pad.left,pad.up);frameTurn+=pad.yaw;frameTilt+=pad.pitch;rollInput=pad.roll;}
++  }else if(joystick.isJoystickInitialized()){
++   controllerStatus="Joystick connected: "+joystick.getDescription();
++   if(accept){
++    joystick.updateStatus();
++    auto axis=[&](const char* key){const S32 index=gSavedSettings.getS32(key);return index<0||index>5?0.f:AeloFlycamPolicy::axis(joystick.getJoystickAxis(U32(index)),gSavedSettings.getF32("AeloFlycamDeadZone"));};
++    frameAxes+=LLVector3(-axis("AeloFlycamAxisForward"),-axis("AeloFlycamAxisStrafe"),-axis("AeloFlycamAxisLift"));
++    frameTurn-=axis("AeloFlycamAxisYaw");frameTilt+=axis("AeloFlycamAxisPitch")*(gSavedSettings.getBOOL("AeloFlycamInvertY")?1.f:-1.f);rollInput=axis("AeloFlycamAxisRoll");
++   }
++  }else controllerStatus="No supported controller detected. Connect an Xbox-compatible pad on Windows, or configure a joystick.";
++ }else controllerStatus="Controller disabled: enable it below.";
++ if(!accept){frameAxes.clear();frameTurn=frameTilt=rollInput=0.f;}
+  if(AeloPhoto::playing()){AeloPhoto::tick();frameAxes.clear();frameTurn=frameTilt=rollInput=0.f;}
+  const F32 dt=AeloFlycamPolicy::step(LLFrameTimer::getFrameDeltaTimeF32());
+  const F32 rate=llclamp(gSavedSettings.getF32("AeloFlycamTurnSpeed"),.1f,4.f);
+@@ -141,12 +213,8 @@
+  if(mWasActive && !on)getChild<LLTextBox>("status")->setText(std::string("Flycam stopped. Normal avatar controls restored."));
+  mWasActive=on;
+  getChild<LLButton>("start")->setEnabled(!on);getChild<LLButton>("stop")->setEnabled(on);
+- auto down=[](KEY k){return gKeyboard && gKeyboard->getKeyDown(k)?1.f:0.f;};
+- auto* focused=dynamic_cast<LLUICtrl*>(gFocusMgr.getKeyboardFocus());
+- const bool input=on && gFocusMgr.childHasKeyboardFocus(this) && gFocusMgr.getAppHasFocus() && !(focused && focused->acceptsTextInput());
+- AeloFlycam::input(input?down('W')-down('S'):0.f,input?down('A')-down('D'):0.f,input?down('E')-down('Q'):0.f,
+-                   input?down(KEY_LEFT)-down(KEY_RIGHT):0.f,input?down(KEY_UP)-down(KEY_DOWN):0.f);
+- if(on)getChild<LLTextBox>("status")->setText(std::string(input?"Flycam active. Your avatar stays still. Esc exits.":"Flycam paused: click this panel to control the camera."));
++ if(on)getChild<LLTextBox>("status")->setText(std::string(acceptsCameraInput()?"Flycam active. Right-drag the world to look; Esc exits.":"Camera input paused while typing or app unfocused."));
++ getChild<LLTextBox>("controller_status")->setText(controllerStatus);
+  LLFloater::draw();
+ }
+ bool LLFloaterAeloFlycam::handleKeyHere(KEY key,MASK mask){
+diff --git a/indra/newview/llaeloflycam.h b/indra/newview/llaeloflycam.h
+--- a/indra/newview/llaeloflycam.h
++++ b/indra/newview/llaeloflycam.h
+@@ -5,6 +5,8 @@
+ namespace AeloFlycam {
+ bool active();
+ bool start();
++bool handlesKey(KEY key, MASK mask);
++bool beginWorldLook(S32 x, S32 y, MASK mask);
+ void stop();
+ void input(F32 forward,F32 left,F32 up,F32 yaw,F32 pitch);
+ void look(F32 dx,F32 dy);
+diff --git a/indra/newview/llaurexashop.cpp b/indra/newview/llaurexashop.cpp
+--- a/indra/newview/llaurexashop.cpp
++++ b/indra/newview/llaurexashop.cpp
+@@ -213,7 +213,9 @@
+  const auto base=endpoint();const std::string token=stored()["token"].asString();
+  const auto agent=gAgentID;const std::string identity=base+agent.asString()+token;
+  if(identity!=presenceIdentity){presenceIdentity=identity;++presenceGeneration;presenceBusy=false;nextPresence=0.;profiles.clear();}
+- LLSD music=gSavedPerAccountSettings.getBOOL("AeloShareSpotify")?AeloMusic::metadata():LLSD::emptyMap();
++ // Const lookup prevents inserting null song fields into an empty map.
++ // Those fields would make the server reject the text-effect heartbeat.
++ const LLSD music=gSavedPerAccountSettings.getBOOL("AeloShareSpotify")?AeloMusic::metadata():LLSD::emptyMap();
+  const bool hide=gSavedPerAccountSettings.getBOOL("AeloHideRole");
+  const std::string identityState=identity+music["title"].asString()+"\n"+music["artist"].asString()+(hide?"hidden":"visible");
+  static std::string lastState;if(identityState!=lastState){lastState=identityState;nextPresence=0.;}
+@@ -224,7 +226,9 @@
+  fetch(base,"/viewer-presence",token,body,[base,agent,generation](LLSD data){
+   if(generation!=presenceGeneration || base!=endpoint() || agent!=gAgentID)return;
+   presenceBusy=false;
+-  if(data.has("error") || LLUUID(data["avatar"].asString())!=agent)return;
++  if(data.has("error") || LLUUID(data["avatar"].asString())!=agent){
++   LL_WARNS("AeloShop") << "Text-effect heartbeat rejected (HTTP " << data["http_status"].asInteger() << "). Refresh the shop connection." << LL_ENDL;return;
++  }
+   auto& cache=profiles[base+"/profiles/"+agent.asString()];
+   cache.equipped=data["equipped"];cache.role=data["role"].asString();cache.style=data["role_style"];cache.music=data["music"];cache.musicUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["music"]["ttl"].asReal(),0.,75.);cache.expires=LLFrameTimer::getElapsedSeconds()+60.;
+   cache.effectRefresh=LLFrameTimer::getElapsedSeconds()+15.;
+diff --git a/indra/newview/llviewerwindow.cpp b/indra/newview/llviewerwindow.cpp
+--- a/indra/newview/llviewerwindow.cpp
++++ b/indra/newview/llviewerwindow.cpp
+@@ -1172,6 +1172,9 @@
+             }
+     }
+ 
++    // UI gets first refusal; right-drag in the world controls Aelo flycam.
++    if(down && clicktype==CLICK_RIGHT && AeloFlycam::beginWorldLook(x,y,mask))return true;
++
+     // Do not allow tool manager to handle mouseclicks if we have disconnected
+     if(!gDisconnected && LLToolMgr::getInstance()->getCurrentTool()->handleAnyMouseClick( x, y, mask, clicktype, down ) )
+     {
+@@ -3091,6 +3094,7 @@
+ bool LLViewerWindow::handleKey(KEY key, MASK mask)
+ {
+     if(key==KEY_ESCAPE && AeloFlycam::active()){AeloFlycam::stop();return true;}
++    if(AeloFlycam::handlesKey(key,mask))return true;
+     // hide tooltips on keypress
+     LLToolTipMgr::instance().blockToolTips();
+ 
+@@ -3367,6 +3371,8 @@
+ 
+ bool LLViewerWindow::handleUnicodeChar(llwchar uni_char, MASK mask)
+ {
++    // Consumed movement keys must not also trigger type-to-chat.
++    if(uni_char<128){const KEY key=KEY(uni_char>='a' && uni_char<='z'?uni_char-('a'-'A'):uni_char);if(AeloFlycam::handlesKey(key,mask))return true;}
+     // HACK:  We delay processing of return keys until they arrive as a Unicode char,
+     // so that if you're typing chat text at low frame rate, we don't send the chat
+     // until all keystrokes have been entered. JC
+diff --git a/indra/newview/skins/default/xui/en/floater_aelo_flycam.xml b/indra/newview/skins/default/xui/en/floater_aelo_flycam.xml
+--- a/indra/newview/skins/default/xui/en/floater_aelo_flycam.xml
++++ b/indra/newview/skins/default/xui/en/floater_aelo_flycam.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<floater name="aelo_flycam" title="Aelo · Flycam" width="430" height="650" can_resize="true" min_width="430" min_height="650" save_rect="true" layout="topleft">
+- <text name="help" left="20" top="38" width="390" height="56" word_wrap="true" follows="left|top|right">Start, then keep this panel focused. W/S forward/back; A/D sideways; Q/E down/up. Drag the pad to look, or use arrow keys.</text>
+- <panel name="look_pad" left="20" top="100" width="390" height="110" follows="left|top|right" background_visible="true" bg_alpha_color="AurexaControl"><text name="look_hint" left="20" top="42" width="350" height="24" mouse_opaque="false" halign="center">DRAG HERE TO LOOK</text></panel>
++<floater name="aelo_flycam" title="Aelo · Flycam" width="430" height="755" can_resize="true" min_width="430" min_height="755" save_rect="true" layout="topleft">
++ <text name="help" left="20" top="38" width="390" height="56" word_wrap="true" follows="left|top|right">Start flycam. W/S forward/back; A/D sideways; Q/E down/up. Right-drag the world to look, or use arrow keys. Typing pauses camera input.</text>
++ <panel name="look_pad" left="20" top="100" width="390" height="110" follows="left|top|right" background_visible="true" bg_alpha_color="AurexaControl"><text name="look_hint" left="20" top="42" width="350" height="24" mouse_opaque="false" halign="center">OPTIONAL LOOK PAD</text></panel>
+  <slider name="speed" left="20" top="222" width="390" height="25" label="Speed (m/s)" label_width="140" control_name="AeloFlycamSpeed" min_val=".1" max_val="30" increment=".1" show_text="true" decimal_digits="1" follows="left|top|right" />
+  <slider name="smooth" left="20" top="255" width="390" height="25" label="Glide (seconds)" label_width="140" control_name="AeloFlycamSmooth" min_val="0" max_val="1" increment=".01" show_text="true" decimal_digits="2" follows="left|top|right" />
+  <text name="status" left="20" top="287" width="390" height="42" word_wrap="true" follows="left|top|right">Local camera only. Exit returns to your avatar. Region changes end flycam.</text>
+@@ -13,7 +13,7 @@
+  <check_box name="invert" left="265" top="438" width="150" height="24" label="Invert look Y" control_name="AeloFlycamInvertY" />
+  <slider name="dead_zone" left="20" top="468" width="190" height="24" label="Dead zone" label_width="85" control_name="AeloFlycamDeadZone" min_val="0" max_val=".8" increment=".01" />
+  <slider name="turn_rate" left="220" top="468" width="190" height="24" label="Look speed" label_width="85" control_name="AeloFlycamTurnSpeed" min_val=".1" max_val="4" increment=".1" />
+- <text name="mapping_hint" left="20" top="499" width="390" height="26">Axis mapping: 0–5; -1 disables. Device setup below.</text>
++ <text name="mapping_hint" left="20" top="499" width="390" height="26">Legacy joystick axes only: 0–5; -1 disables.</text>
+  <spinner name="axis_strafe" left="20" top="530" width="125" height="24" label="Strafe" label_width="63" control_name="AeloFlycamAxisStrafe" min_val="-1" max_val="5" increment="1" decimal_digits="0" />
+  <spinner name="axis_forward" left="152" top="530" width="125" height="24" label="Forward" label_width="63" control_name="AeloFlycamAxisForward" min_val="-1" max_val="5" increment="1" decimal_digits="0" />
+  <spinner name="axis_lift" left="284" top="530" width="125" height="24" label="Lift" label_width="63" control_name="AeloFlycamAxisLift" min_val="-1" max_val="5" increment="1" decimal_digits="0" />
+@@ -22,4 +22,6 @@
+  <spinner name="axis_roll" left="284" top="560" width="125" height="24" label="Roll" label_width="63" control_name="AeloFlycamAxisRoll" min_val="-1" max_val="5" increment="1" decimal_digits="0" />
+  <button name="controller_setup" left="20" top="607" width="185" height="28" label="Controller device setup…" />
+  <button name="studio" left="220" top="607" width="190" height="28" label="Photo Studio…" />
++ <text name="controller_status" left="20" top="645" width="390" height="42" word_wrap="true" follows="left|top|right">Start flycam and enable controller to check connection.</text>
++ <text name="gamepad_help" left="20" top="690" width="390" height="54" word_wrap="true" follows="left|top|right">Windows gamepad: left stick moves; right stick looks; RT/LT rise/lower; LB/RB roll. Xbox-compatible devices connect automatically. Other devices use joystick setup.</text>
+ </floater>

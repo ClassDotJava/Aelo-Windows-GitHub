@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_visibility" title="Transparency · Show only" width="500" height="680" can_resize="false" layout="topleft">
+  <text name="help" left="20" top="36" width="460" height="86" layout="topleft" word_wrap="true" text_color="AurexaText">Transparency starts with an empty scene. Check only what you want to show. These changes are local and last only for this login session.</text>
+  <check_box name="enabled" left="20" top="138" width="460" height="30" layout="topleft" label="Transparency is enabled · Ctrl+Alt+Y" />
+  <check_box name="my_avatar" left="20" top="188" width="460" height="28" layout="topleft" label="My avatar" />
+  <check_box name="other_avatars" left="20" top="230" width="460" height="28" layout="topleft" label="Other avatars" />
+  <check_box name="decorations" left="20" top="272" width="460" height="28" layout="topleft" label="Placed decoration items" />
+  <check_box name="selected_objects" left="20" top="314" width="460" height="28" layout="topleft" label="Currently selected objects" />
+  <check_box name="terrain" left="20" top="356" width="460" height="28" layout="topleft" label="Terrain / trees / grass" />
+  <check_box name="water" left="20" top="398" width="460" height="28" layout="topleft" label="Water" />
+  <check_box name="sky" left="20" top="440" width="460" height="28" layout="topleft" label="Sky / clouds" />
+  <check_box name="particles" left="20" top="482" width="460" height="28" layout="topleft" label="Particles" />
+  <check_box name="auto_add" left="20" top="544" width="460" height="28" layout="topleft" label="Auto-add selected / placed objects" control_name="AurexaTransparencyAutoAdd" />
+  <button name="restore" left="20" top="596" width="460" height="34" layout="topleft" label="Restore the entire world" />
+  <text name="note" left="20" top="642" width="460" height="26" layout="topleft" word_wrap="true" text_color="AurexaText">For individual people, objects and attachments use Snapshot → Export.</text>
+</floater>

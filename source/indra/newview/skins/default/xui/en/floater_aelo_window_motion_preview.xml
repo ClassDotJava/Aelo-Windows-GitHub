@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_window_motion_preview" title="Animation preview" width="440" height="220"
+         can_resize="false" can_minimize="false" single_instance="true" reuse_instance="true"
+         auto_focus="false" positioning="centered" layout="topleft">
+  <text name="description" left="24" top="46" width="392" height="22" layout="topleft"
+        font="SansSerifBold" text_color="AurexaText">Window animations</text>
+  <panel name="sample" left="24" top="78" width="392" height="114" layout="topleft" background_visible="true">
+    <text name="inventory" left="18" top="16" width="356" height="20" layout="topleft" text_color="AurexaText">Inventory</text>
+    <text name="map" left="18" top="46" width="356" height="20" layout="topleft" text_color="AurexaText">World map</text>
+    <text name="conversations" left="18" top="76" width="356" height="20" layout="topleft" text_color="AurexaText">Conversations</text>
+  </panel>
+</floater>

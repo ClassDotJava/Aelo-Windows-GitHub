@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<tool_tip name="tooltip" max_width="340" padding="10" wrap="true" font="SansSerifSmall" mouse_opaque="false" bg_opaque_image="AurexaGlass" background_opaque="true" background_visible="true" text_color="AurexaText" bg_opaque_color="AurexaSurfaceTint" bg_opaque_image_overlay="AurexaSurfaceTint" />

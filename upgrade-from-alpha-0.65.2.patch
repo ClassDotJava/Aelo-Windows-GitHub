@@ -1,0 +1,1260 @@
+diff --git a/indra/llui/llbutton.cpp b/indra/llui/llbutton.cpp
+index bb57179..05a6b09 100644
+--- a/indra/llui/llbutton.cpp
++++ b/indra/llui/llbutton.cpp
+@@ -959,10 +959,14 @@ void LLButton::draw()
+             }
+             else
+             {
+-            if (glass) { imagep = glass; image_glow = glass; }
++            // This branch belongs exclusively to Glass; other theme art is unchanged.
++            LLUIImagePtr control = LLUI::getUIImage(selected || pressed ? "AurexaConversationSelected" :
++                mNeedsHighlight ? "AurexaConversationHover" : "AurexaConversationControl");
++            if (control) { imagep = control; image_glow = control; }
++            else if (glass) { imagep = glass; image_glow = glass; }
+             surface_color = LLColor4::white;
+             if (selected) surface_color = LLUIColorTable::instance().getColor("AurexaGlassTint");
+-            surface_color.mV[3] = enabled ? (selected || pressed ? .98f : .78f) : .4f;
++            surface_color.mV[3] = enabled ? 1.f : .4f;
+             }
+         }
+         else if ((AurexaGlass::kitty() || AurexaGlass::lightSurface()) && imagep && imagep->getName().find("Icon_") == 0)
+diff --git a/indra/llui/lltoolbar.cpp b/indra/llui/lltoolbar.cpp
+index 074fa94..e805485 100644
+--- a/indra/llui/lltoolbar.cpp
++++ b/indra/llui/lltoolbar.cpp
+@@ -920,6 +920,12 @@ void LLToolBar::draw()
+     LLUI::pushMatrix();
+     LLUI::translate((F32)getRect().mLeft, (F32)getRect().mBottom);
+ 
++    if (isAurexaDock() && !isRadial() && AurexaGlass::presentation() == "glass" && mDockVisibility.amount > 0.f)
++    {
++        static LLUIImagePtr plate = LLUI::getUIImage("AurexaConversationDock");
++        LLRect bounds = mButtonPanel->getRect(); bounds.stretch(7);
++        if (plate) plate->draw(bounds, LLColor4::white % (getDrawContext().mAlpha * mDockVisibility.amount));
++    }
+     if (isRadial())
+     {
+         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+@@ -1052,7 +1058,8 @@ void LLToolBarButton::draw()
+     static LLCachedControl<bool> reduced(settings, "AurexaReducedMotion", false);
+     static LLCachedControl<bool> flash_enabled(settings, "EnableButtonFlashing", true);
+     static LLUIColor accent = LLUIColorTable::instance().getColor("AurexaSelected");
+-    const bool glass = std::string(style) == "glass";
++    const bool glass_theme = AurexaGlass::presentation() == "glass";
++    const bool glass = glass_theme || std::string(style) == "glass";
+     if (mDockStyle && mDockGlyphArt && mDockColorArt)
+     {
+         const bool decorative = AurexaGlass::decorative();
+@@ -1108,7 +1115,8 @@ void LLToolBarButton::draw()
+             else if (mImageOverlayAlignment == LLFontGL::RIGHT) left = getRect().getWidth()-mRightHPad-width;
+             if (mImageOverlayRightDelta > 0) left = getRect().getWidth()-width-mImageOverlayRightDelta;
+             const S32 bottom=(getRect().getHeight()-height)/2 + mImageOverlayBottomPad-mImageOverlayTopPad;
+-            LLUIImagePtr tile = decorative ? AurexaGlass::themedImage("DockTile") : glass ? glass_tile : color_tile;
++            LLUIImagePtr tile = decorative ? AurexaGlass::themedImage("DockTile") : glass_theme ? LLUI::getUIImage("AurexaConversationControl") : glass ? glass_tile : color_tile;
++            if (glass_theme) color = LLColor4(.80f+.20f*accent.get().mV[0],.80f+.20f*accent.get().mV[1],.80f+.20f*accent.get().mV[2],1.f);
+             if (decorative) color = match ? LLColor4(.75f + .25f * accent.get().mV[0],
+                 .75f + .25f * accent.get().mV[1], .75f + .25f * accent.get().mV[2], 1.f) : LLColor4::white;
+             if (AurexaGlass::lofi() || AurexaGlass::pupcore() || AurexaGlass::cutecore() || AurexaGlass::chromeHearts()) color = LLColor4::white;
+diff --git a/indra/newview/CMakeLists.txt b/indra/newview/CMakeLists.txt
+index b978ee3..bf40a62 100644
+--- a/indra/newview/CMakeLists.txt
++++ b/indra/newview/CMakeLists.txt
+@@ -257,6 +257,7 @@ set(viewer_SOURCE_FILES
+     llaurexalivepreview.cpp
+     llaurexapose.cpp
+     llfloateraurexapose.cpp
++    llaurexaconversation.cpp
+     llaurexaworkspace.cpp
+     llaurexaaudio.cpp
+     llaurexahelp.cpp
+@@ -965,6 +966,8 @@ set(viewer_HEADER_FILES
+     llaurexaliveprotocol.h
+     llaurexapose.h
+     llfloateraurexapose.h
++    llaurexaconversation.h
++    llaurexasocial.h
+     llaurexaworkspace.h
+     llaurexaaudio.h
+     llaurexahelp.h
+diff --git a/indra/newview/app_settings/settings.xml b/indra/newview/app_settings/settings.xml
+index 32ab32e..43eddb8 100644
+--- a/indra/newview/app_settings/settings.xml
++++ b/indra/newview/app_settings/settings.xml
+@@ -1,6 +1,8 @@
+ <?xml version='1.0' encoding='utf-8'?>
+ <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="llsd.xsd">
+   <map>
++<key>AurexaConversationFontSize</key><map><key>Comment</key><string>Nearby conversation font size: small, medium or large.</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>medium</string></map>
++
+ <key>AurexaLivePreviewFile</key><map><key>Comment</key><string>Last local Blender preview file; connecting remains opt-in.</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string /></map>
+ 
+ <key>AurexaSavedPoses</key><map><key>Comment</key><string>Local Aurexa Pose Studio library. Poses are not uploaded or sent to other avatars.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map/></map>
+diff --git a/indra/newview/app_settings/settings_per_account.xml b/indra/newview/app_settings/settings_per_account.xml
+index e9ffbf2..a8d07af 100644
+--- a/indra/newview/app_settings/settings_per_account.xml
++++ b/indra/newview/app_settings/settings_per_account.xml
+@@ -1,5 +1,10 @@
+ <llsd>
+     <map>
++<key>AurexaFavoritePeople</key><map><key>Comment</key><string>Private favorite avatar IDs for this account.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map /></map>
++<key>AurexaHighlightPeople</key><map><key>Comment</key><string>Highlight friend and favorite names locally.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>1</integer></map>
++<key>AurexaFriendColor</key><map><key>Comment</key><string>Local name highlight color.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Color4</string><key>Value</key><array><real>0.4</real><real>0.82</real><real>1</real><real>1</real></array></map>
++<key>AurexaFavoriteColor</key><map><key>Comment</key><string>Local name highlight color.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Color4</string><key>Value</key><array><real>1</real><real>0.7</real><real>0.85</real><real>1</real></array></map>
++
+ <key>AurexaCreatorData</key><map><key>Comment</key><string>Creator collections, named camera bookmarks and workspace layouts for this account.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map /></map>
+ 
+ <key>AurexaRadialCommands</key><map><key>Comment</key><string>Ordered wheel tools, independent of edge docks and shared by all themes for this account.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array><string>inventory</string><string>appearance</string><string>aurexa_ao</string><string>chat</string><string>aurexa_nearby</string><string>view</string><string>aurexa_environment</string><string>aurexa_theme</string></array></map>
+diff --git a/indra/newview/llaurexaconversation.cpp b/indra/newview/llaurexaconversation.cpp
+new file mode 100644
+index 0000000..a359f1e
+--- /dev/null
++++ b/indra/newview/llaurexaconversation.cpp
+@@ -0,0 +1,276 @@
++/** Native chat presentation; delivery and transcript logging stay in the viewer.
++ * SPDX-License-Identifier: LGPL-2.1-only */
++#include "llviewerprecompiledheaders.h"
++#include "llaurexaconversation.h"
++#include "llaurexaworkspace.h"
++#include "llaurexasocial.h"
++#include "llaurexaglass.h"
++#include "llaurexachatstyle.h"
++#include "llaurexaoverhead.h"
++#include "llagent.h"
++#include "llavatarnamecache.h"
++#include "llavataractions.h"
++#include "llcallingcard.h"
++#include "llchat.h"
++#include "llbutton.h"
++#include "llcheckboxctrl.h"
++#include "llcolorswatch.h"
++#include "llcombobox.h"
++#include "llfloateravatarpicker.h"
++#include "llfloaterreg.h"
++#include "lllineeditor.h"
++#include "llscrollcontainer.h"
++#include "llscrolllistctrl.h"
++#include "lltextbox.h"
++#include "llvoavatar.h"
++#include "llsdutil.h"
++#include "lluictrlfactory.h"
++#include <deque>
++#include <map>
++#include <set>
++namespace
++{
++struct Message { U64 serial; LLChat chat; F64 arrived; };
++std::deque<Message> messages;
++U64 revision=1, sequence=0;
++LLUUID account;
++std::map<LLUUID,F64> arrivals;
++void checkAccount()
++{
++    if(account!=gAgent.getID()) { account=gAgent.getID();messages.clear();arrivals.clear();++revision; }
++}
++// Text is never animated character by character; every message is readable at arrival.
++class Bubble final : public LLPanel
++{
++public:
++    Bubble(const Message& entry):LLPanel(LLPanel::Params()),mEntry(entry)
++    {
++        LLTextBox::Params p;
++        p.name="sender";p.font=LLFontGL::getFontSansSerifSmall();p.use_ellipses=true;
++        p.mouse_opaque=false;p.text_color=LLUIColorTable::instance().getColor("AurexaText");
++        p.text_readonly_color=LLUIColorTable::instance().getColor("AurexaText");
++        mSender=LLUICtrlFactory::create<LLTextBox>(p);addChild(mSender);
++        p.name="body";p.mouse_opaque=true;p.font=LLFontGL::getFontSansSerif();p.wrap=true;p.use_ellipses=false;
++        p.parse_urls=true;p.trusted_content=false;p.use_emoji=true;p.max_text_length=65536;p.allow_scroll=false;p.read_only=true;
++        mBody=LLUICtrlFactory::create<LLTextBox>(p);addChild(mBody);
++        mBody->setText(mEntry.chat.mText);
++        setToolTip(mEntry.chat.mFromName+" · "+mEntry.chat.mTimeStr);
++    }
++    S32 arrange(S32 width, bool grouped, const std::string& font)
++    {
++        const auto* face=font=="small" ? LLFontGL::getFontSansSerifSmall() : font=="large" ? LLFontGL::getFontSansSerifBig() : LLFontGL::getFontSansSerif();
++        if(width!=mWidth || grouped!=mGrouped || font!=mFont || llmax(20,mBody->getTextPixelHeight())!=mBody->getRect().getHeight())
++        {
++            mWidth=width;mGrouped=grouped;mFont=font;
++            mBody->setFont(face);mBody->reshape(width-28,20);
++            const S32 body_height=llmax(20,mBody->getTextPixelHeight());
++            const S32 header=grouped?0:24;
++            reshape(width,body_height+24+header);
++            mBody->reshape(width-28,body_height);mBody->setOrigin(14,12);
++            mSender->reshape(width-28,20);mSender->setOrigin(14,getRect().getHeight()-30);
++            mSender->setVisible(!grouped);
++        }
++        const bool agent=mEntry.chat.mSourceType==CHAT_SOURCE_AGENT;
++        const bool favorite=agent && AurexaSocial::favorite(mEntry.chat.mFromID);
++        std::string label=(favorite?"★ ":"")+mEntry.chat.mFromName;
++        if(!mEntry.chat.mTimeStr.empty())label+="  ·  "+mEntry.chat.mTimeStr;
++        if(mSender->getText()!=label)mSender->setText(label);
++        return getRect().getHeight();
++    }
++    void draw() override
++    {
++        const bool mine=mEntry.chat.mFromID==gAgent.getID() && mEntry.chat.mSourceType==CHAT_SOURCE_AGENT;
++        const bool solid=AurexaGlass::solidStyle();
++        LLUIImagePtr image=solid?AurexaGlass::themedImage("Card"):LLUI::getUIImage("AurexaConversationBubble");
++        LLColor4 fill=LLColor4::white;
++        if(!solid && mine)fill=LLColor4(.66f,.82f,1.f,1.f);
++        const F32 elapsed=F32(LLFrameTimer::getTotalSeconds()-mEntry.arrived);
++        const F32 offset=AurexaChat::arrivalOffset(elapsed,gSavedSettings.getBOOL("AurexaReducedMotion"));
++        LLUI::pushMatrix();LLUI::translate(0.f,-offset);
++        if(image)image->draw(getLocalRect(),fill);
++        LLColor4 ink=LLUIColorTable::instance().getColor("AurexaText").get();
++        if(mEntry.chat.mSourceType==CHAT_SOURCE_AGENT)
++            AurexaSocial::nameColor(mEntry.chat.mFromID,LLAvatarTracker::instance().isBuddy(mEntry.chat.mFromID),ink);
++        const bool favorite=mEntry.chat.mSourceType==CHAT_SOURCE_AGENT && AurexaSocial::favorite(mEntry.chat.mFromID);
++        if(favorite!=mFavorite)
++        {
++            mFavorite=favorite;
++            std::string label=(favorite?"★ ":"")+mEntry.chat.mFromName;
++            if(!mEntry.chat.mTimeStr.empty())label+="  ·  "+mEntry.chat.mTimeStr;
++            mSender->setText(label);
++        }
++        ink=(AurexaGlass::lightSurface()||AurexaGlass::kitty())?AurexaGlass::ink(ink):AurexaChat::floatingInk(ink);
++        if(!mHasInk || ink!=mInk){mInk=ink;mHasInk=true;mSender->setColor(ink);mSender->setReadOnlyColor(ink);}
++        LLPanel::draw();LLUI::popMatrix();
++        if(llmax(20,mBody->getTextPixelHeight())!=mBody->getRect().getHeight())++revision;
++    }
++    U64 serial() const {return mEntry.serial;}
++private:
++    Message mEntry;
++    LLTextBox *mSender=nullptr,*mBody=nullptr;
++    LLColor4 mInk;bool mHasInk=false;
++    S32 mWidth=0;bool mGrouped=false,mFavorite=false;std::string mFont;
++};
++LLUUID selectedPerson(LLFloater* floater)
++{
++    auto* item=floater->getChild<LLScrollListCtrl>("favorites")->getFirstSelected();
++    return item?item->getValue().asUUID():LLUUID::null;
++}
++}
++bool AurexaConversation::readable()
++{
++    auto* window=LLFloaterReg::findTypedInstance<LLFloaterAurexaNearby>("aurexa_nearby");
++    if(!window || !window->isInVisibleChain() || window->isMinimized() || !gFloaterView)return false;
++    if(!window->getChild<LLLineEditor>("search")->getText().empty())return false;
++    auto* timeline=window->getChild<LLScrollContainer>("timeline");
++    if(!timeline->isAtBottom())return false;
++    const LLRect rect=timeline->calcScreenRect();
++    for(auto* view:*gFloaterView->getChildList())
++        if(view->isInVisibleChain() && view->calcScreenRect().overlaps(rect))return view==window;
++    return false;
++}
++void AurexaConversation::noteSpeech(const LLUUID& id)
++{
++    checkAccount();const F64 now=LLFrameTimer::getTotalSeconds();
++    for(auto it=arrivals.begin();it!=arrivals.end();)
++        if(now-it->second>1.)it=arrivals.erase(it);else ++it;
++    if(arrivals.size()<256 || arrivals.count(id))arrivals[id]=now;
++}
++F32 AurexaConversation::arrivalOffset(const LLUUID& id)
++{
++    const auto it=arrivals.find(id);
++    return it==arrivals.end()?0.f:AurexaChat::arrivalOffset(F32(LLFrameTimer::getTotalSeconds()-it->second),gSavedSettings.getBOOL("AurexaReducedMotion"));
++}
++void AurexaConversation::receive(const LLChat& chat)
++{
++    checkAccount();
++    Message message{++sequence,chat,chat.mChatStyle==CHAT_STYLE_HISTORY?0.:LLFrameTimer::getTotalSeconds()};
++    messages.push_back(message);if(messages.size()>200)messages.pop_front();++revision;
++}
++void LLFloaterAurexaNearby::setupConversation()
++{
++    getChild<LLButton>("latest")->setClickedCallback([this](LLUICtrl*,const LLSD&){
++        getChild<LLLineEditor>("search")->setText(std::string());
++        mConversationLatest=true;mConversationRevision=0;
++    });
++    getChild<LLButton>("people")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_people");});
++    getChild<LLButton>("appearance")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_theme");});
++}
++void LLFloaterAurexaNearby::refreshConversation()
++{
++    checkAccount();
++    auto* scroller=getChild<LLScrollContainer>("timeline");
++    auto* content=getChild<LLPanel>("messages");
++    std::string filter=getChild<LLLineEditor>("search")->getText();LLStringUtil::toLower(filter);
++    const std::string font=gSavedSettings.getString("AurexaConversationFontSize");
++    const std::string style=AurexaGlass::presentation()+font;
++    const S32 width=llmax(180,scroller->getRect().getWidth()-24);
++    if(mConversationRevision==revision && width==mConversationWidth && filter==mConversationFilter && style==mConversationStyle)
++    {
++        getChild<LLButton>("latest")->setVisible(!scroller->isAtBottom()||!filter.empty());return;
++    }
++    const bool follow=mConversationLatest || (filter==mConversationFilter && scroller->isAtBottom());
++    const S32 old_pos=scroller->getDocPosVertical();
++    const bool filtering=filter!=mConversationFilter;
++    std::map<U64,Bubble*> existing;
++    for(auto* child:*content->getChildList())if(auto* row=dynamic_cast<Bubble*>(child))existing[row->serial()]=row;
++    U64 anchor=0;S32 anchor_offset=0;
++    const LLRect visible=scroller->getVisibleContentRect();
++    for(const auto& pair:existing)
++        if(pair.second->getRect().mTop>=visible.mBottom && pair.second->getRect().mBottom<=visible.mTop)
++        {anchor=pair.first;anchor_offset=pair.second->getRect().mTop-visible.mTop;break;}
++    std::set<U64> kept;std::vector<Bubble*> rows;std::vector<S32> gaps;
++    LLUUID previous;std::string previous_name;F64 previous_time=0.;S32 height=12;
++    for(const auto& entry:messages)
++    {
++        std::string haystack=entry.chat.mFromName+" "+entry.chat.mText;LLStringUtil::toLower(haystack);
++        if(!filter.empty() && haystack.find(filter)==std::string::npos)continue;
++        const bool grouped=entry.chat.mFromID.notNull() && previous==entry.chat.mFromID && previous_name==entry.chat.mFromName && entry.arrived>0. && entry.arrived-previous_time<90.;
++        Bubble* row=existing.count(entry.serial)?existing[entry.serial]:new Bubble(entry);
++        if(!existing.count(entry.serial))content->addChild(row);
++        kept.insert(entry.serial);rows.push_back(row);gaps.push_back(grouped?4:12);
++        const S32 row_width=width-34;
++        height+=row->arrange(row_width,grouped,font)+gaps.back();
++        previous=entry.chat.mFromID;previous_name=entry.chat.mFromName;previous_time=entry.arrived;
++    }
++    for(const auto& entry:existing)if(!kept.count(entry.first)){content->removeChild(entry.second);delete entry.second;}
++    height=llmax(height,scroller->getRect().getHeight()-4);content->reshape(width,height);
++    S32 top=height-12;
++    for(size_t i=0;i<rows.size();++i)
++    {
++        const auto found=std::find_if(messages.begin(),messages.end(),[&](const Message& e){return e.serial==rows[i]->serial();});
++        const bool mine=found!=messages.end() && found->chat.mFromID==gAgent.getID() && found->chat.mSourceType==CHAT_SOURCE_AGENT;
++        const S32 h=rows[i]->getRect().getHeight();rows[i]->setOrigin(mine?30:4,top-h);top-=h+gaps[i];
++    }
++    if(follow)scroller->goToBottom();
++    else if(filtering)scroller->goToTop();
++    else
++    {
++        // Preserve the reader's distance from the top, including after reflow.
++        const S32 position=llmin(old_pos,llmax(0,height-scroller->getRect().getHeight()));
++        S32 top_edge=height-position;
++        for(auto* row:rows)if(row->serial()==anchor){top_edge=row->getRect().mTop-anchor_offset;break;}
++        scroller->scrollToShowRect(LLRect(0,top_edge,width,llmax(0,top_edge-scroller->getContentWindowRect().getHeight())));
++    }
++    getChild<LLTextBox>("empty")->setVisible(rows.empty());
++    getChild<LLTextBox>("empty")->setText(std::string(filter.empty()?"Messages appear here as nearby chat arrives.":"No messages match your search."));
++    mConversationLatest=false;mConversationRevision=revision;mConversationWidth=width;mConversationFilter=filter;mConversationStyle=style;
++}
++bool LLFloaterAurexaPeople::postBuild()
++{
++    getChild<LLButton>("add")->setClickedCallback([](LLUICtrl*,const LLSD&){
++        LLFloaterAvatarPicker::show([](const uuid_vec_t& ids,const std::vector<LLAvatarName>&){
++            for(const auto& id:ids)if(id!=gAgent.getID()&&!AurexaSocial::favorite(id))AurexaSocial::toggleFavorite(id);
++            LLVOAvatar::invalidateNameTags();
++        },true,true,true);
++    });
++    getChild<LLButton>("remove")->setClickedCallback([this](LLUICtrl*,const LLSD&){
++        const LLUUID id=selectedPerson(this);if(AurexaSocial::favorite(id))AurexaSocial::toggleFavorite(id);LLVOAvatar::invalidateNameTag(id);
++    });
++    getChild<LLButton>("message")->setClickedCallback([this](LLUICtrl*,const LLSD&){const LLUUID id=selectedPerson(this);if(id.notNull())LLAvatarActions::startIM(id);});
++    getChild<LLButton>("profile")->setClickedCallback([this](LLUICtrl*,const LLSD&){const LLUUID id=selectedPerson(this);if(id.notNull())LLAvatarActions::showProfile(id);});
++    getChild<LLCheckBoxCtrl>("highlight")->setCommitCallback([](LLUICtrl* c,const LLSD&){gSavedPerAccountSettings.setBOOL("AurexaHighlightPeople",c->getValue().asBoolean());LLVOAvatar::invalidateNameTags();});
++    for(const auto& entry:std::map<std::string,std::string>{{"friend_color","AurexaFriendColor"},{"favorite_color","AurexaFavoriteColor"}})
++    {
++        auto* swatch=getChild<LLColorSwatchCtrl>(entry.first);swatch->setCanApplyImmediately(false);
++        const std::string setting=entry.second;
++        swatch->setOnSelectCallback([setting](LLUICtrl* c,const LLSD&){LLColor4 color(c->getValue());color.mV[3]=1.f;gSavedPerAccountSettings.setColor4(setting,color);LLVOAvatar::invalidateNameTags();});
++    }
++    return true;
++}
++void LLFloaterAurexaPeople::onOpen(const LLSD& key)
++{
++    LLFloater::onOpen(key);mSnapshot=LLSD();refreshPeople();
++    getChild<LLCheckBoxCtrl>("highlight")->setValue(gSavedPerAccountSettings.getBOOL("AurexaHighlightPeople"));
++    getChild<LLColorSwatchCtrl>("friend_color")->setOriginal(gSavedPerAccountSettings.getColor4("AurexaFriendColor"));
++    getChild<LLColorSwatchCtrl>("favorite_color")->setOriginal(gSavedPerAccountSettings.getColor4("AurexaFavoriteColor"));
++}
++void LLFloaterAurexaPeople::refreshPeople()
++{
++    const LLSD data=AurexaSocial::people();if(llsd_equals(data,mSnapshot))return;
++    const LLUUID selected=selectedPerson(this);auto* list=getChild<LLScrollListCtrl>("favorites");list->deleteAllItems();
++    for(auto it=data.beginMap();it!=data.endMap();++it)
++    {
++        LLUUID id(it->first);if(id.isNull())continue;
++        LLAvatarName name;
++        const bool cached=LLAvatarNameCache::get(id,&name);
++        std::string label=cached?name.getCompleteName():it->second.isString()?it->second.asString():it->first;
++        if(!cached)
++        {
++            const LLUUID owner=gAgent.getID();
++            LLAvatarNameCache::get(id,[owner](const LLUUID& who,const LLAvatarName& resolved){
++                if(owner!=gAgent.getID())return;
++                LLSD current=AurexaSocial::people();
++                if(current.has(who.asString())){current[who.asString()]=resolved.getCompleteName();gSavedPerAccountSettings.setLLSD("AurexaFavoritePeople",current);}
++            });
++        }
++        LLSD row;row["value"]=id;row["columns"][0]["column"]="name";row["columns"][0]["value"]="★ "+label;list->addElement(row);
++    }
++    list->selectByID(selected);mSnapshot=data;
++}
++void LLFloaterAurexaPeople::draw()
++{
++    refreshPeople();const bool selected=selectedPerson(this).notNull();
++    for(const auto* name:{"remove","message","profile"})getChild<LLButton>(name)->setEnabled(selected);
++    LLFloater::draw();
++}
+diff --git a/indra/newview/llaurexaconversation.h b/indra/newview/llaurexaconversation.h
+new file mode 100644
+index 0000000..253b83f
+--- /dev/null
++++ b/indra/newview/llaurexaconversation.h
+@@ -0,0 +1,18 @@
++/** Nearby conversations and private favorites. SPDX-License-Identifier: LGPL-2.1-only */
++#ifndef LL_AUREXA_CONVERSATION_H
++#define LL_AUREXA_CONVERSATION_H
++#include "llfloater.h"
++class LLChat;
++namespace AurexaConversation { void receive(const LLChat& chat); bool readable(); void noteSpeech(const LLUUID& id); F32 arrivalOffset(const LLUUID& id); }
++class LLFloaterAurexaPeople final : public LLFloater
++{
++public:
++    explicit LLFloaterAurexaPeople(const LLSD& key):LLFloater(key) {}
++    bool postBuild() override;
++    void onOpen(const LLSD& key) override;
++    void draw() override;
++private:
++    void refreshPeople();
++    LLSD mSnapshot;
++};
++#endif
+diff --git a/indra/newview/llaurexaoverhead.h b/indra/newview/llaurexaoverhead.h
+index dcaf9ba..5ca0cbf 100644
+--- a/indra/newview/llaurexaoverhead.h
++++ b/indra/newview/llaurexaoverhead.h
+@@ -12,6 +12,13 @@ inline float angularOpacity(float apparent_angle, bool stable)
+     if (apparent_angle<=2.f) return 0.f;
+     return stable ? 1.f : std::clamp((apparent_angle-2.f)/3.f,0.f,1.f);
+ }
++// A short screen-space arrival, with full text visible from the first frame.
++inline float arrivalOffset(float seconds, bool reduced)
++{
++    if (reduced) return 0.f;
++    const float remaining=1.f-std::clamp(seconds/.18f,0.f,1.f);
++    return 8.f*remaining*remaining;
++}
+ struct OverheadLayout
+ {
+     float name_width=0, name_height=0;
+diff --git a/indra/newview/llaurexasocial.h b/indra/newview/llaurexasocial.h
+new file mode 100644
+index 0000000..4503c55
+--- /dev/null
++++ b/indra/newview/llaurexasocial.h
+@@ -0,0 +1,29 @@
++/** Private social presentation. SPDX-License-Identifier: LGPL-2.1-only */
++#ifndef LL_AUREXA_SOCIAL_H
++#define LL_AUREXA_SOCIAL_H
++#include "llviewercontrol.h"
++#include "lluuid.h"
++#include "v4color.h"
++namespace AurexaSocial
++{
++inline LLSD people() { return gSavedPerAccountSettings.getLLSD("AurexaFavoritePeople"); }
++inline bool favorite(const LLUUID& id) { return id.notNull() && people().has(id.asString()); }
++inline void toggleFavorite(const LLUUID& id)
++{
++    if (id.isNull()) return;
++    LLSD data=people();
++    if(data.has(id.asString())) data.erase(id.asString());
++    else data[id.asString()]=true;
++    gSavedPerAccountSettings.setLLSD("AurexaFavoritePeople",data);
++}
++inline bool nameColor(const LLUUID& id, bool is_friend, LLColor4& color)
++{
++    if(id.isNull() || !gSavedPerAccountSettings.getBOOL("AurexaHighlightPeople")) return false;
++    if(favorite(id)) color=gSavedPerAccountSettings.getColor4("AurexaFavoriteColor");
++    else if(is_friend) color=gSavedPerAccountSettings.getColor4("AurexaFriendColor");
++    else return false;
++    color.mV[3]=1.f;
++    return true;
++}
++}
++#endif
+diff --git a/indra/newview/llaurexaworkspace.cpp b/indra/newview/llaurexaworkspace.cpp
+index fca1337..0bb133d 100644
+--- a/indra/newview/llaurexaworkspace.cpp
++++ b/indra/newview/llaurexaworkspace.cpp
+@@ -49,6 +49,7 @@ bool LLFloaterAurexaNearby::postBuild()
+     getChild<LLButton>("history")->setClickedCallback([](LLUICtrl*, const LLSD&) {
+         LLFloaterReg::showInstance("nearby_chat");
+     });
++    setupConversation();
+     auto* range = getChild<LLComboBox>("range");
+     range->add("Say", LLSD("say"));
+     range->add("Whisper", LLSD("whisper"));
+@@ -56,8 +57,14 @@ bool LLFloaterAurexaNearby::postBuild()
+     range->setValue("say");
+     return true;
+ }
++void LLFloaterAurexaNearby::onClose(bool app_quitting)
++{
++    gAgent.stopTyping();
++    LLFloater::onClose(app_quitting);
++}
+ void LLFloaterAurexaNearby::draw()
+ {
++    refreshConversation();
+     getChild<LLButton>("send")->setEnabled(gAgent.getRegion() &&
+         !getChild<LLChatEntry>("message")->getText().empty());
+     LLFloater::draw();
+diff --git a/indra/newview/llaurexaworkspace.h b/indra/newview/llaurexaworkspace.h
+index c99e1c4..aae04f0 100644
+--- a/indra/newview/llaurexaworkspace.h
++++ b/indra/newview/llaurexaworkspace.h
+@@ -16,7 +16,14 @@ public:
+     bool postBuild() override;
+     void draw() override;
+     bool handleKeyHere(KEY key, MASK mask) override;
++    void onClose(bool app_quitting) override;
++    void setupConversation();
++    void refreshConversation();
+ private:
++    U64 mConversationRevision = 0;
++    S32 mConversationWidth = 0;
++    std::string mConversationFilter, mConversationStyle;
++    bool mConversationLatest = true;
+     void send(S32 type = -1);
+ };
+ class LLFloaterAurexaEnvironment final : public LLFloater, public LLInventoryObserver
+diff --git a/indra/newview/llfloaterimnearbychat.cpp b/indra/newview/llfloaterimnearbychat.cpp
+index 753d5d9..d11718f 100644
+--- a/indra/newview/llfloaterimnearbychat.cpp
++++ b/indra/newview/llfloaterimnearbychat.cpp
+@@ -26,6 +26,7 @@
+ 
+ #include "llviewerprecompiledheaders.h"
+ #include "llaurexarlv.h"
++#include "llaurexaconversation.h"
+ #include "llaurexarlvpolicy.h"
+ 
+ #include "message.h"
+@@ -739,6 +740,8 @@ void LLFloaterIMNearbyChat::sendChat( EChatType type )
+ void LLFloaterIMNearbyChat::addMessage(const LLChat& chat,bool archive,const LLSD &args)
+ {
+     appendMessage(chat, args);
++    // Mirror the already-filtered archive once. Restyling replays use archive=false.
++    if (archive) AurexaConversation::receive(chat);
+ 
+     if(archive)
+     {
+diff --git a/indra/newview/llfloaterimnearbychathandler.cpp b/indra/newview/llfloaterimnearbychathandler.cpp
+index 5c9151c..93c1124 100644
+--- a/indra/newview/llfloaterimnearbychathandler.cpp
++++ b/indra/newview/llfloaterimnearbychathandler.cpp
+@@ -25,6 +25,7 @@
+  */
+ 
+ #include "llviewerprecompiledheaders.h"
++#include "llaurexaconversation.h"
+ 
+ #include "llagent.h"
+ #include "llaurexachatpolicy.h"
+@@ -708,6 +709,11 @@ void LLFloaterIMNearbyChatHandler::processChat(const LLChat& chat_msg,
+             }
+         }
+         presentation.obscured = chat_overlaps;
++        if (AurexaConversation::readable())
++        {
++            presentation.expanded = presentation.history_in_visible_chain = presentation.selected = true;
++            presentation.minimized = presentation.host_minimized = presentation.obscured = false;
++        }
+ 
+         std::string user_preferences;
+         if (chat_msg.mSourceType == CHAT_SOURCE_OBJECT)
+diff --git a/indra/newview/llhudnametag.cpp b/indra/newview/llhudnametag.cpp
+index cebdc89..88c0246 100644
+--- a/indra/newview/llhudnametag.cpp
++++ b/indra/newview/llhudnametag.cpp
+@@ -29,6 +29,7 @@
+ #include "llaurexaglass.h"
+ #include "llaurexashop.h"
+ #include "llaurexachatstyle.h"
++#include "llaurexaconversation.h"
+ 
+ #include "llhudnametag.h"
+ 
+@@ -291,6 +292,7 @@ void LLHUDNameTag::renderText()
+     LLGLDepthTest gls_depth(GL_TRUE, GL_FALSE, render_over_water ? GL_ALWAYS : GL_LEQUAL);
+ 
+     const auto& layout=mOverheadLayout;
++    const F32 speech_lift=mSourceObject && mSourceObject->isAvatar() ? -.5f*AurexaConversation::arrivalOffset(mSourceObject->getID()) : 0.f;
+     const F32 base=F32(mOffsetY)-mHeight;
+     static LLUIImagePtr normal_surface=LLUI::getUIImage("AurexaSpeechSurface");
+     static LLUIImagePtr normal_badge=LLUI::getUIImage("AurexaNameSurface");
+@@ -331,9 +333,9 @@ void LLHUDNameTag::renderText()
+         // Keep the native opacity preference, with a readable lower bound.
+         const LLColor4 bubble=tint % (fade*llclamp(F32(bubble_opacity),.78f,1.f));
+         if (pointer) pointer->draw3D(render_position,x_pixel_vec,y_pixel_vec,
+-            rect(18.f,layout.speech_bottom-7.f,16.f),bubble);
++            rect(18.f,layout.speech_bottom-7.f+speech_lift,16.f),bubble);
+         surface->draw3D(render_position,x_pixel_vec,y_pixel_vec,
+-            rect(layout.speech_width,layout.speech_bottom,layout.speech_height),bubble);
++            rect(layout.speech_width,layout.speech_bottom+speech_lift,layout.speech_height),bubble);
+     }
+     F32 text_height=0.f;
+     for(const auto& segment:mLabelSegments)text_height+=segment.mFont->getLineHeight()+LINE_PADDING;
+@@ -343,7 +345,7 @@ void LLHUDNameTag::renderText()
+     }
+     if(text_height>0.f)text_height-=LINE_PADDING;
+     F32 name_y=base+(layout.name_height+text_height)*.5f;
+-    F32 speech_y=base+layout.speech_bottom+layout.speech_height-12.f;
++    F32 speech_y=base+layout.speech_bottom+layout.speech_height-12.f+speech_lift;
+     auto draw_line=[&](LLHUDTextSegment& segment,bool speech,bool label=false) {
+         const LLFontGL* font=segment.mFont;
+         F32& y=speech ? speech_y : name_y;
+diff --git a/indra/newview/llpanelprofile.cpp b/indra/newview/llpanelprofile.cpp
+index 416e860..29828cd 100644
+--- a/indra/newview/llpanelprofile.cpp
++++ b/indra/newview/llpanelprofile.cpp
+@@ -27,6 +27,8 @@
+ #include "llviewerprecompiledheaders.h"
+ #include "llpanelprofile.h"
+ #include "llaurexashop.h"
++#include "llaurexasocial.h"
++#include "llvoavatar.h"
+ #include "llaurexaprofiledraw.h"
+ #include "llaurexaglass.h"
+ #include "llrender2dutils.h"
+@@ -910,7 +912,14 @@ bool LLPanelProfileSecondLife::postBuild()
+         }
+         else LLAvatarActions::startIM(getAvatarId());
+     });
+-    getChild<LLButton>("aurexa_decorate")->setClickedCallback([](LLUICtrl*, const LLSD&) {
++    getChild<LLButton>("aurexa_decorate")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
++        if (!getSelfProfile())
++        {
++            AurexaSocial::toggleFavorite(getAvatarId());
++            getChild<LLButton>("aurexa_decorate")->setLabel(AurexaSocial::favorite(getAvatarId()) ? "Unfavorite" : "Favorite");
++            LLVOAvatar::invalidateNameTag(getAvatarId());
++            return;
++        }
+         LLFloaterReg::showInstance("aurexa_shop");
+     });
+     getChild<LLButton>("aurexa_toggle_details")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+@@ -943,7 +952,9 @@ void LLPanelProfileSecondLife::onOpen(const LLSD& key)
+     childSetVisible("about_buttons_panel", false);
+     childSetVisible("about_panel", true);
+     childSetVisible("groups_panel", true);
+-    childSetVisible("aurexa_decorate", own_profile);
++    childSetVisible("aurexa_decorate", true);
++    getChild<LLButton>("aurexa_decorate")->setLabel(own_profile ? "Decorate" : AurexaSocial::favorite(getAvatarId()) ? "Unfavorite" : "Favorite");
++    getChild<LLButton>("aurexa_decorate")->setToolTip(own_profile ? "Decorate your profile" : "Private favorite on this account; no notification is sent");
+     childSetVisible("aurexa_details", false);
+     getChild<LLButton>("aurexa_toggle_details")->setToggleState(false);
+     getChild<LLButton>("aurexa_primary")->setLabel(own_profile ? "Edit Profile" : "Message");
+diff --git a/indra/newview/llviewerfloaterreg.cpp b/indra/newview/llviewerfloaterreg.cpp
+index 45c727e..f267285 100644
+--- a/indra/newview/llviewerfloaterreg.cpp
++++ b/indra/newview/llviewerfloaterreg.cpp
+@@ -99,6 +99,7 @@
+ #include "llaurexashop.h"
+ #include "llaurexahelp.h"
+ #include "llaurexaworkspace.h"
++#include "llaurexaconversation.h"
+ #include "llfloateraurexapose.h"
+ #include "llaurexalivepreview.h"
+ #include "llaurexapacker.h"
+@@ -344,6 +345,7 @@ void LLViewerFloaterReg::registerFloaters()
+     LLFloaterReg::add("aurexa_sounds", "floater_aurexa_sounds.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaSounds>);
+     LLFloaterReg::add("aurexa_tools", "floater_aurexa_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTools>);
+     LLFloaterReg::add("aurexa_dock", "floater_aurexa_dock.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaDock>);
++    LLFloaterReg::add("aurexa_people", "floater_aurexa_people.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaPeople>);
+     LLFloaterReg::add("aurexa_nearby", "floater_aurexa_nearby.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaNearby>);
+     LLFloaterReg::add("aurexa_camera_motion", "floater_aurexa_camera_motion.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaCameraMotion>);
+     LLFloaterReg::add("aurexa_live_preview", "floater_aurexa_live_preview.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaLivePreview>);
+diff --git a/indra/newview/llvoavatar.cpp b/indra/newview/llvoavatar.cpp
+index 3acb8d6..188b8a3 100644
+--- a/indra/newview/llvoavatar.cpp
++++ b/indra/newview/llvoavatar.cpp
+@@ -25,6 +25,8 @@
+  */
+ 
+ #include "llviewerprecompiledheaders.h"
++#include "llaurexasocial.h"
++#include "llaurexaconversation.h"
+ 
+ #include "llvoavatar.h"
+ #include "llaurexapose.h"
+@@ -3865,6 +3867,8 @@ void LLVOAvatar::idleUpdateNameTagAlpha(bool new_name, F32 alpha)
+ 
+ LLColor4 LLVOAvatar::getNameTagColor(bool is_friend)
+ {
++    LLColor4 custom;
++    if (AurexaSocial::nameColor(getID(), is_friend, custom)) return custom;
+     static LLUICachedControl<bool> show_friends("NameTagShowFriends", false);
+     const char* color_name;
+     if (show_friends && is_friend)
+@@ -9202,6 +9206,7 @@ void LLVOAvatar::setBakedReady(LLAvatarAppearanceDefines::ETextureIndex type, bo
+ 
+ void LLVOAvatar::addChat(const LLChat& chat)
+ {
++    AurexaConversation::noteSpeech(getID());
+     std::deque<LLChat>::iterator chat_iter;
+ 
+     mChats.push_back(chat);
+diff --git a/indra/newview/skins/default/textures/aurexa/conversation66/Bubble.png b/indra/newview/skins/default/textures/aurexa/conversation66/Bubble.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..7973053f1ba73434ac4166c18864371159be944b
+GIT binary patch
+literal 3785
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/indra/newview/skins/default/textures/aurexa/conversation66/Control.png b/indra/newview/skins/default/textures/aurexa/conversation66/Control.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..e30d2fffcd519b6b252b4920b68cd27408263093
+GIT binary patch
+literal 3515
+zcmV;s4Mg&ZP)<h;3K|Lk000e1NJLTq004jh004jp1^@s6!#-il000ewNkl<Zc%1E>
+zdvIJ;9ml`FbMM_pme8h6P1DALFUn&OFth~(i!%;?Szq{M1OZ1o3aB{Z17DyH^)V_|
+zaggdj4Jx#iipsP9P!y%w%qU=`AR_6@w5CmyG}+w8`T57aXZP;z-Oa<)=5~LdnbX~D
+za&OZ8e$VgsJLjHz77&^mnq}t^rVjrv2Tw=1>SHGQT9{dq1m_99Ul)4{KTB2530O%h
+zR{|p=Bh=g5oAh(S%u^D0<;s-|09&_iWz-5kDI-iqEUJF&?(SB-y}gkM!gk(y=amld
+zJWot;6mT4e0buFUrM!OqdO}%b-QC^Iy}iB02ysI+G{Qte5h@L!qDO1Nf(6$8{rfe5
+zEP&jDk3GHEW7o2@#X%5=0ge)uWwF+QT7FS?|H2%G02D8|<PvPzvV{QzK(_`aZ-jb6
+z#YHCo>h#l3ryV<XsHIDnI?q1)EC4L{@|xRMJpH#FZ#XhC+Bq_E<P>J@)cZxkjKK`H
+zTUuKFnQzJeyKB+Qw_kDPWshHQ*2yp4bkj}#%{Sky0R#Ya)Eb%~$pAIt1F!(t8#ZjQ
+zR=w*@?H|78i<kBN>!p=PhL4=3!C3{?q}2FK|4)UwFf(T~vqd1}a=91U+uOIj_p<l=
+z{Jn2}{Zm8)0OP1Mfi}m+PgKtUMtIY*%#5D<9`C;MCqKFI@X+BEN-0k%8jGD!mCm49
+zQozwdQLHyJ6DihOXZ?T+*-U2F^5x6ces9gE?!EZpw*_0b-fv70ppFTWhHxeEySlop
+z;o;%z;NW2P<DdV|rQ81a<i~yATWH(XVP>|VSuv<|jw)-331$*b7LC9RMN9-=2b^aH
+zx=vcM;hvsbZ+*+V-#zf?#*IakQ-U!9%wxjPE-do8y1K00yLV@pnLhD_Ti^Hlt&goy
+z7P(5PaUHNzK7;A)Y)&G=A4Rw%VEJt(4x<7o1OVW9!Td#w7jO9Oy+8aM5sh|qbh!Qf
+z{XWV@DAfgK9-yMqkHoh>d&@0$&wY=d^~WckxLzsp2;^#?oltV7=+7Zh{QpO}gK_EK
+zFgOqpkVV9taqI*8_U?V#>Q8?4ufxnetwh|}*~$C%?JEr%qeo6E_-p|7qD70cJ6_n+
+z_V!D!xc%_Z&~i(uA!gWNkB>zU7X6PY#FevvtU^x^6F_{$)mL4;ckeTQ`udGGdR<*z
+z-tOJIeZ-2xipd-RR!2vN)8F5p-LYdgt@*+2AN|{3pZbht*@u|fiNsG9UIu^ve<~6<
+zmvcKSCPJWfP?*!!w(XZ2?pocJr{VeY=eq*~10Dcl0#>n8C;+Ozzuzhp3ihJY7Ps~N
+z>&1(S-~+Hgx>o$EsRjm<w4>ijidBs8sT|Eo6EiGQYHWCD@XUKRK5*)F*IlOu1_rFo
+z&Q3G3BgCE%0P5)IumISrSFhIJT66odk>R1Ul~SXOz>4SmXao{U4o#+2IzrmfYBldU
+zn+Br+fdV3s4*cN6haY}u)!Mad34r6et`*naL;wPyJkPTLIG_2-SL~;sdS;~#ILjJf
+z=J5QQh-1G`BP>6q9lNH%q`_rf${LYow!q5WzyHAbzk71$!a|{-1_lO<0hBR7Y1|(K
+zfdXLps*o8S9bE_}W{T<rj*s`5m}IhNHc_ERNh?i6<a@3=@1@=Up3~mmP6%gpD<Xh7
+zP#r#e*lKTY=WUN~UpPE8bSfztM`fK5+D@32RMZC{L<HXtg0?6BwC#**uf0|Su;<O2
+zS2BQ^2Pj1Xt+mBEP|Vr^arkm6w^TVzn7uFvgfM~!Z0W#vm>mT`F|&#KfsM*xpkg*X
+zp30Mt((BVn)PDhhi1^5nBMM<BuZRGp6aavjnF8M@L<OEXkB|<+G!RV<N3ZE9HAD+_
+zD2f0zqX3{H0+h}e3;7cM(*##tm+^hyMETM}pLhg_rvk7UPgb8&NEz{!W8n*t0f1N$
+z7+?AoVg{NG&n3({k~FH-tRezbd?V%#sR54@7~yr`C<Rn>bd`97&@?o-FCd-+BnG65
+zxLyio(l`l;08LK)2#{0+3bUUi-An*T7{u2#K=p!hA-y!xP-=kVp2po+YJeuEaSdSd
+z2E|?z(!~UMysiNx{~te0vj&JCE>=h{jkS{+pve&fG&%KCfSCvo($Cb3Kp)|XfXaCQ
+zx#2e*aE0QgCkFuXH9spUpve&fG&yoHs2MOBAVKX06G5g15ErBkuF{ObbyfpN3TO%%
+zbzw0;lhe2cNO~@$i})(x+EJiHfM#cctAXLaay2+@aMd$e5F*q;4AA5>UJo$wEk?p@
+zr23Lgy-5H}xG2;dDOEsv;hKq|I1P)yI!noglpzyALS1SjKsI`;cZZ3PE+){dK@A{F
+zf{q{R-yE7~01q+~e7s<0g5_$Ukcb$d$!TykFxq@JemO~UK?)&68#^Z=5unMbi2#j8
+zfkOJ2Xk#~t08LIp4G@a~T%G$RCZvM+{+<MY>t79$2+-s-+#?8(386F+zknB?&rMho
+zC=sC9nZ!H*qy|VkEE`1%br1tIIStnYR!sy;0!T4Io!2K=6IlIRERa4L&jn7rMT}^k
+zei~>fH9(Uysf{8VEGrjgAx1azNdYssS+wMXbYb%UbZP)JJWfax4HgAT4bbF>0h*i!
+zMWBw|Q>G;wq>4~24HZ=ZW}C3u8~r2#G&#u;AlxZ7`IAG1+0PVi>5~Z1<cI;9oJnjF
+zRry><2VwE20jO!t1j>b=^ddEYFj>R^P0ob7g~zJ^K(fMYr@Wn4d1rt|yM<4#29Qm{
+z(u>it&YCbu0Zon=pvh@q0Iq66x~SG~3Y$d54;Ru!l4jGN2$HQrj}K%bNT|mo7KKV8
+zNI%n96e|0K9zRUK2AIqlgxSpmyF^J1(Bw?=#t_3qn~n*`o+ORrL!*Q`OlcxWrUcSK
+zQvd(ot_BL}WrF?Ur&t3Bv!AJb)Qi*rO^#d)Iu4o2M?E#F0cux*izCuO(pI5FiR#rD
+zfQXp2R$y(HcZ!rXVd;edXbODaZf%`kBVfD+;Cw!>2L}hO#V5aFprvraKQ!wsNK{WT
+z%wXHH?ZMNQp7Q*rO`9?R^vK9aDZ^K6BSS>&x~^K%IcM~Qmcl+TTR?K?5K@9>%d+g@
+z*Pipb{X2K=v`{%9<ai1wtsPqX&2OlaUU~BNU3+%DlNf9)z+#1TLD0U|x%Rnj&$Q2L
+zJv2N#?Bw%#JvKI0>hv~Z7yd^_M;U<M)3YwW>A@#{-@ASLbK~R1B?RRGAP_iOa4w_*
+zCL(fIEMNYcpWg9(pmKpA17K4Fl)jP6<${9;587Er|7TI>q9=5q3#7<DCV#&$b;>oH
+z*38*lKHK;H4_wi^apT>20N&WxSj85g@ftt_(8Xd=190E-)>W-nUv<?znM`I^po12e
+z+#y9_Iv^m>I=f=o1?x87eOK|&p+l6*<pM-HBhsA!SW&YPeqc~8o6Y9O$H!0n@-5#U
+z*|lfzO^<GQ=o^acVt87Rq=8uqnO;r4r@c9g7r*?MKl|yOH=q8h1t${Gi0ite0Ez&{
+z0k{AHLKp>%0UQ810QpQNlXJD6^Wv@p`>(w6BR4$%{Bs|%ooqjtt;hgkg4snFnTh;B
+zdvgmdEju@E{?+BH-gvgt*VpF)7zHqfvH^SmLA(Yqp}_~>xvuNO_lw<UysBf}op;=}
+z<m4rH`+++b%nF1c91~REd?4)@H3qQ;vG%n)x6qQ`dE=M9bo~t<`=ILU>!VC2<0AY_
+za3A4af)zzzyaouO=0^vNA3S)_z380NTJK)J{;L;Vc;V-vn1jGS5dc8sgJk{aF@izR
+zMgz?{=Li0ruCA_48#mv7`8_{gJNW1Wo3oirX3TY6548r+07{`eo(dcQ8ASC!)LH=K
+zzkA!d0gnqO_4M3z{ozA{=lH&!qlk)1kq;uj{-hC0x|kLXCgGTE4YqWk^UA__E}wsC
+z#qt&FZus1%AGzcW=gix`XAe7$GvayPIKt3B9yJf;j$RVR7(gMc1#E;S$f42*h1adP
+zaP({6T08dl9nUVgZ}a`D`uFa8z2|xJeb1Z6%+^tPAA~XlW`=TX=a6MvLv3^0o<9Hl
+z3x55McU}6IdwbUEJ8rveE`XxrIAf9cCg&URO%y1N0>aalTf895AQlZA$H{n}mj~dS
+zd+xboAG+q6;g>CVbz$$offKg<;m@afI&g?(>iB3vq&d*qKJ7K9ym00jXC62b437Nb
+z&L3qSedLi=zgT2c_IA_UsMXW}@z7kI3gYP?ZiGzqdKN&|w(X#`wKZ6_?1B-ekO7Zt
+z0syU<lnTwDwWNUQ5P$#7bHGDBpV!;BZ*S@E?{|vDqK#14amR67&+}YVik?&emOdA>
+zT9|4Rm~`Nv(hLp&$8j9n^E?}6v&16_AVbBOf~%f0O1a$j9fy3+^Gx9$7d@%?iw_@a
+z1TtSMl+!^xCB)5OzP12Zj^ii*#LQxVnWw@4M5H~>Gd<ai+Kd6>qQ?uq8u5W-f$Etc
+z9ubTY%xf0PMP$+>kr-imRM%5+0psGwO%NB}N7dAC^*NK4gfT+F!fhsF6=Om(*Ow<U
+pfG{(}-+R-ms|^r0MMLoc;J@Kl_)lk@T+9Ff002ovPDHLkV1j@(q%!~j
+
+literal 0
+HcmV?d00001
+
+diff --git a/indra/newview/skins/default/textures/aurexa/conversation66/Dock.png b/indra/newview/skins/default/textures/aurexa/conversation66/Dock.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..f10a747fcb38e8843a59c79f85f768f4cf1f0f98
+GIT binary patch
+literal 4783
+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
+JPDHLkV1nZ<B1!-N
+
+literal 0
+HcmV?d00001
+
+diff --git a/indra/newview/skins/default/textures/aurexa/conversation66/Hover.png b/indra/newview/skins/default/textures/aurexa/conversation66/Hover.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1e6c5346bee3b2006105919f7e3ab0211325c9a
+GIT binary patch
+literal 3145
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/indra/newview/skins/default/textures/aurexa/conversation66/Selected.png b/indra/newview/skins/default/textures/aurexa/conversation66/Selected.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..362641fac7560f61c0729567c903bd27598c6a70
+GIT binary patch
+literal 3232
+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
+S^8+ye0000<MNUMnLSTZlOz?*Q
+
+literal 0
+HcmV?d00001
+
+diff --git a/indra/newview/skins/default/textures/aurexa/conversation66/Surface.png b/indra/newview/skins/default/textures/aurexa/conversation66/Surface.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e0d5bc4c16a8cf7741b2b989f78f45dde1033ad
+GIT binary patch
+literal 4046
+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
+AUjP6A
+
+literal 0
+HcmV?d00001
+
+diff --git a/indra/newview/skins/default/textures/textures.xml b/indra/newview/skins/default/textures/textures.xml
+index 0ea6596..44521b7 100644
+--- a/indra/newview/skins/default/textures/textures.xml
++++ b/indra/newview/skins/default/textures/textures.xml
+@@ -876,7 +876,7 @@
+   <texture name="AurexaDropdown" file_name="aurexa/Dropdown.png" preload="true" scale.left="8" scale.right="20" scale.bottom="8" scale.top="24" />
+   <texture name="AurexaDropdownSelected" file_name="aurexa/DropdownSelected.png" preload="true" scale.left="8" scale.right="20" scale.bottom="8" scale.top="24" />
+   <texture name="AurexaAOIcon" file_name="aurexa/AOIcon.png" preload="true" />
+-  <texture name="AurexaGlassSurface" file_name="aurexa/workspace40/GlassSurface.png" scale.left="24" scale.right="104" scale.bottom="24" scale.top="104" />
++  <texture name="AurexaGlassSurface" file_name="aurexa/conversation66/Surface.png" scale.left="24" scale.right="104" scale.bottom="24" scale.top="104" />
+   <texture name="AurexaGlassCheckOff" file_name="aurexa/GlassCheckOff.png" preload="true" />
+   <texture name="AurexaGlassCheckOn" file_name="aurexa/GlassCheckOn.png" preload="true" />
+   <texture name="AurexaGlassRadioOff" file_name="aurexa/GlassRadioOff.png" preload="true" />
+@@ -2147,4 +2147,9 @@
+   <texture name="AurexaDecor_midnight_matcha_nametag_9" file_name="aurexa/decorations/midnight_matcha_nametag_9.png" preload="false" />
+   <texture name="AurexaDecor_midnight_matcha_nametag_10" file_name="aurexa/decorations/midnight_matcha_nametag_10.png" preload="false" />
+   <texture name="AurexaDecor_midnight_matcha_nametag_11" file_name="aurexa/decorations/midnight_matcha_nametag_11.png" preload="false" />
++<texture name="AurexaConversationBubble" file_name="aurexa/conversation66/Bubble.png" scale.left="30" scale.right="98" scale.bottom="30" scale.top="98" />
++<texture name="AurexaConversationControl" file_name="aurexa/conversation66/Control.png" scale.left="30" scale.right="98" scale.bottom="30" scale.top="98" />
++<texture name="AurexaConversationHover" file_name="aurexa/conversation66/Hover.png" scale.left="30" scale.right="98" scale.bottom="30" scale.top="98" />
++<texture name="AurexaConversationSelected" file_name="aurexa/conversation66/Selected.png" scale.left="30" scale.right="98" scale.bottom="30" scale.top="98" />
++<texture name="AurexaConversationDock" file_name="aurexa/conversation66/Dock.png" scale.left="30" scale.right="98" scale.bottom="30" scale.top="98" />
+ </textures>
+\ No newline at end of file
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_nearby.xml b/indra/newview/skins/default/xui/en/floater_aurexa_nearby.xml
+index fa03b10..5502ffe 100644
+--- a/indra/newview/skins/default/xui/en/floater_aurexa_nearby.xml
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_nearby.xml
+@@ -1,9 +1,22 @@
+-<?xml version='1.0' encoding='utf-8'?>
+-<floater name="aurexa_nearby" title="Nearby chat" width="640" height="220" can_resize="false" save_rect="true" reuse_instance="true" positioning="relative" rel_x="0.5" rel_y="0.13" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+-  <panel name="canvas" left="0" top="25" width="640" height="195" layout="topleft" follows="all" background_visible="false" bg_opaque_image="AurexaChromeNeutral" bg_alpha_image="AurexaChromeNeutral" background_opaque="true" bg_opaque_color="AurexaSurfaceTint" bg_alpha_color="AurexaSurfaceTint" />
+-  <text name="hint" left="24" top="42" width="592" height="36" layout="topleft" text_color="AurexaMuted" word_wrap="true" font="SansSerifSmall" follows="left|top" font_shadow="none">Chat with people around you. Enter sends; Shift+Enter whispers; Ctrl+Enter shouts.</text>
+-  <chat_editor name="message" left="24" top="90" width="470" height="68" layout="topleft" max_length="1023" font="SansSerif" has_history="true" is_expandable="false" commit_on_focus_lost="false" bg_writeable_color="AurexaControl" text_color="AurexaText" label="Say something nearby…" spellcheck="true" follows="left|top" />
+-  <combo_box name="range" left="506" top="90" width="110" height="28" layout="topleft" follows="left|top" />
+-  <button name="send" label="Send" left="506" top="128" width="110" height="30" layout="topleft" image_unselected="AurexaChromeNeutral" image_selected="AurexaGlassSelected" image_pressed="AurexaGlassPressed" image_color="AurexaControl" label_color="AurexaText" label_color_selected="AurexaSelectedInk" selected_image_color="AurexaSelected" hover_glow_amount="0.16" draw_focus_border="true" label_shadow="false" follows="left|top" />
+-  <button name="history" label="Chat history" left="24" top="178" width="110" height="28" layout="topleft" image_unselected="AurexaChromeNeutral" image_selected="AurexaGlassSelected" image_pressed="AurexaGlassPressed" image_color="AurexaControl" label_color="AurexaText" label_color_selected="AurexaSelectedInk" selected_image_color="AurexaSelected" hover_glow_amount="0.16" draw_focus_border="true" label_shadow="false" follows="left|top" />
++<?xml version="1.0" encoding="utf-8"?>
++<floater name="aurexa_nearby" title="Nearby • Aurexa" width="620" height="610" min_width="500" min_height="420" can_resize="true" save_rect="true" reuse_instance="true" layout="topleft" header_height="25" legacy_header_height="25">
++ <text name="title" left="24" top="42" width="190" height="30" font="SansSerifLarge" text_color="AurexaText">Around you</text>
++ <button name="people" label="Favorites" left="382" top="40" width="100" height="30" follows="right|top" tool_tip="Private favorite people and friend name colors" />
++ <button name="appearance" label="Appearance" left="490" top="40" width="106" height="30" follows="right|top" tool_tip="Change the viewer theme" />
++ <text name="hint" left="24" top="78" width="570" height="20" follows="left|right|top" font="SansSerifSmall" text_color="AurexaMuted">Nearby messages • Your usual chat delivery and privacy rules</text>
++ <line_editor name="search" label="Search names or messages…" left="24" top="108" width="402" height="28" follows="left|right|top" max_length_chars="256" />
++ <combo_box name="font_size" left="438" top="108" width="158" height="28" follows="right|top" control_name="AurexaConversationFontSize" tool_tip="Nearby message text size">
++  <combo_box.item label="Text: Small" value="small" /><combo_box.item label="Text: Medium" value="medium" /><combo_box.item label="Text: Large" value="large" />
++ </combo_box>
++ <scroll_container name="timeline" left="16" top="148" width="588" height="314" follows="all" opaque="false" border_visible="false" reserve_scroll_corner="true" keep_scroll_pos="true">
++  <panel name="messages" width="564" height="310" background_visible="false" follows="left|top" />
++ </scroll_container>
++ <text name="empty" left="40" top="186" width="510" height="48" follows="left|right|top" text_color="AurexaMuted" word_wrap="true">Messages appear here as nearby chat arrives.</text>
++ <button name="latest" label="Latest ↓" left="246" top="428" width="128" height="28" follows="right|bottom" tool_tip="Clear search and jump to the newest message" />
++ <chat_editor name="message" left="24" top="478" width="448" height="64" follows="left|right|bottom" max_length="1023" font="SansSerif" has_history="true" is_expandable="false" commit_on_focus_lost="false" label="Say something nearby…" spellcheck="true" />
++ <combo_box name="range" left="484" top="478" width="112" height="28" follows="right|bottom" tool_tip="Say, whisper or shout" />
++ <button name="send" label="Send ↑" left="484" top="514" width="112" height="28" follows="right|bottom" tool_tip="Send nearby. Enter sends; Shift+Enter whispers; Ctrl+Enter shouts." />
++ <button name="history" label="Conversations" left="24" top="560" width="138" height="28" follows="left|bottom" tool_tip="Full chat history, private messages and group conversations" />
++ <check_box name="reduced_motion" label="Reduce motion" control_name="AurexaReducedMotion" left="184" top="562" width="164" height="24" follows="left|bottom" />
++ <text name="keys" left="360" top="566" width="236" height="18" follows="right|bottom" halign="right" font="SansSerifSmall" text_color="AurexaMuted">Enter to send</text>
+ </floater>
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_people.xml b/indra/newview/skins/default/xui/en/floater_aurexa_people.xml
+new file mode 100644
+index 0000000..8ba062b
+--- /dev/null
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_people.xml
+@@ -0,0 +1,16 @@
++<?xml version="1.0" encoding="utf-8"?>
++<floater name="aurexa_people" title="Your people • Aurexa" width="540" height="540" min_width="540" min_height="480" can_resize="true" save_rect="true" reuse_instance="true" layout="topleft">
++ <text name="title" left="24" top="42" width="480" height="32" font="SansSerifLarge" text_color="AurexaText">Keep your people close</text>
++ <text name="hint" left="24" top="84" width="492" height="40" follows="left|right|top" word_wrap="true" text_color="AurexaMuted">Favorites are private to this account. They do not change friendship, online visibility or permissions.</text>
++ <scroll_list name="favorites" left="24" top="134" width="492" height="222" follows="all" draw_heading="false" multi_select="false">
++  <scroll_list.columns name="name" label="Favorites" relative_width="1" />
++ </scroll_list>
++ <button name="add" label="Add person" left="24" top="368" width="114" height="30" follows="left|bottom" />
++ <button name="remove" label="Remove" left="148" top="368" width="108" height="30" follows="left|bottom" />
++ <button name="message" label="Message" left="266" top="368" width="116" height="30" follows="right|bottom" />
++ <button name="profile" label="Profile" left="392" top="368" width="124" height="30" follows="right|bottom" />
++ <check_box name="highlight" label="Highlight friends and favorites" left="24" top="418" width="320" height="24" follows="left|bottom" />
++ <color_swatch name="friend_color" label="Friends" left="24" top="460" width="110" height="54" follows="left|bottom" can_apply_immediately="false" />
++ <color_swatch name="favorite_color" label="Favorites" left="152" top="460" width="110" height="54" follows="left|bottom" can_apply_immediately="false" />
++ <text name="colors_hint" left="286" top="460" width="230" height="54" follows="right|bottom" word_wrap="true" font="SansSerifSmall" text_color="AurexaMuted">Colors apply to name tags and Nearby sender names. Favorite color takes priority.</text>
++</floater>

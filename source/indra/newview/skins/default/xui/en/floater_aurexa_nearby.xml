@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aurexa_nearby" title="Nearby • Aelo" width="620" height="610" min_width="500" min_height="420" can_resize="true" save_rect="true" reuse_instance="true" layout="topleft" header_height="25" legacy_header_height="25">
+  <text name="aurexa_pack_text_title" left="24" top="42" width="190" height="30" font="SansSerifLarge" text_color="AurexaText">Around you</text>
+  <button name="people" label="Favorites" left="382" top="40" width="100" height="30" follows="right|top" tool_tip="Private favorite people and friend name colors" />
+  <button name="appearance" label="Appearance" left="490" top="40" width="106" height="30" follows="right|top" tool_tip="Change the viewer theme" />
+  <text name="aurexa_pack_text_hint" left="24" top="78" width="570" height="20" follows="left|right|top" font="SansSerifSmall" text_color="AurexaMuted" visible="false">Nearby messages • Your usual chat delivery and privacy rules</text>
+  <line_editor name="search" label="Search names or messages…" left="24" top="108" width="402" height="28" follows="left|right|top" max_length_chars="256" />
+  <combo_box name="font_size" left="438" top="108" width="158" height="28" follows="right|top" control_name="AurexaConversationFontSize" tool_tip="Nearby message text size">
+    <combo_box.item label="Text: Small" value="small" />
+    <combo_box.item label="Text: Medium" value="medium" />
+    <combo_box.item label="Text: Large" value="large" />
+  </combo_box>
+  <scroll_container name="timeline" left="16" top="148" width="588" height="314" follows="all" opaque="false" border_visible="false" reserve_scroll_corner="true" keep_scroll_pos="true">
+    <panel name="messages" width="564" height="310" background_visible="false" follows="left|top" />
+  </scroll_container>
+  <text name="aurexa_pack_text_empty" left="40" top="186" width="510" height="48" follows="left|right|top" text_color="AurexaMuted" word_wrap="true">Messages appear here as nearby chat arrives.</text>
+  <button name="latest" label="Latest ↓" left="246" top="428" width="128" height="28" follows="right|bottom" tool_tip="Clear search and jump to the newest message" />
+  <chat_editor name="message" left="24" top="478" width="448" height="64" follows="left|right|bottom" max_length="1023" font="SansSerif" has_history="true" is_expandable="false" commit_on_focus_lost="false" label="Say something nearby…" spellcheck="true" />
+  <combo_box name="range" left="484" top="478" width="112" height="28" follows="right|bottom" tool_tip="Say, whisper or shout" />
+  <button name="send" label="Send ↑" left="484" top="514" width="112" height="28" follows="right|bottom" tool_tip="Send nearby. Enter sends; Shift+Enter whispers; Ctrl+Enter shouts." />
+  <button name="history" label="Conversations" left="24" top="560" width="138" height="28" follows="left|bottom" tool_tip="Full chat history, private messages and group conversations" />
+  <check_box name="reduced_motion" label="Reduce motion" control_name="AurexaReducedMotion" left="176" top="560" width="144" height="28" follows="left|bottom" />
+  <text name="aurexa_pack_text_keys" left="334" top="564" width="126" height="22" follows="left|right|bottom" use_ellipses="true" halign="right" font="SansSerifSmall" text_color="AurexaMuted">Enter to send</text>
+  <button name="emoji" label="Emoji ☺" left="484" top="560" width="112" height="28" follows="right|bottom" tool_tip="Search emoji by name" />
+  <button name="new_group" label="New group chat" left="24" top="76" width="168" height="26" />
+  <button name="offer_tp" label="Offer teleport…" left="202" top="76" width="168" height="26" />
+</floater>

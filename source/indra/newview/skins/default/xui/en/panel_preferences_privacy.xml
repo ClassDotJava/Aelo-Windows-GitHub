@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+  <panel
+    border="true"
+    follows="left|top|right|bottom"
+    height="450"
+    label="Privacy"
+    layout="topleft"
+    left="102"
+    name="Privacy panel"
+    top="1"
+    width="525">
+
+  <!-- remove "hide_tabs" param when Discord tab is actually used -->
+  <tab_container
+
+    enabled="true"
+    follows="left|top"
+    height="440"
+    width="520"
+
+    name="privacy_tab_container"
+    hide_tabs="true"
+    tab_position="top"
+    tab_stop="false" left="0" top="0" layout="topleft">
+  <panel
+    label="General"
+    name="privacy_preferences_general"
+    layout="topleft"
+    follows="top|left">
+
+  <panel.string
+      name="log_in_to_change">
+    log in to change
+  </panel.string>
+
+  <button
+      follows="left|top"
+      height="29"
+      label="Clear History"
+      tool_tip="Clear search and teleport history, web and texture cache"
+      layout="topleft"
+      left="18"
+      name="clear_cache"
+      top="12"
+      width="145">
+    <button.commit_callback
+        function="Pref.WebClearCache" />
+  </button>
+
+  <text
+      type="string"
+      length="1"
+      follows="left|top"
+      height="24"
+      layout="topleft"
+
+      mouse_opaque="false"
+      name="cache_size_label_l"
+
+      text_color="AurexaText"
+      width="320" left="177" top="16">
+    (Locations, images, web, search history)
+  </text>
+
+  <check_box
+      height="26"
+      enabled="false"
+      label="Show my profile info in Search results"
+      layout="topleft"
+      left="18"
+      name="online_searchresults"
+
+      width="470" top="53" follows="left|top"/>
+
+  <check_box
+      height="26"
+      enabled="false"
+      label="Only friends and groups know I'm online"
+      layout="topleft"
+      left="18"
+      name="online_visibility"
+
+      width="470" top="87" follows="left|top"/>
+
+    <check_box
+     enabled_control="EnableVoiceChat"
+     control_name="AutoDisengageMic"
+     height="26"
+     label="Switch off microphone when ending calls"
+     layout="topleft"
+     left="18"
+     name="auto_disengage_mic_check"
+
+     width="470" top="121" follows="left|top"/>
+    <check_box
+     control_name="EnableLookAtTarget"
+     height="26"
+     label="Enable LookAt"
+     tool_tip="Enable tracking cursor position with avatar head's rotation"
+     layout="topleft"
+     left="18"
+     name="enable_lookat_target"
+
+     width="470" top="155" follows="left|top"/>
+    <check_box
+     enabled_control="EnableLookAtTarget"
+     control_name="LimitLookAtTarget"
+     height="26"
+     label="Limit LookAt Distance"
+     tool_tip="Limit the look at target's distance by restricting it around the avatar's head"
+     layout="topleft"
+     left="39"
+     name="limit_lookat_distance"
+
+     width="440" top="185" follows="left|top"/>
+    <check_box
+     control_name="EnableSelectionHints"
+     height="26"
+     label="Enable Selection Hints"
+     tool_tip="Enable reporting and tracking current selection using 'beam' particles and character animations"
+     layout="topleft"
+     left="18"
+     name="enable_selection_hints"
+
+     width="470" top="219" follows="left|top"/>
+    <button
+     follows="left|top"
+     height="29"
+     label="Block list"
+     layout="topleft"
+     left="18"
+     name="block_list"
+
+     width="145" top="268">
+        <!--<button.commit_callback
+         function="SideTray.ShowPanel"-->
+      <button.commit_callback
+         function="Pref.BlockList"/>
+    </button>
+    <text
+     type="string"
+     length="1"
+     follows="left|top"
+     height="24"
+     layout="topleft"
+
+     mouse_opaque="false"
+     name="block_list_label"
+
+     text_color="AurexaText"
+     width="320" left="177" top="272">
+       (People and/or Objects you have blocked)
+    </text>
+    </panel>
+
+    <panel
+      label="Discord"
+      name="privacy_preferences_discord"
+      layout="topleft"
+      follows="top|left">
+
+      <check_box
+        control_name="EnableDiscord"
+        height="16"
+        enabled="true"
+        label="Enable Discord integration"
+        layout="topleft"
+        left="30"
+        name="enable_discord"
+        top_pad="20"
+        width="350" />
+
+      <check_box
+        enabled_control="EnableDiscord"
+        control_name="ShowDiscordActivityDetails"
+        height="16"
+        enabled="true"
+        label="Show avatar name"
+        layout="topleft"
+        left="30"
+        name="show_name"
+        top_pad="20"
+        width="350" />
+
+      <check_box
+        enabled_control="EnableDiscord"
+        control_name="ShowDiscordActivityState"
+        height="16"
+        enabled="false"
+        label="Show location"
+        layout="topleft"
+        left="30"
+        name="show_location"
+        top_pad="20"
+        width="350" />
+      </panel>
+  </tab_container>
+
+</panel>

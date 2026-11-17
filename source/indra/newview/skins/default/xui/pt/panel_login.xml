@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="panel_login">
+  <panel.string name="forgot_password_url">http://secondlife.com/account/request.php?lang=pt</panel.string>
+  <panel.string name="sign_up_url">https://join.secondlife.com/</panel.string>
+  <scroll_container name="login_scroll">
+    <panel name="login_canvas">
+      <panel name="login_card">
+        <combo_box name="username_combo" label="Nome de usuário" tool_tip="O nome de usuário que você escolheu ao fazer seu cadastro, como zecazc12 ou Magia Solar" />
+        <line_editor name="password_edit" label="Senha" />
+        <check_box name="remember_name" label="Lembrar de mim" tool_tip="Um usuário já salvo pode ser esquecido em Eu &gt; Preferências &gt; Avançado &gt; Nomes de Usuário Salvos." />
+        <check_box name="remember_password" label="Lembrar Senha" />
+        <button name="connect_btn" label="Login" />
+        <text name="forgot_password_text">Senha esquecida</text>
+        <button name="sign_btn" label="Cadastre-se" />
+        <panel name="login_options">
+          <combo_box name="start_location_combo" label="Meus locais favoritos">
+            <combo_box.item name="MyLastLocation" label="Última posição" />
+            <combo_box.item name="MyHome" label="Minha casa" />
+          </combo_box>
+          <layout_stack name="login_stack">
+            <layout_panel name="grid_panel">
+              <combo_box name="server_combo" label="Selecionar grade" />
+            </layout_panel>
+          </layout_stack>
+        </panel>
+      </panel>
+    </panel>
+  </scroll_container>
+</panel>

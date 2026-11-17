@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_stores" title="Avatar shopping guide" width="520" height="530" can_resize="false" save_rect="true" reuse_instance="true" single_instance="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <text name="heading" left="24" top="44" width="472" height="32" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="AurexaText" word_wrap="true" font_shadow="none">Find pieces for your look</text>
+  <text name="intro" left="24" top="88" width="472" height="54" layout="topleft" follows="left|top" font="SansSerif" text_color="AurexaText" word_wrap="true" font_shadow="none">Optional places to start. Check compatibility and try demos before buying. Store links open in your browser.</text>
+  <combo_box name="category" left="24" top="154" width="472" height="30" layout="topleft" follows="left|top" tool_tip="Filter stores by category">
+    <combo_box.item label="All" value="All" />
+    <combo_box.item label="Heads" value="Heads" />
+    <combo_box.item label="Bodies" value="Bodies" />
+    <combo_box.item label="Skins" value="Skins" />
+    <combo_box.item label="Hair" value="Hair" />
+    <combo_box.item label="Clothing" value="Clothing" />
+    <combo_box.item label="Accessories" value="Accessories" />
+  </combo_box>
+  <scroll_list name="store_list" left="24" top="196" width="472" height="146" layout="topleft" follows="left|top" draw_heading="false" multi_select="false" />
+  <text name="details" left="24" top="354" width="472" height="104" layout="topleft" follows="left|top" font="SansSerif" text_color="AurexaText" word_wrap="true" font_shadow="none" />
+  <button name="visit" left="24" top="480" width="228" height="32" layout="topleft" follows="left|top" label="Open store page" label_shadow="false" draw_focus_border="true" />
+  <button name="resume" left="264" top="480" width="232" height="32" layout="topleft" follows="left|top" label="Return to my lesson" label_shadow="false" draw_focus_border="true" />
+</floater>

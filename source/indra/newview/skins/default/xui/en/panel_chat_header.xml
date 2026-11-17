@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="im_header" label="im_header" width="310" height="30" layout="topleft"
+       follows="left|right|top" background_visible="true" bevel_style="in"
+       bg_opaque_color="Black" bg_alpha_color="DkGray_66">
+  <avatar_icon name="avatar_icon" follows="left|top" left="3" top="5" width="18" height="18"
+               image_name="Generic_Person" mouse_opaque="true" layout="topleft" />
+  <text name="user_name" follows="left|right|top|bottom" left="26" right="-120" top="2" bottom="-2"
+        layout="topleft" read_only="true" allow_scroll="false" parse_urls="false" font.style="BOLD"
+        text_color="white" bg_readonly_color="black" translate="false" valign="center"
+        use_ellipses="true" clip_partial="false" />
+  <text name="time_box" follows="right|top" right="-5" top="4" width="110" height="22" layout="topleft"
+        font="SansSerifSmall" halign="right" valign="center" value="23:30" allow_scroll="false" />
+</panel>

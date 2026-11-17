@@ -1,0 +1,22 @@
+Aurexa 0.74 original theme atlases
+Generated with the built-in image generation tool for this project.
+Original PNGs are included unchanged. atlas.json records component bounds.
+Runtime code clips the PNGs; fixed corners and center ornaments avoid stretching.
+
+Prompt specification shared by the nine sets:
+Production game GUI atlas; four isolated functional graphics in a 2x2 layout;
+true alpha, no labels or text, orthographic front view. Square window border
+with an empty transparent center; square blank dock tile; wide blank button;
+horizontal cradle with transparent empty interior. Crisp sculpted materials.
+
+Material directions:
+Crimson: ruby velvet, rose thorns, antique silver/gold, royal diadem.
+Gothic: silver filigree, crescent moons, amethyst and onyx.
+Lofi: walnut, cream paper, brass screws, vinyl and a coffee shelf.
+Sakura: ivory/blush lacquer, rose gold, blossoms and quartz.
+Velvet: lilac satin ribbons, pearls, rose-quartz hearts, dark plum glass.
+Static: torn tape, black paint, safety pins, silver studs and lime stitching.
+Seaside: aquamarine sea glass, ivory pearls/shells, soft gold and flowing waves.
+Mecha: titanium and white armor, navy insets, cyan energy and amber indicators.
+macOS: minimal ice-blue rounded glass, white rims, dimensional blank tiles,
+frosted capsules and a glass shelf. No fantasy ornaments.

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="aurexa_inventory_preferences" width="500" height="440" layout="topleft">
+  <check_box name="inventory_click_enabled" label="Customize double-click actions" control_name="AurexaInventoryDoubleClickEnabled" left="16" top="12" width="460" height="24" />
+  <check_box name="inventory_click_add" label="Add clothing and attachments instead of replacing what I wear" control_name="AurexaDoubleClickAdd" left="16" top="39" width="460" height="24" />
+  <text name="inventory_click_modifiers" left="16" top="68" width="460" height="30" text_color="AurexaMuted" word_wrap="true">Shift swaps Wear and Add. Alt opens a preview where available. Body parts always replace.</text>
+  <text name="inventory_click_per_type" left="16" top="105" width="460" height="18" font="SansSerifBold" text_color="AurexaText">Actions by item type</text>
+  <text name="label_clothing" left="16" top="128" width="216" height="15" text_color="AurexaText">Clothing</text>
+  <combo_box name="action_clothing" control_name="AurexaDoubleClickClothing" tool_tip="Double-click action for clothing" left="16" top="144" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Wear / replace" value="1" />
+    <item label="Add" value="2" />
+    <item label="Open / preview" value="3" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <text name="label_bodypart" left="250" top="128" width="216" height="15" text_color="AurexaText">Body parts</text>
+  <combo_box name="action_bodypart" control_name="AurexaDoubleClickBodyPart" tool_tip="Double-click action for body parts" left="250" top="144" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Wear / replace" value="1" />
+    <item label="Open / preview" value="3" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <text name="label_object" left="16" top="168" width="216" height="15" text_color="AurexaText">Objects and attachments</text>
+  <combo_box name="action_object" control_name="AurexaDoubleClickObject" tool_tip="Double-click action for objects and attachments" left="16" top="184" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Wear / replace" value="1" />
+    <item label="Add" value="2" />
+    <item label="Open / preview" value="3" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <text name="label_outfit" left="250" top="168" width="216" height="15" text_color="AurexaText">Outfits</text>
+  <combo_box name="action_outfit" control_name="AurexaDoubleClickOutfit" tool_tip="Double-click action for outfits" left="250" top="184" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Wear / replace" value="1" />
+    <item label="Add" value="2" />
+    <item label="Browse outfit" value="3" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <text name="label_animation" left="16" top="208" width="216" height="15" text_color="AurexaText">Animations</text>
+  <combo_box name="action_animation" control_name="AurexaDoubleClickAnimation" tool_tip="Double-click action for animations" left="16" top="224" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Open / preview" value="3" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <text name="label_gesture" left="250" top="208" width="216" height="15" text_color="AurexaText">Gestures</text>
+  <combo_box name="action_gesture" control_name="AurexaDoubleClickGesture" tool_tip="Double-click action for gestures" left="250" top="224" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Open / preview" value="3" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <text name="label_landmark" left="16" top="248" width="216" height="15" text_color="AurexaText">Landmarks</text>
+  <combo_box name="action_landmark" control_name="AurexaDoubleClickLandmark" tool_tip="Double-click action for landmarks" left="16" top="264" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Open / preview" value="3" />
+    <item label="Teleport with confirmation" value="4" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <text name="label_notecard" left="250" top="248" width="216" height="15" text_color="AurexaText">Notecards</text>
+  <combo_box name="action_notecard" control_name="AurexaDoubleClickNotecard" tool_tip="Double-click action for notecards" left="250" top="264" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Open / preview" value="3" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <text name="label_texture" left="16" top="288" width="216" height="15" text_color="AurexaText">Textures</text>
+  <combo_box name="action_texture" control_name="AurexaDoubleClickTexture" tool_tip="Double-click action for textures" left="16" top="304" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Open / preview" value="3" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <text name="label_sound" left="250" top="288" width="216" height="15" text_color="AurexaText">Sounds</text>
+  <combo_box name="action_sound" control_name="AurexaDoubleClickSound" tool_tip="Double-click action for sounds" left="250" top="304" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Open / preview" value="3" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <text name="label_script" left="16" top="328" width="216" height="15" text_color="AurexaText">Scripts</text>
+  <combo_box name="action_script" control_name="AurexaDoubleClickScript" tool_tip="Double-click action for scripts" left="16" top="344" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Open / preview" value="3" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <text name="label_other" left="250" top="328" width="216" height="15" text_color="AurexaText">Other items</text>
+  <combo_box name="action_other" control_name="AurexaDoubleClickOther" tool_tip="Double-click action for other items" left="250" top="344" width="216" height="22">
+    <item label="Default" value="0" />
+    <item label="Open / preview" value="3" />
+    <item label="Do nothing" value="5" />
+  </combo_box>
+  <check_box name="inventory_click_warn_nocopy" label="Warn before the first no-copy item is worn" control_name="AurexaDoubleClickWarnNoCopy" left="16" top="373" width="460" height="22" />
+  <spinner name="inventory_click_confirm_count" label="Confirm before wearing more than this many selected items" label_width="380" control_name="AurexaDoubleClickConfirmCount" left="16" top="404" width="450" height="24" min_val="1" max_val="100" increment="1" decimal_digits="0" text_enabled_color="AurexaText" />
+</panel>

@@ -1,0 +1,214 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aelo_photo_studio" title="" width="1280" height="800" min_width="0" min_height="0" header_height="0" legacy_header_height="0" can_resize="false" can_minimize="false" can_close="false" can_tear_off="false" save_rect="false" auto_focus="false" mouse_opaque="false" background_visible="false" layout="topleft">
+  <panel name="workspace_topbar" left="0" top="0" width="1280" height="56" layout="topleft" mouse_opaque="true" background_visible="true" follows="left|top|right">
+    <text name="workspace_brand" left="16" top="12" width="700" height="28" layout="topleft" font="SansSerifLarge" text_color="AurexaText" value="SNAPSHOT STUDIO" />
+    <button name="workspace_clean" left="872" top="12" width="112" height="32" label="Clean view" tool_tip="Hide or show the interface with Ctrl+Shift+U. Active camera controls keep working." layout="topleft" />
+    <button name="workspace_controls" left="996" top="12" width="104" height="32" label="Controls" layout="topleft" />
+    <button name="exit" left="1112" top="12" width="152" height="32" label="Exit camera · Esc" layout="topleft" />
+  </panel>
+  <panel name="workspace_rail" left="12" top="80" width="88" height="620" layout="topleft" background_visible="false" mouse_opaque="false">
+    <button name="workspace_camera" left="0" top="0" width="88" height="40" label="Camera" layout="topleft" />
+    <button name="workspace_posing" left="0" top="48" width="88" height="40" label="Pose" layout="topleft" />
+    <button name="workspace_composition" left="0" top="96" width="88" height="40" label="Frame" layout="topleft" />
+    <button name="workspace_lighting" left="0" top="144" width="88" height="40" label="Light" layout="topleft" />
+    <button name="workspace_effects" left="0" top="192" width="88" height="40" label="Effects" layout="topleft" />
+    <button name="workspace_scenes" left="0" top="240" width="88" height="40" label="Scenes" layout="topleft" />
+    <button name="workspace_output" left="0" top="288" width="88" height="40" label="Export" layout="topleft" />
+  </panel>
+  <panel name="settings_dock" left="748" top="80" width="520" height="620" layout="topleft" mouse_opaque="true" background_visible="true" visible="false">
+    <text name="heading" left="12" top="12" width="404" height="28" layout="topleft" font="SansSerifLarge" text_color="AurexaText" value="Camera" />
+    <button name="collapse" left="432" top="12" width="76" height="28" layout="topleft" label="Hide" />
+    <tab_container name="studio_tabs" left="12" top="56" width="496" height="552" layout="topleft" hide_tabs="true" tab_position="top" follows="all">
+      <panel name="tab_camera" label="Camera" width="500" height="530" layout="topleft">
+        <scroll_container name="camera_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
+          <panel name="camera_content" left="0" top="0" width="484" height="870" layout="topleft" background_visible="false">
+            <text name="camera_help" left="16" top="16" width="452" height="76" layout="topleft" value="Enable Free camera for WASD movement, mouse look, Q/E roll and R/F height. Tab releases the cursor, Ctrl+Shift+U toggles the interface, and Esc stops free camera." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <button name="flycam" left="16" top="94" width="216" height="30" layout="topleft" label="Enable free camera" label_shadow="false" />
+            <button name="focus_self" left="252" top="94" width="216" height="30" layout="topleft" label="Focus my avatar" label_shadow="false" />
+            <text name="orbit_label" left="16" top="142" width="452" height="28" layout="topleft" value="ORBIT · hold a button for smooth movement" word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <button name="orbit_left" left="16" top="182" width="216" height="30" layout="topleft" label="Orbit left" label_shadow="false" />
+            <button name="orbit_right" left="252" top="182" width="216" height="30" layout="topleft" label="Orbit right" label_shadow="false" />
+            <button name="orbit_up" left="16" top="224" width="216" height="30" layout="topleft" label="Orbit up" label_shadow="false" />
+            <button name="orbit_down" left="252" top="224" width="216" height="30" layout="topleft" label="Orbit down" label_shadow="false" />
+            <button name="zoom_in" left="16" top="266" width="216" height="30" layout="topleft" label="Zoom in" label_shadow="false" />
+            <button name="zoom_out" left="252" top="266" width="216" height="30" layout="topleft" label="Zoom out" label_shadow="false" />
+            <spinner name="lens_mm" left="16" top="322" width="452" height="26" layout="topleft" label="Lens · equivalent mm" label_width="200" initial_value="35" min_val="12" max_val="200" increment="1" decimal_digits="2" />
+            <spinner name="roll" left="16" top="364" width="452" height="26" layout="topleft" label="Camera roll · degrees" label_width="200" initial_value="0" min_val="-180" max_val="180" increment="1" decimal_digits="2" />
+            <spinner name="focus_distance" left="16" top="406" width="452" height="26" layout="topleft" label="Focus distance · metres" label_width="200" initial_value="4" min_val="0.1" max_val="256" increment=".1" decimal_digits="2" />
+            <button name="apply_lens" left="16" top="448" width="216" height="30" layout="topleft" label="Apply lens / focus" label_shadow="false" />
+            <button name="level_roll" left="252" top="448" width="216" height="30" layout="topleft" label="Level horizon" label_shadow="false" />
+            <slider name="AeloFlycamSpeed" left="16" top="632" width="452" height="28" layout="topleft" label="Move speed" label_width="180" min_val=".1" max_val="30" control_name="AeloFlycamSpeed" increment=".01" show_text="true" />
+            <slider name="AeloFlycamSmooth" left="16" top="674" width="452" height="28" layout="topleft" label="Movement glide" label_width="180" min_val="0" max_val="1" control_name="AeloFlycamSmooth" increment=".01" show_text="true" />
+            <slider name="AeloFlycamLookSmooth" left="16" top="716" width="452" height="28" layout="topleft" label="Look glide" label_width="180" min_val="0" max_val="1" control_name="AeloFlycamLookSmooth" increment=".01" show_text="true" />
+            <button name="controller_setup" left="16" top="762" width="216" height="30" layout="topleft" label="Controller settings…" label_shadow="false" />
+            <button name="classic_camera" left="252" top="762" width="216" height="30" layout="topleft" label="Compact camera…" label_shadow="false" />
+            <text name="device_label" left="16" top="808" width="180" height="26" text_color="AurexaText">Free camera input</text>
+            <combo_box name="input_device" left="202" top="808" width="266" height="26" control_name="AeloFlycamInputDevice">
+              <combo_box.item label="Keyboard and mouse" value="keyboard" />
+              <combo_box.item label="Controller" value="controller" />
+            </combo_box>
+            <button name="focus_selected" left="16" top="492" width="452" height="30" label="Focus selected subject / object" layout="topleft" />
+            <check_box name="focus_lock" left="16" top="538" width="452" height="30" label="Lock focus distance to my subject" layout="topleft" />
+            <check_box name="follow_target" left="16" top="580" width="452" height="30" label="Keep the camera aimed at my subject" layout="topleft" />
+          </panel>
+        </scroll_container>
+      </panel>
+      <panel name="tab_posing" label="Pose" width="500" height="530" layout="topleft">
+        <scroll_container name="posing_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
+          <panel name="posing_content" left="0" top="0" width="484" height="554" layout="topleft" background_visible="false">
+            <text name="pose_help" left="16" top="16" width="452" height="68" layout="topleft" value="Pose your own avatar inside Camera Mode. Changes are local. Sessions already open in Pose Studio remain yours when this camera window closes." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <button name="pose_start" left="16" top="100" width="216" height="30" layout="topleft" label="Pose my avatar" label_shadow="false" />
+            <button name="pose_stop" left="252" top="100" width="216" height="30" layout="topleft" label="End camera pose" label_shadow="false" />
+            <combo_box name="pose_bone" left="16" top="146" width="452" height="30" layout="topleft" label="Choose a joint after starting a pose" />
+            <button name="pose_rotate" left="16" top="190" width="216" height="30" layout="topleft" label="Rotate joint" label_shadow="false" />
+            <button name="pose_move" left="252" top="190" width="216" height="30" layout="topleft" label="Move joint" label_shadow="false" />
+            <slider name="pose_x" left="16" top="238" width="452" height="28" layout="topleft" label="Rotate X · degrees" label_width="180" min_val="-180" max_val="180" increment=".5" decimal_digits="1" show_text="true" />
+            <slider name="pose_y" left="16" top="284" width="452" height="28" layout="topleft" label="Rotate Y · degrees" label_width="180" min_val="-180" max_val="180" increment=".5" decimal_digits="1" show_text="true" />
+            <slider name="pose_z" left="16" top="330" width="452" height="28" layout="topleft" label="Rotate Z · degrees" label_width="180" min_val="-180" max_val="180" increment=".5" decimal_digits="1" show_text="true" />
+            <button name="pose_undo" left="16" top="382" width="216" height="30" layout="topleft" label="Undo pose change" label_shadow="false" />
+            <button name="pose_reset" left="252" top="382" width="216" height="30" layout="topleft" label="Reset selected joint" label_shadow="false" />
+            <check_box name="freeze_avatars" left="16" top="432" width="452" height="28" layout="topleft" label="Freeze avatar animations locally" />
+            <button name="advanced_pose" left="16" top="482" width="452" height="30" layout="topleft" label="Advanced posing / pose library…" label_shadow="false" />
+          </panel>
+        </scroll_container>
+      </panel>
+      <panel name="tab_composition" label="Frame" width="500" height="530" layout="topleft">
+        <scroll_container name="composition_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
+          <panel name="composition_content" left="0" top="0" width="484" height="470" layout="topleft" background_visible="false">
+            <text name="frame_help" left="16" top="16" width="452" height="68" layout="topleft" value="The frame guides match the export aspect ratio. Grids, horizon guides, names and the interface are excluded from studio captures." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <check_box name="guides" left="16" top="100" width="452" height="28" layout="topleft" label="Show composition guides" control_name="AurexaCreatorPhotoGuides" />
+            <combo_box name="grid_kind" left="16" top="148" width="452" height="30" layout="topleft" label="">
+              <combo_box.item value="thirds" label="Rule of thirds" />
+              <combo_box.item value="center" label="Center cross" />
+              <combo_box.item value="diagonal" label="Diagonal guides" />
+              <combo_box.item value="frame" label="Frame only" />
+            </combo_box>
+            <slider name="guide_opacity" left="16" top="198" width="452" height="28" layout="topleft" label="Guide opacity" label_width="180" initial_value=".65" min_val=".1" max_val="1" increment=".05" show_text="true" />
+            <combo_box name="aspect" left="16" top="250" width="452" height="30" layout="topleft" label="">
+              <combo_box.item value="square" label="Square · 1:1" />
+              <combo_box.item value="portrait" label="Portrait · 4:5" />
+              <combo_box.item value="tall" label="Portrait · 3:4" />
+              <combo_box.item value="landscape" label="Landscape · 3:2" />
+              <combo_box.item value="wide" label="Widescreen · 16:9" />
+              <combo_box.item value="custom" label="Custom width and height" />
+            </combo_box>
+            <check_box name="hide_tags" left="16" top="304" width="452" height="28" layout="topleft" label="Hide names and speech while framing" control_name="AeloPhotoHideTags" />
+            <text name="aspect_hint" left="16" top="352" width="452" height="68" layout="topleft" value="Change the export dimensions in Export. The same frame is used for your preview and saved PNG." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <check_box name="workspace_huds" left="16" top="432" width="452" height="28" layout="topleft" label="Show attached HUDs while framing" />
+          </panel>
+        </scroll_container>
+      </panel>
+      <panel name="tab_lighting" label="Light" width="500" height="530" layout="topleft">
+        <scroll_container name="lighting_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
+          <panel name="lighting_content" left="0" top="0" width="484" height="400" layout="topleft" background_visible="false">
+            <text name="light_help" left="16" top="16" width="452" height="68" layout="topleft" value="Lighting changes are personal to your viewer. Camera Mode restores your previous environment when you exit unless you choose to keep the look." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <button name="light_day" left="16" top="100" width="216" height="30" layout="topleft" label="Daylight" label_shadow="false" />
+            <button name="light_sunset" left="252" top="100" width="216" height="30" layout="topleft" label="Golden hour" label_shadow="false" />
+            <button name="light_night" left="16" top="144" width="216" height="30" layout="topleft" label="Night" label_shadow="false" />
+            <button name="light_shared" left="252" top="144" width="216" height="30" layout="topleft" label="Region lighting" label_shadow="false" />
+            <slider name="RenderExposure" left="16" top="204" width="452" height="28" layout="topleft" label="Exposure" label_width="180" min_val=".5" max_val="4" increment=".01" show_text="true" control_name="RenderExposure" />
+            <button name="lighting" left="16" top="256" width="452" height="30" layout="topleft" label="All sky / water presets…" label_shadow="false" />
+            <check_box name="keep_look" left="16" top="312" width="452" height="28" layout="topleft" label="Keep my lighting and effects when exiting" />
+          </panel>
+        </scroll_container>
+      </panel>
+      <panel name="tab_effects" label="Effects" width="500" height="530" layout="topleft">
+        <scroll_container name="effects_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
+          <panel name="effects_content" left="0" top="0" width="484" height="778" layout="topleft" background_visible="false">
+            <text name="effects_help" left="16" top="16" width="452" height="64" layout="topleft" value="Preview color and lens effects on the scene. Transparent exports retain subject coverage; combine the palette with grain, vignette and other sliders." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <combo_box name="look" left="16" top="100" width="452" height="30" layout="topleft" label="">
+              <combo_box.item value="neutral" label="Neutral" />
+              <combo_box.item value="noir" label="Noir" />
+              <combo_box.item value="sunset" label="Warm sunset" />
+              <combo_box.item value="teal_gold" label="Teal &amp; gold" />
+              <combo_box.item value="dream" label="Dream" />
+              <combo_box.item value="film" label="Film" />
+              <combo_box.item value="ice" label="Ice" />
+            </combo_box>
+            <button name="apply_look" left="16" top="142" width="452" height="30" layout="topleft" label="Apply color palette" label_shadow="false" />
+            <slider name="AurexaEffectsLUTStrength" left="16" top="198" width="452" height="28" layout="topleft" label="Palette strength" label_width="180" min_val="0" max_val="1" initial_value="0.8" increment=".01" show_text="true" />
+            <slider name="AurexaGraphicsContrast" left="16" top="241" width="452" height="28" layout="topleft" label="Contrast" label_width="180" min_val="0.5" max_val="2" initial_value="1" increment=".01" show_text="true" />
+            <slider name="AurexaGraphicsSaturation" left="16" top="284" width="452" height="28" layout="topleft" label="Saturation" label_width="180" min_val="0" max_val="2.5" initial_value="1" increment=".01" show_text="true" />
+            <slider name="AurexaGraphicsWarmth" left="16" top="327" width="452" height="28" layout="topleft" label="Warmth" label_width="180" min_val="-1" max_val="1" initial_value="0" increment=".01" show_text="true" />
+            <slider name="AurexaEffectsVibrance" left="16" top="370" width="452" height="28" layout="topleft" label="Vibrance" label_width="180" min_val="-1" max_val="1" initial_value="0" increment=".01" show_text="true" />
+            <slider name="AurexaEffectsGrain" left="16" top="413" width="452" height="28" layout="topleft" label="Film grain" label_width="180" min_val="0" max_val="1" initial_value="0" increment=".01" show_text="true" />
+            <slider name="AurexaEffectsVignette" left="16" top="456" width="452" height="28" layout="topleft" label="Vignette" label_width="180" min_val="0" max_val="1" initial_value="0" increment=".01" show_text="true" />
+            <slider name="AurexaEffectsChromatic" left="16" top="499" width="452" height="28" layout="topleft" label="Chromatic shift" label_width="180" min_val="0" max_val="1" initial_value="0" increment=".01" show_text="true" />
+            <check_box name="RenderDepthOfField" left="16" top="542" width="452" height="28" layout="topleft" label="Depth of field · full-scene capture" control_name="RenderDepthOfField" />
+            <spinner name="CameraFNumber" left="16" top="584" width="452" height="26" layout="topleft" label="Aperture · f-number" label_width="200" initial_value="2.8" min_val="0.5" max_val="32" increment=".1" decimal_digits="2" />
+            <check_box name="RenderGlow" left="16" top="628" width="452" height="28" layout="topleft" label="Bloom · full-scene capture" control_name="RenderGlow" />
+            <check_box name="compare" left="16" top="670" width="452" height="28" layout="topleft" label="Compare · bypass color effects" control_name="AurexaEffectsCompare" />
+            <button name="graphics" left="16" top="712" width="452" height="30" layout="topleft" label="Full color lab / saved looks…" label_shadow="false" />
+          </panel>
+        </scroll_container>
+      </panel>
+      <panel name="tab_scenes" label="Scenes" width="500" height="530" layout="topleft">
+        <scroll_container name="scenes_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
+          <panel name="scenes_content" left="0" top="0" width="484" height="824" layout="topleft" background_visible="false">
+            <text name="scene_help" left="16" top="16" width="452" height="64" layout="topleft" value="Enter free camera to compose a scene angle. WASD moves, Q/E rolls and R/F changes height. Tab releases the cursor so you can save the viewpoint." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <line_editor name="scene_name" left="16" top="144" width="452" height="30" layout="topleft" max_length_bytes="96" label="Name a new scene" />
+            <combo_box name="scenes" left="16" top="186" width="452" height="30" layout="topleft" label="Choose a saved scene" />
+            <line_editor name="frame_name" left="16" top="228" width="452" height="30" layout="topleft" max_length_bytes="96" label="Name this viewpoint" />
+            <combo_box name="frames" left="16" top="270" width="452" height="30" layout="topleft" label="Choose a viewpoint" />
+            <spinner name="seconds" left="16" top="314" width="452" height="26" layout="topleft" label="Travel time · seconds" label_width="200" initial_value="4" min_val="0.1" max_val="120" increment=".1" decimal_digits="2" />
+            <spinner name="hold" left="16" top="354" width="452" height="26" layout="topleft" label="Hold time · seconds" label_width="200" initial_value="0" min_val="0" max_val="120" increment=".1" decimal_digits="2" />
+            <check_box name="easing" left="16" top="392" width="452" height="28" layout="topleft" label="Ease into the viewpoint" initial_value="true" />
+            <button name="save" left="16" top="434" width="216" height="30" layout="topleft" label="Save current viewpoint" label_shadow="false" />
+            <button name="recall" left="252" top="434" width="216" height="30" layout="topleft" label="Recall selected" label_shadow="false" />
+            <button name="remove" left="16" top="476" width="216" height="30" layout="topleft" label="Remove viewpoint" label_shadow="false" />
+            <button name="play" left="252" top="476" width="216" height="30" layout="topleft" label="Play / resume path" label_shadow="false" />
+            <button name="pause" left="16" top="518" width="216" height="30" layout="topleft" label="Pause path" label_shadow="false" />
+            <button name="stop" left="252" top="518" width="216" height="30" layout="topleft" label="Stop path" label_shadow="false" />
+            <check_box name="loop" left="16" top="560" width="452" height="28" layout="topleft" label="Loop camera path" />
+            <check_box name="restore_look" left="16" top="598" width="452" height="28" layout="topleft" label="Recall saved lighting and effects" />
+            <check_box name="restore_pose" left="16" top="636" width="452" height="28" layout="topleft" label="Recall my saved pose" />
+            <check_box name="track_selected" left="16" top="674" width="452" height="28" layout="topleft" label="Aim the path at the selected world object" />
+            <button name="import" left="16" top="718" width="216" height="30" layout="topleft" label="Import scene…" label_shadow="false" />
+            <button name="export" left="252" top="718" width="216" height="30" layout="topleft" label="Export scene…" label_shadow="false" />
+            <button name="legacy_bookmarks" left="16" top="774" width="452" height="30" layout="topleft" label="Previous camera bookmarks…" label_shadow="false" />
+            <button name="scene_setup" left="16" top="100" width="452" height="30" layout="topleft" label="Frame a viewpoint · free camera" />
+          </panel>
+        </scroll_container>
+      </panel>
+      <panel name="tab_output" label="Export" width="500" height="530" layout="topleft">
+        <scroll_container name="output_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
+          <panel name="output_content" left="0" top="0" width="484" height="1290" layout="topleft" background_visible="false">
+            <text name="output_help" left="16" top="16" width="452" height="64" layout="topleft" value="Capture a PNG with the current frame and color look. Studio captures omit the interface, grids and HUD attachments." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <spinner name="resolution" left="16" top="100" width="452" height="26" layout="topleft" label="Export width · pixels" label_width="200" initial_value="2048" min_val="256" max_val="4096" increment="4" decimal_digits="2" />
+            <spinner name="image_height" left="16" top="144" width="452" height="26" layout="topleft" label="Export height · pixels" label_width="200" initial_value="2048" min_val="256" max_val="4096" increment="4" decimal_digits="2" />
+            <spinner name="countdown" left="16" top="188" width="452" height="26" layout="topleft" label="Capture delay · seconds" label_width="200" initial_value="0" min_val="0" max_val="30" increment="1" decimal_digits="2" />
+            <check_box name="cutout" left="16" top="238" width="452" height="28" layout="topleft" label="Transparency · show only my choices" />
+            <combo_box name="isolation_subject" left="16" top="360" width="452" height="30" layout="topleft" label="">
+              <combo_box.item value="self" label="My avatar and all attachments" />
+            </combo_box>
+            <button name="use_selection" left="16" top="444" width="452" height="30" layout="topleft" label="Add current world selection" label_shadow="false" />
+            <check_box name="keep_self" left="16" top="278" width="452" height="28" layout="topleft" initial_value="false" label="Keep my avatar" />
+            <check_box name="keep_attachments" left="16" top="316" width="452" height="28" layout="topleft" initial_value="true" label="Keep attachments on retained people" />
+            <button name="add_subject" left="16" top="400" width="216" height="30" layout="topleft" label="Add person above" />
+            <button name="pick_subject" left="252" top="400" width="216" height="30" layout="topleft" label="Pick in world…" />
+            <button name="exclude_subject" left="16" top="488" width="452" height="30" layout="topleft" label="Hide an object / attachment…" />
+            <scroll_list name="subject_list" left="16" top="532" width="452" height="160" layout="topleft" multi_select="true" draw_border="true">
+              <scroll_list.columns name="subject" label="Transparent photo · kept and hidden subjects" width="432" />
+            </scroll_list>
+            <button name="remove_subject" left="16" top="704" width="216" height="30" layout="topleft" label="Remove selected entries" />
+            <button name="reset_subjects" left="252" top="704" width="216" height="30" layout="topleft" label="Reset to my avatar" />
+            <text name="subject_status" left="16" top="752" width="452" height="70" layout="topleft" value="Transparency starts empty. Choose categories or individual subjects to retain." word_wrap="true" text_color="AurexaText" />
+            <text name="alpha_note" left="16" top="882" width="452" height="84" layout="topleft" value="Only checked categories and retained subjects appear. Names and HUDs are omitted. Changes are local, stay within this session, and reset on relog." word_wrap="true" text_color="AurexaText" />
+            <button name="standard_snapshot" left="16" top="978" width="452" height="30" layout="topleft" label="Standard snapshot / sharing tools…" />
+            <panel name="photo_preview" left="16" top="1020" width="452" height="254" layout="topleft" background_visible="false" />
+            <button name="show_only" left="16" top="834" width="452" height="32" layout="topleft" label="Show only · render categories" />
+          </panel>
+        </scroll_container>
+      </panel>
+    </tab_container>
+  </panel>
+  <panel name="workspace_capturebar" left="0" top="728" width="1280" height="72" layout="topleft" mouse_opaque="true" background_visible="true" follows="left|right|bottom">
+    <text name="status" left="16" top="18" width="964" height="38" layout="topleft" value="WASD · move camera   Mouse-look · Tab for cursor · look   Scroll · zoom   Enter · capture" word_wrap="true" text_color="AurexaText" />
+    <button name="preview_capture" left="996" top="20" width="112" height="34" layout="topleft" label="Preview photo" label_shadow="false" />
+    <button name="capture" left="1120" top="20" width="144" height="34" layout="topleft" label="Save PNG…" label_shadow="false" />
+  </panel>
+  <panel name="workspace_restore" left="484" top="744" width="312" height="44" layout="topleft" background_visible="true" mouse_opaque="true" visible="false">
+    <button name="workspace_show" left="8" top="6" width="188" height="32" label="Show controls · Tab" layout="topleft" />
+    <button name="exit_clean" left="204" top="6" width="100" height="32" label="Exit camera" layout="topleft" />
+  </panel>
+</floater>

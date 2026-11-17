@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="aelo_rlv_preferences" width="528" height="440" layout="topleft">
+  <check_box name="rlv_enabled" label="Enable experimental RLV" left="16" right="-16" top="20"
+             height="28" follows="left|right|top" word_wrap="down"/>
+  <text name="rlv_explanation" left="16" right="-24" top="62" height="75" follows="left|right|top"
+        text_color="AurexaText" word_wrap="true">Owned objects can request supported chat, movement, and teleport restrictions. Use the RLV controls to review trusted objects and change your safeword.</text>
+  <button name="rlv_open_controls" label="Open RLV controls" left="16" top="152"
+          width="184" height="28" follows="left|top"/>
+  <text name="rlv_release_help" left="16" right="-24" top="200" height="56" follows="left|right|top"
+        text_color="AurexaMuted" word_wrap="true">Press Ctrl+Shift+F12 to release restrictions and turn off RLV.</text>
+</panel>

@@ -1,0 +1,111 @@
+diff --git a/indra/newview/llaurexashadercache.h b/indra/newview/llaurexashadercache.h
+new file mode 100644
+index 0000000..4281a22
+--- /dev/null
++++ b/indra/newview/llaurexashadercache.h
+@@ -0,0 +1,26 @@
++/** Aurexa shader cache source fingerprint. SPDX-License-Identifier: LGPL-2.1-only */
++#ifndef LL_AUREXA_SHADER_CACHE_H
++#define LL_AUREXA_SHADER_CACHE_H
++#include "llfile.h"
++#include <string>
++namespace AurexaShaderCache
++{
++// classPrefix is the shader manager's native path ending in "class".
++// Hash source bytes, not modification time: copied installations may preserve dates.
++template <class Hash> bool appendFacetSources(Hash& hash, const std::string& classPrefix)
++{
++    hash.update(std::string("Aurexa facet-program ABI 0.58.1"));
++    for (const char* suffix : {"1/deferred/aurexaGemF.glsl",
++                               "3/deferred/softenLightF.glsl",
++                               "3/deferred/materialF.glsl"})
++    {
++        hash.update(std::string(suffix));
++        llifstream input(classPrefix + suffix, std::ios::in | std::ios::binary);
++        if (!input.is_open()) return false;
++        hash.update(input);
++        if (input.bad()) return false;
++    }
++    return true;
++}
++}
++#endif
+diff --git a/indra/newview/llaurexaworkspace.cpp b/indra/newview/llaurexaworkspace.cpp
+index 2439bed..fca1337 100644
+--- a/indra/newview/llaurexaworkspace.cpp
++++ b/indra/newview/llaurexaworkspace.cpp
+@@ -30,6 +30,7 @@
+ #include "lluri.h"
+ #include <algorithm>
+ #include "llaurexagem.h"
++#include "llviewershadermgr.h"
+ #include "llselectmgr.h"
+ #include "llmaterial.h"
+ #include "llviewerobject.h"
+@@ -608,6 +609,14 @@ void LLFloaterAurexaSparkles::onClose(bool app_quitting)
+ }
+ void LLFloaterAurexaSparkles::draw()
+ {
++    static const LLStaticHashedString facetUniform("aurexaLegacyFacetParameters");
++    const bool loaded = gDeferredSoftenProgram.getUniformLocation(facetUniform) >= 0;
++    const std::string shaderStatus = !loaded ? "Glint shader missing - rebuild and restart Aurexa."
++        : !AurexaGem::legacyReflections() ? "Glint shader loaded | legacy reflections OFF"
++        : !gSavedSettings.getBOOL("AurexaLegacyFacetGlints") ? "Glint shader loaded | facet glints OFF"
++        : "Glint shader loaded | controls ready";
++    auto* shaderLabel = getChild<LLTextBox>("legacy_shader_status");
++    if (shaderLabel->getText() != shaderStatus) shaderLabel->setText(shaderStatus);
+     const std::string status = llformat("%u registered materials | %s | local viewer effect",
+         static_cast<U32>(AurexaGem::materials().size()), AurexaGem::enabled() ? "ON" : "OFF");
+     auto* label = getChild<LLTextBox>("gem_status");
+diff --git a/indra/newview/llviewershadermgr.cpp b/indra/newview/llviewershadermgr.cpp
+index 0b19323..8d5ce81 100644
+--- a/indra/newview/llviewershadermgr.cpp
++++ b/indra/newview/llviewershadermgr.cpp
+@@ -33,6 +33,7 @@
+ #include "llviewershadermgr.h"
+ #include "llviewercontrol.h"
+ #include "llversioninfo.h"
++#include "llaurexashadercache.h"
+ 
+ #include "llrender.h"
+ #include "llenvironment.h"
+@@ -543,10 +544,16 @@ void LLViewerShaderMgr::setShaders()
+         static LLCachedControl<bool> shader_cache_enabled(gSavedSettings, "RenderShaderCacheEnabled", true);
+         static LLUUID old_cache_version;
+         static LLUUID current_cache_version;
++        static bool aurexa_sources_readable = false;
+         if (current_cache_version.isNull())
+         {
+             HBXXH128 hash_obj;
+             hash_obj.update(LLVersionInfo::instance().getVersion());
++            aurexa_sources_readable = AurexaShaderCache::appendFacetSources(hash_obj, getShaderDirPrefix());
++            if (!aurexa_sources_readable)
++            {
++                LL_WARNS("ShaderMgr") << "Aurexa facet shader source unreadable; bypassing shader binary cache." << LL_ENDL;
++            }
+             current_cache_version = hash_obj.digest();
+ 
+             old_cache_version = LLUUID(gSavedSettings.getString("RenderShaderCacheVersion"));
+@@ -554,7 +561,7 @@ void LLViewerShaderMgr::setShaders()
+         }
+ 
+         initShaderCache(
+-            shader_cache_enabled,
++            shader_cache_enabled && aurexa_sources_readable,
+             old_cache_version,
+             current_cache_version,
+             LLAppViewer::instance()->isSecondInstance());
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml b/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml
+index db8fa4c..27ffcda 100644
+--- a/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml
+@@ -3,7 +3,8 @@
+   <tab_container name="sparkle_tabs" left="12" top="35" width="576" height="667" layout="topleft" follows="all" tab_position="top">
+     <panel name="legacy_reflections" label="Legacy reflections" width="568" height="640" layout="topleft">
+       <text name="legacy_heading" left="20" top="22" width="528" height="32" font="SansSerifLarge" text_color="AurexaText">Your jewelry. Its existing materials.</text>
+-      <text name="legacy_intro" left="20" top="68" width="528" height="68" word_wrap="true" text_color="AurexaText">Restore reflections and strengthen existing colored specular on glossy legacy materials. Works automatically on worn jewelry and objects around you. No face selection or material editing.</text>
++      <text name="legacy_intro" left="20" top="68" width="528" height="48" word_wrap="true" text_color="AurexaText">Restore reflections and strengthen existing colored specular on glossy legacy materials. Works automatically on worn jewelry and objects around you. No face selection or material editing.</text>
++      <text name="legacy_shader_status" left="20" top="122" width="528" height="24" text_color="AurexaText">Checking glint shader...</text>
+       <check_box name="legacy_enable" left="20" top="152" width="528" height="28" label="Use legacy reflections (experimental)" control_name="AurexaLegacyReflections" tool_tip="Switch off for the standard PBR-era legacy material response. PBR materials keep their current rendering." />
+       <slider name="legacy_strength" left="20" top="202" width="528" height="28" label="Response blend" label_width="185" control_name="AurexaLegacyReflectionStrength" min_val="0" max_val="1" increment="0.05" decimal_digits="2" show_text="true" tool_tip="0 is the standard reflection response; 1 is the full compatibility response for eligible materials." />
+       <slider name="legacy_recovery" left="20" top="242" width="528" height="28" label="Specular recovery" label_width="185" control_name="AurexaLegacySpecularRecovery" min_val="0" max_val="3" increment="0.1" decimal_digits="1" show_text="true" tool_tip="Additional existing directional highlights. 0 disables gain; 1 adds one copy. No global exposure change." />

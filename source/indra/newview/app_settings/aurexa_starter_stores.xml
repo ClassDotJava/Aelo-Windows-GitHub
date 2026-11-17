@@ -1,0 +1,85 @@
+<?xml version='1.0' encoding='utf-8'?>
+<llsd>
+  <array>
+    <map>
+      <key>category</key>
+      <string>Heads</string>
+      <key>name</key>
+      <string>LeLutka</string>
+      <key>url</key>
+      <string>https://lelutkasl.com/faq/welcome/</string>
+      <key>details</key>
+      <string>Creator introduction and head setup guide. Check the exact head and skin layout; try a demo before buying.</string>
+    </map>
+    <map>
+      <key>category</key>
+      <string>Bodies</string>
+      <key>name</key>
+      <string>Maitreya</string>
+      <key>url</key>
+      <string>https://sl-maitreya.blogspot.com/p/maitreya-mesh-body-lara-v50-quick-start.html</string>
+      <key>details</key>
+      <string>Creator setup guide with store links. This guide describes Lara setup; check your exact product version and its matching HUD.</string>
+    </map>
+    <map>
+      <key>category</key>
+      <string>Skins</string>
+      <key>name</key>
+      <string>Not Found</string>
+      <key>url</key>
+      <string>https://secondlife.com/destination/not-found</string>
+      <key>details</key>
+      <string>Skin store listing. Match the skin to your head layout and body, and test a demo. Check the listing for access requirements.</string>
+    </map>
+    <map>
+      <key>category</key>
+      <string>Hair</string>
+      <key>name</key>
+      <string>Truth</string>
+      <key>url</key>
+      <string>https://secondlife.com/destination/truth</string>
+      <key>details</key>
+      <string>Hair store listing. The listing advertises free demos; confirm availability at the store. Try the hair with your chosen head.</string>
+    </map>
+    <map>
+      <key>category</key>
+      <string>Clothing</string>
+      <key>name</key>
+      <string>Jojo's Fashion</string>
+      <key>url</key>
+      <string>https://secondlife.com/destination/jojos-fashion</string>
+      <key>details</key>
+      <string>Clothing store listing. Check each item for your exact body and version. Fit varies by product; try a demo if available.</string>
+    </map>
+    <map>
+      <key>category</key>
+      <string>Accessories</string>
+      <key>name</key>
+      <string>Pearly Mainstore</string>
+      <key>url</key>
+      <string>https://secondlife.com/destination/pearly-mainstore</string>
+      <key>details</key>
+      <string>Jewelry and accessories store listing. The destination is rated Adult; access depends on your account and maturity preferences. Check fit before buying.</string>
+    </map>
+    <map>
+      <key>category</key>
+      <string>Accessories</string>
+      <key>name</key>
+      <string>Browse jewelry destinations</string>
+      <key>url</key>
+      <string>https://secondlife.com/destinations/fashion/jewelry</string>
+      <key>details</key>
+      <string>More jewelry stores in the official Destination Guide. Use maturity filters and check access, prices and product compatibility.</string>
+    </map>
+    <map>
+      <key>category</key>
+      <string>Clothing</string>
+      <key>name</key>
+      <string>Newcomer-friendly places</string>
+      <key>url</key>
+      <string>https://www.secondlife.com/destinations/freebies/newbie</string>
+      <key>details</key>
+      <string>Official newcomer destination directory, including places with starter items. Check current offers, access rules and any group costs.</string>
+    </map>
+  </array>
+</llsd>

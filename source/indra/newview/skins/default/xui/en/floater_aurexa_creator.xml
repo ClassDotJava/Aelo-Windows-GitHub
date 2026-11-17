@@ -1,0 +1,183 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_creator" title="Aelo • Creator Workspace" width="980" height="780" can_resize="true" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold" min_width="760" min_height="480">
+  <tab_container name="creator_tabs" left="8" top="34" width="964" height="738" layout="topleft" follows="all" tab_position="top">
+    <panel name="creator_tools_tab" label="Creator tools" width="944" height="704" layout="topleft">
+      <scroll_container name="creator_tools_scroll" left="0" top="0" width="944" height="704" layout="topleft" follows="all" opaque="false">
+        <panel name="creator_tools_content" width="960" height="700" layout="topleft">
+          <panel name="creator_gallery" left="0" top="25" width="960" height="675" layout="topleft">
+            <text name="gallery_title" left="24" top="18" width="900" height="36" font="SansSerifHuge" text_color="AurexaText" value="What would you like to create?" />
+            <text name="gallery_hint" left="24" top="62" width="900" height="26" text_color="AurexaMuted" value="Choose a tool. Each workspace includes a short guide and clear next steps." />
+            <line_editor name="tool_search" left="24" top="104" width="400" height="30" label="Find a creator tool…" />
+            <combo_box name="tool_category" left="440" top="104" width="280" height="30">
+              <combo_box.item label="All tools" value="all" />
+              <combo_box.item label="Build &amp; Decorate" value="build" />
+              <combo_box.item label="Products &amp; Packing" value="products" />
+              <combo_box.item label="Preview &amp; Testing" value="preview" />
+            </combo_box>
+            <check_box name="tools_favorites" label="Favorites only" left="740" top="108" width="190" height="26" />
+            <scroll_container name="tool_scroll" left="20" top="150" width="920" height="510" opaque="false" border_visible="false">
+              <panel name="tool_cards" width="896" height="608" layout="topleft" background_visible="false">
+                <panel name="tool_card_0" left="0" top="0" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_0" left="0" top="0" width="212" height="140" label="" tool_tip="Save your workspace layout" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_0" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_preferences" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_0" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Arrange tools" />
+                  <text name="tool_hint_0" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Save your workspace layout" />
+                  <button name="tool_star_0" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_1" left="224" top="0" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_1" left="0" top="0" width="212" height="140" label="" tool_tip="Textures and PBR surfaces" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_1" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_build" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_1" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Materials" />
+                  <text name="tool_hint_1" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Textures and PBR surfaces" />
+                  <button name="tool_star_1" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_2" left="448" top="0" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_2" left="0" top="0" width="212" height="140" label="" tool_tip="Align, space and transform" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_2" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_build" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_2" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Precision build" />
+                  <text name="tool_hint_2" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Align, space and transform" />
+                  <button name="tool_star_2" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_3" left="672" top="0" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_3" left="0" top="0" width="212" height="140" label="" tool_tip="Wear, organize and save" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_3" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_appearance" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_3" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Outfits" />
+                  <text name="tool_hint_3" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Wear, organize and save" />
+                  <button name="tool_star_3" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_4" left="0" top="152" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_4" left="0" top="0" width="212" height="140" label="" tool_tip="Frame and capture products" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_4" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_snapshot" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_4" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Camera + photo" />
+                  <text name="tool_hint_4" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Frame, pose, light and export" />
+                  <button name="tool_star_4" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_5" left="224" top="152" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_5" left="0" top="0" width="212" height="140" label="" tool_tip="Save views and adjust motion" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_5" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_view" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_5" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Camera bookmarks" />
+                  <text name="tool_hint_5" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Saved views and tracking" />
+                  <button name="tool_star_5" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_6" left="448" top="152" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_6" left="0" top="0" width="212" height="140" label="" tool_tip="Prepare products for unpackers" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_6" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_inventory" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_6" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Packaging" />
+                  <text name="tool_hint_6" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Prepare products for unpackers" />
+                  <button name="tool_star_6" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_7" left="672" top="152" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_7" left="0" top="0" width="212" height="140" label="" tool_tip="Check next-owner permissions" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_7" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_preferences" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_7" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Permissions" />
+                  <text name="tool_hint_7" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Check next-owner permissions" />
+                  <button name="tool_star_7" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_8" left="0" top="304" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_8" left="0" top="0" width="212" height="140" label="" tool_tip="Preview names before applying" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_8" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_inventory" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_8" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Batch rename" />
+                  <text name="tool_hint_8" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Preview names before applying" />
+                  <button name="tool_star_8" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_9" left="224" top="304" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_9" left="0" top="0" width="212" height="140" label="" tool_tip="Keep project items together" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_9" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_inventory" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_9" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Collections" />
+                  <text name="tool_hint_9" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Keep project items together" />
+                  <button name="tool_star_9" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_10" left="448" top="304" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_10" left="0" top="0" width="212" height="140" label="" tool_tip="Inspect geometry and textures" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_10" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_performance" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_10" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Performance" />
+                  <text name="tool_hint_10" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Inspect geometry and textures" />
+                  <button name="tool_star_10" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_11" left="672" top="304" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_11" left="0" top="0" width="212" height="140" label="" tool_tip="Review files before uploading" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_11" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_build" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_11" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Upload files" />
+                  <text name="tool_hint_11" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Review files before uploading" />
+                  <button name="tool_star_11" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_12" left="0" top="456" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_12" left="0" top="0" width="212" height="140" label="" tool_tip="Audit a product before release" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_12" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_marketplace" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_12" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Product checklist" />
+                  <text name="tool_hint_12" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Audit a product before release" />
+                  <button name="tool_star_12" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+                <panel name="tool_card_13" left="224" top="456" width="212" height="140" layout="topleft" background_visible="false">
+                  <button name="page_13" left="0" top="0" width="212" height="140" label="" tool_tip="Compare skies and exposure" image_unselected="AurexaDashboardCard" image_selected="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" draw_focus_border="true" />
+                  <icon name="tool_icon_13" left="82" top="18" width="48" height="48" image_name="AurexaGlyph_build" color="AurexaText" mouse_opaque="false" />
+                  <text name="tool_title_13" left="12" top="78" width="188" height="24" font="SansSerifBold" halign="center" text_color="AurexaText" mouse_opaque="false" value="Lighting bench" />
+                  <text name="tool_hint_13" left="12" top="104" width="188" height="28" font="SansSerifSmall" halign="center" word_wrap="true" text_color="AurexaMuted" mouse_opaque="false" value="Compare skies and exposure" />
+                  <button name="tool_star_13" left="176" top="5" width="28" height="26" label="☆" tool_tip="Add or remove this tool from favorites" />
+                </panel>
+              </panel>
+            </scroll_container>
+          </panel>
+          <panel name="creator_detail" left="0" top="0" width="960" height="700" layout="topleft" visible="false">
+            <panel name="instructions_card" left="24" top="82" width="912" height="128" layout="topleft" background_visible="true" background_opaque="true" bg_opaque_image="AurexaDashboardCard" bg_opaque_color="White" />
+            <text name="heading" left="24" top="40" width="710" height="30" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="AurexaText" font_shadow="none" />
+            <text name="help" left="45" top="106" width="871" height="100" layout="topleft" follows="left|top" word_wrap="true" text_color="AurexaMuted" font="SansSerif" font_shadow="none" />
+            <text name="name_label" left="24" top="230" width="155" height="24" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">Name</text>
+            <line_editor name="project_name" left="184" top="224" width="344" height="30" layout="topleft" follows="left|top" max_length_bytes="80" label="Name your project or bookmark" />
+            <combo_box name="saved_names" left="543" top="224" width="393" height="30" layout="topleft" follows="left|top" tool_tip="Choose a saved name or workspace preset" />
+            <text name="pattern_label" left="24" top="230" width="78" height="24" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">Pattern</text>
+            <line_editor name="pattern" left="107" top="224" width="829" height="30" layout="topleft" follows="left|top" max_length_bytes="160" default_text="Aelo - {name} - {n}" />
+            <button name="action_0" left="24" top="270" width="450" height="32" layout="topleft" follows="left|top" label="Action" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_shadow="false" draw_focus_border="true" />
+            <button name="action_1" left="486" top="270" width="450" height="32" layout="topleft" follows="left|top" label="Action" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_shadow="false" draw_focus_border="true" />
+            <button name="action_2" left="24" top="336" width="450" height="32" layout="topleft" follows="left|top" label="Action" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_shadow="false" draw_focus_border="true" />
+            <button name="action_3" left="486" top="336" width="450" height="32" layout="topleft" follows="left|top" label="Action" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_shadow="false" draw_focus_border="true" />
+            <button name="upload_image" left="24" top="270" width="450" height="32" layout="topleft" follows="left|top" label="Image…" tool_tip="Open native upload preview; review the cost before confirming" label_shadow="false" draw_focus_border="true">
+              <button.commit_callback function="File.UploadImage" parameter="" />
+              <button.enable_callback function="File.EnableUpload" />
+            </button>
+            <button name="upload_model" left="486" top="270" width="212" height="32" layout="topleft" follows="left|top" label="Single mesh…" tool_tip="Open native upload preview; review the cost before confirming" label_shadow="false" draw_focus_border="true">
+              <button.commit_callback function="File.UploadModel" parameter="" />
+              <button.enable_callback function="File.EnableUploadModel" />
+            </button>
+            <button name="upload_sound" left="24" top="336" width="450" height="32" layout="topleft" follows="left|top" label="Sound…" tool_tip="Open native upload preview; review the cost before confirming" label_shadow="false" draw_focus_border="true">
+              <button.commit_callback function="File.UploadSound" parameter="" />
+              <button.enable_callback function="File.EnableUpload" />
+            </button>
+            <button name="upload_animation" left="486" top="336" width="450" height="32" layout="topleft" follows="left|top" label="Animation…" tool_tip="Open native upload preview; review the cost before confirming" label_shadow="false" draw_focus_border="true">
+              <button.commit_callback function="File.UploadAnim" parameter="" />
+              <button.enable_callback function="File.EnableUpload" />
+            </button>
+            <text name="selection_label" left="24" top="420" width="912" height="20" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">No inventory selected yet - follow step 1 above</text>
+            <scroll_list name="items" left="24" top="444" width="912" height="96" layout="topleft" follows="left|top" draw_heading="true" multi_select="false">
+              <scroll_list.columns name="name" label="Item or folder" width="496" />
+              <scroll_list.columns name="detail" label="Type" width="188" />
+            </scroll_list>
+            <text_editor name="report" left="24" top="578" width="912" height="100" layout="topleft" follows="left|top" read_only="true" word_wrap="true" text_color="AurexaText" border_visible="true" max_length="262144" />
+            <combo_box name="alignment" left="24" top="224" width="912" height="30" layout="topleft" follows="left|top">
+              <combo_box.item label="Align centres — X" value="0" />
+              <combo_box.item label="Align centres — Y" value="1" />
+              <combo_box.item label="Align centres — Z" value="2" />
+              <combo_box.item label="Evenly space centres — X" value="3" />
+              <combo_box.item label="Evenly space centres — Y" value="4" />
+              <combo_box.item label="Evenly space centres — Z" value="5" />
+            </combo_box>
+            <check_box name="photo_guides" left="24" top="224" width="912" height="30" layout="topleft" follows="left|top" label="Rule-of-thirds guides (uncheck Include UI in Snapshot to omit guides)" control_name="AurexaCreatorPhotoGuides" />
+            <text name="instructions_title" left="45" top="88" width="871" height="18" layout="topleft" font="SansSerifBold" text_color="AurexaText" font_shadow="none">HOW TO USE THIS TOOL</text>
+            <text name="action_help_0" left="32" top="305" width="434" height="28" layout="topleft" word_wrap="true" font="SansSerifSmall" text_color="AurexaMuted" font_shadow="none" />
+            <text name="action_help_1" left="494" top="305" width="434" height="28" layout="topleft" word_wrap="true" font="SansSerifSmall" text_color="AurexaMuted" font_shadow="none" />
+            <text name="action_help_2" left="32" top="371" width="434" height="28" layout="topleft" word_wrap="true" font="SansSerifSmall" text_color="AurexaMuted" font_shadow="none" />
+            <text name="action_help_3" left="494" top="371" width="434" height="28" layout="topleft" word_wrap="true" font="SansSerifSmall" text_color="AurexaMuted" font_shadow="none" />
+            <text name="report_label" left="24" top="554" width="912" height="20" layout="topleft" font="SansSerifBold" text_color="AurexaText" font_shadow="none">RESULTS &amp; PREVIEWS</text>
+            <button name="all_tools" left="760" top="36" width="176" height="30" label="← All creator tools" />
+            <button name="upload_bulk_mesh" left="710" top="270" width="226" height="32" layout="topleft" label="Bulk mesh…" visible="false">
+              <button.enable_callback function="File.EnableUploadModel" />
+            </button>
+          </panel>
+        </panel>
+      </scroll_container>
+    </panel>
+    <panel name="creator_mesh_tab" label="Bulk mesh upload" width="944" height="704" layout="topleft">
+      <panel name="creator_mesh_host" left="0" top="0" width="944" height="704" layout="topleft" follows="all" background_visible="false" />
+    </panel>
+  </tab_container>
+</floater>

@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aelo_bulk_mesh" title="Bulk mesh moved to Creator Workspace" width="400" height="100" can_resize="false" layout="topleft"><text name="redirect_notice" left="16" top="34" width="368" height="48" word_wrap="true">Opening Creator Workspace → Bulk mesh upload…</text></floater>

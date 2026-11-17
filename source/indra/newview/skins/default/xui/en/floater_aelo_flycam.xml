@@ -1,0 +1,29 @@
+<floater name="aelo_flycam" title="Aelo · Camera controller settings" width="430" height="655" can_resize="true" min_width="430" min_height="480" save_rect="true" layout="topleft">
+  <scroll_container name="controller_scroll" left="0" top="28" width="430" height="619" layout="topleft" follows="all" opaque="false">
+    <panel name="controller_content" left="0" top="0" width="430" height="655" layout="topleft" background_visible="false">
+      <text name="help" left="20" top="38" width="390" height="84" word_wrap="true" follows="left|top|right">Start flycam: WASD moves; mouse looks; Q/E rolls; R/F rises/lowers. Tab releases or resumes the mouse. Esc exits. Camera input pauses while typing.</text>
+      <slider name="speed" left="20" top="122" width="390" height="25" label="Speed (m/s)" label_width="140" control_name="AeloFlycamSpeed" min_val=".1" max_val="30" increment=".1" show_text="true" decimal_digits="1" follows="left|top|right" />
+      <slider name="smooth" left="20" top="155" width="390" height="25" label="Glide (seconds)" label_width="140" control_name="AeloFlycamSmooth" min_val="0" max_val="1" increment=".01" show_text="true" decimal_digits="2" follows="left|top|right" />
+      <text name="status" left="20" top="187" width="390" height="42" word_wrap="true" follows="left|top|right">Local camera only. Exit returns to your avatar. Region changes end flycam.</text>
+      <button name="start" left="20" top="238" width="185" height="30" label="Start flycam" />
+      <button name="stop" left="220" top="238" width="190" height="30" label="Exit / return to avatar" />
+      <slider name="look_smooth" left="20" top="278" width="390" height="24" label="Look glide (seconds)" label_width="180" control_name="AeloFlycamLookSmooth" min_val="0" max_val="1" increment=".01" />
+      <slider name="brake" left="20" top="306" width="390" height="24" label="Stopping glide" label_width="180" control_name="AeloFlycamBrake" min_val="0" max_val="1" increment=".01" />
+      <combo_box name="input_device" left="166" top="338" width="244" height="24" control_name="AeloFlycamInputDevice"><combo_box.item label="Keyboard and mouse" value="keyboard" /><combo_box.item label="Controller" value="controller" /></combo_box>
+      <check_box name="invert" left="20" top="338" width="140" height="24" label="Invert look Y" control_name="AeloFlycamInvertY" />
+      <slider name="dead_zone" left="20" top="368" width="190" height="24" label="Dead zone" label_width="85" control_name="AeloFlycamDeadZone" min_val="0" max_val=".8" increment=".01" />
+      <slider name="turn_rate" left="220" top="368" width="190" height="24" label="Look speed" label_width="85" control_name="AeloFlycamTurnSpeed" min_val=".1" max_val="4" increment=".1" />
+      <text name="mapping_hint" left="20" top="399" width="390" height="26">Legacy joystick axes only: 0–5; -1 disables.</text>
+      <spinner name="axis_strafe" left="20" top="430" width="125" height="24" label="Strafe" label_width="63" control_name="AeloFlycamAxisStrafe" min_val="-1" max_val="5" increment="1" decimal_digits="0" />
+      <spinner name="axis_forward" left="152" top="430" width="125" height="24" label="Forward" label_width="63" control_name="AeloFlycamAxisForward" min_val="-1" max_val="5" increment="1" decimal_digits="0" />
+      <spinner name="axis_lift" left="284" top="430" width="125" height="24" label="Lift" label_width="63" control_name="AeloFlycamAxisLift" min_val="-1" max_val="5" increment="1" decimal_digits="0" />
+      <spinner name="axis_yaw" left="20" top="460" width="125" height="24" label="Yaw" label_width="63" control_name="AeloFlycamAxisYaw" min_val="-1" max_val="5" increment="1" decimal_digits="0" />
+      <spinner name="axis_pitch" left="152" top="460" width="125" height="24" label="Pitch" label_width="63" control_name="AeloFlycamAxisPitch" min_val="-1" max_val="5" increment="1" decimal_digits="0" />
+      <spinner name="axis_roll" left="284" top="460" width="125" height="24" label="Roll" label_width="63" control_name="AeloFlycamAxisRoll" min_val="-1" max_val="5" increment="1" decimal_digits="0" />
+      <button name="controller_setup" left="20" top="507" width="185" height="28" label="Controller device setup…" />
+      <button name="studio" left="220" top="507" width="190" height="28" label="Photo Studio…" />
+      <text name="controller_status" left="20" top="545" width="390" height="42" word_wrap="true" follows="left|top|right">Keyboard mode ignores connected controllers. Select Controller to enable it.</text>
+      <text name="gamepad_help" left="20" top="590" width="390" height="54" word_wrap="true" follows="left|top|right">Windows gamepad: left stick moves; right stick looks; RT/LT rise/lower; LB/RB roll. Select Controller above to use a connected device. Other devices use joystick setup.</text>
+    </panel>
+  </scroll_container>
+</floater>

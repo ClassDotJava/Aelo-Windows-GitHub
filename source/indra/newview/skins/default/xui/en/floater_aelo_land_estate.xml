@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_land_estate" title="Land &amp; Estate" layout="topleft" positioning="centered"
+         width="516" height="354" min_width="496" min_height="354"
+         can_resize="true" save_rect="true" single_instance="true">
+  <text name="current_parcel" left="16" top="32" right="-16" height="22"
+        follows="left|right|top" text_color="AurexaText" font="SansSerifBold">Current parcel</text>
+  <text name="parcel_summary" left="16" top="64" right="-16" height="90"
+        follows="left|right|top" text_color="AurexaText" word_wrap="true"/>
+  <button name="about" label="About Land" left="16" top="166" width="142" height="28" follows="left|top"/>
+  <button name="access" label="Access &amp; ban list" left_pad="8" top="166" width="152" height="28" follows="left|top"/>
+  <button name="objects" label="Parcel objects" left_pad="8" top="166" width="142" height="28" follows="left|top"/>
+  <button name="estate" label="Region &amp; Estate" left="16" top="202" width="142" height="28" follows="left|top"/>
+  <button name="media" label="Parcel media" left_pad="8" top="202" width="152" height="28" follows="left|top"/>
+  <button name="audio" label="Parcel audio" left_pad="8" top="202" width="142" height="28" follows="left|top"/>
+  <button name="minimap" label="Mini-map" left="16" top="238" width="142" height="28" follows="left|top"/>
+  <button name="passes" label="Pass options" tool_tip="Review the pass and buy it in About Land"
+          enabled="false" left_pad="8" top="238" width="152" height="28" follows="left|top"/>
+  <button name="buy_linden" label="Buy L$" visible="false" left="16" bottom="-16"
+          width="98" height="30" follows="left|bottom"/>
+  <button name="buy_for_group" label="Buy for active group" enabled="false" right="-162" bottom="-16"
+          width="164" height="30" follows="right|bottom"/>
+  <button name="buy_land" label="Review purchase" enabled="false" right="-16" bottom="-16"
+          width="138" height="30" follows="right|bottom"/>
+</floater>

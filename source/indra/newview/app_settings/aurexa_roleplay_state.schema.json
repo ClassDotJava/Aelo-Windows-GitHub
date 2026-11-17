@@ -1,0 +1,413 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local per-avatar Aurexa RP state",
+  "type": "object",
+  "required": [
+    "version",
+    "avatar",
+    "stats"
+  ],
+  "properties": {
+    "version": {
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "avatar": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+    },
+    "stats": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        {
+          "type": "object",
+          "required": [
+            "health",
+            "food",
+            "hygiene",
+            "sanity",
+            "drink",
+            "energy"
+          ],
+          "properties": {
+            "health": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "food": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "hygiene": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "sanity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "drink": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "energy": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "hud_position": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "food": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Aurexa RP food rules",
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "type": "object",
+        "required": [
+          "keyword",
+          "food",
+          "health",
+          "sanity",
+          "cooldown"
+        ],
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "item": {
+            "type": "string",
+            "maxLength": 36
+          },
+          "animation": {
+            "type": "string",
+            "maxLength": 36
+          },
+          "drink": {
+            "type": "boolean"
+          },
+          "food": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "health": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "sanity": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "cooldown": {
+            "type": "number",
+            "minimum": 15,
+            "maximum": 3600
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "category": {
+            "enum": [
+              "meals",
+              "snacks",
+              "drinks",
+              "desserts",
+              "alcohol",
+              "custom"
+            ]
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "daily_cap": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "secondary": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "hygiene": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "energy": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "asset": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "original": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "world_object": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "servings": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "servings_left": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30
+          },
+          "eat_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "attach_to": {
+            "enum": [
+              "hand",
+              "mouth",
+              "none"
+            ]
+          },
+          "world_click": {
+            "enum": [
+              "auto",
+              "eat",
+              "ctrl",
+              "touch"
+            ]
+          },
+          "disposal": {
+            "enum": [
+              "default",
+              "keep",
+              "trash",
+              "leave"
+            ]
+          },
+          "quick_eat": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "food_cooldowns": {
+      "type": "object",
+      "maxProperties": 256,
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "objects": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "region",
+          "position",
+          "name",
+          "original_name",
+          "type",
+          "radius",
+          "duration",
+          "mode",
+          "effects"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+          },
+          "object": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+          },
+          "region": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+          },
+          "position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number"
+            }
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "original_name": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "type": {
+            "enum": [
+              "Shower",
+              "Bed",
+              "TV",
+              "Toilet/Bath",
+              "Fridge/Kitchen",
+              "Wardrobe",
+              "Other"
+            ]
+          },
+          "radius": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 20
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 300
+          },
+          "mode": {
+            "enum": [
+              "near",
+              "sit",
+              "either"
+            ]
+          },
+          "effects": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": -100,
+              "maximum": 100
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "checkpoint": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "options": {
+      "type": "object"
+    },
+    "history": {
+      "type": "array",
+      "maxItems": 144
+    },
+    "collapsed_at": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "zones": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object"
+      }
+    },
+    "zone_cooldowns": {
+      "type": "object",
+      "maxProperties": 128
+    },
+    "food_daily": {
+      "type": "object"
+    },
+    "shared_meals": {
+      "type": "array",
+      "maxItems": 128
+    },
+    "shared_meal_budget": {
+      "type": "object"
+    },
+    "cloud_revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cloud_digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "zone_templates": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object"
+      }
+    },
+    "offline_eligible": {
+      "type": "boolean"
+    },
+    "eaten_items": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object"
+      }
+    },
+    "food_pending": {
+      "type": "object",
+      "required": [
+        "object",
+        "time"
+      ],
+      "properties": {
+        "object": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "item": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "time": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

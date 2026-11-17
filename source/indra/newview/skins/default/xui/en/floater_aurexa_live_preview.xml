@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aurexa_live_preview" title="Aelo • Blender Live Preview" width="640" height="470" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
+ <text name="heading" left="20" top="40" width="600" height="26" font="SansSerifLarge" text_color="AurexaText">Blender meshes and live avatar animation.</text>
+ <text name="guide" left="20" top="76" width="600" height="58" word_wrap="true" text_color="AurexaMuted">1. In Blender, select your mesh and choose Send selected.&#10;2. Choose preview.aurx (mesh) or animation.xml (SL bones).&#10;3. With Auto-update on, keep editing in Blender. Minimize this window to keep the preview running.</text>
+ <line_editor name="path" left="20" top="146" width="458" height="28" label="Local preview.aurx file…" max_length_bytes="1024"/>
+ <button name="choose" label="Choose file…" left="488" top="146" width="132" height="28"/>
+ <button name="connect" label="Connect / Reload" left="20" top="186" width="180" height="30"/>
+ <button name="pause" label="Pause updates" left="210" top="186" width="180" height="30" tool_tip="Keep the mesh visible while pausing updates. Click again to resume."/>
+ <button name="clear" label="Clear / Disconnect" left="400" top="186" width="220" height="30"/>
+ <text name="placement" left="20" top="236" width="600" height="20" text_color="AurexaText" font="SansSerifBold">PLACEMENT / local preview only</text>
+ <spinner name="x" label="X (m)" left="20" top="270" width="180" height="26" label_width="65" min_val="-20" max_val="20" increment="0.01" decimal_digits="2" initial_value="0"/>
+ <spinner name="y" label="Y (m)" left="220" top="270" width="180" height="26" label_width="65" min_val="-20" max_val="20" increment="0.01" decimal_digits="2" initial_value="0"/>
+ <spinner name="z" label="Z (m)" left="420" top="270" width="200" height="26" label_width="65" min_val="-20" max_val="20" increment="0.01" decimal_digits="2" initial_value="0"/>
+ <spinner name="scale" label="Scale" left="20" top="310" width="180" height="26" label_width="65" min_val="0.01" max_val="10" increment="0.01" decimal_digits="2" initial_value="1"/>
+ <spinner name="yaw" label="Rotate Z" left="220" top="310" width="180" height="26" label_width="75" min_val="-180" max_val="180" increment="1" decimal_digits="1" initial_value="0"/>
+ <button name="place" label="Place in front of me" left="420" top="310" width="200" height="26"/>
+ <text name="status" left="20" top="354" width="600" height="38" word_wrap="true" text_color="AurexaText">Not connected.</text>
+ <text name="limits" left="20" top="404" width="600" height="52" word_wrap="true" text_color="AurexaMuted">Local only. Mesh: opaque studio preview. Animation: SL-named bones, rotation deltas; no root translation or automatic retargeting. Close to restore your avatar. Publish finished assets normally.</text>
+</floater>

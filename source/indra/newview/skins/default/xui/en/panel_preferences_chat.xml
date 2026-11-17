@@ -1,0 +1,605 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<panel
+    border="true"
+    height="688"
+    label="Text Chat"
+    layout="topleft"
+    left="102"
+    name="chat"
+    top="1"
+    width="517">
+
+  <check_box
+      control_name="ChatAutocompleteGestures"
+      height="24"
+      initial_value="true"
+      label="Auto-complete gestures in nearby chat"
+      layout="topleft"
+      top="14"
+      left="16"
+      name="auto_complete_gestures"
+      width="470" follows="left|top">
+  </check_box>
+
+  <panel
+      border="false"
+      height="112"
+      layout="topleft"
+      name="general_chat_settings"
+      top="48"
+      left="16"
+      width="496" follows="left|top">
+
+    <check_box
+        control_name="PlayTypingAnim"
+        height="25"
+        initial_value="true"
+        label="Play typing animation when chatting"
+        layout="topleft"
+        top="0"
+        name="play_typing_animation"
+        width="345" left="0" follows="left|top">
+    </check_box>
+
+    <check_box
+        enabled="false"
+        height="25"
+        label="Only friends and groups can call or IM me"
+        layout="topleft"
+        name="voice_call_friends_only_check"
+
+        width="345" left="0" top="29" follows="left|top">
+    </check_box>
+
+    <text
+       font="SansSerifSmall"
+       height="23"
+       layout="topleft"
+       length="1"
+       name="email_settings"
+       skip_link_underline="true"
+
+
+       type="string"
+       width="340" left="0" top="59" follows="left|top">
+      [https://accounts.secondlife.com/change_email Email me IMs when I'm offline]
+    </text>
+
+    <text
+        layout="topleft"
+        left="357"
+        height="22"
+        name="font_size"
+        width="130"
+        top="0" follows="left|top">
+      Font size:
+    </text>
+
+    <combo_box
+        control_name="ChatFontSize"
+        height="28"
+        layout="topleft"
+        left="357"
+        name="chat_font_size"
+
+        width="130" top="25" follows="left|top">
+      <item
+          label="Small"
+          name="Small"
+          value="0"/>
+      <item
+          label="Medium"
+          name="Medium"
+          value="1"/>
+      <item
+          label="Large"
+          name="Large"
+          value="2"/>
+    </combo_box>
+
+    <check_box
+        control_name="UseChatBubbles"
+        height="25"
+        label="Bubble Chat"
+        layout="topleft"
+
+        left="357"
+        name="bubble_text_chat"
+        width="133" top="59" follows="left|top">
+    </check_box>
+
+  </panel>
+
+  <panel
+      border="false"
+      height="248"
+      layout="topleft"
+      name="im_notification_settings"
+      left="16"
+      width="496" top="167" follows="left|top">
+
+    <text
+        layout="topleft"
+        height="23"
+        name="friend_ims"
+        width="135"
+        left="0" top="9" follows="left|top">
+      Friend IMs:
+    </text>
+    <combo_box
+        control_name="NotificationFriendIMOptions"
+        height="28"
+        layout="topleft"
+
+
+        name="FriendIMOptions"
+        width="224" left="139" top="6" follows="left|top">
+      <item
+          label="Open Conversations window"
+          name="OpenConversationsWindow"
+          value="openconversations"/>
+      <item
+          label="Pop up the message"
+          name="PopUpMessage"
+          value="toast"/>
+      <item
+          label="Flash toolbar button"
+          name="FlashToolbarButton"
+          value="flash"/>
+      <item
+          label="No action"
+          name="NoAction"
+          value="noaction"/>
+    </combo_box>
+    <check_box
+        control_name="PlaySoundFriendIM"
+        height="25"
+        label="Play sound"
+        layout="topleft"
+        name="play_sound_friend_im"
+
+
+        width="118" left="373" top="8" follows="left|top">
+    </check_box>
+    <text
+        layout="topleft"
+        height="23"
+        name="non_friend_ims"
+        width="135"
+        left="0" top="42" follows="left|top">
+      Non-friend IMs:
+    </text>
+    <combo_box
+        control_name="NotificationNonFriendIMOptions"
+        height="28"
+        layout="topleft"
+
+
+        name="NonFriendIMOptions"
+        width="224" left="139" top="39" follows="left|top">
+      <item
+          label="Open Conversations window"
+          name="OpenConversationsWindow"
+          value="openconversations"/>
+      <item
+          label="Pop up the message"
+          name="PopUpMessage"
+          value="toast"/>
+      <item
+          label="Flash toolbar button"
+          name="FlashToolbarButton"
+          value="flash"/>
+      <item
+          label="No action"
+          name="NoAction"
+          value="noaction"/>
+    </combo_box>
+    <check_box
+        control_name="PlaySoundNonFriendIM"
+        height="25"
+        label="Play sound"
+        layout="topleft"
+        name="play_sound_non_friend_im"
+
+
+        width="118" left="373" top="41" follows="left|top">
+    </check_box>
+    <text
+        layout="topleft"
+        left="0"
+        height="23"
+        name="conference_ims"
+        width="135" top="75" follows="left|top">
+      Conference IMs:
+    </text>
+    <combo_box
+        control_name="NotificationConferenceIMOptions"
+        height="28"
+        layout="topleft"
+
+
+        name="ConferenceIMOptions"
+        width="224" left="139" top="72" follows="left|top">
+      <item
+          label="Open Conversations window"
+          name="OpenConversationsWindow"
+          value="openconversations"/>
+      <item
+          label="Pop up the message"
+          name="PopUpMessage"
+          value="toast"/>
+      <item
+          label="Flash toolbar button"
+          name="FlashToolbarButton"
+          value="flash"/>
+      <item
+          label="No action"
+          name="NoAction"
+          value="noaction"/>
+    </combo_box>
+    <check_box
+        control_name="PlaySoundConferenceIM"
+        height="25"
+        label="Play sound"
+        layout="topleft"
+        name="play_sound_conference_im"
+
+
+        width="118" left="373" top="74" follows="left|top">
+    </check_box>
+    <text
+        layout="topleft"
+        left="0"
+        height="23"
+        name="group_chat"
+        width="135" top="108" follows="left|top">
+      Group chat:
+    </text>
+    <combo_box
+        control_name="NotificationGroupChatOptions"
+        height="28"
+        layout="topleft"
+
+
+        name="GroupChatOptions"
+        width="224" left="139" top="105" follows="left|top">
+      <item
+          label="Open Conversations window"
+          name="OpenConversationsWindow"
+          value="openconversations"/>
+      <item
+          label="Pop up the message"
+          name="PopUpMessage"
+          value="toast"/>
+      <item
+          label="Flash toolbar button"
+          name="FlashToolbarButton"
+          value="flash"/>
+      <item
+          label="No action"
+          name="NoAction"
+          value="noaction"/>
+    </combo_box>
+    <check_box
+        control_name="PlaySoundGroupChatIM"
+        height="25"
+        label="Play sound"
+        layout="topleft"
+        name="play_sound_group_chat_im"
+
+
+        width="118" left="373" top="107" follows="left|top">
+    </check_box>
+    <text
+        layout="topleft"
+        left="0"
+        height="23"
+        name="nearby_chat"
+        width="135" top="141" follows="left|top">
+      Nearby chat:
+    </text>
+    <combo_box
+        control_name="NotificationNearbyChatOptions"
+        height="28"
+        layout="topleft"
+
+
+        name="NearbyChatOptions"
+        width="224" left="139" top="138" follows="left|top">
+      <item
+          label="Open Conversations window"
+          name="OpenConversationsWindow"
+          value="openconversations"/>
+      <item
+          label="Pop up the message"
+          name="PopUpMessage"
+          value="toast"/>
+      <item
+          label="Flash toolbar button"
+          name="FlashToolBarButton"
+          value="flash"/>
+      <item
+          label="No action"
+          name="NoAction"
+          value="noaction"/>
+    </combo_box>
+    <check_box
+        control_name="PlaySoundNearbyChatIM"
+        height="25"
+        label="Play sound"
+        layout="topleft"
+        name="play_sound_nearby_chat_im"
+
+
+        width="118" left="373" top="140" follows="left|top">
+    </check_box>
+    <text
+        layout="topleft"
+        left="0"
+        height="23"
+        name="object_ims"
+        width="135" top="174" follows="left|top">
+      Object IMs:
+    </text>
+    <combo_box
+        control_name="NotificationObjectIMOptions"
+        height="28"
+        layout="topleft"
+
+
+        name="ObjectIMOptions"
+        width="224" left="139" top="171" follows="left|top">
+      <item
+          label="Open Conversations window"
+          name="OpenConversationsWindow"
+          value="openconversations"/>
+      <item
+          label="Pop up the message"
+          name="PopUpMessage"
+          value="toast"/>
+      <item
+          label="Flash toolbar button"
+          name="FlashToolBarButton"
+          value="flash"/>
+      <item
+          label="No action"
+          name="NoAction"
+          value="noaction"/>
+    </combo_box>
+    <check_box
+        control_name="PlaySoundObjectIM"
+        height="25"
+        label="Play sound"
+        layout="topleft"
+        name="play_sound_object_im"
+
+
+        width="118" left="373" top="173" follows="left|top">
+    </check_box>
+    <text
+        layout="topleft"
+        left="0"
+        height="35"
+        name="notifications_alert"
+        width="492"
+
+        visible="true"
+        text_color="AurexaText" top="207" follows="left|top" wrap="true">
+      To temporarily stop all notifications, use Communicate &gt; Do Not Disturb.
+    </text>
+
+  </panel>
+
+  <panel
+      border="false"
+      height="111"
+      layout="topleft"
+      name="play_sound_settings"
+      left="16"
+
+      width="496" top="426" follows="left|top">
+
+    <text
+        layout="topleft"
+        left="0"
+        name="play_sound"
+        width="150"
+
+        visible="true" top="0" height="23" follows="left|top">
+      Play sound:
+    </text>
+    <check_box
+        control_name="PlaySoundNewConversation"
+        height="24"
+        label="New conversation"
+        layout="topleft"
+
+
+        name="new_conversation"
+        width="166" left="0" top="28" follows="left|top"/>
+    <check_box
+        control_name="PlaySoundIncomingVoiceCall"
+        height="24"
+        label="Incoming voice call"
+        layout="topleft"
+
+        name="incoming_voice_call"
+        width="166" left="0" top="57" follows="left|top"/>
+    <check_box
+        control_name="PlaySoundTeleportOffer"
+        height="24"
+        label="Teleport offer"
+        layout="topleft"
+
+
+        name="teleport_offer"
+        width="142" left="170" top="28" follows="left|top"/>
+    <check_box
+        control_name="PlaySoundInventoryOffer"
+        height="24"
+        label="Inventory offer"
+        layout="topleft"
+
+        name="inventory_offer"
+        width="142" left="170" top="57" follows="left|top"/>
+    <check_box
+        control_name="PlaySoundChatMention"
+        height="24"
+        label="Chat mention"
+        layout="topleft"
+
+
+        name="chat_mention"
+        width="159" left="319" top="28" follows="left|top"/>
+    <view_border
+        bevel_style="none"
+        height="0"
+        layout="topleft"
+        left="0"
+        name="cost_text_border"
+
+        width="492" top="95" follows="left|top"/>
+  </panel>
+
+  <panel
+      height="78"
+      layout="topleft"
+      name="log_settings"
+      left="16"
+
+      width="496" top="546" follows="left|top">
+
+    <text
+        name="logging_label"
+        layout="topleft"
+        left="0"
+        text_color="White"
+        height="22"
+        top="3"
+        width="53" follows="left|top">
+        Save:
+    </text>
+
+    <combo_box
+        enabled="false"
+        control_name="KeepConversationLogTranscripts"
+        height="28"
+        layout="topleft"
+
+        name="conversation_log_combo"
+        top="0"
+        width="174" left="54" follows="left|top">
+        <item
+            name="log_and_transcripts"
+            label="Log and transcripts"
+            value="2"/>
+        <item
+            name="log_only"
+            label="Log only"
+            value="1"/>
+        <item
+            name="no_log_or_transcript"
+            label="No log or transcripts"
+            value="0"/>
+    </combo_box>
+
+    <button
+        enabled="false"
+        height="28"
+        label="Clear log..."
+        layout="topleft"
+
+        top="0"
+        name="clear_log"
+        width="106" left="234" follows="left|top">
+        <commit_callback
+            function="Pref.ClearLog" />
+    </button>
+
+    <button
+        enabled="false"
+        height="28"
+        label="Delete transcripts..."
+        layout="topleft"
+
+        top="0"
+        name="delete_transcripts"
+        width="148" left="345" follows="left|top">
+        <button.commit_callback
+            function="Pref.DeleteTranscripts" />
+    </button>
+
+    <text
+        name="log_location_label"
+        layout="topleft"
+        left="0"
+        text_color="White"
+        height="24"
+
+        width="77" top="38" follows="left|top">
+        Location:
+    </text>
+
+    <line_editor
+        control_name="InstantMessageLogPath"
+        border_style="line"
+        border_thickness="1"
+        font="SansSerif"
+        height="26"
+        layout="topleft"
+
+        max_length_bytes="4096"
+        name="log_path_string"
+
+        width="287" left="78" top="37" follows="left|top">
+    </line_editor>
+
+    <button
+        enabled="false"
+        follows="left|top"
+        height="28"
+        label="Browse..."
+        label_selected="Browse"
+        layout="topleft"
+
+        name="log_path_button"
+
+        width="116" left="376" top="36">
+      <commit_callback function="Pref.LogPath" />
+    </button>
+
+  </panel>
+
+  <button
+      height="29"
+      label="Translation..."
+      layout="topleft"
+      left="16"
+      name="ok_btn"
+      top="639"
+      width="144" follows="left|top">
+    <commit_callback
+        function="Pref.TranslationSettings" />
+  </button>
+  <button
+      height="29"
+      layout="topleft"
+
+
+      name="autoreplace_showgui"
+      commit_callback.function="Pref.AutoReplace"
+      label="Auto-Replace..."
+      width="157" left="172" top="639" follows="left|top">
+  </button>
+  <button
+      height="29"
+      layout="topleft"
+
+
+      name="spellcheck_showgui"
+      commit_callback.function="Pref.SpellChecker"
+      label="Spell Checking..."
+      width="172" left="341" top="639" follows="left|top">
+  </button>
+
+</panel>

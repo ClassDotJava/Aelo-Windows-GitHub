@@ -1,0 +1,651 @@
+diff --git a/indra/llui/lllineeditor.cpp b/indra/llui/lllineeditor.cpp
+index f43d475..11ef1be 100644
+--- a/indra/llui/lllineeditor.cpp
++++ b/indra/llui/lllineeditor.cpp
+@@ -1775,6 +1775,12 @@ void LLLineEditor::doDelete()
+ 
+ void LLLineEditor::drawBackground()
+ {
++    // Profile labels are selectable readouts, not input boxes. Respect their
++    // authored transparent background without changing editable text fields.
++    if (!mUseBgColor && !getEnabled())
++        for (const LLView* p=getParent(); p; p=p->getParent())
++            if (p->getName()=="panel_profile_secondlife" || p->getName()=="panel_profile") return;
++
+     F32 alpha = getCurrentTransparency();
+     // Login fields have their own light surface and matching dark ink.
+     if (AurexaGlass::enabled(this) && (AurexaGlass::loginStyle() || !(mBgImage && mBgImage->getName().find("LoginField") == 0)))
+diff --git a/indra/newview/llaurexaprofiledraw.h b/indra/newview/llaurexaprofiledraw.h
+new file mode 100644
+index 0000000..cdbc703
+--- /dev/null
++++ b/indra/newview/llaurexaprofiledraw.h
+@@ -0,0 +1,51 @@
++/** Small native profile primitives. SPDX-License-Identifier: LGPL-2.1-only */
++#ifndef LL_AUREXA_PROFILE_DRAW_H
++#define LL_AUREXA_PROFILE_DRAW_H
++#include "llrender.h"
++#include "llrect.h"
++#include "v4color.h"
++#include <cmath>
++namespace AurexaProfileDraw {
++inline LLColor4 mix(const LLColor4& a, const LLColor4& b, F32 t)
++{
++    LLColor4 c;
++    for (S32 i=0;i<4;++i) c.mV[i]=a.mV[i]*(1.f-t)+b.mV[i]*t;
++    return c;
++}
++inline LLRectf cover(S32 image_width,S32 image_height,S32 width,S32 height)
++{
++    if (image_width<=0 || image_height<=0 || width<=0 || height<=0) return LLRectf(0.f,1.f,1.f,0.f);
++    const F32 ratio=(F32(width)/F32(height))/(F32(image_width)/F32(image_height));
++    return ratio<1.f ? LLRectf((1.f-ratio)*.5f,1.f,(1.f+ratio)*.5f,0.f) :
++        LLRectf(0.f,(1.f+1.f/ratio)*.5f,1.f,(1.f-1.f/ratio)*.5f);
++}
++inline void rounded(const LLRect& rect,F32 radius,const LLColor4& top,const LLColor4& bottom,
++                    LLTexture* texture=nullptr,const LLRectf& uv=LLRectf(0.f,1.f,1.f,0.f))
++{
++    if(rect.getWidth()<=0 || rect.getHeight()<=0) return;
++    radius=llmin(radius,F32(llmin(rect.getWidth(),rect.getHeight()))*.5f);
++    if(texture) gGL.getTexUnit(0)->bind(texture); else gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
++    auto vertex=[&](F32 x,F32 y) {
++        const F32 tx=(x-F32(rect.mLeft))/F32(rect.getWidth());
++        const F32 ty=(y-F32(rect.mBottom))/F32(rect.getHeight());
++        const auto color=mix(bottom,top,ty);gGL.color4fv(color.mV);
++        gGL.texCoord2f(uv.mLeft+(uv.mRight-uv.mLeft)*tx,uv.mBottom+(uv.mTop-uv.mBottom)*ty);
++        gGL.vertex2f(x,y);
++    };
++    gGL.begin(LLRender::TRIANGLE_FAN);
++    vertex(F32(rect.mLeft+rect.mRight)*.5f,F32(rect.mTop+rect.mBottom)*.5f);
++    for(S32 corner=0;corner<4;++corner)
++    {
++        const F32 cx=corner==0 || corner==3 ? F32(rect.mRight)-radius : F32(rect.mLeft)+radius;
++        const F32 cy=corner<2 ? F32(rect.mTop)-radius : F32(rect.mBottom)+radius;
++        for(S32 i=0;i<=8;++i)
++        {
++            const F32 angle=(F32(corner)+F32(i)/8.f)*1.57079632679f;
++            vertex(cx+std::cos(angle)*radius,cy+std::sin(angle)*radius);
++        }
++    }
++    vertex(F32(rect.mRight),F32(rect.mTop)-radius);
++    gGL.end();gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.color4f(1.f,1.f,1.f,1.f);
++}
++}
++#endif
+diff --git a/indra/newview/llaurexashop.cpp b/indra/newview/llaurexashop.cpp
+index fc8fabb..edcf38a 100644
+--- a/indra/newview/llaurexashop.cpp
++++ b/indra/newview/llaurexashop.cpp
+@@ -1,6 +1,7 @@
+ /** Aurexa decorations. SPDX-License-Identifier: LGPL-2.1-only */
+ #include "llviewerprecompiledheaders.h"
+ #include "llaurexashop.h"
++#include "llaurexaprofiledraw.h"
+ #include "llagent.h"
+ #include "llavataractions.h"
+ #include "llbutton.h"
+@@ -51,11 +52,15 @@ void fetch(const std::string& base,const std::string& path,const std::string& to
+   done(result);
+  });
+ }
+-void art(const std::string& item,const LLRect& rect) {
++void art(const std::string& item,const LLRect& rect,bool cover=false) {
+  if(!known(item)) return;
+  const int frame=gSavedSettings.getBOOL("AurexaReducedMotion")?0:int(LLFrameTimer::getElapsedSeconds()*8.0)%12;
+  auto image=LLUI::getUIImage("AurexaDecor_"+item+"_"+std::to_string(frame));
+- if(image) image->draw(rect,LLColor4::white);
++ if(image) {
++  if(cover) AurexaProfileDraw::rounded(rect,14.f,LLColor4::white,LLColor4::white,image->getImage(),
++    AurexaProfileDraw::cover(image->getWidth(),image->getHeight(),rect.getWidth(),rect.getHeight()));
++  else image->draw(rect,LLColor4::white);
++ }
+ }
+ struct Cached { LLSD equipped; F64 expires=0; bool pending=false; };
+ std::map<std::string,Cached> profiles;
+@@ -79,7 +84,7 @@ void AurexaShop::drawProfile(const LLUUID& avatar,LLView* panel,LLView* banner,L
+    if(!data.has("error"))it->second.equipped=data["equipped"];
+   });
+  }
+- if(banner)art(entry.equipped["banner"].asString(),relative(banner,panel));
++ if(banner)art(entry.equipped["banner"].asString(),relative(banner,panel),true);
+  if(picture)art(entry.equipped["border"].asString(),relative(picture,panel));
+ }
+ void LLFloaterAurexaShop::status(const std::string& text){getChild<LLTextBox>("status")->setText(text);}
+diff --git a/indra/newview/llgrouplist.cpp b/indra/newview/llgrouplist.cpp
+index 074cda1..71f8707 100644
+--- a/indra/newview/llgrouplist.cpp
++++ b/indra/newview/llgrouplist.cpp
+@@ -95,7 +95,7 @@ static LLGroupComparator GROUP_COMPARATOR;
+ static LLSharedGroupComparator SHARED_GROUP_COMPARATOR;
+ 
+ LLGroupList::Params::Params()
+-: for_agent("for_agent", true)
++: for_agent("for_agent", true), profile_cards("profile_cards", false)
+ {
+ }
+ 
+@@ -103,7 +103,8 @@ LLGroupList::LLGroupList(const Params& p)
+ :   LLFlatListViewEx(p)
+     , mForAgent(p.for_agent)
+     , mDirty(true) // to force initial update
+-    , mShowIcons(false)
++    , mShowIcons(p.profile_cards)
++    , mProfileCards(p.profile_cards)
+     , mShowNone(true)
+ {
+     setCommitOnSelectionChange(true);
+@@ -135,7 +136,7 @@ void LLGroupList::enableForAgent(bool show_icons)
+ {
+     mForAgent = true;
+ 
+-    mShowIcons = mForAgent && gSavedSettings.getBOOL("GroupListShowIcons") && show_icons;
++    mShowIcons = mProfileCards || (mForAgent && gSavedSettings.getBOOL("GroupListShowIcons") && show_icons);
+ 
+     // Listen for agent group changes.
+     gAgent.addListener(this, "new group");
+@@ -295,7 +296,7 @@ void LLGroupList::setGroups(const std::map< std::string,LLUUID> group_list)
+ 
+ void LLGroupList::addNewItem(const LLUUID& id, const std::string& name, const LLUUID& icon_id, EAddPosition pos, bool visible_in_profile)
+ {
+-    LLGroupListItem* item = new LLGroupListItem(mForAgent, mShowIcons);
++    LLGroupListItem* item = new LLGroupListItem(mForAgent, mShowIcons, mProfileCards);
+ 
+     item->setGroupID(id);
+     item->setName(name, mNameFilter);
+@@ -305,7 +306,7 @@ void LLGroupList::addNewItem(const LLUUID& id, const std::string& name, const LL
+     item->getChildView("profile_btn")->setVisible( false);
+     item->getChildView("notices_btn")->setVisible(false);
+     item->setGroupIconVisible(mShowIcons);
+-    if (!mShowIcons)
++    if (!mShowIcons || mProfileCards)
+     {
+         item->setVisibleInProfile(visible_in_profile);
+     }
+@@ -398,7 +399,7 @@ bool LLGroupList::onContextMenuItemEnable(const LLSD& userdata)
+ /*          LLGroupListItem implementation                              */
+ /************************************************************************/
+ 
+-LLGroupListItem::LLGroupListItem(bool for_agent, bool show_icons)
++LLGroupListItem::LLGroupListItem(bool for_agent, bool show_icons, bool profile_cards)
+ :   LLPanel(),
+ mGroupIcon(NULL),
+ mGroupNameBox(NULL),
+@@ -410,7 +411,11 @@ mVisibilityShowBtn(NULL),
+ mGroupID(LLUUID::null),
+ mForAgent(for_agent)
+ {
+-    if (show_icons)
++    if (profile_cards)
++    {
++        buildFromFile("panel_aurexa_profile_group.xml");
++    }
++    else if (show_icons)
+     {
+         buildFromFile( "panel_group_list_item.xml");
+     }
+diff --git a/indra/newview/llgrouplist.h b/indra/newview/llgrouplist.h
+index 19d4e82..e493a15 100644
+--- a/indra/newview/llgrouplist.h
++++ b/indra/newview/llgrouplist.h
+@@ -51,6 +51,7 @@ public:
+     struct Params : public LLInitParam::Block<Params, LLFlatListViewEx::Params>
+     {
+         Optional<bool> for_agent;
++        Optional<bool> profile_cards;
+         Params();
+     };
+ 
+@@ -84,6 +85,7 @@ private:
+     LLHandle<LLToggleableMenu>  mContextMenuHandle;
+ 
+     bool mShowIcons;
++    bool mProfileCards;
+     bool mDirty;
+     std::string mNameFilter;
+ 
+@@ -101,7 +103,7 @@ class LLGroupListItem : public LLPanel
+     , public LLGroupMgrObserver
+ {
+ public:
+-    LLGroupListItem(bool for_agent, bool show_icons);
++    LLGroupListItem(bool for_agent, bool show_icons, bool profile_cards = false);
+     ~LLGroupListItem();
+     /*virtual*/ bool postBuild();
+     /*virtual*/ void setValue(const LLSD& value);
+diff --git a/indra/newview/llpanelprofile.cpp b/indra/newview/llpanelprofile.cpp
+index 9a00337..1be41e2 100644
+--- a/indra/newview/llpanelprofile.cpp
++++ b/indra/newview/llpanelprofile.cpp
+@@ -27,6 +27,10 @@
+ #include "llviewerprecompiledheaders.h"
+ #include "llpanelprofile.h"
+ #include "llaurexashop.h"
++#include "llaurexaprofiledraw.h"
++#include "llaurexaglass.h"
++#include "llrender2dutils.h"
++#include "lluicolortable.h"
+ 
+ // Common
+ #include "llavatarnamecache.h"
+@@ -82,25 +86,89 @@
+ #include "llweb.h"
+ 
+ 
+-// Draw banner underneath portrait and action controls.
++// Native profile surfaces: a complete cover exists even without shop data.
++namespace {
++LLColor4 profileColor(const char* name) { return LLUIColorTable::instance().getColor(name).get(); }
++LLRect profileRelative(LLView* view,LLView* parent)
++{
++    S32 x=0,y=0;view->localPointToOtherView(0,0,&x,&y,parent);
++    return LLRect(x,y+view->getRect().getHeight(),x+view->getRect().getWidth(),y);
++}
++LLColor4 profileSurface()
++{
++    return AurexaGlass::kitty() ? AurexaProfileDraw::mix(LLColor4::white,profileColor("AurexaSelected"),.08f) : profileColor("AurexaControl");
++}
++void profileCard(const LLRect& rect)
++{
++    const auto base=profileSurface();
++    const auto edge=AurexaProfileDraw::mix(base,profileColor("AurexaText"),.12f);
++    AurexaProfileDraw::rounded(rect,12.f,edge,edge);
++    LLRect inner=rect;inner.stretch(-1);
++    AurexaProfileDraw::rounded(inner,11.f,base,base);
++}
++}
+ class LLAurexaProfileBanner final : public LLPanel
+ {
+ public:
+     void draw() override
+     {
+-        LLPanel::draw();
+-        for (LLView* parent = getParent(); parent; parent = parent->getParent())
++        const auto base=profileSurface();
++        const auto accent=profileColor("AurexaSelected");
++        AurexaProfileDraw::rounded(getLocalRect(),14.f,
++            AurexaProfileDraw::mix(base,accent,.40f),AurexaProfileDraw::mix(base,accent,.12f));
++        // Quiet abstract lines, contained inside the cover. No extra assets or
++        // animation required when the account has no equipped decoration.
++        LLColor4 line=profileColor("AurexaText");line.mV[3]=.08f;
++        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.color4fv(line.mV);
++        for(S32 row=0;row<3;++row)
+         {
+-            auto* profile = dynamic_cast<LLPanelProfileSecondLife*>(parent);
+-            if (profile)
++            gGL.begin(LLRender::LINE_STRIP);
++            for(S32 i=0;i<=48;++i)
+             {
+-                AurexaShop::drawProfile(profile->getAvatarId(), this, this, nullptr);
+-                break;
++                const F32 t=F32(i)/48.f;
++                gGL.vertex2f(20.f+t*F32(getRect().getWidth()-40),
++                    28.f+F32(row)*20.f+std::sin(t*3.14159265f)*38.f);
+             }
++            gGL.end();
+         }
++        gGL.color4f(1.f,1.f,1.f,1.f);
++        for (LLView* parent=getParent();parent;parent=parent->getParent())
++            if(auto* profile=dynamic_cast<LLPanelProfileSecondLife*>(parent))
++            { AurexaShop::drawProfile(profile->getAvatarId(),this,this,nullptr);break; }
++        LLPanel::draw();
+     }
+ };
++class LLAurexaProfilePortrait final : public LLPanel
++{
++public:
++    void draw() override
++    {
++        LLRect shadow=getLocalRect();shadow.stretch(3);shadow.translate(0,-2);
++        AurexaProfileDraw::rounded(shadow,19.f,LLColor4(0.f,0.f,0.f,.18f),LLColor4(0.f,0.f,0.f,.18f));
++        profileCard(getLocalRect());LLPanel::draw();
++    }
++};
++class LLAurexaProfileImage final : public LLProfileImageCtrl
++{
++public:
++    explicit LLAurexaProfileImage(const Params& p):LLProfileImageCtrl(p) {}
++    void draw() override
++    {
++        auto image=getImage();
++        if(image.notNull())
++        {
++            image->addTextureStats(F32(getRect().getWidth()*getRect().getHeight()));
++            image->setKnownDrawSize(getRect().getWidth(),getRect().getHeight());
++            AurexaProfileDraw::rounded(getLocalRect(),10.f,LLColor4::white,LLColor4::white,image,
++                AurexaProfileDraw::cover(image->getFullWidth(),image->getFullHeight(),getRect().getWidth(),getRect().getHeight()));
++        }
++        else if(auto fallback=LLUI::getUIImage("Generic_Person_Large"))
++            AurexaProfileDraw::rounded(getLocalRect(),10.f,profileColor("AurexaMuted"),profileColor("AurexaMuted"),fallback->getImage());
++    }
++};
++static LLDefaultChildRegistry::Register<LLAurexaProfileImage> t_aurexa_profile_image("aurexa_profile_image");
+ static LLPanelInjector<LLAurexaProfileBanner> t_aurexa_profile_banner("aurexa_profile_banner");
++static LLPanelInjector<LLAurexaProfilePortrait> t_aurexa_profile_portrait("aurexa_profile_portrait");
+ 
+ static LLPanelInjector<LLPanelProfileSecondLife> t_panel_profile_secondlife("panel_profile_secondlife");
+ static LLPanelInjector<LLPanelProfileWeb> t_panel_web("panel_profile_web");
+@@ -827,7 +895,14 @@ bool LLPanelProfileSecondLife::postBuild()
+     getChild<LLButton>("aurexa_primary")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+         if (getSelfProfile())
+         {
+-            if (mAllowEdit) mDescriptionEdit->setFocus(true);
++            if (mAllowEdit)
++            {
++                getChild<LLPanel>("aurexa_details")->setVisible(false);
++                childSetVisible("about_panel",true);childSetVisible("groups_panel",true);
++                childSetVisible("about_buttons_panel",true);
++                getChild<LLButton>("aurexa_toggle_details")->setToggleState(false);
++                mDescriptionEdit->setFocus(true);
++            }
+         }
+         else LLAvatarActions::startIM(getAvatarId());
+     });
+@@ -838,6 +913,8 @@ bool LLPanelProfileSecondLife::postBuild()
+         auto* details = getChild<LLPanel>("aurexa_details");
+         const bool visible = !details->getVisible();
+         details->setVisible(visible);
++        childSetVisible("about_panel",!visible);childSetVisible("groups_panel",!visible);
++        childSetVisible("about_buttons_panel",!visible && mHasUnsavedDescriptionChanges);
+         getChild<LLButton>("aurexa_toggle_details")->setToggleState(visible);
+     });
+ 
+@@ -856,16 +933,18 @@ void LLPanelProfileSecondLife::onOpen(const LLSD& key)
+     bool own_profile = getSelfProfile();
+     bool allow_edit = own_profile && mAllowEdit;
+ 
+-    mGroupList->setShowNone(!own_profile);
++    mGroupList->setShowNone(false);
+ 
+-    childSetVisible("notes_panel", !allow_edit);
+     childSetVisible("settings_panel", allow_edit);
+-    childSetVisible("about_buttons_panel", allow_edit);
++    childSetVisible("about_buttons_panel", false);
++    childSetVisible("about_panel", true);
++    childSetVisible("groups_panel", true);
+     childSetVisible("aurexa_decorate", own_profile);
+     childSetVisible("aurexa_details", false);
+     getChild<LLButton>("aurexa_toggle_details")->setToggleState(false);
+     getChild<LLButton>("aurexa_primary")->setLabel(own_profile ? "Edit Profile" : "Message");
+     getChild<LLButton>("aurexa_primary")->setEnabled(!own_profile || allow_edit);
++    updateAurexaLayout();
+ 
+ 
+     if (allow_edit)
+@@ -1292,20 +1371,16 @@ void LLPanelProfileSecondLife::fillAgeData(const LLAvatarData* avatar_data)
+         }
+     }
+     mHideAgeCombo->setVisible(showHideAgeCombo);
++    childSetVisible("aurexa_age_label", showHideAgeCombo);
++    updateAurexaLayout();
+ }
+ 
+ void LLPanelProfileSecondLife::onImageLoaded(bool success, LLViewerFetchedTexture *imagep)
+ {
+-    LLRect imageRect = mSecondLifePicLayout->getRect();
+-    if (!success || imagep->getFullWidth() == imagep->getFullHeight())
+-    {
+-        mSecondLifePicLayout->reshape(imageRect.getWidth(), imageRect.getWidth());
+-    }
+-    else
+-    {
+-        // assume 3:4, for sake of firestorm
+-        mSecondLifePicLayout->reshape(imageRect.getWidth(), imageRect.getWidth() * 3 / 4);
+-    }
++    // Keep the card geometry stable. The profile-only image control crops to
++    // fill without stretching; clicking still opens the original full image.
++    (void)success; (void)imagep;
++
+ }
+ 
+ // virtual, called by LLAvatarTracker
+@@ -1700,6 +1775,8 @@ void LLPanelProfileSecondLife::setDescriptionText(const std::string &text)
+ 
+     mDescriptionText = text;
+     mDescriptionEdit->setValue(mDescriptionText);
++    mDescriptionEdit->setLabel(std::string(getSelfProfile() ? "Tell people a little about yourself." : "No bio added yet."));
++    childSetVisible("about_buttons_panel",false);
+ }
+ 
+ void LLPanelProfileSecondLife::onSetDescriptionDirty()
+@@ -1707,6 +1784,7 @@ void LLPanelProfileSecondLife::onSetDescriptionDirty()
+     mSaveDescriptionChanges->setEnabled(true);
+     mDiscardDescriptionChanges->setEnabled(true);
+     mHasUnsavedDescriptionChanges = true;
++    childSetVisible("about_buttons_panel",true);
+ }
+ 
+ void LLPanelProfileSecondLife::onShowInSearchCallback()
+@@ -1737,6 +1815,7 @@ void LLPanelProfileSecondLife::onSaveDescriptionChanges()
+     mSaveDescriptionChanges->setEnabled(false);
+     mDiscardDescriptionChanges->setEnabled(false);
+     mHasUnsavedDescriptionChanges = false;
++    childSetVisible("about_buttons_panel",false);
+ }
+ 
+ void LLPanelProfileSecondLife::onDiscardDescriptionChanges()
+@@ -2535,8 +2614,38 @@ void LLPanelProfile::createClassified()
+     mTabContainer->selectTabPanel(mPanelClassifieds);
+ }
+ 
++void LLPanelProfileSecondLife::reshape(S32 width,S32 height,bool called_from_parent)
++{
++    LLPanel::reshape(width,height,called_from_parent);updateAurexaLayout();
++}
++void LLPanelProfileSecondLife::updateAurexaLayout()
++{
++    auto* primary=findChild<LLButton>("aurexa_primary");
++    auto* stack=findChild<LLView>("main_stack");
++    if(!primary || !stack) return; // XML construction can reshape before postBuild.
++    const S32 width=getRect().getWidth()-64;
++    const bool own=getSelfProfile();
++    const S32 details=own ? 126 : 154;
++    const S32 main=width-details-(own ? 170 : 12);
++    primary->setRect(LLRect(32,46,32+main,12));
++    getChild<LLButton>("aurexa_toggle_details")->setRect(LLRect(getRect().getWidth()-32-details,46,getRect().getWidth()-32,12));
++    getChild<LLButton>("aurexa_decorate")->setRect(LLRect(44+main,46,190+main,12));
++    const S32 privacy_height=getChild<LLComboBox>("hide_age")->getVisible() ? 76 : 40;
++    auto* settings=getChild<LLView>("settings_panel");
++    settings->reshape(getRect().getWidth()-64,privacy_height);settings->setOrigin(32,60);
++    LLRect rect=stack->getRect();rect.mBottom=own && mAllowEdit ? 72+privacy_height : 60;
++    stack->reshape(rect.getWidth(),rect.getHeight());stack->setOrigin(rect.mLeft,rect.mBottom);
++    const S32 field_left=settings->getRect().getWidth()-254;
++    getChild<LLComboBox>("show_in_search")->setRect(LLRect(field_left,privacy_height-8,field_left+240,privacy_height-36));
++    getChild<LLComboBox>("hide_age")->setRect(LLRect(field_left,privacy_height-40,field_left+240,privacy_height-68));
++}
+ void LLPanelProfileSecondLife::draw()
+ {
++    for(const char* name:{"about_panel","groups_panel","aurexa_details","settings_panel"})
++    {
++        auto* card=getChild<LLView>(name);
++        if(card->getVisible()) profileCard(profileRelative(card,this));
++    }
+     LLPanel::draw();
+-    AurexaShop::drawProfile(getAvatarId(), this, nullptr, mSecondLifePic);
++    AurexaShop::drawProfile(getAvatarId(),this,nullptr,mSecondLifePicLayout);
+ }
+diff --git a/indra/newview/llpanelprofile.h b/indra/newview/llpanelprofile.h
+index ba64382..109a2dd 100644
+--- a/indra/newview/llpanelprofile.h
++++ b/indra/newview/llpanelprofile.h
+@@ -94,6 +94,8 @@ public:
+     void onChange(EStatusType status, const LLSD& channelInfo, bool proximal) override;
+ 
+     void draw() override;
++    void reshape(S32 width, S32 height, bool called_from_parent = true) override;
++    void updateAurexaLayout();
+     void setAvatarId(const LLUUID& avatar_id) override;
+ 
+     bool postBuild() override;
+diff --git a/indra/newview/skins/default/xui/en/floater_profile.xml b/indra/newview/skins/default/xui/en/floater_profile.xml
+index 96683ef..db1c5cb 100644
+--- a/indra/newview/skins/default/xui/en/floater_profile.xml
++++ b/indra/newview/skins/default/xui/en/floater_profile.xml
+@@ -1,7 +1,7 @@
+ <?xml version='1.0' encoding='utf-8'?>
+-<floater name="avatarinfo" height="860" width="540" layout="topleft" can_close="true" can_resize="true" help_topic="panel_my_profile_tab" min_height="860" min_width="540" positioning="centered" save_rect="true" title="Profile">
+-  <panel name="panel_profile_view" top="28" left="6" height="826" width="528" follows="all" class="panel_profile">
+-    <tab_container name="panel_profile_tabs" left="0" height="826" width="528" follows="all" layout="topleft" halign="center" tab_min_width="70" tab_height="30" tab_position="bottom" top="0">
++<floater name="avatarinfo" height="880" width="600" layout="topleft" can_close="true" can_resize="true" help_topic="panel_my_profile_tab" min_height="880" min_width="600" positioning="centered" save_rect="true" title="Profile">
++  <panel name="panel_profile_view" top="28" left="6" height="846" width="588" follows="all" class="panel_profile">
++    <tab_container name="panel_profile_tabs" left="0" height="846" width="588" follows="all" layout="topleft" halign="center" tab_min_width="80" tab_height="30" tab_position="bottom" top="0">
+       <panel name="panel_profile_secondlife" label="BIO" layout="topleft" class="panel_profile_secondlife" filename="panel_profile_secondlife.xml" help_topic="profile_secondlife_tab" />
+       <panel name="panel_profile_web" label="FEED" layout="topleft" class="panel_profile_web" filename="panel_profile_web.xml" help_topic="profile_web_tab" />
+       <panel name="panel_profile_picks" label="PICKS" layout="topleft" class="panel_profile_picks" filename="panel_profile_picks.xml" help_topic="profile_picks_tab" />
+diff --git a/indra/newview/skins/default/xui/en/panel_aurexa_profile_group.xml b/indra/newview/skins/default/xui/en/panel_aurexa_profile_group.xml
+new file mode 100644
+index 0000000..1c97a21
+--- /dev/null
++++ b/indra/newview/skins/default/xui/en/panel_aurexa_profile_group.xml
+@@ -0,0 +1,12 @@
++<?xml version='1.0' encoding='utf-8'?>
++<panel name="group_list_item" top="0" left="0" height="44" width="320" follows="top|right|left" layout="topleft">
++  <icon name="hovered_icon" top="1" left="0" height="42" width="320" follows="top|right|left" layout="topleft" image_name="ListItem_Over" visible="false" />
++  <icon name="selected_icon" top="1" left="0" height="42" width="320" follows="top|right|left" layout="topleft" image_name="ListItem_Select" visible="false" />
++  <group_icon name="group_icon" top="7" left="8" height="30" width="30" image_name="Generic_Group" mouse_opaque="true" use_draw_context_alpha="false" />
++  <text name="group_name" value="Unknown" top="12" right="-104" height="22" follows="left|right" layout="topleft" parse_urls="false" text_color="AurexaText" use_ellipses="true" left="50" font="SansSerif" />
++  <button name="notices_btn" tool_tip="Group Notices" right="-80" height="20" width="20" follows="right" image_pressed="Group_Notices" image_unselected="Group_Notices" tab_stop="false" visible="false" top="12" />
++  <button name="visibility_hide_btn" tool_tip="Hide group on my profile" right="-53" height="20" width="20" follows="right" image_pressed="Profile_Group_Visibility_Off_Pressed" image_unselected="Profile_Group_Visibility_Off" tab_stop="false" visible="false" top="12" />
++  <button name="visibility_show_btn" tool_tip="Show group on my profile" height="20" width="20" follows="right" image_pressed="Profile_Group_Visibility_On_Pressed" image_unselected="Profile_Group_Visibility_On" tab_stop="false" visible="false" top="12" right="-53" />
++  <button name="info_btn" tool_tip="More info" right="-30" height="16" width="16" follows="right" image_pressed="Info_Press" image_unselected="Info_Over" tab_stop="false" top="12" />
++  <button name="profile_btn" tool_tip="View profile" right="-3" height="20" width="20" follows="right" layout="topleft" image_overlay="Web_Profile_Off" tab_stop="false" top="12" />
++</panel>
+\ No newline at end of file
+diff --git a/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml b/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml
+index 08f8a07..53ccfb3 100644
+--- a/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml
++++ b/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml
+@@ -1,5 +1,5 @@
+ <?xml version='1.0' encoding='utf-8'?>
+-<panel name="panel_profile" label="Profile" top="0" left="0" height="780" width="520" follows="all" layout="topleft">
++<panel name="panel_profile" label="Profile" top="0" left="0" height="800" width="580" follows="all" layout="topleft">
+   <string name="date_format_full" value="SL birthdate: [mth,datetime,utc] [day,datetime,utc], [year,datetime,utc]" />
+   <string name="date_format_short" value="SL birthdate: [mth,datetime,utc] [day,datetime,utc]" />
+   <string name="age_format" value="[AGE]" />
+@@ -14,76 +14,80 @@ Account: [ACCTTYPE]
+   <string name="BadgeLinden" value="Linden Lab employee" />
+   <string name="BadgePremiumLifetime" value="Premium lifetime" />
+   <string name="BadgePremiumPlusLifetime" value="Premium Plus lifetime" />
+-  <panel name="aurexa_profile_banner" left="12" top="12" width="496" height="160" layout="topleft" follows="left|top|right" class="aurexa_profile_banner" background_visible="true" bg_alpha_color="AurexaControl" mouse_opaque="false" />
+-  <panel name="image_panel" follows="left|top" layout="topleft" width="120" height="120" left="28" top="112">
+-    <profile_image name="2nd_life_pic" image_name="Generic_Person_Large" layout="topleft" follows="all" interactable="true" top="0" left="0" width="120" height="120" />
+-    <loading_indicator name="image_upload_indicator" top="48" left="48" height="24" width="24" follows="left|top" layout="topleft" visible="false" />
++  <panel name="aurexa_profile_banner" left="12" top="12" width="556" height="170" layout="topleft" follows="left|top|right" class="aurexa_profile_banner" background_visible="false" bg_alpha_color="AurexaControl" mouse_opaque="false" />
++  <panel name="image_panel" follows="left|top" layout="topleft" width="160" height="160" left="32" top="112" class="aurexa_profile_portrait">
++    <aurexa_profile_image name="2nd_life_pic" image_name="Generic_Person_Large" layout="topleft" follows="all" interactable="true" top="5" left="5" width="150" height="150" />
++    <loading_indicator name="image_upload_indicator" top="68" left="68" height="24" width="24" follows="left|top" layout="topleft" visible="false" />
+   </panel>
+-  <menu_button layout="topleft" follows="right|top" left="456" top="24" height="30" width="38" label="..." halign="left" image_unselected="DropDown_Off" image_selected="DropDown_On" image_pressed="DropDown_Press" image_pressed_selected="DropDown_Press" image_disabled="DropDown_Disabled" name="agent_actions_menu" />
+-  <panel name="online_layout" follows="left|top" layout="topleft" height="22" visible="false" left="174" top="180" width="220">
++  <menu_button layout="topleft" follows="right|top" left="512" top="28" height="32" width="40" label="..." halign="center" name="agent_actions_menu" tool_tip="Profile actions" />
++  <panel name="online_layout" follows="left|top" layout="topleft" height="20" visible="false" left="214" top="196" width="260">
+     <icon name="online_icon" image_name="Profile_Friend_Online" layout="topleft" follows="left|top" top="0" left="5" height="10" width="10" />
+-    <text name="online_text" value="Online" top="0" left="18" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" />
++    <text name="online_text" value="Online" top="0" left="18" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" text_color="AurexaText" />
+   </panel>
+-  <panel name="friend_layout" follows="left|top" layout="topleft" height="22" visible="false" left="174" top="204" width="220">
+-    <text name="friend_text" value="You are friends" text_color="ConversationFriendColor" top="0" left="5" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" />
++  <panel name="friend_layout" follows="left|top" layout="topleft" height="20" visible="false" left="214" top="222" width="260">
++    <text name="friend_text" value="You are friends" text_color="AurexaText" top="0" left="5" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" />
+   </panel>
+-  <panel name="display_name_panel" follows="left|top|right" layout="topleft" height="28" left="24" top="244" width="472">
+-    <line_editor name="display_name" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" font="SansSerifBigLarge" top="0" left="6" height="19" right="-86" follows="left|top|right" layout="topleft" />
+-    <icon tool_tip="Friend can see my online status" mouse_opaque="true" name="can_see_online" image_name="Profile_Perm_Online_Enabled" layout="topleft" follows="right|top" interactable="true" top="0" right="-61" height="24" width="24" left_pad="2" />
+-    <icon tool_tip="Friend can not see my online status" mouse_opaque="true" name="cant_see_online" image_name="Profile_Perm_Online_Disabled" layout="topleft" follows="right|top" interactable="true" top="0" right="-61" height="24" width="24" left_pad="2" />
+-    <icon tool_tip="Friend can see me on map" mouse_opaque="true" name="can_see_on_map" image_name="Profile_Perm_Find_Enabled" layout="topleft" follows="right|top" interactable="true" top="0" right="-30" height="24" width="24" left_pad="2" />
+-    <icon tool_tip="Friend can not see me on map" mouse_opaque="true" name="cant_see_on_map" image_name="Profile_Perm_Find_Disabled" layout="topleft" follows="right|top" interactable="true" top="0" right="-30" height="24" width="24" left_pad="2" />
+-    <icon tool_tip="Friend can edit my objects" mouse_opaque="true" name="can_edit_objects" image_name="Profile_Perm_Objects_Enabled" layout="topleft" follows="right|top" interactable="true" top="0" right="-1" height="24" width="24" left_pad="2" />
+-    <icon tool_tip="Friend can not edit my objects" mouse_opaque="true" name="cant_edit_objects" image_name="Profile_Perm_Objects_Disabled" layout="topleft" follows="right|top" interactable="true" top="0" right="-1" height="24" width="24" left_pad="2" />
++  <panel name="display_name_panel" follows="left|top|right" layout="topleft" height="36" left="32" top="288" width="516">
++    <line_editor name="display_name" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" font="SansSerifHuge" top="0" left="0" height="34" follows="left|top|right" layout="topleft" width="420" text_color="AurexaText" text_readonly_color="AurexaText" />
++    <icon tool_tip="Friend can see my online status" mouse_opaque="true" name="can_see_online" image_name="Profile_Perm_Online_Enabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-61" height="24" width="24" />
++    <icon tool_tip="Friend can not see my online status" mouse_opaque="true" name="cant_see_online" image_name="Profile_Perm_Online_Disabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-61" height="24" width="24" />
++    <icon tool_tip="Friend can see me on map" mouse_opaque="true" name="can_see_on_map" image_name="Profile_Perm_Find_Enabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-30" height="24" width="24" />
++    <icon tool_tip="Friend can not see me on map" mouse_opaque="true" name="cant_see_on_map" image_name="Profile_Perm_Find_Disabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-30" height="24" width="24" />
++    <icon tool_tip="Friend can edit my objects" mouse_opaque="true" name="can_edit_objects" image_name="Profile_Perm_Objects_Enabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-1" height="24" width="24" />
++    <icon tool_tip="Friend can not edit my objects" mouse_opaque="true" name="cant_edit_objects" image_name="Profile_Perm_Objects_Disabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-1" height="24" width="24" />
+   </panel>
+-  <line_editor name="user_name" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" top="276" left="28" height="20" follows="left|top|right" layout="topleft" width="464" text_color="AurexaMuted" />
+-  <layout_stack name="main_stack" top="308" left="24" right="-24" bottom="-102" follows="all" layout="topleft" orientation="vertical" animate="false" border_size="6">
+-    <layout_panel name="about_panel" follows="all" layout="topleft" height="142" auto_resize="true" user_resize="false" min_height="70">
+-      <text_editor name="sl_description_edit" trusted_content="false" always_show_icons="true" commit_on_focus_lost="false" enabled="false" top="0" left="2" right="-1" bottom="-1" follows="all" layout="topleft" bg_readonly_color="Transparent" border_visible="false" font="SansSerif" h_pad="10" max_length="65000" parse_urls="true" word_wrap="true" />
++  <line_editor name="user_name" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" top="330" left="32" height="22" follows="left|top|right" layout="topleft" width="516" text_color="AurexaMuted" text_readonly_color="AurexaMuted" />
++  <layout_stack name="main_stack" top="372" left="32" right="-32" bottom="-148" follows="all" layout="topleft" orientation="vertical" animate="false" border_size="12">
++    <layout_panel name="about_panel" follows="all" layout="topleft" height="128" auto_resize="true" user_resize="false" min_height="86">
++      <text name="aurexa_about_label" left="14" top="10" width="400" height="18" layout="topleft" font="SansSerifBold" text_color="AurexaMuted" follows="left|top|right">ABOUT</text>
++      <text_editor name="sl_description_edit" trusted_content="false" always_show_icons="true" commit_on_focus_lost="false" enabled="false" top="34" left="6" right="-6" bottom="-8" follows="all" layout="topleft" bg_readonly_color="Transparent" border_visible="false" font="SansSerif" h_pad="8" max_length="65000" parse_urls="true" word_wrap="true" text_color="AurexaText" text_readonly_color="AurexaText" bg_visible="false" />
+     </layout_panel>
+-    <layout_panel name="about_buttons_panel" follows="all" layout="topleft" height="32" auto_resize="false" user_resize="false">
+-      <button name="save_description_changes" label="Save" top="1" right="-105" height="20" width="80" enabled="false" follows="top|right" layout="topleft" />
+-      <button name="discard_description_changes" label="Discard" top="1" right="-1" height="20" width="100" enabled="false" follows="top|right" layout="topleft" />
++    <layout_panel name="about_buttons_panel" follows="all" layout="topleft" height="32" auto_resize="false" user_resize="false" visible="false">
++      <button name="save_description_changes" label="Save" top="0" height="30" width="84" enabled="false" follows="top|right" layout="topleft" right="-114" />
++      <button name="discard_description_changes" label="Discard" top="0" height="30" width="102" enabled="false" follows="top|right" layout="topleft" right="-12" />
+     </layout_panel>
+-    <layout_panel name="groups_panel" follows="all" layout="topleft" height="112" auto_resize="true" user_resize="false" min_height="68">
+-      <text name="group_label" value="Groups &amp; communities" top="1" left="2" right="-1" height="16" follows="left|top|right" layout="topleft" />
+-      <group_list name="group_list" top="18" left="2" right="-1" bottom="-1" follows="all" layout="topleft" border_visible="false" color="ScrollBgWriteableColor" for_agent="false" />
++    <layout_panel name="groups_panel" follows="all" layout="topleft" height="140" auto_resize="true" user_resize="false" min_height="134">
++      <text name="group_label" value="Groups &amp; communities" top="10" left="14" right="-1" height="20" follows="left|top|right" layout="topleft" font="SansSerifBold" text_color="AurexaText" />
++      <group_list name="group_list" top="38" left="8" right="-8" bottom="-8" follows="all" layout="topleft" border_visible="false" color="Transparent" for_agent="false" profile_cards="true" no_items_msg="No public groups to show." no_filtered_items_msg="No matching groups." opaque="false" />
+     </layout_panel>
+-    <layout_panel name="aurexa_details" height="180" min_height="180" auto_resize="false" user_resize="false" layout="topleft" visible="false">
+-      <layout_stack name="image_stack" top="0" left="0" right="-1" bottom="-1" follows="all" layout="topleft" orientation="vertical" animate="false" border_size="0">
++    <layout_panel name="aurexa_details" height="260" min_height="230" auto_resize="true" user_resize="false" layout="topleft" visible="false">
++      <layout_stack name="image_stack" top="40" left="14" right="-14" bottom="-12" follows="all" layout="topleft" orientation="vertical" animate="false" border_size="6">
+         <layout_panel name="basics_panel" follows="all" layout="topleft" height="40" auto_resize="false" user_resize="false">
+-          <line_editor name="sl_birth_date" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" height="18" follows="left|top|right" layout="topleft" left="4" top="0" width="450" />
+-          <line_editor name="user_age" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" height="18" follows="left|top|right" layout="topleft" left="4" top="20" width="450" />
++          <line_editor name="sl_birth_date" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" height="18" follows="left|top|right" layout="topleft" left="4" top="0" width="450" text_readonly_color="AurexaMuted" />
++          <line_editor name="user_age" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" height="18" follows="left|top|right" layout="topleft" left="4" top="20" width="450" text_readonly_color="AurexaMuted" />
+         </layout_panel>
+         <layout_panel name="partner_layout" follows="all" layout="topleft" height="30" auto_resize="false" user_resize="false" visible="true">
+-          <text type="string" name="partner_link" value="Partner: (loading...)" top="0" left="5" right="-1" height="28" follows="left|top|right" layout="topleft" translate="false" use_ellipses="true" word_wrap="true" visible="true" />
++          <text type="string" name="partner_link" value="Partner: (loading...)" top="0" left="5" right="-1" height="28" follows="left|top|right" layout="topleft" translate="false" use_ellipses="true" word_wrap="true" visible="true" text_color="AurexaText" />
+         </layout_panel>
+         <layout_panel name="badge_layout" follows="all" layout="topleft" height="40" auto_resize="false" user_resize="false" visible="false">
+           <icon name="badge_icon" image_name="Profile_Badge_Beta" layout="topleft" follows="left|top" top="10" left="5" height="18" width="18" />
+-          <text name="badge_text" value="Badge Tester" top="13" left_pad="3" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" />
++          <text name="badge_text" value="Badge Tester" top="13" left_pad="3" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" text_color="AurexaText" />
+         </layout_panel>
+         <layout_panel name="account_layout" follows="all" layout="topleft" height="33" auto_resize="false" user_resize="false">
+-          <text name="account_info" value="Account: (loading...)" top="0" left="5" right="-1" height="32" follows="left|top|right" layout="topleft" word_wrap="true" />
++          <text name="account_info" value="Account: (loading...)" top="0" left="5" right="-1" height="32" follows="left|top|right" layout="topleft" word_wrap="true" text_color="AurexaText" />
+         </layout_panel>
+         <layout_panel name="offline_layout" follows="all" layout="topleft" height="16" auto_resize="false" user_resize="false" visible="false">
+           <icon name="offline_icon" image_name="Profile_Friend_Offline" layout="topleft" follows="left|top" top="0" left="5" height="10" width="10" />
+-          <text name="offline_text" value="Offline" top="0" left="18" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" />
++          <text name="offline_text" value="Offline" top="0" left="18" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" text_color="AurexaText" />
+         </layout_panel>
+       </layout_stack>
++      <text name="aurexa_details_label" left="14" top="10" width="400" height="20" layout="topleft" font="SansSerifBold" text_color="AurexaText" follows="left|top|right">Profile details</text>
+     </layout_panel>
+   </layout_stack>
+-  <loading_indicator name="progress_indicator" left="236" top="320" height="24" width="24" follows="left|top" layout="topleft" visible="true" />
+-  <panel name="settings_panel" follows="left|right|bottom" layout="topleft" height="36" left="24" top="688" width="472">
+-    <combo_box name="show_in_search" tool_tip="Let people see you in search results" left="0" top="0" height="28" width="224" follows="left|top" layout="topleft" enabled="false">
+-      <combo_box.item name="Show" label="Show me in search" value="1" />
+-      <combo_box.item name="Hide" label="Don't show me in search" value="0" />
++  <loading_indicator name="progress_indicator" left="278" top="394" height="24" width="24" follows="left|top" layout="topleft" visible="true" />
++  <panel name="settings_panel" follows="left|right|bottom" layout="topleft" height="76" left="32" top="664" width="516">
++    <combo_box name="show_in_search" tool_tip="Let people see you in search results" left="262" top="8" height="28" width="240" follows="right|top" layout="topleft" enabled="false">
++      <combo_box.item name="Show" label="Shown in search" value="1" />
++      <combo_box.item name="Hide" label="Hidden from search" value="0" />
+     </combo_box>
+-    <combo_box name="hide_age" tool_tip="Let people see your SL age" left="236" top="0" height="28" width="236" follows="right|top" layout="topleft" enabled="false">
+-      <combo_box.item name="Show" label="Show birthdate + SL age" value="0" />
+-      <combo_box.item name="Hide" label="Show month + day only" value="1" />
++    <combo_box name="hide_age" tool_tip="Let people see your SL age" left="262" top="40" height="28" width="240" follows="right|top" layout="topleft" enabled="false">
++      <combo_box.item name="Show" label="Full birthdate &amp; age" value="0" />
++      <combo_box.item name="Hide" label="Month &amp; day only" value="1" />
+     </combo_box>
++    <text name="aurexa_search_label" left="14" top="12" width="220" height="22" layout="topleft" font="SansSerif" text_color="AurexaText" follows="left|top">Search visibility</text>
++    <text name="aurexa_age_label" left="14" top="44" width="220" height="22" layout="topleft" font="SansSerif" text_color="AurexaText" follows="left|top">Birthdate &amp; SL age</text>
+   </panel>
+-  <button name="aurexa_primary" left="24" top="736" width="226" height="32" label="Edit Profile" layout="topleft" follows="left|bottom" draw_focus_border="true" />
+-  <button name="aurexa_decorate" left="260" top="736" width="140" height="32" label="Decorate" layout="topleft" follows="left|bottom" draw_focus_border="true" />
+-  <button name="aurexa_toggle_details" left="410" top="736" width="86" height="32" label="Details" layout="topleft" follows="right|bottom" draw_focus_border="true" />
++  <button name="aurexa_primary" left="32" top="754" width="220" height="34" label="Edit Profile" layout="topleft" follows="left|bottom" draw_focus_border="true" />
++  <button name="aurexa_decorate" left="264" top="754" width="146" height="34" label="Decorate" layout="topleft" follows="left|bottom" draw_focus_border="true" />
++  <button name="aurexa_toggle_details" left="422" top="754" width="126" height="34" label="Details" layout="topleft" follows="right|bottom" draw_focus_border="true" />
+ </panel>
+\ No newline at end of file

@@ -1,0 +1,51 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_dock" title="Aelo / Docks and wheel" width="460" height="632" min_width="460" min_height="632" can_resize="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <text name="heading" left="24" top="44" width="412" height="26" font="SansSerifLarge" text_color="AurexaText" follows="left|top" font_shadow="none">Your tools, your layout.</text>
+  <text name="intro" left="24" top="80" width="412" height="36" word_wrap="true" text_color="AurexaMuted" follows="left|top" font_shadow="none">Use a radial wheel or floating edge docks with any theme. Choose tools to add and arrange buttons.</text>
+  <spinner name="dock_size" label="Dock / wheel button size" label_width="310" control_name="AurexaDockSize" decimal_digits="0" increment="2" min_val="32" max_val="72" left="24" top="314" width="412" height="24" text_enabled_color="AurexaText" follows="left|top" />
+  <panel name="orbit_sizes" left="24" top="216" width="412" height="241" layout="topleft" follows="left|top" visible="false" background_visible="false">
+    <spinner name="orbit_left_size" label="Left rail (px)" label_width="125" left="0" top="0" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />
+    <spinner name="orbit_right_size" label="Right rail (px)" label_width="125" left="212" top="0" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />
+    <spinner name="orbit_action_size" label="Action bar (px)" label_width="125" left="0" top="32" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />
+    <spinner name="orbit_compass_size" label="Compass (%)" label_width="125" left="212" top="32" width="195" height="24" decimal_digits="0" increment="5" min_val="75" max_val="150" text_enabled_color="AurexaText" follows="left|top" />
+    <spinner name="orbit_profile_size" label="Profile badge (%)" label_width="125" left="0" top="64" width="195" height="24" decimal_digits="0" increment="5" min_val="65" max_val="145" text_enabled_color="AurexaText" follows="left|top" />
+    <spinner name="orbit_balance_size" label="Balance (%)" label_width="125" left="212" top="64" width="195" height="24" decimal_digits="0" increment="5" min_val="75" max_val="145" text_enabled_color="AurexaText" follows="left|top" />
+    <spinner name="orbit_time_size" label="Time (%)" label_width="125" left="0" top="96" width="195" height="24" decimal_digits="0" increment="5" min_val="65" max_val="150" text_enabled_color="AurexaText" follows="left|top" />
+    <spinner name="orbit_performance_size" label="Performance (%)" label_width="125" left="212" top="96" width="195" height="24" decimal_digits="0" increment="5" min_val="75" max_val="150" text_enabled_color="AurexaText" follows="left|top" />
+    <spinner name="orbit_notifications_size" label="Notifications (%)" label_width="125" left="0" top="128" width="195" height="24" decimal_digits="0" increment="5" min_val="65" max_val="150" text_enabled_color="AurexaText" follows="left|top" />
+    <combo_box name="orbit_button" label="Choose a button" left="0" top="162" width="412" height="28" tool_tip="Choose a single button to resize independently of its dock" follows="left|top" />
+    <spinner name="orbit_button_size" label="Button size (px)" label_width="125" left="0" top="198" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />
+    <button name="orbit_button_reset" label="Use dock size" left="212" top="196" width="200" height="28" follows="left|top" />
+  </panel>
+  <check_box name="orbit_idle" label="Compact Orbit when idle" control_name="RPOrbitIdle" left="24" top="468" width="199" height="24" follows="left|top" visible="false" />
+  <check_box name="orbit_sounds" label="Play Orbit click sounds" control_name="RPOrbitSounds" left="236" top="468" width="200" height="24" follows="left|top" visible="false" />
+  <check_box name="dock_auto_hide" label="Automatically hide edge docks" control_name="AurexaDockAutoHide" left="24" top="378" width="412" height="24" follows="left|top">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <spinner name="dock_delay" label="Hide after (seconds)" label_width="310" control_name="AurexaDockHideDelay" decimal_digits="1" increment="0.1" min_val="0.2" max_val="3.0" left="24" top="410" width="412" height="24" text_enabled_color="AurexaText" follows="left|top" />
+  <check_box name="dock_magnify" label="Magnify edge-dock icons on hover" control_name="AurexaDockMagnify" left="24" top="442" width="412" height="24" follows="left|top">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <spinner name="dock_zoom" label="Maximum magnification" label_width="310" control_name="AurexaDockZoom" decimal_digits="2" increment="0.05" min_val="1.0" max_val="1.3" left="24" top="474" width="412" height="24" text_enabled_color="AurexaText" follows="left|top" />
+  <check_box name="reduce_motion" label="Reduce interface motion" control_name="AurexaReducedMotion" left="24" top="506" width="412" height="24" tool_tip="Turns off dock magnification and makes show/hide immediate." follows="left|top">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <button name="done" label="Done" left="326" top="584" width="110" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="workspace_layout" label="Reset current wheel / dock layout" left="24" top="542" width="412" height="32" tool_tip="Restore the current theme’s default dock arrangement. Other workspace layouts are kept." follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <combo_box name="icon_style" left="24" top="212" width="412" height="30" control_name="AurexaDockIconStyle" tool_tip="Choose solid colored tiles or translucent glass tiles" follows="left|top">
+    <item label="Colored icons" value="colored" />
+    <item label="Glass icons" value="glass" />
+  </combo_box>
+  <check_box name="match_hud" label="Match icons to my HUD color" control_name="AurexaDockMatchHUD" left="24" top="250" width="412" height="24" tool_tip="Uses the color chosen in Aelo Studio. Turn off for the original multicolor palette or neutral glass." follows="left|top">
+    <check_box.label_text text_color="AurexaText" />
+  </check_box>
+  <spinner name="interface_scale" label="Interface / button scale" label_width="310" control_name="UIScaleFactor" decimal_digits="2" increment="0.05" min_val="0.75" max_val="1.5" left="24" top="282" width="412" height="24" text_enabled_color="AurexaText" tool_tip="Scales the entire native interface, keeping buttons, text and panels aligned. 1.0 = 100%." follows="left|top" />
+  <spinner name="icon_scale" label="Icon artwork scale" label_width="310" control_name="AurexaDockIconScale" decimal_digits="2" increment="0.05" min_val="0.65" max_val="1.0" left="24" top="346" width="412" height="24" text_enabled_color="AurexaText" tool_tip="Changes icon artwork inside the dock buttons without shrinking their click targets." follows="left|top" />
+  <button name="reset_sizes" label="Reset sizes" left="24" top="584" width="190" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <combo_box name="toolbar_layout" left="24" top="128" width="412" height="30" control_name="AurexaToolbarLayout" follows="left|top">
+    <item label="Theme default (Life / Eclipse / Mecha = wheel)" value="theme" />
+    <item label="Radial tools wheel • every theme" value="radial" />
+    <item label="Edge docks • every theme" value="docks" />
+  </combo_box>
+  <button name="choose_tools" label="Choose and arrange tools…" left="24" top="170" width="412" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
+</floater>

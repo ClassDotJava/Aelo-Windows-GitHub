@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='utf-8'?>
+<panel name="aurexa_shop_account" width="500" height="500" layout="topleft">
+  <scroll_container name="shop_account_scroll" left="0" top="0" width="500" height="500" layout="topleft" follows="all" opaque="false">
+    <panel name="shop_account_content" left="0" top="0" width="482" height="1060" layout="topleft" background_visible="false">
+      <text name="intro" left="20" top="16" width="442" height="82" layout="topleft" word_wrap="true" text_color="AurexaText">Connect the shop to the avatar signed into this viewer. Tokens use Windows Credential Manager or macOS Keychain. Disconnect revokes the session.</text>
+      <button name="connect" left="20" top="112" width="442" height="32" layout="topleft" label="Connect shop account">
+        <button.commit_callback function="AurexaShop.Connect" />
+      </button>
+      <button name="create" left="20" top="158" width="442" height="32" layout="topleft" label="Create passwordless account">
+        <button.commit_callback function="AurexaShop.Create" />
+      </button>
+      <button name="disconnect" left="20" top="204" width="442" height="32" layout="topleft" label="Disconnect">
+        <button.commit_callback function="AurexaShop.Disconnect" />
+      </button>
+      <button name="switch" left="20" top="250" width="442" height="32" layout="topleft" label="Switch shop account">
+        <button.commit_callback function="AurexaShop.Switch" />
+      </button>
+      <check_box name="skip_small" left="20" top="312" width="442" height="30" layout="topleft" label="Skip upload warnings below my limit (off by default)" control_name="AurexaUploadSkipSmall" />
+      <spinner name="limit" left="20" top="356" width="442" height="30" layout="topleft" label="Warn unless total is below L$" label_width="260" min_val="0" max_val="100000" initial_value="0" decimal_digits="0" control_name="AurexaUploadNoAskUnder" />
+      <check_box name="auto_add" left="20" top="402" width="442" height="30" layout="topleft" label="Auto-add selected / placed items to transparency" control_name="AurexaTransparencyAutoAdd" />
+      <text name="advanced" left="20" top="464" width="442" height="108" layout="topleft" word_wrap="true" text_color="AurexaText">Dedicated service account only: leave these options off in normal customer viewers. The operator token belongs only on the separate always-online shop-avatar instance. It verifies incoming links and payments; it never pays out automatically.</text>
+      <check_box name="service_enable" left="20" top="590" width="442" height="30" layout="topleft" label="Enable dedicated service-avatar observer" control_name="AurexaShopServiceEnabled" />
+      <text name="service_uuid_label" left="20" top="638" width="442" height="24" layout="topleft" word_wrap="true" text_color="AurexaText">Dedicated service avatar UUID</text>
+      <line_editor name="service_avatar" left="20" top="672" width="442" height="30" layout="topleft" max_length_chars="36" control_name="AurexaShopServiceAvatar" />
+      <text name="service_token_label" left="20" top="722" width="442" height="24" layout="topleft" word_wrap="true" text_color="AurexaText">Separate operator token · saved only to the OS vault</text>
+      <line_editor name="service_token" left="20" top="756" width="442" height="30" layout="topleft" max_length_chars="256" is_password="true" />
+      <button name="save_service" left="20" top="802" width="442" height="34" layout="topleft" label="Save operator credential in OS vault">
+        <button.commit_callback function="AurexaShop.ServiceSave" />
+      </button>
+      <text name="service_help" left="20" top="856" width="442" height="108" layout="topleft" word_wrap="true" text_color="AurexaText">Sign in using the viewer’s normal Second Life login as the dedicated avatar. Configure the same UUID and operator token on the website backend. No customer needs this token. Existing upload credits remain available to the owner for reconciliation.</text>
+      <button name="service_status" left="20" top="988" width="442" height="32" layout="topleft" label="Check service status"><button.commit_callback function="AurexaShop.ServiceStatus" /></button>
+    </panel>
+  </scroll_container>
+</panel>

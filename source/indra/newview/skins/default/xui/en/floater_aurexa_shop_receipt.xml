@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_shop_receipt" title="Shop receipt · Verified payment" width="620" height="480" can_resize="false" layout="topleft">
+  <text name="receipt" left="24" top="42" width="572" height="294" layout="topleft" word_wrap="true" text_color="AurexaText">Loading your verified receipt…</text>
+  <text name="note" left="24" top="360" width="572" height="90" layout="topleft" word_wrap="true" text_color="AurexaText">This receipt covers the shop payment. Any grid asset-upload charge has a separate grid receipt. Creator payouts are recorded by the backend and settled by the owner.</text>
+</floater>

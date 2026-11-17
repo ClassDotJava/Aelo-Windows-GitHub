@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="panel_login">
+  <scroll_container name="login_scroll">
+    <panel name="login_canvas">
+      <panel name="login_card">
+        <combo_box name="username_combo" label="Użytkownik" tool_tip="Nazwa użytkownika wybrana przy rejestracji, np. bobsmith12 lub Steller Sunshine" />
+        <line_editor name="password_edit" label="Hasło" />
+        <button name="connect_btn" label="Zaloguj" />
+        <text name="forgot_password_text">Zapomniałem/am hasła</text>
+        <panel name="login_options">
+          <combo_box name="start_location_combo" label="Moje ulubione miejsca">
+            <combo_box.item name="MyLastLocation" label="Ostatnia lokalizacja" />
+            <combo_box.item name="MyHome" label="Moje miejsce startu" />
+          </combo_box>
+          <layout_stack name="login_stack">
+            <layout_panel name="grid_panel">
+              <combo_box name="server_combo" label="Wybierz siatkę" />
+            </layout_panel>
+          </layout_stack>
+        </panel>
+      </panel>
+    </panel>
+  </scroll_container>
+</panel>

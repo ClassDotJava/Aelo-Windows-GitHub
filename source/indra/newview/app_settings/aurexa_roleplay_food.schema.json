@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Aurexa RP food rules",
+  "type": "array",
+  "maxItems": 2000,
+  "items": {
+    "type": "object",
+    "required": [
+      "keyword",
+      "food",
+      "health",
+      "sanity",
+      "cooldown"
+    ],
+    "properties": {
+      "keyword": {
+        "type": "string",
+        "maxLength": 80
+      },
+      "item": {
+        "type": "string",
+        "maxLength": 36
+      },
+      "asset": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "original": {
+        "type": "string",
+        "maxLength": 255
+      },
+      "animation": {
+        "type": "string",
+        "maxLength": 36
+      },
+      "drink": {
+        "type": "boolean"
+      },
+      "food": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "health": {
+        "type": "number",
+        "minimum": -100,
+        "maximum": 100
+      },
+      "sanity": {
+        "type": "number",
+        "minimum": -100,
+        "maximum": 100
+      },
+      "cooldown": {
+        "type": "number",
+        "minimum": 15,
+        "maximum": 3600
+      },
+      "name": {
+        "type": "string",
+        "maxLength": 80
+      },
+      "category": {
+        "enum": [
+          "meals",
+          "snacks",
+          "drinks",
+          "desserts",
+          "alcohol",
+          "custom"
+        ]
+      },
+      "favorite": {
+        "type": "boolean"
+      },
+      "daily_cap": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30
+      },
+      "secondary": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "hygiene": {
+        "type": "number",
+        "minimum": -100,
+        "maximum": 100
+      },
+      "energy": {
+        "type": "number",
+        "minimum": -100,
+        "maximum": 100
+      },
+      "world_object": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "shared_food_nonce": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "servings": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30
+      },
+      "servings_left": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 30
+      },
+      "eat_seconds": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30
+      },
+      "attach_to": {
+        "enum": [
+          "hand",
+          "mouth",
+          "none"
+        ]
+      },
+      "world_click": {
+        "enum": [
+          "auto",
+          "eat",
+          "ctrl",
+          "touch"
+        ]
+      },
+      "disposal": {
+        "enum": [
+          "default",
+          "keep",
+          "trash",
+          "leave"
+        ]
+      },
+      "quick_eat": {
+        "type": "boolean"
+      }
+    },
+    "additionalProperties": false
+  }
+}

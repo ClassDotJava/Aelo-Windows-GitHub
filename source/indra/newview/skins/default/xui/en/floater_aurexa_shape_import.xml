@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aurexa_shape_import" title="Import shape XML" width="580" height="390" can_resize="false" save_rect="true" reuse_instance="true" layout="topleft">
+ <text name="heading" left="24" top="42" width="532" height="30" font="SansSerifLarge">Bring in your shape</text>
+ <text name="hint" left="24" top="84" width="532" height="56" word_wrap="true">Import a creator shape XML using native parameter IDs and values (linden_genepool / archetype). This creates a new inventory shape, leaving the shape you wear unchanged.</text>
+ <button name="choose" label="Choose XML file" left="24" top="154" width="190" height="32" />
+ <line_editor name="name" label="New shape name" left="24" top="202" width="532" height="30" max_length_bytes="63" />
+ <text name="status" left="24" top="248" width="532" height="64" word_wrap="true">Log in, then choose your XML file. Textures, skins and other wearables are not imported.</text>
+ <button name="create" label="Create new shape" left="24" top="332" width="250" height="32" enabled="false" />
+ <button name="wear" label="Wear new shape" left="290" top="332" width="266" height="32" enabled="false" />
+</floater>

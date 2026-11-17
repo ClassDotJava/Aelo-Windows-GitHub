@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="aelo_avatar_loading_preferences" width="612" height="526" layout="topleft">
+  <text name="avatar_loading_title" left="18" top="16" width="470" height="24" layout="topleft"
+        font="SansSerifBold" text_color="AurexaText" follows="left|top">Avatar loading</text>
+  <text name="avatar_loading_mode_label" left="18" top="55" width="170" height="20" layout="topleft"
+        text_color="AurexaText" follows="left|top">Loading effect</text>
+  <combo_box name="avatar_loading_effect" control_name="AeloAvatarLoadingEffect" left="190" top="51" width="218"
+             height="26" layout="topleft" follows="left|top" tool_tip="Choose the visual shown while avatars load.">
+    <item label="Materialize" value="0" />
+    <item label="Minimal" value="1" />
+    <item label="Classic cloud" value="2" />
+    <item label="Off" value="3" />
+  </combo_box>
+  <text name="avatar_loading_description" left="18" top="93" width="458" height="60" layout="topleft"
+        text_color="AurexaMuted" word_wrap="true" follows="left|top|right">
+    Materialize shows a silhouette as the avatar loads. Minimal shows the loading rings. Reduce Motion keeps the loading milestones and uses a simple reveal.
+  </text>
+  <check_box name="avatar_loading_snapshots" label="Include Materialize and Minimal in snapshots"
+             control_name="AeloAvatarLoadingInSnapshots" left="18" top="169" width="470" height="22"
+             layout="topleft" follows="left|top" />
+</panel>

@@ -1,0 +1,235 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_shop" title="Aelo / Shop" width="1080" height="940" min_width="650" min_height="460" can_resize="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
+  <check_box name="shop_low_power" left="504" top="34" width="130" height="22" layout="topleft" follows="left|top" label="Low power previews" control_name="AurexaShopLowPower" tool_tip="Animate the selected tile; keep other shop previews still. Equipped decorations keep their normal appearance." />
+  <scroll_container name="legacy_shop" left="0" top="64" width="1080" height="868" layout="topleft" follows="all" opaque="false" visible="false">
+    <panel name="legacy_content" left="0" top="0" width="1080" height="984" layout="topleft" background_visible="false">
+      <text name="heading" left="24" top="40" width="400" height="34" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font="SansSerifHuge">Make your profile yours.</text>
+      <text name="account" left="730" top="44" width="320" height="24" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Browse / Not connected</text>
+      <button name="featured" left="24" top="88" width="120" height="32" layout="topleft" follows="left|top" label="Featured" draw_focus_border="true" />
+      <button name="browse" left="154" top="88" width="120" height="32" layout="topleft" follows="left|top" label="Browse" draw_focus_border="true" />
+      <button name="owned" left="284" top="88" width="120" height="32" layout="topleft" follows="left|top" label="Owned" draw_focus_border="true" />
+      <button name="favorites" left="414" top="88" width="120" height="32" layout="topleft" follows="left|top" label="Favorites" draw_focus_border="true" />
+      <line_editor name="search" left="570" top="88" width="270" height="32" layout="topleft" follows="left|top" label="Search decorations" max_length="128" />
+      <combo_box name="sort" left="852" top="88" width="204" height="32" layout="topleft" follows="left|top">
+        <combo_box.item label="Featured" value="featured" />
+        <combo_box.item label="Name A-Z" value="name" />
+        <combo_box.item label="Price low-high" value="price" />
+      </combo_box>
+      <text name="collection_heading" left="24" top="136" width="500" height="26" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font="SansSerifLarge">Find your style</text>
+      <panel name="card_0" left="24" top="246" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
+        <button name="choose_0" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select to preview, buy, equip or favorite" draw_focus_border="true" />
+        <panel name="aurexa_art_preview_0" left="12" top="16" width="224" height="132" layout="topleft" background_visible="true" background_opaque="true" bg_alpha_color="0.10 0.09 0.14 1" bg_opaque_color="0.10 0.09 0.14 1" mouse_opaque="false">
+          <icon name="portrait_0" left="80" top="34" width="64" height="64" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_surface_0" left="64" top="0" width="96" height="132" layout="topleft" background_visible="true" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1" />
+          <icon name="art_0" left="0" top="28" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_0" left="64" top="0" width="96" height="132" layout="topleft" background_visible="false" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1">
+            <icon name="sample_avatar_0" left="10" top="12" width="28" height="28" layout="topleft" image_name="Generic_Person_Large" mouse_opaque="false" color="1 1 1 1" />
+            <text name="sample_name_0" left="10" top="48" width="82" height="18" layout="topleft" font="SansSerifSmall" text_color="0.96 0.94 0.98 1" mouse_opaque="false">Your profile</text>
+            <panel name="sample_line_0_0" left="10" top="74" width="74" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_0_1" left="10" top="88" width="64" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_0_2" left="10" top="102" width="54" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+          </panel>
+          <text name="preview_status_0" left="10" top="53" width="204" height="38" layout="topleft" text_color="0.96 0.94 0.98 1" font="SansSerifSmall" halign="center" word_wrap="true" mouse_opaque="false" visible="false" />
+        </panel>
+        <text name="name_0" left="12" top="154" width="224" height="30" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+        <text name="price_0" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+      </panel>
+      <panel name="card_1" left="284" top="246" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
+        <button name="choose_1" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select to preview, buy, equip or favorite" draw_focus_border="true" />
+        <panel name="aurexa_art_preview_1" left="12" top="16" width="224" height="132" layout="topleft" background_visible="true" background_opaque="true" bg_alpha_color="0.10 0.09 0.14 1" bg_opaque_color="0.10 0.09 0.14 1" mouse_opaque="false">
+          <icon name="portrait_1" left="80" top="34" width="64" height="64" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_surface_1" left="64" top="0" width="96" height="132" layout="topleft" background_visible="true" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1" />
+          <icon name="art_1" left="0" top="28" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_1" left="64" top="0" width="96" height="132" layout="topleft" background_visible="false" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1">
+            <icon name="sample_avatar_1" left="10" top="12" width="28" height="28" layout="topleft" image_name="Generic_Person_Large" mouse_opaque="false" color="1 1 1 1" />
+            <text name="sample_name_1" left="10" top="48" width="82" height="18" layout="topleft" font="SansSerifSmall" text_color="0.96 0.94 0.98 1" mouse_opaque="false">Your profile</text>
+            <panel name="sample_line_1_0" left="10" top="74" width="74" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_1_1" left="10" top="88" width="64" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_1_2" left="10" top="102" width="54" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+          </panel>
+          <text name="preview_status_1" left="10" top="53" width="204" height="38" layout="topleft" text_color="0.96 0.94 0.98 1" font="SansSerifSmall" halign="center" word_wrap="true" mouse_opaque="false" visible="false" />
+        </panel>
+        <text name="name_1" left="12" top="154" width="224" height="30" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+        <text name="price_1" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+      </panel>
+      <panel name="card_2" left="544" top="246" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
+        <button name="choose_2" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select to preview, buy, equip or favorite" draw_focus_border="true" />
+        <panel name="aurexa_art_preview_2" left="12" top="16" width="224" height="132" layout="topleft" background_visible="true" background_opaque="true" bg_alpha_color="0.10 0.09 0.14 1" bg_opaque_color="0.10 0.09 0.14 1" mouse_opaque="false">
+          <icon name="portrait_2" left="80" top="34" width="64" height="64" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_surface_2" left="64" top="0" width="96" height="132" layout="topleft" background_visible="true" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1" />
+          <icon name="art_2" left="0" top="28" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_2" left="64" top="0" width="96" height="132" layout="topleft" background_visible="false" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1">
+            <icon name="sample_avatar_2" left="10" top="12" width="28" height="28" layout="topleft" image_name="Generic_Person_Large" mouse_opaque="false" color="1 1 1 1" />
+            <text name="sample_name_2" left="10" top="48" width="82" height="18" layout="topleft" font="SansSerifSmall" text_color="0.96 0.94 0.98 1" mouse_opaque="false">Your profile</text>
+            <panel name="sample_line_2_0" left="10" top="74" width="74" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_2_1" left="10" top="88" width="64" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_2_2" left="10" top="102" width="54" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+          </panel>
+          <text name="preview_status_2" left="10" top="53" width="204" height="38" layout="topleft" text_color="0.96 0.94 0.98 1" font="SansSerifSmall" halign="center" word_wrap="true" mouse_opaque="false" visible="false" />
+        </panel>
+        <text name="name_2" left="12" top="154" width="224" height="30" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+        <text name="price_2" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+      </panel>
+      <panel name="card_3" left="804" top="246" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
+        <button name="choose_3" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select to preview, buy, equip or favorite" draw_focus_border="true" />
+        <panel name="aurexa_art_preview_3" left="12" top="16" width="224" height="132" layout="topleft" background_visible="true" background_opaque="true" bg_alpha_color="0.10 0.09 0.14 1" bg_opaque_color="0.10 0.09 0.14 1" mouse_opaque="false">
+          <icon name="portrait_3" left="80" top="34" width="64" height="64" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_surface_3" left="64" top="0" width="96" height="132" layout="topleft" background_visible="true" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1" />
+          <icon name="art_3" left="0" top="28" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_3" left="64" top="0" width="96" height="132" layout="topleft" background_visible="false" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1">
+            <icon name="sample_avatar_3" left="10" top="12" width="28" height="28" layout="topleft" image_name="Generic_Person_Large" mouse_opaque="false" color="1 1 1 1" />
+            <text name="sample_name_3" left="10" top="48" width="82" height="18" layout="topleft" font="SansSerifSmall" text_color="0.96 0.94 0.98 1" mouse_opaque="false">Your profile</text>
+            <panel name="sample_line_3_0" left="10" top="74" width="74" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_3_1" left="10" top="88" width="64" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_3_2" left="10" top="102" width="54" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+          </panel>
+          <text name="preview_status_3" left="10" top="53" width="204" height="38" layout="topleft" text_color="0.96 0.94 0.98 1" font="SansSerifSmall" halign="center" word_wrap="true" mouse_opaque="false" visible="false" />
+        </panel>
+        <text name="name_3" left="12" top="154" width="224" height="30" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+        <text name="price_3" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+      </panel>
+      <panel name="card_4" left="24" top="476" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
+        <button name="choose_4" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select to preview, buy, equip or favorite" draw_focus_border="true" />
+        <panel name="aurexa_art_preview_4" left="12" top="16" width="224" height="132" layout="topleft" background_visible="true" background_opaque="true" bg_alpha_color="0.10 0.09 0.14 1" bg_opaque_color="0.10 0.09 0.14 1" mouse_opaque="false">
+          <icon name="portrait_4" left="80" top="34" width="64" height="64" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_surface_4" left="64" top="0" width="96" height="132" layout="topleft" background_visible="true" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1" />
+          <icon name="art_4" left="0" top="28" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_4" left="64" top="0" width="96" height="132" layout="topleft" background_visible="false" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1">
+            <icon name="sample_avatar_4" left="10" top="12" width="28" height="28" layout="topleft" image_name="Generic_Person_Large" mouse_opaque="false" color="1 1 1 1" />
+            <text name="sample_name_4" left="10" top="48" width="82" height="18" layout="topleft" font="SansSerifSmall" text_color="0.96 0.94 0.98 1" mouse_opaque="false">Your profile</text>
+            <panel name="sample_line_4_0" left="10" top="74" width="74" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_4_1" left="10" top="88" width="64" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_4_2" left="10" top="102" width="54" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+          </panel>
+          <text name="preview_status_4" left="10" top="53" width="204" height="38" layout="topleft" text_color="0.96 0.94 0.98 1" font="SansSerifSmall" halign="center" word_wrap="true" mouse_opaque="false" visible="false" />
+        </panel>
+        <text name="name_4" left="12" top="154" width="224" height="30" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+        <text name="price_4" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+      </panel>
+      <panel name="card_5" left="284" top="476" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
+        <button name="choose_5" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select to preview, buy, equip or favorite" draw_focus_border="true" />
+        <panel name="aurexa_art_preview_5" left="12" top="16" width="224" height="132" layout="topleft" background_visible="true" background_opaque="true" bg_alpha_color="0.10 0.09 0.14 1" bg_opaque_color="0.10 0.09 0.14 1" mouse_opaque="false">
+          <icon name="portrait_5" left="80" top="34" width="64" height="64" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_surface_5" left="64" top="0" width="96" height="132" layout="topleft" background_visible="true" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1" />
+          <icon name="art_5" left="0" top="28" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_5" left="64" top="0" width="96" height="132" layout="topleft" background_visible="false" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1">
+            <icon name="sample_avatar_5" left="10" top="12" width="28" height="28" layout="topleft" image_name="Generic_Person_Large" mouse_opaque="false" color="1 1 1 1" />
+            <text name="sample_name_5" left="10" top="48" width="82" height="18" layout="topleft" font="SansSerifSmall" text_color="0.96 0.94 0.98 1" mouse_opaque="false">Your profile</text>
+            <panel name="sample_line_5_0" left="10" top="74" width="74" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_5_1" left="10" top="88" width="64" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_5_2" left="10" top="102" width="54" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+          </panel>
+          <text name="preview_status_5" left="10" top="53" width="204" height="38" layout="topleft" text_color="0.96 0.94 0.98 1" font="SansSerifSmall" halign="center" word_wrap="true" mouse_opaque="false" visible="false" />
+        </panel>
+        <text name="name_5" left="12" top="154" width="224" height="30" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+        <text name="price_5" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+      </panel>
+      <panel name="card_6" left="544" top="476" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
+        <button name="choose_6" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select to preview, buy, equip or favorite" draw_focus_border="true" />
+        <panel name="aurexa_art_preview_6" left="12" top="16" width="224" height="132" layout="topleft" background_visible="true" background_opaque="true" bg_alpha_color="0.10 0.09 0.14 1" bg_opaque_color="0.10 0.09 0.14 1" mouse_opaque="false">
+          <icon name="portrait_6" left="80" top="34" width="64" height="64" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_surface_6" left="64" top="0" width="96" height="132" layout="topleft" background_visible="true" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1" />
+          <icon name="art_6" left="0" top="28" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_6" left="64" top="0" width="96" height="132" layout="topleft" background_visible="false" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1">
+            <icon name="sample_avatar_6" left="10" top="12" width="28" height="28" layout="topleft" image_name="Generic_Person_Large" mouse_opaque="false" color="1 1 1 1" />
+            <text name="sample_name_6" left="10" top="48" width="82" height="18" layout="topleft" font="SansSerifSmall" text_color="0.96 0.94 0.98 1" mouse_opaque="false">Your profile</text>
+            <panel name="sample_line_6_0" left="10" top="74" width="74" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_6_1" left="10" top="88" width="64" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_6_2" left="10" top="102" width="54" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+          </panel>
+          <text name="preview_status_6" left="10" top="53" width="204" height="38" layout="topleft" text_color="0.96 0.94 0.98 1" font="SansSerifSmall" halign="center" word_wrap="true" mouse_opaque="false" visible="false" />
+        </panel>
+        <text name="name_6" left="12" top="154" width="224" height="30" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+        <text name="price_6" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+      </panel>
+      <panel name="card_7" left="804" top="476" width="248" height="218" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl" bg_opaque_color="AurexaControl">
+        <button name="choose_7" left="0" top="0" width="248" height="218" layout="topleft" label="" tool_tip="Select to preview, buy, equip or favorite" draw_focus_border="true" />
+        <panel name="aurexa_art_preview_7" left="12" top="16" width="224" height="132" layout="topleft" background_visible="true" background_opaque="true" bg_alpha_color="0.10 0.09 0.14 1" bg_opaque_color="0.10 0.09 0.14 1" mouse_opaque="false">
+          <icon name="portrait_7" left="80" top="34" width="64" height="64" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_surface_7" left="64" top="0" width="96" height="132" layout="topleft" background_visible="true" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1" />
+          <icon name="art_7" left="0" top="28" width="224" height="76" layout="topleft" mouse_opaque="false" image_name="Generic_Person_Large" color="1 1 1 1" />
+          <panel name="sample_7" left="64" top="0" width="96" height="132" layout="topleft" background_visible="false" bg_alpha_color="0.15 0.14 0.20 1" mouse_opaque="false" visible="false" bg_opaque_color="0.15 0.14 0.20 1">
+            <icon name="sample_avatar_7" left="10" top="12" width="28" height="28" layout="topleft" image_name="Generic_Person_Large" mouse_opaque="false" color="1 1 1 1" />
+            <text name="sample_name_7" left="10" top="48" width="82" height="18" layout="topleft" font="SansSerifSmall" text_color="0.96 0.94 0.98 1" mouse_opaque="false">Your profile</text>
+            <panel name="sample_line_7_0" left="10" top="74" width="74" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_7_1" left="10" top="88" width="64" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+            <panel name="sample_line_7_2" left="10" top="102" width="54" height="4" background_visible="true" bg_alpha_color="0.68 0.63 0.76 1" mouse_opaque="false" bg_opaque_color="0.68 0.63 0.76 1" />
+          </panel>
+          <text name="preview_status_7" left="10" top="53" width="204" height="38" layout="topleft" text_color="0.96 0.94 0.98 1" font="SansSerifSmall" halign="center" word_wrap="true" mouse_opaque="false" visible="false" />
+        </panel>
+        <text name="name_7" left="12" top="154" width="224" height="30" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+        <text name="price_7" left="12" top="186" width="224" height="22" layout="topleft" mouse_opaque="false" text_color="AurexaText" font="SansSerifSmall" word_wrap="true" />
+      </panel>
+      <text name="empty" left="24" top="334" width="1000" height="60" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font="SansSerifLarge">Loading decorations...</text>
+      <button name="previous" left="856" top="716" width="56" height="28" layout="topleft" follows="left|top" label="&lt;" draw_focus_border="true" />
+      <text name="page" left="920" top="720" width="70" height="24" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">1 / 1</text>
+      <button name="next" left="1000" top="716" width="56" height="28" layout="topleft" follows="left|top" label="&gt;" draw_focus_border="true" />
+      <text name="selection" left="24" top="714" width="550" height="25" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font="SansSerifLarge">Choose a decoration</text>
+      <text name="description" left="232" top="748" width="824" height="22" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" />
+      <button name="buy" left="24" top="776" width="166" height="32" layout="topleft" label="Buy" tool_tip="Confirm L$ payment to the matching nearby vendor" draw_focus_border="true" />
+      <button name="visit" left="540" top="166" width="166" height="32" layout="topleft" follows="left|top" label="Connect account" draw_focus_border="true" />
+      <button name="equip" left="200" top="776" width="120" height="32" layout="topleft" follows="left|top" label="Equip" draw_focus_border="true" />
+      <button name="favorite" left="330" top="776" width="120" height="32" layout="topleft" follows="left|top" label="Favorite" draw_focus_border="true" />
+      <button name="remove_banner" left="460" top="776" width="146" height="32" layout="topleft" follows="left|top" label="Remove banner" draw_focus_border="true" />
+      <button name="remove_border" left="616" top="776" width="146" height="32" layout="topleft" follows="left|top" label="Remove border" draw_focus_border="true" />
+      <button name="refresh" left="772" top="776" width="110" height="32" layout="topleft" follows="left|top" label="Refresh" draw_focus_border="true" />
+      <check_box name="reduce_motion" left="892" top="780" width="170" height="24" layout="topleft" follows="left|top" label="Reduce motion" control_name="AurexaReducedMotion" />
+      <text name="status" left="24" top="940" width="1032" height="32" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true">Loading shop...</text>
+      <combo_box name="collection" left="24" top="166" width="240" height="28" layout="topleft">
+        <combo_box.item label="All styles" value="all" />
+        <combo_box.item label="Gothic" value="gothic" />
+        <combo_box.item label="Anime inspired" value="anime" />
+        <combo_box.item label="Lofi" value="lofi" />
+        <combo_box.item label="Cute originals" value="cute" />
+      </combo_box>
+      <check_box name="show_decor" left="800" top="166" width="256" height="24" layout="topleft" label="Show profile decorations" control_name="AurexaProfileDecorations" />
+      <combo_box name="slot" left="280" top="166" width="245" height="28" layout="topleft">
+        <combo_box.item label="All decoration types" value="all" />
+        <combo_box.item label="Banners" value="banner" />
+        <combo_box.item label="Avatar borders" value="border" />
+        <combo_box.item label="Card backgrounds" value="card" />
+        <combo_box.item label="Full-card frames" value="frame" />
+        <combo_box.item label="Name tags" value="nametag" />
+        <combo_box.item label="Decoration bundles" value="bundle" />
+        <combo_box.item label="Chat appearance packs" value="chat" />
+        <combo_box.item label="Text effects" value="text_effect" />
+        <combo_box.item label="Themes" value="theme" />
+        <combo_box.item label="Name effects" value="font_effect" />
+        <combo_box.item label="Profile stickers" value="sticker" />
+      </combo_box>
+      <button name="remove_card" left="24" top="816" width="166" height="28" layout="topleft" label="Remove card effect" draw_focus_border="true" />
+      <button name="remove_frame" left="200" top="816" width="166" height="28" layout="topleft" label="Remove card frame" draw_focus_border="true" />
+      <button name="remove_nametag" left="376" top="816" width="166" height="28" layout="topleft" label="Remove name tag" draw_focus_border="true" />
+      <text name="slot_help" left="554" top="818" width="502" height="26" layout="topleft" text_color="AurexaText" word_wrap="true">Name tags use your profile photo and equipped avatar border.</text>
+      <check_box name="show_name_decor" left="552" top="136" width="220" height="24" layout="topleft" label="Decorated name tags" control_name="AurexaNameTagDecorations" />
+      <check_box name="show_name_portrait" left="790" top="136" width="266" height="24" layout="topleft" label="Profile picture beside name" control_name="AurexaNameTagPortrait" />
+      <button name="remove_font_effect" label="Remove name effect" left="24" top="852" width="208" height="28" layout="topleft" />
+      <button name="remove_chat" label="Remove chat pack" left="244" top="852" width="208" height="28" layout="topleft" />
+      <button name="remove_theme" label="Remove premium theme" left="464" top="852" width="208" height="28" layout="topleft" />
+      <button name="remove_text_effect" label="Remove text effect" left="684" top="852" width="208" height="28" layout="topleft" />
+      <line_editor name="gift_recipient" left="24" top="894" width="490" height="32" layout="topleft" label="Gift recipient: paste avatar UUID from profile" max_length="36" />
+      <button name="gift" left="530" top="894" width="180" height="32" layout="topleft" label="Gift owned item" tool_tip="Transfer your selected owned item to another avatar; no extra payment" />
+      <text name="gift_help" left="726" top="892" width="325" height="40" layout="topleft" word_wrap="true" text_color="AurexaText">Gifting transfers ownership. You can buy another copy afterward.</text>
+      <button name="preview_message" label="Preview message" left="24" top="748" width="196" height="26" layout="topleft" />
+      <text name="aurexa_pack_text_preview" left="248" top="750" width="540" height="24" layout="topleft" visible="false" font="SansSerif" text_color="AurexaText">Your message, your style. Hello, Aelo!</text>
+      <line_editor name="creator_filter" left="24" top="206" width="350" height="28" layout="topleft" label="Creator name or UUID" max_length_chars="100" />
+      <spinner name="minimum_price" left="390" top="206" width="220" height="28" layout="topleft" label="Min L$" label_width="80" min_val="0" max_val="100000" initial_value="0" decimal_digits="0" />
+      <spinner name="maximum_price" left="626" top="206" width="220" height="28" layout="topleft" label="Max L$" label_width="80" min_val="0" max_val="100000" initial_value="100000" decimal_digits="0" />
+      <button name="details" left="856" top="206" width="200" height="28" layout="topleft" label="Item details" />
+    </panel>
+  </scroll_container>
+  <panel name="shop_loading" left="0" top="64" width="1080" height="868" layout="topleft" follows="all" background_visible="true" background_opaque="true" bg_opaque_color="0.965 0.965 0.953 1">
+    <text name="shop_loading_text" left="24" top="45" width="1032" height="70" layout="topleft" follows="left|right|top" word_wrap="true" text_color="0.15 0.16 0.14 1" font="SansSerifLarge">Opening your shop…</text>
+  </panel>
+  <panel name="marketplace_page" left="0" top="64" width="1080" height="868" layout="topleft" follows="all" visible="false" background_visible="true" background_opaque="true" bg_opaque_color="1 1 1 1">
+    <web_browser name="marketplace_browser" left="0" top="0" width="1080" height="776" layout="topleft" follows="all" />
+    <text name="marketplace_status" left="18" top="786" width="1044" height="34" layout="topleft" follows="left|right|bottom" text_color="0.25 0.26 0.23 1" font="SansSerifSmall" word_wrap="true">Browse freely. Connect your avatar to equip or create.</text>
+    <button name="web_external" left="18" top="830" width="130" height="28" layout="topleft" follows="left|bottom" label="Open in browser" />
+    <button name="web_retry" left="156" top="830" width="130" height="28" layout="topleft" follows="left|bottom" label="Reload website" />
+    <button name="web_native" left="294" top="830" width="140" height="28" layout="topleft" follows="left|bottom" label="Native collection" />
+    <button name="web_connect" left="442" top="830" width="180" height="28" layout="topleft" follows="left|bottom" label="Connect / create account" />
+  </panel>
+  <button name="open_marketplace" left="350" top="32" width="146" height="26" follows="left|top" layout="topleft" label="Creator dashboard" visible="false" />
+  <button name="decorate_stickers" left="156" top="32" width="186" height="26" follows="left|top" label="Decorate profile · stickers" layout="topleft" />
+  <button name="receipts" left="18" top="32" width="130" height="26" follows="left|top" layout="topleft" label="Latest receipt" />
+</floater>

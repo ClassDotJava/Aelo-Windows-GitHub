@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_sounds" title="Aelo / Click sounds" width="480" height="576" can_resize="false" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <text name="heading" left="24" top="46" width="432" height="28" font="SansSerifLarge" text_color="White" follows="left|top" font_shadow="none">Make it sound like you.</text>
+  <text name="intro" left="24" top="87" width="432" height="52" word_wrap="true" text_color="AurexaMuted" follows="left|top" font_shadow="none">Theme clicks follow your current style. Choose a bundled or inventory sound to override it; Apply everywhere clears group overrides.</text>
+  <text name="event_label" left="24" top="151" width="432" height="18" text_color="White" follows="left|top" font_shadow="none">WHEN I CLICK</text>
+  <combo_box name="event" left="24" top="176" width="432" height="32" max_chars="128" tool_tip="Choose which controls should use this sound" follows="left|top" />
+  <text name="sound_label" left="24" top="224" width="432" height="18" text_color="White" follows="left|top" font_shadow="none">PLAY THIS SOUND</text>
+  <combo_box name="sound" left="24" top="249" width="432" height="32" max_chars="256" tool_tip="Default, silent, or an inventory sound asset" follows="left|top" />
+  <button name="refresh_sounds" label="Refresh list" left="24" top="296" width="126" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="preview_sound" label="Preview" left="162" top="296" width="126" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="apply_sound" label="Apply everywhere" left="300" top="296" width="156" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <text name="sound_status" left="24" top="390" width="432" height="40" word_wrap="true" text_color="White" follows="left|top" font_shadow="none" />
+  <check_box name="soft_clicks" label="Use classic soft pop when theme clicks are off" control_name="AurexaSoftClicks" left="24" top="480" width="432" height="24" follows="left|top" />
+  <button name="done" label="Done" left="346" top="532" width="110" height="30" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <check_box name="theme_clicks" label="Match default GUI clicks to my theme" control_name="AurexaThemeClicks" left="24" top="450" width="432" height="24" follows="left|top" />
+  <button name="use_theme_sounds" label="Use theme sounds everywhere" left="24" top="344" width="432" height="32" follows="left|top" tool_tip="Clear custom group overrides and follow your selected theme." label_shadow="false" draw_focus_border="true" />
+</floater>

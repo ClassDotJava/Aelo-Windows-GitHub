@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aurexa_pose" title="Aelo • Pose Studio" width="760" height="790" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+ <text name="intro" left="20" top="36" width="720" height="22" text_color="AurexaText" font="SansSerifBold">Ready - choose an avatar, then Start posing</text>
+ <text name="step_one" left="20" top="65" width="720" height="20" text_color="AurexaMuted">01 / CHOOSE YOUR AVATAR     Your movement locks while posing. Camera controls stay available.</text>
+ <combo_box name="target" left="20" top="92" width="300" height="30" tool_tip="Choose yourself or a nearby avatar. Edits are local: other people will not see this pose." />
+ <button name="refresh" label="Refresh" left="330" top="92" width="90" height="30" tool_tip="Update the nearby avatar list." />
+ <button name="start" label="Start posing" left="430" top="92" width="145" height="30" tool_tip="Capture the chosen avatar's pose and lock your movement. Starting again replaces the current unsaved pose." />
+ <button name="end" label="End posing / Unlock" left="585" top="92" width="155" height="30" tool_tip="Restore movement and animation. Closing this window does the same. Save first to keep your pose." />
+ <text name="step_two" left="20" top="139" width="720" height="20" text_color="AurexaMuted">02 / PICK A JOINT     Click a dot on the avatar or diagram, or choose a joint from the list.</text>
+ <combo_box name="group" left="20" top="166" width="155" height="28"><combo_box.item label="Body" value="Body"/><combo_box.item label="Hands / fingers" value="Hands"/><combo_box.item label="Face / eyes" value="Face"/><combo_box.item label="Wings" value="Wings"/><combo_box.item label="Tail" value="Tail"/><combo_box.item label="All joints" value="All"/></combo_box>
+ <line_editor name="search" left="185" top="166" width="245" height="28" label="Search: elbow, wrist, knee…" max_length_bytes="80" tool_tip="Search by friendly name or skeleton ID." />
+ <check_box name="handles" left="455" top="166" width="275" height="28" label="Show controls on avatar" initial_value="true" />
+ <panel name="preview" left="20" top="206" width="380" height="250" border="true" background_visible="false" tool_tip="Live joint diagram. Selection matches the avatar and the joint list." />
+ <scroll_list name="bones" left="416" top="206" width="324" height="250" draw_heading="true" commit_on_selection_change="true"><scroll_list.columns name="bone" label="Choose a joint" width="310"/></scroll_list>
+ <text name="selected" left="20" top="470" width="720" height="24" font="SansSerifBold" text_color="AurexaText">Select a joint</text>
+ <button name="rotate_mode" label="Rotate joint" left="20" top="503" width="150" height="30" tool_tip="Drag around a ring: X roll, Y pitch, Z yaw. These are local joint axes; their orientation varies between bones." />
+ <button name="move_mode" label="Move joint" left="180" top="503" width="150" height="30" tool_tip="Advanced: offset this joint from its captured location. Use small changes to avoid stretching the avatar." />
+ <check_box name="fine" label="Fine adjustment" left="350" top="503" width="175" height="30" tool_tip="One tenth drag speed. Step buttons use 0.5 degrees or 1 mm. Hold Shift while dragging for the same precision." />
+ <button name="undo" label="Undo" left="550" top="503" width="90" height="30" tool_tip="Undo the last drag, step, reset or loaded pose."/>
+ <button name="redo" label="Redo" left="650" top="503" width="90" height="30"/>
+ <text name="units" left="20" top="541" width="720" height="20" text_color="AurexaMuted">Rotation in degrees - drag a ring or use the +/- buttons</text>
+ <slider name="x" label="X / Roll" left="20" top="568" width="420" height="26" label_width="80" min_val="-180" max_val="180" increment="0.5" decimal_digits="3" show_text="true" can_edit_text="true" tool_tip="Rotate around the joint local X axis; the red ring." />
+ <button name="x_less" label="−" left="450" top="568" width="36" height="26" tool_tip="Decrease X: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
+ <button name="x_more" label="+" left="494" top="568" width="36" height="26" tool_tip="Increase X: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
+ <slider name="y" label="Y / Pitch" left="20" top="600" width="420" height="26" label_width="80" min_val="-180" max_val="180" increment="0.5" decimal_digits="3" show_text="true" can_edit_text="true" tool_tip="Rotate around the joint local Y axis; the green ring." />
+ <button name="y_less" label="−" left="450" top="600" width="36" height="26" tool_tip="Decrease Y: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
+ <button name="y_more" label="+" left="494" top="600" width="36" height="26" tool_tip="Increase Y: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
+ <slider name="z" label="Z / Yaw" left="20" top="632" width="420" height="26" label_width="80" min_val="-180" max_val="180" increment="0.5" decimal_digits="3" show_text="true" can_edit_text="true" tool_tip="Rotate around the joint local Z axis; the blue ring." />
+ <button name="z_less" label="−" left="450" top="632" width="36" height="26" tool_tip="Decrease Z: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
+ <button name="z_more" label="+" left="494" top="632" width="36" height="26" tool_tip="Increase Z: 5 degrees or 1 cm. Fine mode: 0.5 degrees or 1 mm."/>
+ <button name="reset_bone" label="Reset this joint" left="550" top="568" width="190" height="26" tool_tip="Restore the selected joint to the pose captured when you started."/>
+ <button name="mirror" label="Copy to other side" left="550" top="600" width="190" height="26" tool_tip="Mirror a left/right joint to its partner. Custom asymmetric rigs may need adjustments."/>
+ <button name="reset_all" label="Reset whole pose" left="550" top="632" width="190" height="26" tool_tip="Restore all joints to the captured pose. Undo is available."/>
+ <text name="step_three" left="20" top="670" width="720" height="20" text_color="AurexaMuted">03 / KEEP YOUR POSE     Saved on this computer. Import / export to share an Aelo pose file.</text>
+ <combo_box name="saved" left="20" top="696" width="245" height="26" tool_tip="Your saved poses."/>
+ <button name="load" label="Load" left="275" top="696" width="70" height="26"/>
+ <button name="delete" label="Remove" left="355" top="696" width="75" height="26" tool_tip="Remove the selected saved pose from your local library."/>
+ <line_editor name="pose_name" left="450" top="696" width="190" height="26" label="Name this pose…" max_length_bytes="80" />
+ <button name="save" label="Save new" left="650" top="696" width="90" height="26"/>
+ <button name="import" label="Import…" left="20" top="732" width="100" height="26"/>
+ <button name="export" label="Export…" left="130" top="732" width="100" height="26"/>
+ <text name="status" left="250" top="732" width="490" height="44" text_color="AurexaMuted" word_wrap="true">Choose an avatar and start posing. Edits are local only.</text>
+</floater>

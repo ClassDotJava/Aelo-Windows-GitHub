@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<panel name="group_list_item" top="0" left="0" height="44" width="320" follows="top|right|left" layout="topleft">
+  <icon name="hovered_icon" top="1" left="0" height="42" width="320" follows="top|right|left" layout="topleft" image_name="ListItem_Over" visible="false" />
+  <icon name="selected_icon" top="1" left="0" height="42" width="320" follows="top|right|left" layout="topleft" image_name="ListItem_Select" visible="false" />
+  <group_icon name="group_icon" top="7" left="8" height="30" width="30" image_name="Generic_Group" mouse_opaque="true" use_draw_context_alpha="false" />
+  <text name="group_name" value="Unknown" top="12" right="-104" height="22" follows="left|right" layout="topleft" parse_urls="false" text_color="AurexaText" use_ellipses="true" left="50" font="SansSerif" />
+  <button name="notices_btn" tool_tip="Group Notices" right="-80" height="20" width="20" follows="right" image_pressed="Group_Notices" image_unselected="Group_Notices" tab_stop="false" visible="false" top="12" />
+  <button name="visibility_hide_btn" tool_tip="Hide group on my profile" right="-53" height="20" width="20" follows="right" image_pressed="Profile_Group_Visibility_Off_Pressed" image_unselected="Profile_Group_Visibility_Off" tab_stop="false" visible="false" top="12" />
+  <button name="visibility_show_btn" tool_tip="Show group on my profile" height="20" width="20" follows="right" image_pressed="Profile_Group_Visibility_On_Pressed" image_unselected="Profile_Group_Visibility_On" tab_stop="false" visible="false" top="12" right="-53" />
+  <button name="info_btn" tool_tip="More info" right="-30" height="16" width="16" follows="right" image_pressed="Info_Press" image_unselected="Info_Over" tab_stop="false" top="12" />
+  <button name="profile_btn" tool_tip="View profile" right="-3" height="20" width="20" follows="right" layout="topleft" image_overlay="Web_Profile_Off" tab_stop="false" top="12" />
+</panel>

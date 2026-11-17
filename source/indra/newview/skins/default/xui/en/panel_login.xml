@@ -1,0 +1,73 @@
+<?xml version='1.0' encoding='utf-8'?>
+<panel follows="all" height="768" layout="topleft" name="panel_login" focus_root="true" background_visible="false" width="1024">
+  <panel.string name="forgot_password_url">
+    http://secondlife.com/account/request.php
+  </panel.string>
+  <panel.string name="sign_up_url">
+    https://join.secondlife.com/
+  </panel.string>
+  <scroll_container name="login_scroll" left="0" top="0" width="1024" height="768" follows="all" opaque="false" border_visible="false" ignore_arrow_keys="true" size="12">
+    <panel name="login_canvas" left="0" top="0" width="1008" height="768" background_visible="false" follows="left|top">
+      <panel name="login_card" left="224" top="94" width="560" height="580" background_visible="false" follows="left|top">
+        <icon name="login_card_surface" image_name="LoginCard" left="0" top="0" width="560" height="580" follows="all" />
+        <icon name="login_person" image_name="AurexaLoginLogo" left="232" top="8" width="96" height="96" follows="left|top" layout="topleft" />
+        <text name="login_heading" left="40" top="112" width="480" height="40" font="SansSerif" halign="center" text_color="0.94 0.96 1 1" font_shadow="none" font.size="LoginHeading" follows="left|top" layout="topleft">Welcome to Aelo</text>
+        <icon name="username_combo_surface" image_name="LoginField" left="48" top="184" width="464" height="58" follows="left|top" />
+        <combo_box left="48" allow_text_entry="true" follows="left|top" layout="topleft" height="58" label="Username" combo_editor.font="SansSerif" max_chars="128" combo_editor.commit_on_focus_lost="false" combo_editor.prevalidator="ascii" tool_tip="The username you chose when you registered, like bobsmith12 or Steller Sunshine" name="username_combo" width="464" top="184" combo_editor.font.size="LoginField">
+          <combo_box.combo_button image_overlay="LoginArrow" image_overlay_right_delta="10" image_unselected="LoginComboClear" hover_glow_amount="0" image_selected="LoginComboClear" image_disabled="LoginComboClear" image_overlay_color="White" image_overlay_selected_color="White" image_pressed="LoginComboClear" image_pressed_selected="LoginComboClear" image_hover_unselected="LoginComboClear" image_hover_selected="LoginComboClear" image_disabled_selected="LoginComboClear" />
+          <combo_box.combo_editor background_image="LoginFieldClear" background_image_disabled="LoginFieldClear" background_image_focused="LoginFieldFocus" draw_focus_border="true" text_pad_left="20" bg_image_always_focused="false" text_color="0.94 0.96 1 1" text_tentative_color="0.66 0.72 0.82 1" text_readonly_color="0.66 0.72 0.82 1" cursor_color="0.94 0.96 1 1" />
+        </combo_box>
+        <line_editor follows="left|top" height="58" max_length_chars="16" text_pad_left="20" name="password_edit" label="Password" bg_image_always_focused="false" font="SansSerif" is_password="true" select_on_focus="true" draw_focus_border="true" commit_on_focus_lost="false" width="464" layout="topleft" left="48" top="276" background_image="LoginField" background_image_focused="LoginFieldFocus" background_image_disabled="LoginField" text_color="0.94 0.96 1 1" text_tentative_color="0.66 0.72 0.82 1" text_readonly_color="0.66 0.72 0.82 1" cursor_color="0.94 0.96 1 1" font.size="LoginField" />
+        <check_box follows="left|top" font="SansSerifSmall" label_text.text_color="White" layout="topleft" height="28" label="Remember username" word_wrap="none" check_button.bottom="3" name="remember_name" tool_tip="Already remembered user can be forgotten from Me &gt; Preferences &gt; Advanced &gt; Remembered Usernames." width="224" left="48" top="342">
+          <check_box.label_text left="20" />
+          <check_box.check_button image_selected="Checkbox_Slim_On" image_unselected="Checkbox_Slim_Off" image_pressed="Checkbox_Slim_Off" image_pressed_selected="Checkbox_Slim_Off" />
+        </check_box>
+        <check_box control_name="RememberPassword" follows="left|top" font="SansSerifSmall" label_text.text_color="White" height="28" label="Remember password" word_wrap="none" check_button.bottom="3" name="remember_password" width="224" layout="topleft" left="288" top="342">
+          <check_box.label_text left="20" />
+          <check_box.check_button image_selected="Checkbox_Slim_On" image_unselected="Checkbox_Slim_Off" image_pressed="Checkbox_Slim_Off" image_pressed_selected="Checkbox_Slim_Off" />
+        </check_box>
+        <button follows="left|top" image_unselected="LoginAction" image_pressed="LoginActionPressed" image_hover_unselected="LoginActionHover" label="Sign in" label_color="White" label_color_disabled="0.72 0.73 0.80 1" font="SansSerifLarge" font.style="BOLD" name="connect_btn" draw_focus_border="true" hover_hand_cursor="true" enabled="true" width="464" height="62" left="48" top="391" pad_bottom="1" layout="topleft" image_disabled="LoginAction" image_color="White" selected_image_color="White" image_color_disabled="White" label_color_selected="White" label_shadow="false" scale_image="true" hover_glow_amount="0.08" image_selected="LoginAction" image_pressed_selected="LoginActionPressed" image_hover_selected="LoginActionHover" image_disabled_selected="LoginAction" />
+        <text follows="left|top" font="SansSerifSmall" text_color="White" height="24" name="forgot_password_text" left="32" width="496" halign="center" layout="topleft" top="474">Forgot your password?</text>
+        <button follows="left|top" image_unselected="LoginClear" image_pressed="LoginLinkHover" image_hover_unselected="LoginLinkHover" label="Create an account" label_color="White" label_color_disabled="Black" font="SansSerifSmall" font.style="BOLD" name="sign_btn" draw_focus_border="true" hover_hand_cursor="true" width="260" height="26" left="150" pad_bottom="1" layout="topleft" top="509" image_color="White" selected_image_color="White" image_color_disabled="White" label_color_selected="White" label_shadow="false" scale_image="true" hover_glow_amount="0.08" image_selected="LoginLinkHover" image_pressed_selected="LoginLinkHover" image_hover_selected="LoginLinkHover" image_disabled="LoginClear" image_disabled_selected="LoginClear" />
+        <button name="login_options_btn" left="40" top="545" width="220" height="26" label="Location &amp; grid options" font="SansSerifSmall" image_unselected="LoginClear" image_selected="LoginLinkHover" image_hover_unselected="LoginLinkHover" image_pressed="LoginLinkHover" image_color="White" selected_image_color="White" image_color_disabled="White" label_color="White" label_color_selected="White" label_shadow="false" scale_image="true" hover_glow_amount="0.08" draw_focus_border="true" is_toggle="true" tool_tip="Choose a starting location and view available grid settings" image_pressed_selected="LoginLinkHover" image_hover_selected="LoginLinkHover" image_disabled="LoginClear" image_disabled_selected="LoginClear" />
+        <button name="login_news_btn" left="300" top="545" width="220" height="26" label="Grid news" font="SansSerifSmall" image_unselected="LoginClear" image_selected="LoginLinkHover" image_hover_unselected="LoginLinkHover" image_pressed="LoginLinkHover" image_color="White" selected_image_color="White" image_color_disabled="White" label_color="White" label_color_selected="White" label_shadow="false" scale_image="true" hover_glow_amount="0.08" draw_focus_border="true" image_pressed_selected="LoginLinkHover" image_hover_selected="LoginLinkHover" image_disabled="LoginClear" image_disabled_selected="LoginClear" />
+        <panel name="login_options" left="40" top="587" width="480" height="156" visible="false" background_visible="false" follows="left|top">
+          <text follows="left|top" font="SansSerif" text_color="White" height="18" name="location_text" width="464" valign="center" layout="topleft" left="8" top="0">
+           Start here
+          </text>
+          <icon name="start_location_combo_surface" image_name="LoginField" left="8" top="25" width="464" height="40" follows="left|top" />
+          <combo_box allow_text_entry="true" control_name="NextLoginLocation" follows="left|top" label="My favorite places" height="40" max_chars="128" combo_editor.font="SansSerifLarge" name="start_location_combo" width="464" combo_button.scale_image="true" layout="topleft" left="8" top="25">
+            <combo_box.combo_button image_overlay="LoginArrow" hover_glow_amount="0" image_overlay_right_delta="10" image_unselected="LoginComboClear" image_selected="LoginComboClear" image_disabled="LoginComboClear" image_overlay_color="White" image_overlay_selected_color="White" image_pressed="LoginComboClear" image_pressed_selected="LoginComboClear" image_hover_unselected="LoginComboClear" image_hover_selected="LoginComboClear" image_disabled_selected="LoginComboClear" />
+            <combo_box.combo_editor background_image="LoginFieldClear" background_image_disabled="LoginFieldClear" background_image_focused="LoginFieldFocus" draw_focus_border="true" text_pad_left="20" bg_image_always_focused="false" text_color="0.94 0.96 1 1" text_tentative_color="0.66 0.72 0.82 1" text_readonly_color="0.66 0.72 0.82 1" cursor_color="0.94 0.96 1 1" />
+            <combo_box.item label="My last location" name="MyLastLocation" value="last" />
+            <combo_box.item label="My home" name="MyHome" value="home" />
+          </combo_box>
+          <layout_stack name="login_stack" left="0" top="75" width="480" height="74" orientation="vertical" border_size="0" animate="false" follows="left|top">
+            <layout_panel name="grid_panel" left="0" top="0" width="480" height="74" min_height="0" auto_resize="false" user_resize="false" background_visible="false" layout="topleft" follows="left|top">
+              <text follows="left|top" font="SansSerif" text_color="white" height="18" name="grid_text" top="0" left="8" width="464" valign="center" layout="topleft">
+               Grid
+              </text>
+              <combo_box allow_text_entry="false" font="SansSerifTiny" follows="left|top" height="40" left="8" max_chars="128" label="Select grid" layout="topleft" name="server_combo" width="464" top="25">
+                <combo_box.drop_down_button pad_bottom="1" pad_left="10" font="SansSerifLarge" label_color="0.94 0.96 1 1" label_color_selected="0.94 0.96 1 1" draw_focus_border="true" image_overlay="LoginArrow" image_overlay_right_delta="10" image_unselected="LoginField" image_selected="LoginField" image_pressed="LoginField" image_pressed_selected="LoginField" image_color="White" selected_image_color="White" image_color_disabled="White" label_shadow="false" scale_image="true" hover_glow_amount="0.08" image_disabled="LoginField" image_overlay_color="White" image_overlay_selected_color="White" image_disabled_selected="LoginField" image_hover_unselected="LoginField" image_hover_selected="LoginField" />
+              </combo_box>
+            </layout_panel>
+          </layout_stack>
+        </panel>
+        <text name="login_subtitle" left="48" top="153" width="464" height="20" font="SansSerifSmall" halign="center" text_color="0.66 0.72 0.82 1" font_shadow="none" follows="left|top" layout="topleft">Your world. A new perspective.</text>
+        <panel name="login_preferences" left="40" top="580" width="480" height="92" layout="topleft" background_visible="false" follows="left|top">
+          <button name="login_background" label="Background…" left="0" width="190" height="28" follows="left|top" layout="topleft" image_unselected="LoginAction" image_hover_unselected="LoginActionHover" image_pressed="LoginActionPressed" label_color="White" tool_tip="Choose your own login background" top="4" />
+          <check_box name="login_motion" layout="topleft" control_name="AurexaLoginAnimate" label="Animate background" left="204" width="276" height="24" follows="left|top" label_text.left="20" label_text.text_color="0.75 0.80 0.89 1" tool_tip="Looping ambient light. Reduced motion also pauses this animation." top="6" />
+          <check_box name="login_music" label="Login music" control_name="AurexaLoginMusic" left="0" width="150" height="24" follows="left|top" layout="topleft" top="48">
+            <check_box.label_text left="20" text_color="White" />
+          </check_box>
+          <slider name="login_music_volume" label="Volume" control_name="AurexaLoginMusicVolume" left="160" width="320" height="24" follows="left|top" layout="topleft" min_val="0" max_val="1" increment="0.01" show_text="false" label_width="50" text_color="White" tool_tip="Login music volume. Master and music mute also apply." top="48" />
+        </panel>
+      </panel>
+    </panel>
+  </scroll_container>
+  <panel name="login_news" left="32" top="32" width="960" height="704" follows="all" visible="false" background_visible="false">
+    <icon name="news_surface" left="0" top="0" width="960" height="704" follows="all" image_name="LoginCard" />
+    <button name="login_news_close" left="16" top="12" width="160" height="34" label="Back to login" image_unselected="LoginAction" image_hover_unselected="LoginActionHover" image_pressed="LoginActionPressed" image_color="White" selected_image_color="White" image_color_disabled="White" label_color="White" label_color_selected="White" label_shadow="false" scale_image="true" hover_glow_amount="0.08" draw_focus_border="true" image_selected="LoginAction" image_pressed_selected="LoginActionPressed" image_hover_selected="LoginActionHover" image_disabled_selected="LoginAction" />
+    <web_browser name="login_html" left="16" top="58" width="928" height="630" follows="all" tab_stop="false" trusted_content="true" border_visible="false" start_url="" />
+  </panel>
+</panel>

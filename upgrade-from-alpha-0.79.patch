@@ -1,0 +1,840 @@
+diff --git a/indra/llui/llaurexaglass.h b/indra/llui/llaurexaglass.h
+--- a/indra/llui/llaurexaglass.h
++++ b/indra/llui/llaurexaglass.h
+@@ -11,7 +11,8 @@
+ {
+ inline std::string premiumStyle(){
+  static LLUICachedControl<std::string> value("AurexaActivePremiumTheme", "");const std::string key=value;
+- for(const auto* name:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse"})if(key==name)return key;return "";
++ for(const auto* name:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse"}) { if(key==name)return key; }
++ return "";
+ }
+ inline bool dashboard()
+ {
+@@ -62,7 +63,8 @@
+         }
+         return LLUI::getUIImage("AurexaPremium_"+style+"_"+suffix);
+     }
+-    return LLUI::getUIImage(std::string("Aelo") +
++    // Resource IDs are stable across the Aelo rebrand; only display labels change.
++    return LLUI::getUIImage(std::string("Aurexa") +
+         (style == "kitty" ? "Kitty" : style == "y2k" ? "Y2K" : style == "kuromi" ? "Kuromi" : style == "chrome_hearts" ? "ChromeHearts" : style == "sims" ? "Sims" : style == "macos" ? "MacOS" : style == "lofi" ? "Lofi" : style == "windows11" ? "Windows11" : style == "pupcore" ? "Pupcore" : style == "cutecore" ? "Cutecore" : whiteMatte() ? "WhiteMatte" : modern() ? "Modern" : "Dashboard") + part);
+ }
+ // One complete presentation key: also distinguishes the non-decorative themes.
+@@ -154,7 +156,7 @@
+ }
+ inline bool buttonSurface(const std::string& name)
+ {
+-    return ((loginStyle() && (name.find("LoginAction") == 0 || name.find("LoginField") == 0)) || name.find("Aelo") == 0 || name.find("PushButton") == 0 ||
++    return ((loginStyle() && (name.find("LoginAction") == 0 || name.find("LoginField") == 0)) || name.find("Aurexa") == 0 || name.find("PushButton") == 0 ||
+             name.find("TabTop") == 0 || name.find("TabBottom") == 0 || name.find("TabLeft") == 0 || name.find("Toolbar_") == 0 || name.find("Combo") == 0) && name != "AurexaTransparent" && name.find("AurexaThemeCard_") != 0 &&
+            name.find("Outline") == std::string::npos && name.find("SlotSelected") == std::string::npos && name.find("SlotHover") == std::string::npos;
+ }
+diff --git a/indra/newview/CMakeLists.txt b/indra/newview/CMakeLists.txt
+--- a/indra/newview/CMakeLists.txt
++++ b/indra/newview/CMakeLists.txt
+@@ -265,6 +265,8 @@
+     llaurexaaudio.cpp
+     llaurexahelp.cpp
+     llaurexaalpha.cpp
++    llaeloflycam.cpp
++    llaelonowplaying.cpp
+     llaurexashop.cpp
+     llaurexatheme.cpp
+     llaurexaao.cpp
+@@ -2155,6 +2157,10 @@
+ # dumped into the target binary and runtime lookup will find the most
+ # modern version.
+ 
++if (WINDOWS)
++    target_link_libraries(${VIEWER_BINARY_NAME} windowsapp)
++endif()
++
+ target_link_libraries(${VIEWER_BINARY_NAME}
+         llaudio
+         llcharacter
+diff --git a/indra/newview/app_settings/commands.xml b/indra/newview/app_settings/commands.xml
+--- a/indra/newview/app_settings/commands.xml
++++ b/indra/newview/app_settings/commands.xml
+@@ -47,4 +47,6 @@
+   <command name="aurexa_login_background" available_in_toybox="true" icon="Command_Preferences_Icon" label_ref="Command_Aurexa_login_background_Label" tooltip_ref="Command_Aurexa_login_background_Tooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aurexa_login_background" is_running_function="Floater.IsOpen" is_running_parameters="aurexa_login_background" />
+   <command name="aurexa_shop" available_in_toybox="true" icon="Command_Avatar_Icon" label_ref="AurexaShopLabel" tooltip_ref="AurexaShopTooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aurexa_shop" is_running_function="Floater.IsOpen" is_running_parameters="aurexa_shop" />
+   <command name="aurexa_packer" available_in_toybox="true" icon="Command_Build_Icon" label_ref="AurexaPackerLabel" tooltip_ref="AurexaPackerTooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aurexa_packer" is_running_function="Floater.IsOpen" is_running_parameters="aurexa_packer" />
++  <command name="aelo_flycam" available_in_toybox="true" icon="Command_View_Icon" label_ref="Command_aelo_flycam_Label" tooltip_ref="Command_aelo_flycam_Tooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aelo_flycam" is_running_function="Floater.IsOpen" is_running_parameters="aelo_flycam" />
++  <command name="aelo_now_playing" available_in_toybox="true" icon="Command_Speak_Icon" label_ref="Command_aelo_now_playing_Label" tooltip_ref="Command_aelo_now_playing_Tooltip" execute_function="Floater.ToggleOrBringToFront" execute_parameters="aelo_now_playing" is_running_function="Floater.IsOpen" is_running_parameters="aelo_now_playing" />
+ </commands>
+\ No newline at end of file
+diff --git a/indra/newview/app_settings/settings.xml b/indra/newview/app_settings/settings.xml
+--- a/indra/newview/app_settings/settings.xml
++++ b/indra/newview/app_settings/settings.xml
+@@ -17569,5 +17569,8 @@
+ <key>AurexaDecoratorSnap</key><map><key>Comment</key><string>Optional Aelo everyday tool</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+ <key>AurexaDecoratorSpacing</key><map><key>Comment</key><string>Aelo tool preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.25</real></map>
+ <key>AurexaEventLeadMinutes</key><map><key>Comment</key><string>Aelo tool preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>S32</string><key>Value</key><integer>15</integer></map>
++<key>AeloFlycamSpeed</key><map><key>Comment</key><string>Local flycam movement in meters per second.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>3.0</real></map>
++<key>AeloFlycamSmooth</key><map><key>Comment</key><string>Flycam velocity smoothing in seconds.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.18</real></map>
++<key>AeloSpotifyNowPlaying</key><map><key>Comment</key><string>Opt-in local Spotify desktop metadata display. No broadcasting.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+ </map>
+ </llsd>
+\ No newline at end of file
+diff --git a/indra/newview/llaeloflycam.cpp b/indra/newview/llaeloflycam.cpp
+new file mode 100644
+--- /dev/null
++++ b/indra/newview/llaeloflycam.cpp
+@@ -0,0 +1,115 @@
++/** Aelo local keyboard/mouse flycam. SPDX-License-Identifier: LGPL-2.1-only */
++#include "llviewerprecompiledheaders.h"
++#include "llaeloflycam.h"
++#include "llaeloflycampolicy.h"
++#include "llagent.h"
++#include "llagentcamera.h"
++#include "llviewercontrol.h"
++#include "llviewercamera.h"
++#include "llviewerjoystick.h"
++#include "llviewerwindow.h"
++#include "llviewerregion.h"
++#include "llwindow.h"
++#include "v3dmath.h"
++#include "llvoavatarself.h"
++#include "llaurexapose.h"
++#include "llkeyboard.h"
++#include "llfocusmgr.h"
++#include "llbutton.h"
++#include "lltextbox.h"
++#include "llframetimer.h"
++#include <cmath>
++namespace {
++bool running=false;
++LLUUID region;
++LLVector3d positionGlobal;
++LLVector3 velocity,axes;
++F32 yaw=0.f,pitch=0.f,turn=0.f,tilt=0.f;
++F64 inputUntil=0.;
++class LookPad final : public LLPanel {
++ S32 lastX=0,lastY=0;
++public:
++ explicit LookPad(const LLPanel::Params& p):LLPanel(p){}
++ bool handleMouseDown(S32 x,S32 y,MASK) override {
++  if(!AeloFlycam::active())return false;
++  lastX=x;lastY=y;gFocusMgr.setMouseCapture(this);setFocus(true);return true;
++ }
++ bool handleHover(S32 x,S32 y,MASK) override {
++  if(gFocusMgr.getMouseCapture()!=this)return false;
++  if(AeloFlycam::active())AeloFlycam::look(F32(x-lastX),F32(y-lastY));
++  lastX=x;lastY=y;return true;
++ }
++ bool handleMouseUp(S32,S32,MASK) override {if(gFocusMgr.getMouseCapture()!=this)return false;gFocusMgr.setMouseCapture(nullptr);return true;}
++};
++}
++bool AeloFlycam::active(){return running;}
++bool AeloFlycam::start(){
++ if(!gAgent.getRegion() || !isAgentAvatarValid() || gAgent.getTeleportState()!=LLAgent::TELEPORT_NONE ||
++    gAgentCamera.cameraCustomizeAvatar() || LLViewerJoystick::instance().getOverrideCamera() || AurexaPose::movementLocked())return false;
++ positionGlobal=gAgentCamera.getCameraPositionGlobal();
++ const LLVector3 direction=LLViewerCamera::getInstance()->getAtAxis();
++ yaw=std::atan2(direction.mV[1],direction.mV[0]);pitch=AeloFlycamPolicy::pitch(std::asin(llclamp(direction.mV[2],-1.f,1.f)));
++ gAgentCamera.changeCameraToThirdPerson(false);
++ gAgentCamera.stopAurexaTracking();gAgentCamera.setFocusOnAvatar(false,false);
++ gAgent.stopAutoPilot();gAgentCamera.clearGeneralKeys();
++ velocity.clear();axes.clear();turn=tilt=0.f;region=gAgent.getRegion()->getRegionID();running=true;
++ return true;
++}
++void AeloFlycam::stop(){
++ if(!running)return;
++ running=false;axes.clear();velocity.clear();turn=tilt=0.f;
++ gAgentCamera.clearGeneralKeys();
++ gAgentCamera.changeCameraToThirdPerson(false);gAgentCamera.setFocusOnAvatar(true,true);
++}
++void AeloFlycam::input(F32 forward,F32 left,F32 up,F32 yawInput,F32 pitchInput){axes.setVec(forward,left,up);turn=yawInput;tilt=pitchInput;inputUntil=LLFrameTimer::getElapsedSeconds()+.15;}
++void AeloFlycam::look(F32 dx,F32 dy){yaw-=dx*.004f;pitch=AeloFlycamPolicy::pitch(pitch+dy*.004f);}
++void AeloFlycam::update(LLVector3& position,LLVector3& focus,LLVector3& up){
++ if(!running)return;
++ if(!gAgent.getRegion() || gAgent.getRegion()->getRegionID()!=region || gAgent.getTeleportState()!=LLAgent::TELEPORT_NONE ||
++    gAgentCamera.cameraMouselook() || gAgentCamera.cameraCustomizeAvatar() || LLViewerJoystick::instance().getOverrideCamera()) {stop();return;}
++ if(!gFocusMgr.getAppHasFocus() || LLFrameTimer::getElapsedSeconds()>inputUntil){axes.clear();velocity.clear();turn=tilt=0.f;}
++ const F32 dt=AeloFlycamPolicy::step(LLFrameTimer::getFrameDeltaTimeF32());
++ yaw+=turn*dt;pitch=AeloFlycamPolicy::pitch(pitch+tilt*dt);
++ const LLVector3 forward(std::cos(pitch)*std::cos(yaw),std::cos(pitch)*std::sin(yaw),std::sin(pitch));
++ const LLVector3 left(-std::sin(yaw),std::cos(yaw),0.f);
++ LLVector3 wish=forward*axes.mV[0]+left*axes.mV[1]+LLVector3::z_axis*axes.mV[2];
++ if(wish.lengthSquared()>1.f)wish.normalize();
++ wish*=llclamp(gSavedSettings.getF32("AeloFlycamSpeed"),.1f,30.f);
++ velocity=lerp(velocity,wish,AeloFlycamPolicy::blend(dt,llclamp(gSavedSettings.getF32("AeloFlycamSmooth"),0.f,1.f)));
++ positionGlobal+=LLVector3d(velocity*dt);
++ // Keep the camera within a useful local streaming radius. Never teleport the avatar.
++ LLVector3d offset=positionGlobal-gAgent.getPositionGlobal();
++ if(offset.lengthSquared()>256.0*256.0){offset.normalize();positionGlobal=gAgent.getPositionGlobal()+offset*256.0;velocity.clear();}
++ position=gAgent.getPosAgentFromGlobal(positionGlobal);focus=position+forward*4.f;up=LLVector3::z_axis;
++ gAgentCamera.clearGeneralKeys();
++}
++bool LLFloaterAeloFlycam::postBuild(){
++ auto* container=getChild<LLPanel>("look_pad");
++ LLPanel::Params p;p.name="aelo_look_capture";p.rect=container->getLocalRect();p.follows.flags=FOLLOWS_ALL;
++ container->addChild(new LookPad(p));
++ getChild<LLButton>("start")->setClickedCallback([this](LLUICtrl*,const LLSD&){
++  if(AeloFlycam::start())setFocus(true);
++  else getChild<LLTextBox>("status")->setText(std::string("Exit posing, joystick flycam or appearance editing first; wait for teleport/login to finish."));
++ });
++ getChild<LLButton>("stop")->setClickedCallback([](LLUICtrl*,const LLSD&){AeloFlycam::stop();});
++ return true;
++}
++void LLFloaterAeloFlycam::draw(){
++ const bool on=AeloFlycam::active();
++ if(mWasActive && !on)getChild<LLTextBox>("status")->setText(std::string("Flycam stopped. Normal avatar controls restored."));
++ mWasActive=on;
++ getChild<LLButton>("start")->setEnabled(!on);getChild<LLButton>("stop")->setEnabled(on);
++ auto down=[](KEY k){return gKeyboard && gKeyboard->getKeyDown(k)?1.f:0.f;};
++ auto* focused=dynamic_cast<LLUICtrl*>(gFocusMgr.getKeyboardFocus());
++ const bool input=on && gFocusMgr.childHasKeyboardFocus(this) && gFocusMgr.getAppHasFocus() && !(focused && focused->acceptsTextInput());
++ AeloFlycam::input(input?down('W')-down('S'):0.f,input?down('A')-down('D'):0.f,input?down('E')-down('Q'):0.f,
++                   input?down(KEY_LEFT)-down(KEY_RIGHT):0.f,input?down(KEY_UP)-down(KEY_DOWN):0.f);
++ if(on)getChild<LLTextBox>("status")->setText(std::string(input?"Flycam active. Your avatar stays still. Esc exits.":"Flycam paused: click this panel to control the camera."));
++ LLFloater::draw();
++}
++bool LLFloaterAeloFlycam::handleKeyHere(KEY key,MASK mask){
++ if(AeloFlycam::active() && key==KEY_ESCAPE){AeloFlycam::stop();return true;}
++ if(AeloFlycam::active() && (key=='W'||key=='A'||key=='S'||key=='D'||key=='Q'||key=='E'||key==KEY_LEFT||key==KEY_RIGHT||key==KEY_UP||key==KEY_DOWN))return true;
++ return LLFloater::handleKeyHere(key,mask);
++}
++void LLFloaterAeloFlycam::onClose(bool quitting){AeloFlycam::stop();LLFloater::onClose(quitting);}
+diff --git a/indra/newview/llaeloflycam.h b/indra/newview/llaeloflycam.h
+new file mode 100644
+--- /dev/null
++++ b/indra/newview/llaeloflycam.h
+@@ -0,0 +1,22 @@
++/** Aelo local flycam. SPDX-License-Identifier: LGPL-2.1-only */
++#pragma once
++#include "llfloater.h"
++#include "v3math.h"
++namespace AeloFlycam {
++bool active();
++bool start();
++void stop();
++void input(F32 forward,F32 left,F32 up,F32 yaw,F32 pitch);
++void look(F32 dx,F32 dy);
++void update(LLVector3& position,LLVector3& focus,LLVector3& up);
++}
++class LLFloaterAeloFlycam final : public LLFloater {
++public:
++ explicit LLFloaterAeloFlycam(const LLSD& key):LLFloater(key){}
++ bool postBuild() override;
++ void draw() override;
++ void onClose(bool app_quitting) override;
++ bool handleKeyHere(KEY key,MASK mask) override;
++private:
++ bool mWasActive=false;
++};
+diff --git a/indra/newview/llaeloflycampolicy.h b/indra/newview/llaeloflycampolicy.h
+new file mode 100644
+--- /dev/null
++++ b/indra/newview/llaeloflycampolicy.h
+@@ -0,0 +1,8 @@
++/** Portable flycam numeric policy. SPDX-License-Identifier: LGPL-2.1-only */
++#pragma once
++#include <cmath>
++namespace AeloFlycamPolicy {
++inline float step(float dt){return std::isfinite(dt)?std::fmax(0.f,std::fmin(dt,.1f)):0.f;}
++inline float blend(float dt,float seconds){return seconds<=.001f?1.f:1.f-std::exp(-step(dt)/seconds);}
++inline float pitch(float value){return std::fmax(-1.5f,std::fmin(value,1.5f));}
++}
+diff --git a/indra/newview/llaelonowplaying.cpp b/indra/newview/llaelonowplaying.cpp
+new file mode 100644
+--- /dev/null
++++ b/indra/newview/llaelonowplaying.cpp
+@@ -0,0 +1,117 @@
++/** Local Spotify metadata only. No account tokens, network or broadcasting.
++ * SPDX-License-Identifier: LGPL-2.1-only */
++#include "llviewerprecompiledheaders.h"
++#include "llaelonowplaying.h"
++#include "llviewercontrol.h"
++#include "lltextbox.h"
++#include "llframetimer.h"
++#include <future>
++#include <chrono>
++#include <algorithm>
++#include <cctype>
++#include <cstdio>
++#include <sstream>
++#if LL_DARWIN
++#include <spawn.h>
++#include <unistd.h>
++#include <fcntl.h>
++#include <sys/wait.h>
++#include <signal.h>
++#include <thread>
++extern char** environ;
++#endif
++#if LL_WINDOWS && __has_include(<winrt/Windows.Media.Control.h>)
++#define AELO_MEDIA_WINRT 1
++#include <winrt/Windows.Foundation.h>
++#include <winrt/Windows.Foundation.Collections.h>
++#include <winrt/Windows.Media.Control.h>
++#endif
++namespace {
++struct Track {std::string title,artist,status="Open Spotify desktop and play a song.";};
++std::future<Track> pending;
++F64 lastDraw=0.;
++F64 nextPoll=0.;
++std::string clean(std::string text){
++ for(auto& c:text)if(static_cast<unsigned char>(c)<32 || c==127)c=' ';
++ // UI already clips/ellipsizes; cap metadata without cutting a UTF-8 sequence.
++ if(text.size()>1024){size_t end=1024;while(end>0 && (static_cast<unsigned char>(text[end])&0xc0)==0x80)--end;text.resize(end);}
++ return text;
++}
++Track readSpotify(){
++ Track result;
++#if defined(AELO_MEDIA_WINRT)
++ bool apartment=false;
++ try {
++  winrt::init_apartment(winrt::apartment_type::multi_threaded);apartment=true;
++  { // Release WinRT objects before uninitializing their apartment.
++   using namespace winrt::Windows::Media::Control;
++   using winrt::Windows::Foundation::AsyncStatus;
++   auto request=GlobalSystemMediaTransportControlsSessionManager::RequestAsync();
++   if(request.wait_for(std::chrono::seconds(2))!=AsyncStatus::Completed){request.Cancel();result.status="Windows media service timed out. Retrying shortly.";}
++   else {
++    auto manager=request.GetResults();
++    for(const auto& session:manager.GetSessions()) {
++     std::string app=winrt::to_string(session.SourceAppUserModelId());
++     std::transform(app.begin(),app.end(),app.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
++     if(app.find("spotify")==std::string::npos)continue;
++     auto metadata=session.TryGetMediaPropertiesAsync();
++     if(metadata.wait_for(std::chrono::seconds(2))!=AsyncStatus::Completed){metadata.Cancel();result.status="Spotify metadata timed out. Retrying shortly.";break;}
++     auto info=metadata.GetResults();
++     result.title=clean(winrt::to_string(info.Title()));result.artist=clean(winrt::to_string(info.Artist()));
++     auto playback=session.GetPlaybackInfo();
++     result.status=playback && playback.PlaybackStatus()==GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing?"Playing on Spotify":"Paused on Spotify";
++     if(result.title.empty())result.status="Spotify has not published song details yet.";
++     break;
++    }
++   }
++  }
++ } catch(...) {result=Track();result.status="Cannot read Spotify. Check Windows media access and try again.";}
++ if(apartment)winrt::uninit_apartment();
++#elif LL_DARWIN
++ // Constant AppleScript; no song text or user input is interpolated into a command.
++ // Check running before sending Apple events so opening this window never launches Spotify.
++ const char* script="with timeout of 2 seconds\nif application \"Spotify\" is running then\ntell application \"Spotify\"\nreturn (player state as text) & linefeed & (name of current track as text) & linefeed & (artist of current track as text)\nend tell\nend if\nend timeout";
++ int fd[2];
++ if(pipe(fd)==0){
++  posix_spawn_file_actions_t actions;posix_spawn_file_actions_init(&actions);
++  posix_spawn_file_actions_adddup2(&actions,fd[1],STDOUT_FILENO);
++  posix_spawn_file_actions_addopen(&actions,STDERR_FILENO,"/dev/null",O_WRONLY,0);
++  posix_spawn_file_actions_addclose(&actions,fd[0]);posix_spawn_file_actions_addclose(&actions,fd[1]);
++  char* args[]={const_cast<char*>("/usr/bin/osascript"),const_cast<char*>("-e"),const_cast<char*>(script),nullptr};
++  pid_t child=0;const int launched=posix_spawn(&child,args[0],&actions,nullptr,args,environ);
++  posix_spawn_file_actions_destroy(&actions);close(fd[1]);
++  if(launched==0){
++   fcntl(fd[0],F_SETFL,O_NONBLOCK);std::string output;int code=0;bool finished=false;
++   const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(4);
++   auto readPipe=[&](){char buffer[512];ssize_t n;while((n=read(fd[0],buffer,sizeof(buffer)))>0)if(output.size()<8192)output.append(buffer,static_cast<size_t>(n));};
++   while(std::chrono::steady_clock::now()<deadline){readPipe();if(waitpid(child,&code,WNOHANG)==child){finished=true;break;}std::this_thread::sleep_for(std::chrono::milliseconds(25));}
++   if(!finished){kill(child,SIGKILL);waitpid(child,&code,0);}readPipe();
++   if(finished && WIFEXITED(code) && WEXITSTATUS(code)==0 && !output.empty()){
++    std::istringstream lines(output);std::string state;std::getline(lines,state);std::getline(lines,result.title);std::getline(lines,result.artist);
++    result.title=clean(result.title);result.artist=clean(result.artist);result.status=state=="playing"?"Playing on Spotify":"Paused on Spotify";
++   }else if(!finished || !WIFEXITED(code) || WEXITSTATUS(code)!=0) result.status="Allow Aelo for Spotify in macOS Privacy > Automation. Reads stop when disabled.";
++  }
++  close(fd[0]);
++ }
++
++#else
++ result.status="Spotify desktop metadata is available on Windows 10/11 and macOS. This build lacks the required platform API.";
++#endif
++ return result;
++}
++}
++void LLFloaterAeloNowPlaying::draw(){
++ const bool enabled=gSavedSettings.getBOOL("AeloSpotifyNowPlaying");
++ const F64 now=LLFrameTimer::getElapsedSeconds();
++ if(enabled && now-lastDraw>6.){getChild<LLTextBox>("song")->setText(std::string());getChild<LLTextBox>("artist")->setText(std::string());getChild<LLTextBox>("status")->setText(std::string("Reading Spotify desktop..."));nextPoll=0.;}
++ lastDraw=now;
++ if(pending.valid() && pending.wait_for(std::chrono::seconds(0))==std::future_status::ready){
++  const auto result=pending.get();
++  if(enabled){getChild<LLTextBox>("song")->setText(result.title);getChild<LLTextBox>("artist")->setText(result.artist);getChild<LLTextBox>("status")->setText(result.status);}
++ }
++ if(!enabled){getChild<LLTextBox>("song")->setText(std::string("Your music, here."));getChild<LLTextBox>("artist")->setText(std::string());getChild<LLTextBox>("status")->setText(std::string("Off. Enable below to read Spotify desktop locally."));}
++ else if(!pending.valid() && LLFrameTimer::getElapsedSeconds()>=nextPoll){
++  nextPoll=LLFrameTimer::getElapsedSeconds()+3.;pending=std::async(std::launch::async,readSpotify);
++ }
++ LLFloater::draw();
++}
+diff --git a/indra/newview/llaelonowplaying.h b/indra/newview/llaelonowplaying.h
+new file mode 100644
+--- /dev/null
++++ b/indra/newview/llaelonowplaying.h
+@@ -0,0 +1,8 @@
++/** Local Spotify metadata only. SPDX-License-Identifier: LGPL-2.1-only */
++#pragma once
++#include "llfloater.h"
++class LLFloaterAeloNowPlaying final : public LLFloater {
++public:
++ explicit LLFloaterAeloNowPlaying(const LLSD& key):LLFloater(key){}
++ void draw() override;
++};
+diff --git a/indra/newview/llagent.cpp b/indra/newview/llagent.cpp
+--- a/indra/newview/llagent.cpp
++++ b/indra/newview/llagent.cpp
+@@ -30,6 +30,7 @@
+ 
+ #include "llagent.h"
+ #include "llaurexapose.h"
++#include "llaeloflycam.h"
+ 
+ #include "pipeline.h"
+ 
+@@ -670,7 +671,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveAt(S32 direction, bool reset)
+ {
+-    if (AurexaPose::movementLocked()) return;
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     LLUIUsage::instance().logCommand("Agent.MoveAt");
+ 
+     mMoveTimer.reset();
+@@ -701,7 +702,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveAtNudge(S32 direction)
+ {
+-    if (AurexaPose::movementLocked()) return;
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     mMoveTimer.reset();
+     LLFirstUse::notMoving(false);
+ 
+@@ -727,7 +728,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveLeft(S32 direction)
+ {
+-    if (AurexaPose::movementLocked()) return;
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     mMoveTimer.reset();
+     LLFirstUse::notMoving(false);
+ 
+@@ -753,7 +754,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveLeftNudge(S32 direction)
+ {
+-    if (AurexaPose::movementLocked()) return;
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     mMoveTimer.reset();
+     LLFirstUse::notMoving(false);
+ 
+@@ -779,7 +780,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveUp(S32 direction)
+ {
+-    if (AurexaPose::movementLocked()) return;
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     mMoveTimer.reset();
+     LLFirstUse::notMoving(false);
+ 
+@@ -809,7 +810,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::moveYaw(F32 mag, bool reset_view)
+ {
+-    if (AurexaPose::movementLocked()) return;
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     gAgentCamera.setYawKey(mag);
+ 
+     if (mag > 0)
+@@ -841,7 +842,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::movePitch(F32 mag)
+ {
+-    if (AurexaPose::movementLocked()) return;
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     gAgentCamera.setPitchKey(mag);
+ 
+     if (mag > 0)
+@@ -884,7 +885,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::setFlying(bool fly, bool fail_sound)
+ {
+-    if (fly && AurexaPose::movementLocked()) return;
++    if (fly && (AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     if (fly && AurexaRLV::blocked("fly")) return;
+     if (isAgentAvatarValid())
+     {
+@@ -942,7 +943,7 @@
+ // static
+ void LLAgent::toggleFlying()
+ {
+-    if (AurexaPose::movementLocked()) return;
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     if ( gAgent.mAutoPilot )
+     {
+         LLToolPie::instance().stopClickToWalk();
+@@ -1450,7 +1451,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::pitch(F32 angle)
+ {
+-    if (AurexaPose::movementLocked()) return;
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     // don't let user pitch if pointed almost all the way down or up
+ 
+     // A dot B = mag(A) * mag(B) * cos(angle between A and B)
+@@ -1493,7 +1494,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::roll(F32 angle)
+ {
+-    if (AurexaPose::movementLocked()) return;
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     mFrameAgent.roll(angle);
+ }
+ 
+@@ -1502,7 +1503,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::yaw(F32 angle)
+ {
+-    if (AurexaPose::movementLocked()) return;
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) return;
+     if (!rotateGrabbed())
+     {
+         mFrameAgent.rotate(angle, getReferenceUpVector());
+@@ -1539,7 +1540,7 @@
+ }
+ U32 LLAgent::getControlFlags()
+ {
+-    if (AurexaPose::movementLocked())
++    if ((AurexaPose::movementLocked() || AeloFlycam::active()))
+     {
+         // Remove queued movement as well as new input. Preserve flying/sitting state.
+         mControlFlags = (mControlFlags & ~poseMovementMask()) | AGENT_CONTROL_STOP;
+@@ -1552,7 +1553,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::setControlFlags(U32 mask)
+ {
+-    if (AurexaPose::movementLocked())
++    if ((AurexaPose::movementLocked() || AeloFlycam::active()))
+     {
+         mControlFlags &= ~poseMovementMask();
+         mask = (mask & ~poseMovementMask()) | AGENT_CONTROL_STOP;
+@@ -1863,7 +1864,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::autoPilot(F32 *delta_yaw)
+ {
+-    if (AurexaPose::movementLocked())
++    if ((AurexaPose::movementLocked() || AeloFlycam::active()))
+     {
+         *delta_yaw = 0.f;
+         if (mAutoPilot) stopAutoPilot(true);
+@@ -2056,7 +2057,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgent::propagate(const F32 dt)
+ {
+-    if (AurexaPose::movementLocked()) gAgentCamera.clearGeneralKeys();
++    if ((AurexaPose::movementLocked() || AeloFlycam::active())) gAgentCamera.clearGeneralKeys();
+     // Update UI based on agent motion
+     LLFloaterMove *floater_move = LLFloaterReg::findTypedInstance<LLFloaterMove>("moveview");
+     if (floater_move)
+@@ -2122,7 +2123,7 @@
+ 
+     // static S32 cameraUpdateCount = 0;
+ 
+-    if (!AurexaPose::movementLocked()) rotate(yaw_radians, 0, 0, 1);
++    if (!(AurexaPose::movementLocked() || AeloFlycam::active())) rotate(yaw_radians, 0, 0, 1);
+ 
+     //
+     // Check for water and land collision, set underwater flag
+diff --git a/indra/newview/llagentcamera.cpp b/indra/newview/llagentcamera.cpp
+--- a/indra/newview/llagentcamera.cpp
++++ b/indra/newview/llagentcamera.cpp
+@@ -25,6 +25,7 @@
+  */
+ 
+ #include "llviewerprecompiledheaders.h"
++#include "llaeloflycam.h"
+ #include "llagentcamera.h"
+ #include "llaurexaviewcontrols.h"
+ 
+@@ -286,6 +287,7 @@
+ //-----------------------------------------------------------------------------
+ void LLAgentCamera::resetView(bool reset_camera, bool change_camera)
+ {
++    if(reset_camera) AeloFlycam::stop();
+     if ((reset_camera || change_camera) && isAurexaTracking()) stopAurexaTracking();
+     if (change_camera) mAurexaMotionValid = false;
+     if (gDisconnected)
+@@ -1534,6 +1536,8 @@
+             mCameraUpVector.rotVec(mAurexaRollDegrees * DEG_TO_RAD, roll_axis);
+     }
+ 
++    AeloFlycam::update(position_agent, focus_agent, mCameraUpVector);
++
+     // Try to move the camera
+ 
+     if (!LLViewerCamera::getInstance()->updateCameraLocation(position_agent, mCameraUpVector, focus_agent))
+@@ -2196,6 +2200,7 @@
+ 
+ void LLAgentCamera::resetCamera()
+ {
++    AeloFlycam::stop();
+     stopAurexaTracking();
+     setAurexaRoll(0.f);
+     // Remove any pitch from the avatar
+diff --git a/indra/newview/llaurexashop.cpp b/indra/newview/llaurexashop.cpp
+--- a/indra/newview/llaurexashop.cpp
++++ b/indra/newview/llaurexashop.cpp
+@@ -13,6 +13,7 @@
+ #include "llcallingcard.h"
+ #include "llaurexaprofiledraw.h"
+ #include "llagent.h"
++#include "llvoavatar.h"
+ #include "llviewertexture.h"
+ #include "llavatariconctrl.h"
+ #include "llavatarpropertiesprocessor.h"
+@@ -169,7 +170,7 @@
+   else image->draw(rect,tint);
+  }
+ }
+-struct Cached { LLSD equipped; F64 expires=0, touched=0, presenceUntil=0, effectRefresh=0; U64 serial=0; bool pending=false; };
++struct Cached { LLSD equipped; std::string role; F64 expires=0, touched=0, presenceUntil=0, effectRefresh=0; U64 serial=0; bool pending=false; };
+ std::map<std::string,Cached> profiles;
+ U64 profileSerial=0;
+ LLRect relative(LLView* view,LLView* parent) {
+@@ -198,7 +199,7 @@
+    it->second.pending=false;it->second.expires=LLFrameTimer::getElapsedSeconds()+60.0;
+    it->second.effectRefresh=LLFrameTimer::getElapsedSeconds()+15.0;
+    it->second.presenceUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["text_effect_presence_ttl"].asReal(),0.0,75.0);
+-   if(!data.has("error") && LLUUID(data["avatar"].asString())==avatar){registerArt(data["decorations"]);it->second.equipped=data["equipped"];}else {it->second.equipped=LLSD();it->second.presenceUntil=0.;}
++   if(!data.has("error") && LLUUID(data["avatar"].asString())==avatar){registerArt(data["decorations"]);it->second.equipped=data["equipped"];it->second.role=data["role"].asString();}else {it->second.equipped=LLSD();it->second.role.clear();it->second.presenceUntil=0.;}
+   });
+  }
+  return now<entry.expires?entry.equipped:LLSD();
+@@ -220,7 +221,7 @@
+   presenceBusy=false;
+   if(data.has("error") || LLUUID(data["avatar"].asString())!=agent)return;
+   auto& cache=profiles[base+"/profiles/"+agent.asString()];
+-  cache.equipped=data["equipped"];cache.expires=LLFrameTimer::getElapsedSeconds()+60.;
++  cache.equipped=data["equipped"];cache.role=data["role"].asString();cache.expires=LLFrameTimer::getElapsedSeconds()+60.;
+   cache.effectRefresh=LLFrameTimer::getElapsedSeconds()+15.;
+   cache.presenceUntil=LLFrameTimer::getElapsedSeconds()+llclamp(data["text_effect_presence_ttl"].asReal(),0.0,75.0);
+   cache.pending=false;cache.serial=++profileSerial;
+@@ -282,6 +283,20 @@
+  if(activeChat.empty() || !gSavedSettings.getBOOL("AurexaChatPackSounds"))return;
+  static F64 next=0.;const F64 now=LLFrameTimer::getElapsedSeconds();if(now<next)return;next=now+.8;
+  const LLUUID sound(AurexaThemeClicks::forTheme(activeChat+"_chat").uuid);if(LLUI::getInstance()->mAudioCallback && AurexaAudio::prepareClick(sound))LLUI::getInstance()->mAudioCallback(sound);
++}
++std::string AurexaShop::roleLabel(const LLUUID& avatar) {
++ profileItems(avatar);
++ const auto it=profiles.find(endpoint()+"/profiles/"+avatar.asString());
++ const std::string role=it!=profiles.end() && LLFrameTimer::getElapsedSeconds()<it->second.expires?it->second.role:std::string();
++ const std::string label=role=="owner"?"Aelo | OWNER":role=="manager"?"Aelo | MANAGER":role=="alpha_tester"?"Aelo | ALPHA TESTER":"";
++ static std::map<LLUUID,std::string> displayed;
++ auto old=displayed.find(avatar);
++ if((old==displayed.end() && !label.empty()) || (old!=displayed.end() && old->second!=label)) {
++  LLVOAvatar::invalidateNameTag(avatar);
++  if(label.empty())displayed.erase(avatar);
++  else {if(displayed.size()>=512){displayed.clear();LLVOAvatar::invalidateNameTags();}displayed[avatar]=label;}
++ }
++ return label;
+ }
+ void AurexaShop::nameEffect(const LLUUID& avatar,LLColor4& color,bool light){
+  if(!gSavedSettings.getBOOL("AurexaProfileDecorations"))return;
+diff --git a/indra/newview/llaurexashop.h b/indra/newview/llaurexashop.h
+--- a/indra/newview/llaurexashop.h
++++ b/indra/newview/llaurexashop.h
+@@ -9,6 +9,7 @@
+ #include <vector>
+ class LLVector3;
+ namespace AurexaShop {
++std::string roleLabel(const LLUUID& avatar);
+ void updateExperience();
+ void syncThemes();
+ bool ownsTheme(const std::string& style);
+diff --git a/indra/newview/llfloatercamera.cpp b/indra/newview/llfloatercamera.cpp
+--- a/indra/newview/llfloatercamera.cpp
++++ b/indra/newview/llfloatercamera.cpp
+@@ -787,6 +787,7 @@
+ 
+ bool LLFloaterAurexaCameraMotion::postBuild()
+ {
++    getChild<LLButton>("flycam")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aelo_flycam");});
+     getChild<LLButton>("track_me")->setClickedCallback([this](LLUICtrl*, const LLSD&) { track(0); });
+     getChild<LLButton>("track_avatar")->setClickedCallback([this](LLUICtrl*, const LLSD&) { track(1); });
+     getChild<LLButton>("track_object")->setClickedCallback([this](LLUICtrl*, const LLSD&) { track(2); });
+diff --git a/indra/newview/llpanelprofile.cpp b/indra/newview/llpanelprofile.cpp
+--- a/indra/newview/llpanelprofile.cpp
++++ b/indra/newview/llpanelprofile.cpp
+@@ -2656,6 +2656,9 @@
+ }
+ void LLPanelProfileSecondLife::draw()
+ {
++    const auto role=AurexaShop::roleLabel(getAvatarId());
++    getChild<LLTextBox>("aelo_role")->setText(role);
++    getChild<LLTextBox>("aelo_role")->setVisible(!role.empty());
+     LLColor4 nameInk=LLUIColorTable::instance().getColor("AurexaText").get();
+     AurexaShop::nameEffect(getAvatarId(),nameInk,AurexaGlass::lightSurface()||AurexaGlass::kitty());
+     getChild<LLLineEditor>("display_name")->setReadOnlyFgColor(nameInk);
+diff --git a/indra/newview/llviewerfloaterreg.cpp b/indra/newview/llviewerfloaterreg.cpp
+--- a/indra/newview/llviewerfloaterreg.cpp
++++ b/indra/newview/llviewerfloaterreg.cpp
+@@ -97,6 +97,8 @@
+ #include "llaurexaao.h"
+ #include "llaurexatheme.h"
+ #include "llaurexashop.h"
++#include "llaeloflycam.h"
++#include "llaelonowplaying.h"
+ #include "llaurexaalpha.h"
+ #include "llaurexahelp.h"
+ #include "llaurexaworkspace.h"
+@@ -348,6 +350,8 @@
+     LLFloaterReg::add("aurexa_sounds", "floater_aurexa_sounds.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaSounds>);
+     LLFloaterReg::add("aurexa_toolbar_tools", "floater_aurexa_toolbar_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaToolbarTools>);
+     LLFloaterReg::add("aurexa_dock", "floater_aurexa_dock.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaDock>);
++    LLFloaterReg::add("aelo_flycam", "floater_aelo_flycam.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloFlycam>);
++    LLFloaterReg::add("aelo_now_playing", "floater_aelo_now_playing.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloNowPlaying>);
+     LLFloaterReg::add("aurexa_tools", "floater_aurexa_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTools>);
+     LLFloaterReg::add("aurexa_avatar_tools", "floater_aurexa_avatar_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTools>);
+     LLFloaterReg::add("aurexa_decorate", "floater_aurexa_decorate.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTools>);
+diff --git a/indra/newview/llviewerwindow.cpp b/indra/newview/llviewerwindow.cpp
+--- a/indra/newview/llviewerwindow.cpp
++++ b/indra/newview/llviewerwindow.cpp
+@@ -25,6 +25,7 @@
+  */
+ 
+ #include "llviewerprecompiledheaders.h"
++#include "llaeloflycam.h"
+ #include "llaurexasound.h"
+ #include "llaurexahelp.h"
+ #include "llviewerwindow.h"
+@@ -1755,6 +1756,8 @@
+ 
+ void LLViewerWindow::handleScanKey(KEY key, bool key_down, bool key_up, bool key_level)
+ {
++    // The flycam panel polls keys itself. Do not run native movement/reset-view bindings.
++    if(AeloFlycam::active())return;
+     LLViewerJoystick::getInstance()->setCameraNeedsUpdate(true);
+     gViewerInput.scanKey(key, key_down, key_up, key_level);
+     return; // Be clear this function returns nothing
+@@ -3085,6 +3088,7 @@
+ // Takes a single keydown event, usually when UI is visible
+ bool LLViewerWindow::handleKey(KEY key, MASK mask)
+ {
++    if(key==KEY_ESCAPE && AeloFlycam::active()){AeloFlycam::stop();return true;}
+     // hide tooltips on keypress
+     LLToolTipMgr::instance().blockToolTips();
+ 
+diff --git a/indra/newview/llvoavatar.cpp b/indra/newview/llvoavatar.cpp
+--- a/indra/newview/llvoavatar.cpp
++++ b/indra/newview/llvoavatar.cpp
+@@ -25,6 +25,7 @@
+  */
+ 
+ #include "llviewerprecompiledheaders.h"
++#include "llaurexashop.h"
+ #include "llaurexatools.h"
+ #include "llaurexasocial.h"
+ #include "llaurexaconversation.h"
+@@ -3567,6 +3568,7 @@
+         }
+     }
+ 
++    const std::string aelo_role = AurexaShop::roleLabel(getID());
+     // Rebuild name tag if state change detected
+     if (!mNameIsSet
+         || new_name
+@@ -3616,6 +3618,7 @@
+             addNameTagLine(line, name_tag_color, LLFontGL::NORMAL,
+                 LLFontGL::getFontSansSerifSmall());
+         }
++        if (!aelo_role.empty()) addNameTagLine(aelo_role, name_tag_color, LLFontGL::BOLD, LLFontGL::getFontSansSerifSmall());
+         bool render_title = (sRenderGroupTitles == RENDER_GROUP_TITLE_ALWAYS) ||
+                             (isSelf() && (sRenderGroupTitles == RENDER_GROUP_TITLE_SELF));
+ 
+diff --git a/indra/newview/skins/default/textures/textures.xml b/indra/newview/skins/default/textures/textures.xml
+--- a/indra/newview/skins/default/textures/textures.xml
++++ b/indra/newview/skins/default/textures/textures.xml
+@@ -2466,4 +2466,14 @@
+   <texture name="AurexaAtelier74_macos_Cradle_2" file_name="aurexa/atelier74/macos.png" preload="false" />
+   <texture name="AurexaAtelier74_macos_Cradle_3" file_name="aurexa/atelier74/macos.png" preload="false" />
+   <texture name="AurexaAtelier74_macos_Cradle_4" file_name="aurexa/atelier74/macos.png" preload="false" />
++<texture name="AurexaKuromiDock_aelo_now_playing" file_name="aurexa/KuromiDock_speak.png" preload="true" />
++<texture name="AurexaKittyDock_aelo_now_playing" file_name="aurexa/KittyDock_speak.png" preload="true" />
++<texture name="AurexaDock_aelo_now_playing" file_name="aurexa/dock/speak.png" preload="true" />
++<texture name="AurexaGlyph_aelo_now_playing" file_name="aurexa/dock/glyph_speak.png" preload="true" />
++<texture name="AurexaPupcoreGlyph_aelo_now_playing" file_name="aurexa/pupcore/Glyph_speak.png" />
++<texture name="AurexaPupcoreGlyph_aelo_flycam" file_name="aurexa/pupcore/Glyph_aurexa_camera_motion.png" />
++<texture name="AurexaCutecoreGlyph_aelo_now_playing" file_name="aurexa/cutecore/Glyph_speak.png" />
++<texture name="AurexaCutecoreGlyph_aelo_flycam" file_name="aurexa/cutecore/Glyph_aurexa_camera_motion.png" />
++<texture name="AurexaChromeHeartsGlyph_aelo_now_playing" file_name="aurexa/chrome49/Glyph_speak.png" preload="true" />
++<texture name="AurexaChromeHeartsGlyph_aelo_flycam" file_name="aurexa/chrome49/Glyph_aurexa_camera_motion.png" preload="true" />
+ </textures>
+\ No newline at end of file
+diff --git a/indra/newview/skins/default/xui/en/floater_aelo_flycam.xml b/indra/newview/skins/default/xui/en/floater_aelo_flycam.xml
+new file mode 100644
+--- /dev/null
++++ b/indra/newview/skins/default/xui/en/floater_aelo_flycam.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<floater name="aelo_flycam" title="Aelo · Flycam" width="430" height="380" can_resize="true" min_width="430" min_height="380" save_rect="true" layout="topleft">
++ <text name="help" left="20" top="38" width="390" height="56" word_wrap="true" follows="left|top|right">Start, then keep this panel focused. W/S forward/back; A/D sideways; Q/E down/up. Drag the pad to look, or use arrow keys.</text>
++ <panel name="look_pad" left="20" top="100" width="390" height="110" follows="left|top|right" background_visible="true" bg_alpha_color="AurexaControl"><text name="look_hint" left="20" top="42" width="350" height="24" mouse_opaque="false" halign="center">DRAG HERE TO LOOK</text></panel>
++ <slider name="speed" left="20" top="222" width="390" height="25" label="Speed (m/s)" label_width="140" control_name="AeloFlycamSpeed" min_val=".1" max_val="30" increment=".1" show_text="true" decimal_digits="1" follows="left|top|right" />
++ <slider name="smooth" left="20" top="255" width="390" height="25" label="Glide (seconds)" label_width="140" control_name="AeloFlycamSmooth" min_val="0" max_val="1" increment=".01" show_text="true" decimal_digits="2" follows="left|top|right" />
++ <text name="status" left="20" top="287" width="390" height="42" word_wrap="true" follows="left|top|right">Local camera only. Exit returns to your avatar. Region changes end flycam.</text>
++ <button name="start" left="20" top="338" width="185" height="30" label="Start flycam" />
++ <button name="stop" left="220" top="338" width="190" height="30" label="Exit / return to avatar" />
++</floater>
+diff --git a/indra/newview/skins/default/xui/en/floater_aelo_now_playing.xml b/indra/newview/skins/default/xui/en/floater_aelo_now_playing.xml
+new file mode 100644
+--- /dev/null
++++ b/indra/newview/skins/default/xui/en/floater_aelo_now_playing.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<floater name="aelo_now_playing" title="Aelo · Now playing" width="400" height="266" can_resize="true" min_width="340" min_height="266" save_rect="true" layout="topleft">
++ <text name="brand" left="20" top="40" width="360" height="22" follows="left|top|right" text_color="AurexaMuted">SPOTIFY · LOCAL DESKTOP</text>
++ <text name="song" left="20" top="74" width="360" height="32" follows="left|top|right" font="SansSerifLarge" use_ellipses="true">Your music, here.</text>
++ <text name="artist" left="20" top="110" width="360" height="28" follows="left|top|right" use_ellipses="true" />
++ <text name="status" left="20" top="146" width="360" height="46" follows="left|top|right" word_wrap="true">Enable below to show song and artist.</text>
++ <check_box name="enabled" left="20" top="200" width="360" height="24" label="Show Spotify song and artist" control_name="AeloSpotifyNowPlaying" />
++ <text name="privacy" left="20" top="234" width="360" height="22" text_color="AurexaMuted" follows="left|top|right">Only you see this. No chat posts or shop uploads.</text>
++</floater>
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_camera_motion.xml b/indra/newview/skins/default/xui/en/floater_aurexa_camera_motion.xml
+--- a/indra/newview/skins/default/xui/en/floater_aurexa_camera_motion.xml
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_camera_motion.xml
+@@ -1,6 +1,7 @@
+ <?xml version='1.0' encoding='utf-8'?>
+ <floater name="aurexa_camera_motion" title="Aelo • Camera motion &amp; tracking" width="600" height="626" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+-  <text name="intro" left="20" top="42" width="560" height="26" layout="topleft" follows="left|top" text_color="AurexaMuted" word_wrap="true" font_shadow="none">Smooth framing, with a camera that follows your subject.</text>
++  <text name="intro" left="20" top="42" width="390" height="26" layout="topleft" follows="left|top" text_color="AurexaMuted" word_wrap="true" font_shadow="none">Smooth framing, with a camera that follows your subject.</text>
++  <button name="flycam" left="430" top="38" width="150" height="30" layout="topleft" label="Open flycam" />
+   <check_box name="smooth" left="20" top="80" width="560" height="26" layout="topleft" follows="left|top" label="Smooth pan, orbit and zoom" control_name="AurexaCameraSmooth" tool_tip="Third person only. Build mode, flycam, scripted cameras and mouselook retain native behavior." />
+   <slider name="smooth_time" left="20" top="120" width="560" height="28" layout="topleft" follows="left|top" label="Movement smoothing (s)" label_width="190" control_name="AurexaCameraSmoothTime" min_val="0" max_val="1.5" increment=".01" decimal_digits="2" show_text="true" />
+   <text name="smooth_hint" left="20" top="157" width="560" height="24" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font_shadow="none">Higher values give a slower glide. Zero responds immediately.</text>
+diff --git a/indra/newview/skins/default/xui/en/menu_viewer.xml b/indra/newview/skins/default/xui/en/menu_viewer.xml
+--- a/indra/newview/skins/default/xui/en/menu_viewer.xml
++++ b/indra/newview/skins/default/xui/en/menu_viewer.xml
+@@ -9,6 +9,8 @@
+      name="Me"
+      tear_off="true">
+       <menu_item_call label="RLV (experimental)…" name="AurexaRLV"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_rlv" /></menu_item_call>
++      <menu_item_call label="Flycam…" name="AeloFlycam"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_flycam" /></menu_item_call>
++      <menu_item_call label="Spotify / Now playing…" name="AeloNowPlaying"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_now_playing" /></menu_item_call>
+       <menu_item_call label="Events…" name="AurexaTools"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_tools" /></menu_item_call>
+       <menu_item_call label="Blender Live Preview…" name="AurexaLivePreview"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_live_preview" /></menu_item_call>
+       <menu_item_call label="Pose Studio…" name="AurexaPose"><menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_pose" /></menu_item_call>
+diff --git a/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml b/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml
+--- a/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml
++++ b/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml
+@@ -20,6 +20,7 @@
+     <loading_indicator name="image_upload_indicator" top="54" left="54" height="24" width="24" follows="left|top" layout="topleft" visible="false" />
+   </panel>
+   <menu_button layout="topleft" follows="right|top" left="512" top="28" height="32" width="40" label="..." halign="center" name="agent_actions_menu" tool_tip="Profile actions" />
++  <text name="aelo_role" left="184" top="168" width="364" height="20" layout="topleft" follows="left|top|right" text_color="AurexaText" font="SansSerifBold" use_ellipses="true" visible="false" />
+   <panel name="online_layout" follows="left|top" layout="topleft" height="20" visible="false" left="184" top="190" width="260">
+     <icon name="online_icon" image_name="Profile_Friend_Online" layout="topleft" follows="left|top" top="0" left="5" height="10" width="10" />
+     <text name="online_text" value="Online" top="0" left="18" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" text_color="AurexaText" />
+diff --git a/indra/newview/skins/default/xui/en/strings.xml b/indra/newview/skins/default/xui/en/strings.xml
+--- a/indra/newview/skins/default/xui/en/strings.xml
++++ b/indra/newview/skins/default/xui/en/strings.xml
+@@ -3987,4 +3987,8 @@
+   <string name="AurexaShopTooltip">Preview, buy and equip animated Aelo profile decorations</string>
+   <string name="AurexaPackerLabel">Product packer</string>
+   <string name="AurexaPackerTooltip">Review and copy products into your unpacker</string>
++  <string name="Command_aelo_flycam_Label">Flycam</string>
++  <string name="Command_aelo_flycam_Tooltip">Move your camera independently with keyboard and mouse.</string>
++  <string name="Command_aelo_now_playing_Label">Now playing</string>
++  <string name="Command_aelo_now_playing_Tooltip">Local Spotify song and artist. Only visible to you.</string>
+ </strings>
+\ No newline at end of file

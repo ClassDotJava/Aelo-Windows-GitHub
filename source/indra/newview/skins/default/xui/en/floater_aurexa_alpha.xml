@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<floater name="aurexa_alpha" title="Aelo · Alpha access" width="540" height="340" can_resize="false" can_minimize="false" can_close="true" layout="topleft">
+ <text name="heading" left="24" top="42" width="492" height="32" font="SansSerifLarge">Welcome to the Aelo alpha.</text>
+ <text name="intro" left="24" top="86" width="492" height="46" wrap="true">Activate this computer once with your tester key. This does not grant shop items or premium themes.</text>
+ <line_editor name="alpha_key" left="24" top="144" width="492" height="30" max_length_chars="80" is_password="true" label="Paste your alpha key" />
+ <button name="activate" label="Activate this computer" left="24" top="188" width="230" height="30" />
+ <button name="retry" label="Retry access check" left="268" top="188" width="248" height="30" />
+ <text name="status" left="24" top="232" width="492" height="48" wrap="true">Checking alpha access...</text>
+ <button name="done" label="Back to sign in" left="336" top="292" width="180" height="28" />
+</floater>

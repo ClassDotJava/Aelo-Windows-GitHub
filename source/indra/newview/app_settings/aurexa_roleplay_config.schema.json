@@ -1,0 +1,297 @@
+{
+  "type": "object",
+  "required": [
+    "version",
+    "tick_seconds",
+    "save_seconds",
+    "warning",
+    "critical",
+    "rates",
+    "interaction_seconds",
+    "interaction_radius",
+    "wardrobe_radius",
+    "fallback_radius",
+    "food_signal_seconds",
+    "food_cooldown",
+    "food_keywords",
+    "food_signals",
+    "accessory_keywords",
+    "objects",
+    "food_defaults",
+    "tv_seated_bonus",
+    "kitchen_bonus"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "tick_seconds": {
+      "const": 1
+    },
+    "save_seconds": {
+      "type": "number"
+    },
+    "warning": {
+      "type": "number"
+    },
+    "critical": {
+      "type": "number"
+    },
+    "rates": {
+      "type": "object",
+      "required": [
+        "food_decay",
+        "hygiene_decay",
+        "sanity_decay",
+        "stress_decay",
+        "health_loss",
+        "health_regen",
+        "sanity_regen"
+      ],
+      "properties": {
+        "food_decay": {
+          "type": "number"
+        },
+        "hygiene_decay": {
+          "type": "number"
+        },
+        "sanity_decay": {
+          "type": "number"
+        },
+        "stress_decay": {
+          "type": "number"
+        },
+        "health_loss": {
+          "type": "number"
+        },
+        "health_regen": {
+          "type": "number"
+        },
+        "sanity_regen": {
+          "type": "number"
+        },
+        "drink_decay": {
+          "type": "number",
+          "minimum": 0
+        },
+        "energy_decay": {
+          "type": "number",
+          "minimum": 0
+        },
+        "sanity_penalty": {
+          "type": "number",
+          "minimum": 0
+        },
+        "warning_health_loss": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_health_loss": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "interaction_seconds": {
+      "type": "number"
+    },
+    "interaction_radius": {
+      "type": "number"
+    },
+    "wardrobe_radius": {
+      "type": "number"
+    },
+    "fallback_radius": {
+      "type": "number"
+    },
+    "food_signal_seconds": {
+      "type": "number"
+    },
+    "food_cooldown": {
+      "type": "number"
+    },
+    "food_keywords": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "food_signals": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "accessory_keywords": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "objects": {
+      "type": "object",
+      "required": [
+        "Shower",
+        "Bed",
+        "TV",
+        "Toilet/Bath",
+        "Fridge/Kitchen",
+        "Wardrobe",
+        "Other"
+      ],
+      "properties": {
+        "Shower": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "Bed": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "TV": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "Toilet/Bath": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "Fridge/Kitchen": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "Wardrobe": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "Other": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      },
+      "additionalProperties": false
+    },
+    "food_defaults": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "required": [
+          "keyword",
+          "food",
+          "health",
+          "sanity",
+          "cooldown"
+        ],
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "item": {
+            "type": "string",
+            "maxLength": 36
+          },
+          "animation": {
+            "type": "string",
+            "maxLength": 36
+          },
+          "drink": {
+            "type": "boolean"
+          },
+          "food": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "health": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "sanity": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "cooldown": {
+            "type": "number",
+            "minimum": 15,
+            "maximum": 3600
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "tv_seated_bonus": {
+      "type": "number"
+    },
+    "kitchen_bonus": {
+      "type": "number"
+    },
+    "comfort": {
+      "type": "number",
+      "minimum": 0
+    },
+    "offline_max_seconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "collapse_seconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "collapse_recovery": {
+      "type": "number",
+      "minimum": 0
+    },
+    "presets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0.1,
+        "maximum": 4
+      }
+    },
+    "bed_zone_recovery": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "collapse_requires_rest": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Aurexa RP default configuration"
+}

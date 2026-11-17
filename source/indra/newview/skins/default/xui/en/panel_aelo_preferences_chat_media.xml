@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="aelo_chat_media_preferences" width="612" height="526" layout="topleft">
+  <text name="chat_media_title" left="18" top="16" width="470" height="24" layout="topleft"
+        font="SansSerifBold" text_color="AurexaText" follows="left|top">Chat media</text>
+  <check_box name="chat_media_enabled" label="Show GIF and video cards in chat" control_name="AeloChatMediaEnabled"
+             left="18" top="50" width="470" height="22" layout="topleft" follows="left|top" />
+  <check_box name="chat_media_autoplay" label="Automatically play eligible GIFs while visible" control_name="AeloChatMediaAutoplay"
+             left="18" top="81" width="470" height="22" layout="topleft" follows="left|top" />
+  <check_box name="chat_media_friends" label="Only show media from friends and me" control_name="AeloChatMediaFriendsOnly"
+             left="18" top="112" width="470" height="22" layout="topleft" follows="left|top" />
+  <check_box name="gif_auto_load_consent" label="Automatically load GIF previews through Aelo" control_name="AeloChatGifAutoLoadConsent"
+             left="18" top="145" width="530" height="22" layout="topleft" follows="left|top" />
+  <check_box name="klipy_auto_load_consent" label="Automatically load KLIPY GIFs directly in chat" control_name="AeloKlipyGifAutoLoadConsent"
+             left="18" top="178" width="530" height="22" layout="topleft" follows="left|top" />
+  <text name="chat_media_privacy" left="18" top="211" width="530" height="61" layout="topleft"
+        text_color="AurexaMuted" word_wrap="true" follows="left|top|right">
+    Aelo reactions and Noto Emoji preview through Aelo. KLIPY may see your IP address when a GIF loads. Reduce Motion turns off automatic KLIPY playback.
+  </text>
+  <check_box name="draft_text_effects" label="Preview my equipped text effect while typing" control_name="AeloChatDraftEffects"
+             left="18" top="277" width="530" height="22" layout="topleft" follows="left|top" />
+  <combo_box name="gif_autoload_audience" control_name="AeloGifAutoLoadAudience" left="18" top="312" width="370" height="26"
+             layout="topleft" follows="left|top">
+    <combo_box.item label="Auto-load from friends and joined groups" value="friends_groups" />
+    <combo_box.item label="Auto-load from everyone" value="everyone" />
+  </combo_box>
+  <check_box name="conversation_layout" label="Use the redesigned Conversations layout" control_name="AeloConversationLayout"
+             left="18" top="354" width="530" height="22" layout="topleft" follows="left|top" />
+  <check_box name="portrait_motion" label="Animate portrait panels and media windows" control_name="AeloPortraitSpring"
+             left="18" top="385" width="530" height="22" layout="topleft" follows="left|top" />
+</panel>

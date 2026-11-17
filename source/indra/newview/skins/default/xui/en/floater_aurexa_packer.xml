@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_packer" title="Aelo / Product packer" width="840" height="700" min_width="840" min_height="640" can_resize="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25">
+  <text name="heading" left="20" top="42" width="800" height="30" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none" font="SansSerifLarge">Pack once. Review everything.</text>
+  <text name="help" left="20" top="82" width="800" height="52" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none" word_wrap="true">1. Select products or folders in Inventory, then Use selected products.
+2. Edit your rezzed unpacker, then Use selected unpacker.
+3. Preview the list, review skipped items, then Pack copies.</text>
+  <button name="inventory" left="20" top="146" width="180" height="32" layout="topleft" follows="left|top" label="Open inventory" tool_tip="Choose products or folders in Inventory" label_shadow="false" draw_focus_border="true" />
+  <button name="capture" left="212" top="146" width="230" height="32" layout="topleft" follows="left|top" label="Use selected products" tool_tip="Capture inventory selection; ordinary subfolders are included in Preview" label_shadow="false" draw_focus_border="true" />
+  <button name="target" left="454" top="146" width="230" height="32" layout="topleft" follows="left|top" label="Use selected unpacker" tool_tip="Use exactly one rezzed object you own and can edit" label_shadow="false" draw_focus_border="true" />
+  <button name="preview" left="696" top="146" width="124" height="32" layout="topleft" follows="left|top" label="Preview" tool_tip="Show what will be copied and what will be skipped" label_shadow="false" draw_focus_border="true" />
+  <text name="source_label" left="20" top="194" width="800" height="22" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">No products selected</text>
+  <text name="target_label" left="20" top="224" width="800" height="38" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none" word_wrap="true">No unpacker selected</text>
+  <scroll_list name="items" left="20" top="274" width="800" height="222" layout="topleft" follows="all" draw_heading="true" multi_select="false">
+    <scroll_list.columns name="name" label="Product" relative_width="0.50" />
+    <scroll_list.columns name="status" label="Packing status" relative_width="0.50" />
+  </scroll_list>
+  <text name="review_label" left="20" top="510" width="800" height="20" layout="topleft" follows="left|right|bottom" text_color="AurexaText" font_shadow="none" font="SansSerifBold">REVIEW &amp; PROGRESS</text>
+  <text_editor name="report" left="20" top="538" width="800" height="104" layout="topleft" follows="left|right|bottom" read_only="true" word_wrap="true" max_length="65536" text_color="AurexaText" />
+  <button name="script" left="20" top="656" width="210" height="32" layout="topleft" follows="left|bottom" label="Copy starter unpacker script" tool_tip="Optional script for a new unpacker; keep an existing unpacker script" label_shadow="false" draw_focus_border="true" />
+  <button name="refresh" left="242" top="656" width="210" height="32" layout="topleft" follows="left|bottom" label="Reload contents" tool_tip="Fetch current unpacker contents from the region" label_shadow="false" draw_focus_border="true" />
+  <button name="stop" left="464" top="656" width="130" height="32" layout="topleft" follows="right|bottom" label="Stop" tool_tip="Stop unsent copies; does not undo earlier requests" label_shadow="false" draw_focus_border="true" />
+  <button name="pack" left="606" top="656" width="214" height="32" layout="topleft" follows="right|bottom" label="Pack copies" tool_tip="Copy only the Ready products from the preview" label_shadow="false" draw_focus_border="true" />
+</floater>

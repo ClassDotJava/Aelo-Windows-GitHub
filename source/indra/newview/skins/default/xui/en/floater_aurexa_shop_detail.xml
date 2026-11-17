@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_shop_detail" title="Decoration details" width="580" height="660" can_resize="false" layout="topleft">
+  <text name="name" left="20" top="36" width="540" height="54" layout="topleft" word_wrap="true" text_color="AurexaText">Decoration</text>
+  <panel name="preview" left="20" top="106" width="540" height="226" layout="topleft" background_visible="true" mouse_opaque="false" />
+  <text name="description" left="20" top="354" width="540" height="114" layout="topleft" word_wrap="true" text_color="AurexaText" />
+  <text name="price" left="20" top="486" width="540" height="62" layout="topleft" word_wrap="true" text_color="AurexaText" />
+  <button name="buy" left="20" top="574" width="260" height="34" layout="topleft" label="Connect to buy" />
+  <button name="use" left="300" top="574" width="260" height="34" layout="topleft" label="Use owned item" />
+</floater>

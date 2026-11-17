@@ -1,0 +1,56 @@
+Aelo 0.43: Windows 11 inspired theme and twelve bundled theme click sounds.
+Aelo 0.42: prevent login branding from overlapping credential fields across themes.
+Aelo 0.41: visual theme cards and rebuilt folder-first Inventory workspace.
+Aelo 0.40: native in-game UI overhaul across all themes, task-based Home, AO studio, nearby composer and inventory spacing.
+Aelo 0.39: unified themed login layouts, original theme backdrops and shared theme readability fixes.
+Aelo 0.37: Lo-fi Cafe paper-and-cocoa theme, cafe journal Home, independent docks and illustrated login.
+Aelo 0.36 - Consumer login backgrounds: choose a local PNG/JPG, fit/fill, dimming and restore theme.
+Aelo 0.35 - Creator Workspace: layouts, camera bookmarks, collections, rename and alignment previews, audits and native creator-tool integration.
+Aelo 0.34.2: sparkle diagnostic views and runtime status logging.
+Aelo 0.34.1: register sparkle texture through the native sampler binding.
+Aelo 0.34: compact diamond glints, adjustable color fire, and matte dock backgrounds.
+Aelo 0.33.1
+Fixes Windows warnings-as-errors in the three sparkle shader uniform calls.
+
+Aelo 0.33
+Optional smooth camera motion, avatar-bone and object tracking with adjustable
+spring response, and optional light-driven highlight starbursts.
+
+Aelo 0.32: radial wheel for every theme; Sims defaults to wheel.
+Choose and arrange tools with Add / Remove / Move up / Move down.
+Fix clipped Sims docks and drag/drop placement; remove dock backing boxes.
+
+Aelo source kit 0.30 - Life and Desktop workspaces
+
+Two new native themes: Sims-inspired Life and macOS-inspired Desktop.
+Independent toolbar arrangements, compact Life controls, themed login and shared native UI art.
+Includes the 0.29 spacing fixes and 0.28 complete installer UI asset verification.
+
+Aelo Viewer - source kit 0.29 / UI spacing fixes
+
+This release fixes Sky & lighting row overlap, panel sizing and oversized
+themed checkbox/radio artwork. It includes the optional Beginner Guide. After login, open
+Help > Aelo Beginner Guide and enable Beginner Help hover tips if wanted.
+The guide and help popups follow your selected Aelo theme.
+
+The complete dock and login artwork is included for all themes. Setup checks
+the extracted files before reporting success. Close Aelo before updating.
+
+This software is not provided or supported by Linden Lab, the makers of Second Life.
+
+This is an experimental third-party viewer. Features can be incomplete; the
+RLV option implements only the limited subset documented with this release.
+Contact the person who supplied this build for support and release information.
+No support from Linden Lab for this custom viewer is included.
+
+This installer installs Aelo for your current Windows user. It creates desktop
+and Start menu shortcuts. It does not replace another viewer, register itself as
+your default link handler, automatically launch, or configure automatic updates.
+Uninstall removes Aelo program files and leaves user settings and chat logs.
+
+Open-source license notices are included in LICENSE.txt and licenses.txt.
+The matching source archive should accompany this installer download.
+
+Before distributing publicly, the distributor must publish the required support,
+privacy and feature disclosures and make the matching source available. See:
+https://secondlife.com/corporate/third-party-viewers

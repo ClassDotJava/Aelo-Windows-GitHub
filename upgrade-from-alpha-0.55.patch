@@ -1,0 +1,313 @@
+diff --git a/indra/llrender/lluiimage.h b/indra/llrender/lluiimage.h
+index 0998ac1..76a03b6 100644
+--- a/indra/llrender/lluiimage.h
++++ b/indra/llrender/lluiimage.h
+@@ -67,6 +67,8 @@ public:
+         invalidateDisplayLists();
+     }
+ 
++    LL_FORCE_INLINE const LLRectf& getClipRegion() const { return mClipRegion; }
++
+     LL_FORCE_INLINE void setScaleRegion(const LLRectf& region)
+     {
+         mScaleRegion = region;
+diff --git a/indra/llui/lllineeditor.cpp b/indra/llui/lllineeditor.cpp
+index 11ef1be..212ef52 100644
+--- a/indra/llui/lllineeditor.cpp
++++ b/indra/llui/lllineeditor.cpp
+@@ -1777,7 +1777,8 @@ void LLLineEditor::drawBackground()
+ {
+     // Profile labels are selectable readouts, not input boxes. Respect their
+     // authored transparent background without changing editable text fields.
+-    if (!mUseBgColor && !getEnabled())
++    // setEnabled(false) sets mReadOnly, not LLView::getEnabled(), to allow copying.
++    if (!mUseBgColor && mReadOnly)
+         for (const LLView* p=getParent(); p; p=p->getParent())
+             if (p->getName()=="panel_profile_secondlife" || p->getName()=="panel_profile") return;
+ 
+diff --git a/indra/newview/app_settings/settings.xml b/indra/newview/app_settings/settings.xml
+index a46e044..8169409 100644
+--- a/indra/newview/app_settings/settings.xml
++++ b/indra/newview/app_settings/settings.xml
+@@ -1,6 +1,7 @@
+ <?xml version='1.0' encoding='utf-8'?>
+ <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="llsd.xsd">
+   <map>
++<key>AurexaLegacyReflectionDebug</key><map><key>Comment</key><string>Temporary legacy reflection diagnostic: 0 normal, 1 eligibility, 2 linear specular color, 3 restored directional highlight. Resets when panel closes.</string><key>Persist</key><integer>0</integer><key>Type</key><string>S32</string><key>Value</key><integer>0</integer></map>
+ <key>AurexaLegacyReflections</key><map><key>Comment</key><string>Experimental automatic legacy environment response for glossy, reflective non-PBR surfaces. No face selection. Does not replace the renderer.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+ <key>AurexaLegacyReflectionStrength</key><map><key>Comment</key><string>Blend from standard to legacy environment response, 0 to 1. Does not change global exposure.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>
+ <key>AurexaGemEnabled</key><map><key>Comment</key><string>Opt-in selected legacy gem lighting, before tone mapping.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+diff --git a/indra/newview/app_settings/shaders/class1/deferred/aurexaGemF.glsl b/indra/newview/app_settings/shaders/class1/deferred/aurexaGemF.glsl
+index 8e43956..c6056d9 100644
+--- a/indra/newview/app_settings/shaders/class1/deferred/aurexaGemF.glsl
++++ b/indra/newview/app_settings/shaders/class1/deferred/aurexaGemF.glsl
+@@ -61,15 +61,30 @@ vec3 aurexaGemDebugColor(vec3 normalColor, vec3 contribution, vec3 specular)
+ // envIntensity * Fresnel * 0.5 attenuation in the current legacy probe path.
+ // Keep current probe sampling, perturbed normals, HDR and tone mapping intact.
+ uniform float aurexaLegacyReflectionStrength;
++uniform int aurexaLegacyReflectionDebug;
++float aurexaLegacyWeight(vec4 spec, float env, float emissive)
++{
++    float gloss = smoothstep(0.15, 0.60, spec.a);
++    float environment = smoothstep(0.02, 0.20, env);
++    float specular = smoothstep(0.01, 0.10, max(spec.r, max(spec.g, spec.b)));
++    return clamp(aurexaLegacyReflectionStrength, 0.0, 1.0)
++                 * gloss * environment * specular * (1.0 - clamp(emissive, 0.0, 1.0));
++}
++void aurexaLegacyHighlights(inout vec3 color, vec3 directSpecular, vec4 spec, float env, float emissive)
++{
++    if (aurexaLegacyReflectionStrength <= 0.0) return;
++    float weight = aurexaLegacyWeight(spec, env, emissive);
++    vec3 restored = max(directSpecular, vec3(0.0)) * clamp(env, 0.0, 1.0) * weight;
++    color += restored;
++    if (aurexaLegacyReflectionDebug == 1) color = mix(color, vec3(0.0, 1.0, 0.25), weight);
++    if (aurexaLegacyReflectionDebug == 2) color = mix(color, max(spec.rgb, vec3(0.0)), weight);
++    if (aurexaLegacyReflectionDebug == 3) color = restored;
++}
+ void aurexaLegacyReflection(inout vec3 color, vec3 beforeEnv, vec3 reflection,
+                             vec4 spec, float env, float emissive)
+ {
+     if (aurexaLegacyReflectionStrength <= 0.0) return;
+-    float gloss = smoothstep(0.55, 0.85, spec.a);
+-    float environment = smoothstep(0.10, 0.35, env);
+-    float specular = smoothstep(0.04, 0.20, max(spec.r, max(spec.g, spec.b)));
+-    float weight = clamp(aurexaLegacyReflectionStrength, 0.0, 1.0)
+-                 * gloss * environment * specular * (1.0 - clamp(emissive, 0.0, 1.0));
++    float weight = aurexaLegacyWeight(spec, env, emissive);
+     // A convex mix, not additive glitter or an exposure boost. Reflection color
+     // comes from the scene; existing direct specular still uses the specular map.
+     vec3 legacy = mix(beforeEnv, max(reflection, vec3(0.0)), clamp(env, 0.0, 1.0));
+diff --git a/indra/newview/app_settings/shaders/class3/deferred/materialF.glsl b/indra/newview/app_settings/shaders/class3/deferred/materialF.glsl
+index 5731523..7d969b9 100644
+--- a/indra/newview/app_settings/shaders/class3/deferred/materialF.glsl
++++ b/indra/newview/app_settings/shaders/class3/deferred/materialF.glsl
+@@ -71,6 +71,7 @@ float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 pos_screen);
+ void sampleReflectionProbesLegacy(inout vec3 ambenv, inout vec3 glossenv, inout vec3 legacyenv,
+         vec2 tc, vec3 pos, vec3 norm, float glossiness, float envIntensity, bool transparent, vec3 amblit_linear);
+ void applyGlossEnv(inout vec3 color, vec3 glossenv, vec4 spec, vec3 pos, vec3 norm);
++void aurexaLegacyHighlights(inout vec3 color, vec3 directSpecular, vec4 spec, float env, float emissive);
+ void aurexaLegacyReflection(inout vec3 color, vec3 beforeEnv, vec3 reflection,
+                             vec4 spec, float env, float emissive);
+ void applyLegacyEnv(inout vec3 color, vec3 legacyenv, vec4 spec, vec3 pos, vec3 norm, float envIntensity);
+@@ -372,6 +373,7 @@ void main()
+ 
+     color *= diffcol.rgb;
+ 
++    vec3 legacyDirectSpecular = vec3(0.0);
+     vec3 refnormpersp = reflect(pos.xyz, norm.xyz);
+ 
+     float glare = 0.0;
+@@ -394,7 +396,8 @@ void main()
+             float gt = max(0,(min(gtdenom * nv / vh, gtdenom * nl / vh)));
+ 
+             float scol = shadow*fres*texture(lightFunc, vec2(nh, glossiness)).r*gt/(nh*nl);
+-            color.rgb += lit*scol*sunlit_linear.rgb*spec.rgb;
++            legacyDirectSpecular = lit*scol*sunlit_linear.rgb*spec.rgb;
++                color.rgb += legacyDirectSpecular;
+         }
+ 
+         // add radiance map
+@@ -429,6 +432,7 @@ void main()
+         LIGHT_LOOP(7)
+ 
+     color += light;
++    aurexaLegacyHighlights(color, legacyDirectSpecular, spec, env, emissive);
+     if (aurexaGemSelected > 0.5)
+     {
+         vec3 gem = aurexaGemLighting(norm, pos.xyz, light_dir, sunlit_linear,
+diff --git a/indra/newview/app_settings/shaders/class3/deferred/softenLightF.glsl b/indra/newview/app_settings/shaders/class3/deferred/softenLightF.glsl
+index 251dc27..793e09e 100644
+--- a/indra/newview/app_settings/shaders/class3/deferred/softenLightF.glsl
++++ b/indra/newview/app_settings/shaders/class3/deferred/softenLightF.glsl
+@@ -77,6 +77,7 @@ vec3 aurexaGemLighting(vec3 n, vec3 pos, vec3 lightDir, vec3 incident,
+ vec3 aurexaGemDebugColor(vec3 normalColor, vec3 contribution, vec3 specular);
+ 
+ void applyGlossEnv(inout vec3 color, vec3 glossenv, vec4 spec, vec3 pos, vec3 norm);
++void aurexaLegacyHighlights(inout vec3 color, vec3 directSpecular, vec4 spec, float env, float emissive);
+ void aurexaLegacyReflection(inout vec3 color, vec3 beforeEnv, vec3 reflection,
+                             vec4 spec, float env, float emissive);
+ void applyLegacyEnv(inout vec3 color, vec3 legacyenv, vec4 spec, vec3 pos, vec3 norm, float envIntensity);
+@@ -248,6 +249,7 @@ void main()
+ 
+         color.rgb *= baseColor.rgb;
+ 
++    vec3 legacyDirectSpecular = vec3(0.0);
+         vec3 refnormpersp = reflect(pos.xyz, gb.normal);
+ 
+         if (spec.a > 0.0)
+@@ -268,7 +270,8 @@ void main()
+                 float gt = max(0,(min(gtdenom * nv / vh, gtdenom * nl / vh)));
+ 
+                 scol *= fres*texture(lightFunc, vec2(nh, spec.a)).r*gt/(nh*nl);
+-                color.rgb += lit*scol*sunlit_linear.rgb*spec.rgb;
++                legacyDirectSpecular = lit*scol*sunlit_linear.rgb*spec.rgb;
++                color.rgb += legacyDirectSpecular;
+             }
+ 
+             // add radiance map
+@@ -284,6 +287,7 @@ void main()
+             applyLegacyEnv(color, legacyenv, spec, pos.xyz, gb.normal, envIntensity);
+             aurexaLegacyReflection(color, beforeEnv, legacyenv, spec, envIntensity, baseColor.a);
+         }
++        aurexaLegacyHighlights(color, legacyDirectSpecular, spec, envIntensity, baseColor.a);
+         if (GET_GBUFFER_FLAG(gb.gbufferFlag, GBUFFER_FLAG_AUREXA_GEM))
+         {
+             vec3 gem = aurexaGemLighting(gb.normal, pos.xyz, light_dir, sunlit_linear,
+diff --git a/indra/newview/llaurexagem.h b/indra/newview/llaurexagem.h
+index 6090434..8023eee 100644
+--- a/indra/newview/llaurexagem.h
++++ b/indra/newview/llaurexagem.h
+@@ -57,6 +57,9 @@ inline void bind(LLGLSLShader& shader, bool snapshot)
+     static LLCachedControl<F32> legacyStrength(gSavedSettings, "AurexaLegacyReflectionStrength");
+     shader.uniform1f(legacyUniform, legacyReflections() && !snapshot
+         ? AurexaGraphics::bounded(legacyStrength(), 0.f, 1.f, 1.f) : 0.f);
++    static const LLStaticHashedString diagnosticUniform("aurexaLegacyReflectionDebug");
++    static LLCachedControl<S32> diagnostic(gSavedSettings, "AurexaLegacyReflectionDebug");
++    shader.uniform1i(diagnosticUniform, legacyReflections() && !snapshot ? llclamp(diagnostic(), 0, 3) : 0);
+     // A shader may be reused for unselected batches: always clear the tag on bind.
+     shader.uniform1f(selectedUniform, 0.f);
+     if (shader.getUniformLocation(parametersUniform) < 0) return;
+diff --git a/indra/newview/llaurexaprofiledraw.h b/indra/newview/llaurexaprofiledraw.h
+index cdbc703..0ad3669 100644
+--- a/indra/newview/llaurexaprofiledraw.h
++++ b/indra/newview/llaurexaprofiledraw.h
+@@ -19,6 +19,15 @@ inline LLRectf cover(S32 image_width,S32 image_height,S32 width,S32 height)
+     return ratio<1.f ? LLRectf((1.f-ratio)*.5f,1.f,(1.f+ratio)*.5f,0.f) :
+         LLRectf(0.f,(1.f+1.f/ratio)*.5f,1.f,(1.f-1.f/ratio)*.5f);
+ }
++// Map a cover crop into the actual UIImage region, excluding texture padding.
++inline LLRectf clippedCover(const LLRectf& clip,S32 image_width,S32 image_height,S32 width,S32 height)
++{
++    const auto crop=cover(image_width,image_height,width,height);
++    return LLRectf(clip.mLeft+crop.mLeft*clip.getWidth(),
++                   clip.mBottom+crop.mTop*clip.getHeight(),
++                   clip.mLeft+crop.mRight*clip.getWidth(),
++                   clip.mBottom+crop.mBottom*clip.getHeight());
++}
+ inline void rounded(const LLRect& rect,F32 radius,const LLColor4& top,const LLColor4& bottom,
+                     LLTexture* texture=nullptr,const LLRectf& uv=LLRectf(0.f,1.f,1.f,0.f))
+ {
+diff --git a/indra/newview/llaurexashop.cpp b/indra/newview/llaurexashop.cpp
+index edcf38a..10e3f81 100644
+--- a/indra/newview/llaurexashop.cpp
++++ b/indra/newview/llaurexashop.cpp
+@@ -58,7 +58,7 @@ void art(const std::string& item,const LLRect& rect,bool cover=false) {
+  auto image=LLUI::getUIImage("AurexaDecor_"+item+"_"+std::to_string(frame));
+  if(image) {
+   if(cover) AurexaProfileDraw::rounded(rect,14.f,LLColor4::white,LLColor4::white,image->getImage(),
+-    AurexaProfileDraw::cover(image->getWidth(),image->getHeight(),rect.getWidth(),rect.getHeight()));
++    AurexaProfileDraw::clippedCover(image->getClipRegion(),image->getWidth(),image->getHeight(),rect.getWidth(),rect.getHeight()));
+   else image->draw(rect,LLColor4::white);
+  }
+ }
+diff --git a/indra/newview/llaurexaworkspace.cpp b/indra/newview/llaurexaworkspace.cpp
+index d526143..5b5458e 100644
+--- a/indra/newview/llaurexaworkspace.cpp
++++ b/indra/newview/llaurexaworkspace.cpp
+@@ -593,7 +593,7 @@ bool LLFloaterAurexaSparkles::postBuild()
+         getChild<LLTextBox>("gem_feedback")->setText(std::string("Registered materials cleared. No gem surfaces will be affected."));
+     });
+     getChild<LLButton>("defaults")->setClickedCallback([](LLUICtrl*, const LLSD&) {
+-        for (const char* name : {"AurexaLegacyReflections", "AurexaLegacyReflectionStrength", "AurexaGemEnabled", "AurexaGemStrength", "AurexaGemSpecular", "AurexaGemFire", "AurexaGemWidth", "AurexaGemDebug", "AurexaSparkleEnabled", "AurexaSparkleIntensity", "AurexaSparkleThreshold", "AurexaSparkleSize", "AurexaSparkleMaterialsOnly", "AurexaDiamondGlints", "AurexaDiamondFire", "AurexaSparkleDebug"})
++        for (const char* name : {"AurexaLegacyReflections", "AurexaLegacyReflectionStrength", "AurexaLegacyReflectionDebug", "AurexaGemEnabled", "AurexaGemStrength", "AurexaGemSpecular", "AurexaGemFire", "AurexaGemWidth", "AurexaGemDebug", "AurexaSparkleEnabled", "AurexaSparkleIntensity", "AurexaSparkleThreshold", "AurexaSparkleSize", "AurexaSparkleMaterialsOnly", "AurexaDiamondGlints", "AurexaDiamondFire", "AurexaSparkleDebug"})
+             gSavedSettings.getControl(name)->resetToDefault();
+     });
+     getChild<LLButton>("done")->setClickedCallback([this](LLUICtrl*, const LLSD&) { closeFloater(); });
+@@ -601,6 +601,7 @@ bool LLFloaterAurexaSparkles::postBuild()
+ }
+ void LLFloaterAurexaSparkles::onClose(bool app_quitting)
+ {
++    gSavedSettings.setS32("AurexaLegacyReflectionDebug", 0);
+     gSavedSettings.setS32("AurexaGemDebug", 0);
+     gSavedSettings.setS32("AurexaSparkleDebug", 0);
+     LLFloater::onClose(app_quitting);
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml b/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml
+index 1022fbe..8e8441a 100644
+--- a/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_sparkles.xml
+@@ -6,7 +6,13 @@
+       <text name="legacy_intro" left="20" top="68" width="528" height="68" word_wrap="true" text_color="AurexaText">Try an older environment-reflection response on glossy legacy materials. Works automatically on worn jewelry and objects around you. No face selection or material editing.</text>
+       <check_box name="legacy_enable" left="20" top="152" width="528" height="28" label="Use legacy reflections (experimental)" control_name="AurexaLegacyReflections" tool_tip="Switch off for the standard PBR-era legacy material response. PBR materials keep their current rendering." />
+       <slider name="legacy_strength" left="20" top="202" width="528" height="28" label="Response blend" label_width="185" control_name="AurexaLegacyReflectionStrength" min_val="0" max_val="1" increment="0.05" decimal_digits="2" show_text="true" tool_tip="0 is the standard reflection response; 1 is the full compatibility response for eligible materials." />
+-      <text name="legacy_how" left="20" top="258" width="528" height="110" word_wrap="true" text_color="AurexaText">Turn on, then slowly orbit your camera around the jewelry under the same sky. Compare on and off without changing exposure. Existing normal maps control the facets; scene reflections supply their colors.</text>
++      <combo_box name="legacy_diagnostic" left="20" top="246" width="528" height="28" control_name="AurexaLegacyReflectionDebug">
++        <combo_box.item label="Normal appearance" value="0" />
++        <combo_box.item label="Check: affected materials turn green" value="1" />
++        <combo_box.item label="Check: material specular color" value="2" />
++        <combo_box.item label="Check: restored directional highlights" value="3" />
++      </combo_box>
++      <text name="legacy_how" left="20" top="292" width="528" height="80" word_wrap="true" text_color="AurexaText">Turn on, then slowly orbit your camera around the jewelry under the same sky. Compare on and off without changing exposure. Normal maps control facets; material specular maps color highlights. Use the diagnostic above if nothing changes. It resets on close.</text>
+       <text name="legacy_scope" left="20" top="382" width="528" height="110" word_wrap="true" text_color="AurexaMuted">Only glossy legacy materials with specular color and environment intensity qualify. Shiny metal can also change. PBR materials and fullbright surfaces are excluded. This cannot identify diamonds or create missing facet detail.</text>
+       <text name="legacy_note" left="20" top="506" width="528" height="100" word_wrap="true" text_color="AurexaMuted">While enabled, older selected-gem and screen-glitter effects are bypassed. Their settings are retained. This is a reflection compatibility option, not Black Dragon's full renderer or an exact pre-PBR restoration.</text>
+     </panel>
+diff --git a/indra/newview/skins/default/xui/en/floater_profile.xml b/indra/newview/skins/default/xui/en/floater_profile.xml
+index db1c5cb..2531824 100644
+--- a/indra/newview/skins/default/xui/en/floater_profile.xml
++++ b/indra/newview/skins/default/xui/en/floater_profile.xml
+@@ -1,7 +1,7 @@
+ <?xml version='1.0' encoding='utf-8'?>
+-<floater name="avatarinfo" height="880" width="600" layout="topleft" can_close="true" can_resize="true" help_topic="panel_my_profile_tab" min_height="880" min_width="600" positioning="centered" save_rect="true" title="Profile">
+-  <panel name="panel_profile_view" top="28" left="6" height="846" width="588" follows="all" class="panel_profile">
+-    <tab_container name="panel_profile_tabs" left="0" height="846" width="588" follows="all" layout="topleft" halign="center" tab_min_width="80" tab_height="30" tab_position="bottom" top="0">
++<floater name="avatarinfo" height="820" width="600" layout="topleft" can_close="true" can_resize="true" help_topic="panel_my_profile_tab" min_height="800" min_width="600" positioning="centered" save_rect="true" title="Profile">
++  <panel name="panel_profile_view" top="28" left="6" height="786" width="588" follows="all" class="panel_profile">
++    <tab_container name="panel_profile_tabs" left="0" height="786" width="588" follows="all" layout="topleft" halign="center" tab_min_width="80" tab_height="30" tab_position="bottom" top="0">
+       <panel name="panel_profile_secondlife" label="BIO" layout="topleft" class="panel_profile_secondlife" filename="panel_profile_secondlife.xml" help_topic="profile_secondlife_tab" />
+       <panel name="panel_profile_web" label="FEED" layout="topleft" class="panel_profile_web" filename="panel_profile_web.xml" help_topic="profile_web_tab" />
+       <panel name="panel_profile_picks" label="PICKS" layout="topleft" class="panel_profile_picks" filename="panel_profile_picks.xml" help_topic="profile_picks_tab" />
+diff --git a/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml b/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml
+index 53ccfb3..62a5aaf 100644
+--- a/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml
++++ b/indra/newview/skins/default/xui/en/panel_profile_secondlife.xml
+@@ -14,21 +14,21 @@ Account: [ACCTTYPE]
+   <string name="BadgeLinden" value="Linden Lab employee" />
+   <string name="BadgePremiumLifetime" value="Premium lifetime" />
+   <string name="BadgePremiumPlusLifetime" value="Premium Plus lifetime" />
+-  <panel name="aurexa_profile_banner" left="12" top="12" width="556" height="170" layout="topleft" follows="left|top|right" class="aurexa_profile_banner" background_visible="false" bg_alpha_color="AurexaControl" mouse_opaque="false" />
+-  <panel name="image_panel" follows="left|top" layout="topleft" width="160" height="160" left="32" top="112" class="aurexa_profile_portrait">
+-    <aurexa_profile_image name="2nd_life_pic" image_name="Generic_Person_Large" layout="topleft" follows="all" interactable="true" top="5" left="5" width="150" height="150" />
+-    <loading_indicator name="image_upload_indicator" top="68" left="68" height="24" width="24" follows="left|top" layout="topleft" visible="false" />
++  <panel name="aurexa_profile_banner" left="12" top="12" width="556" height="156" layout="topleft" follows="left|top|right" class="aurexa_profile_banner" background_visible="false" bg_alpha_color="AurexaControl" mouse_opaque="false" />
++  <panel name="image_panel" follows="left|top" layout="topleft" width="132" height="132" left="32" top="104" class="aurexa_profile_portrait">
++    <aurexa_profile_image name="2nd_life_pic" image_name="Generic_Person_Large" layout="topleft" follows="all" interactable="true" top="5" left="5" width="122" height="122" />
++    <loading_indicator name="image_upload_indicator" top="54" left="54" height="24" width="24" follows="left|top" layout="topleft" visible="false" />
+   </panel>
+   <menu_button layout="topleft" follows="right|top" left="512" top="28" height="32" width="40" label="..." halign="center" name="agent_actions_menu" tool_tip="Profile actions" />
+-  <panel name="online_layout" follows="left|top" layout="topleft" height="20" visible="false" left="214" top="196" width="260">
++  <panel name="online_layout" follows="left|top" layout="topleft" height="20" visible="false" left="184" top="190" width="260">
+     <icon name="online_icon" image_name="Profile_Friend_Online" layout="topleft" follows="left|top" top="0" left="5" height="10" width="10" />
+     <text name="online_text" value="Online" top="0" left="18" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" text_color="AurexaText" />
+   </panel>
+-  <panel name="friend_layout" follows="left|top" layout="topleft" height="20" visible="false" left="214" top="222" width="260">
++  <panel name="friend_layout" follows="left|top" layout="topleft" height="20" visible="false" left="184" top="214" width="260">
+     <text name="friend_text" value="You are friends" text_color="AurexaText" top="0" left="5" right="-1" height="16" follows="left|top|right" layout="topleft" translate="false" visible="true" />
+   </panel>
+-  <panel name="display_name_panel" follows="left|top|right" layout="topleft" height="36" left="32" top="288" width="516">
+-    <line_editor name="display_name" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" font="SansSerifHuge" top="0" left="0" height="34" follows="left|top|right" layout="topleft" width="420" text_color="AurexaText" text_readonly_color="AurexaText" />
++  <panel name="display_name_panel" follows="left|top|right" layout="topleft" height="36" left="32" top="252" width="516">
++    <line_editor name="display_name" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" font="SansSerifLarge" top="0" left="0" height="32" follows="left|top|right" layout="topleft" width="420" text_color="AurexaText" text_readonly_color="AurexaText" />
+     <icon tool_tip="Friend can see my online status" mouse_opaque="true" name="can_see_online" image_name="Profile_Perm_Online_Enabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-61" height="24" width="24" />
+     <icon tool_tip="Friend can not see my online status" mouse_opaque="true" name="cant_see_online" image_name="Profile_Perm_Online_Disabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-61" height="24" width="24" />
+     <icon tool_tip="Friend can see me on map" mouse_opaque="true" name="can_see_on_map" image_name="Profile_Perm_Find_Enabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-30" height="24" width="24" />
+@@ -36,17 +36,17 @@ Account: [ACCTTYPE]
+     <icon tool_tip="Friend can edit my objects" mouse_opaque="true" name="can_edit_objects" image_name="Profile_Perm_Objects_Enabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-1" height="24" width="24" />
+     <icon tool_tip="Friend can not edit my objects" mouse_opaque="true" name="cant_edit_objects" image_name="Profile_Perm_Objects_Disabled" layout="topleft" follows="right|top" interactable="true" top="5" right="-1" height="24" width="24" />
+   </panel>
+-  <line_editor name="user_name" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" top="330" left="32" height="22" follows="left|top|right" layout="topleft" width="516" text_color="AurexaMuted" text_readonly_color="AurexaMuted" />
+-  <layout_stack name="main_stack" top="372" left="32" right="-32" bottom="-148" follows="all" layout="topleft" orientation="vertical" animate="false" border_size="12">
++  <line_editor name="user_name" border_thickness="0" use_bg_color="false" background_image_disabled="" background_image_focused="" enabled="false" value="(loading...)" top="292" left="32" height="22" follows="left|top|right" layout="topleft" width="516" text_color="AurexaMuted" text_readonly_color="AurexaMuted" />
++  <layout_stack name="main_stack" top="330" left="32" right="-32" bottom="-148" follows="all" layout="topleft" orientation="vertical" animate="false" border_size="12">
+     <layout_panel name="about_panel" follows="all" layout="topleft" height="128" auto_resize="true" user_resize="false" min_height="86">
+       <text name="aurexa_about_label" left="14" top="10" width="400" height="18" layout="topleft" font="SansSerifBold" text_color="AurexaMuted" follows="left|top|right">ABOUT</text>
+-      <text_editor name="sl_description_edit" trusted_content="false" always_show_icons="true" commit_on_focus_lost="false" enabled="false" top="34" left="6" right="-6" bottom="-8" follows="all" layout="topleft" bg_readonly_color="Transparent" border_visible="false" font="SansSerif" h_pad="8" max_length="65000" parse_urls="true" word_wrap="true" text_color="AurexaText" text_readonly_color="AurexaText" bg_visible="false" />
++      <text_editor name="sl_description_edit" trusted_content="false" always_show_icons="true" commit_on_focus_lost="false" enabled="false" top="32" left="10" right="-10" bottom="-8" follows="all" layout="topleft" bg_readonly_color="Transparent" border_visible="false" font="SansSerif" h_pad="4" max_length="65000" parse_urls="true" word_wrap="true" text_color="AurexaText" text_readonly_color="AurexaText" bg_visible="false" />
+     </layout_panel>
+     <layout_panel name="about_buttons_panel" follows="all" layout="topleft" height="32" auto_resize="false" user_resize="false" visible="false">
+       <button name="save_description_changes" label="Save" top="0" height="30" width="84" enabled="false" follows="top|right" layout="topleft" right="-114" />
+       <button name="discard_description_changes" label="Discard" top="0" height="30" width="102" enabled="false" follows="top|right" layout="topleft" right="-12" />
+     </layout_panel>
+-    <layout_panel name="groups_panel" follows="all" layout="topleft" height="140" auto_resize="true" user_resize="false" min_height="134">
++    <layout_panel name="groups_panel" follows="all" layout="topleft" height="140" auto_resize="true" user_resize="false" min_height="112">
+       <text name="group_label" value="Groups &amp; communities" top="10" left="14" right="-1" height="20" follows="left|top|right" layout="topleft" font="SansSerifBold" text_color="AurexaText" />
+       <group_list name="group_list" top="38" left="8" right="-8" bottom="-8" follows="all" layout="topleft" border_visible="false" color="Transparent" for_agent="false" profile_cards="true" no_items_msg="No public groups to show." no_filtered_items_msg="No matching groups." opaque="false" />
+     </layout_panel>

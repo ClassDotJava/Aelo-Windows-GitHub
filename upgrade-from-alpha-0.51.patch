@@ -1,0 +1,603 @@
+diff --git a/indra/llui/llaurexahelptext.h b/indra/llui/llaurexahelptext.h
+index c6f06ef..90d7e87 100644
+--- a/indra/llui/llaurexahelptext.h
++++ b/indra/llui/llaurexahelptext.h
+@@ -14,7 +14,7 @@ inline const char* hint(const std::string& context, const std::string& control)
+     struct Hint { const char* context; const char* control; const char* text; };
+     const std::string group = context == "toolbar_left" || context == "toolbar_right" || context == "toolbar_bottom" ? "dock" : context;
+     static const Hint hints[] = {
+-        {"dock", "inventory", "Find your items in Collection. Open a creator folder to see its contents, then select an item to see available actions."},
++        {"dock", "inventory", "Find your items in Inventory. Open a creator folder to see its contents, then select an item to see available actions."},
+         {"dock", "chat", "Conversations contains private messages and chat history. Nearby chat is public to avatars within range."},
+         {"dock", "move", "Open movement controls to walk or fly. Click the world before using movement keys so you do not type into a text field."},
+         {"dock", "view", "Open camera controls to orbit, pan or zoom your view. Moving the camera does not move your avatar."},
+@@ -28,25 +28,14 @@ inline const char* hint(const std::string& context, const std::string& control)
+         {"dock", "aurexa_environment", "Preview a different sky or lighting preset. Region lighting and your personal view can be different."},
+         {"dock", "aurexa_ao", "AO means Animation Override. Open this panel to manage the animations used for standing, walking and other movement."},
+         {"dock", "aurexa_ao_settings", "Choose the animations for your AO set before enabling it. Animation assets must be available in your inventory."},
+-        {"aurexa_inventory", "search", "Search your inventory by name. Clear the search and check the current folder or category if an item seems to be missing."},
+-        {"aurexa_inventory", "sort_order", "Choose how the visible items are ordered. Sorting the view does not move items between creator folders."},
+-        {"aurexa_inventory", "sort_direction", "Reverse the current sort order, such as A to Z versus Z to A."},
+-        {"aurexa_inventory", "auto_sort", "Automatically assign local categories using item and folder names. Creator folders stay in place. Check the result and use Undo if needed."},
+-        {"aurexa_inventory", "folder_back", "Return to the folder you were viewing before this one."},
+-        {"aurexa_inventory", "folder_up", "Go to the folder that contains this folder."},
+-        {"aurexa_inventory", "clear_folder", "Leave the current folder filter to browse across your collection again."},
+-        {"aurexa_inventory", "new_folder_toggle", "Create a folder to keep related items together. Choose a clear name, such as Shoes or Evening outfits."},
+-        {"aurexa_inventory", "wear", "Select a wearable item to add it to your outfit. If you selected a folder, this button browses its contents."},
+-        {"aurexa_inventory", "wear_drop", "Drag a wearable item here to use its wear action. Check your appearance afterward; different item types behave differently."},
+-        {"aurexa_inventory", "nav_wearing", "See items currently worn by your avatar. This helps you find an attachment you want to change."},
+-        {"aurexa_inventory", "nav_favorites", "Find the items you have starred. Favoriting helps you find an item again without moving it."},
+-        {"aurexa_inventory", "classic_inventory", "Open the folder-based inventory for familiar folder operations and additional item actions."},
+-        {"aurexa_inventory", "show_folder", "Find this item's original inventory folder, including the creator's organization."},
+-        {"aurexa_inventory", "manage_outfit", "Open your appearance tools to manage worn items and saved outfits."},
++        {"aurexa_inventory", "all_folders", "Browse creator folders. Clear the search and filters if an item seems missing."},
++        {"aurexa_inventory", "clothing", "Open the Clothing system folder. Some clothes are objects in other creator folders; this shortcut does not move them."},
++        {"aurexa_inventory", "received", "Find Marketplace deliveries here. Follow the creator instructions if your purchase needs unpacking."},
++        {"aurexa_inventory", "outfits", "Manage worn items and save outfits. Add keeps attachments at the same point; Wear may replace them."},
++        {"aurexa_inventory", "guide", "Show the inventory instructions below. Open Help > Aurexa Beginner Guide for dressing lessons."},
+         {"aurexa_nearby", "message", "Nearby chat is public, not a private message. Enter sends; Shift+Enter whispers; Ctrl+Enter shouts."},
+         {"aurexa_nearby", "range", "Choose how far your nearby message can be heard. Shout reaches farther than normal speech; whisper reaches less far."},
+         {"aurexa_nearby", "history", "Open chat history to review nearby conversation and other messages."},
+-        {"aurexa_theme", "surface_style", "Pick the overall appearance of the viewer. The palette changes accent colors within that style."},
+         {"aurexa_theme", "accent", "Choose your own accent color. Text and selection colors adapt for readability."},
+         {"aurexa_theme", "glass_opacity", "Increase opacity when world scenery makes panels difficult to read."},
+         {"aurexa_theme", "beginner_guide", "Open short lessons and turn extra beginner hover tips on or off. Your place in the guide is remembered."}
+diff --git a/indra/newview/app_settings/aurexa_starter_stores.xml b/indra/newview/app_settings/aurexa_starter_stores.xml
+new file mode 100644
+index 0000000..8db4b82
+--- /dev/null
++++ b/indra/newview/app_settings/aurexa_starter_stores.xml
+@@ -0,0 +1,85 @@
++<?xml version='1.0' encoding='utf-8'?>
++<llsd>
++  <array>
++    <map>
++      <key>category</key>
++      <string>Heads</string>
++      <key>name</key>
++      <string>LeLutka</string>
++      <key>url</key>
++      <string>https://lelutkasl.com/faq/welcome/</string>
++      <key>details</key>
++      <string>Creator introduction and head setup guide. Check the exact head and skin layout; try a demo before buying.</string>
++    </map>
++    <map>
++      <key>category</key>
++      <string>Bodies</string>
++      <key>name</key>
++      <string>Maitreya</string>
++      <key>url</key>
++      <string>https://sl-maitreya.blogspot.com/p/maitreya-mesh-body-lara-v50-quick-start.html</string>
++      <key>details</key>
++      <string>Creator setup guide with store links. This guide describes Lara setup; check your exact product version and its matching HUD.</string>
++    </map>
++    <map>
++      <key>category</key>
++      <string>Skins</string>
++      <key>name</key>
++      <string>Not Found</string>
++      <key>url</key>
++      <string>https://secondlife.com/destination/not-found</string>
++      <key>details</key>
++      <string>Skin store listing. Match the skin to your head layout and body, and test a demo. Check the listing for access requirements.</string>
++    </map>
++    <map>
++      <key>category</key>
++      <string>Hair</string>
++      <key>name</key>
++      <string>Truth</string>
++      <key>url</key>
++      <string>https://secondlife.com/destination/truth</string>
++      <key>details</key>
++      <string>Hair store listing. The listing advertises free demos; confirm availability at the store. Try the hair with your chosen head.</string>
++    </map>
++    <map>
++      <key>category</key>
++      <string>Clothing</string>
++      <key>name</key>
++      <string>Jojo's Fashion</string>
++      <key>url</key>
++      <string>https://secondlife.com/destination/jojos-fashion</string>
++      <key>details</key>
++      <string>Clothing store listing. Check each item for your exact body and version. Fit varies by product; try a demo if available.</string>
++    </map>
++    <map>
++      <key>category</key>
++      <string>Accessories</string>
++      <key>name</key>
++      <string>Pearly Mainstore</string>
++      <key>url</key>
++      <string>https://secondlife.com/destination/pearly-mainstore</string>
++      <key>details</key>
++      <string>Jewelry and accessories store listing. The destination is rated Adult; access depends on your account and maturity preferences. Check fit before buying.</string>
++    </map>
++    <map>
++      <key>category</key>
++      <string>Accessories</string>
++      <key>name</key>
++      <string>Browse jewelry destinations</string>
++      <key>url</key>
++      <string>https://secondlife.com/destinations/fashion/jewelry</string>
++      <key>details</key>
++      <string>More jewelry stores in the official Destination Guide. Use maturity filters and check access, prices and product compatibility.</string>
++    </map>
++    <map>
++      <key>category</key>
++      <string>Clothing</string>
++      <key>name</key>
++      <string>Newcomer-friendly places</string>
++      <key>url</key>
++      <string>https://www.secondlife.com/destinations/freebies/newbie</string>
++      <key>details</key>
++      <string>Official newcomer destination directory, including places with starter items. Check current offers, access rules and any group costs.</string>
++    </map>
++  </array>
++</llsd>
+\ No newline at end of file
+diff --git a/indra/newview/app_settings/settings.xml b/indra/newview/app_settings/settings.xml
+index d3ed51d..2c9250c 100644
+--- a/indra/newview/app_settings/settings.xml
++++ b/indra/newview/app_settings/settings.xml
+@@ -1,6 +1,14 @@
+ <?xml version='1.0' encoding='utf-8'?>
+ <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="llsd.xsd">
+   <map>
++<key>AurexaWelcomeSeen</key><map><key>Comment</key><string>First-run welcome has been offered.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
++
++<key>AurexaTourPending</key><map><key>Comment</key><string>Start the requested tour once the world and avatar load.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
++
++<key>AurexaTourStep</key><map><key>Comment</key><string>Saved step in the guided beginner tour.</string><key>Persist</key><integer>1</integer><key>Type</key><string>S32</string><key>Value</key><integer>0</integer></map>
++
++<key>AurexaTourComplete</key><map><key>Comment</key><string>User finished or skipped the beginner tour.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
++
+     <key>AurexaLoginBackgroundFile</key>
+     <map>
+       <key>Comment</key>
+diff --git a/indra/newview/llaurexaguidepolicy.h b/indra/newview/llaurexaguidepolicy.h
+index 6109aad..d00a391 100644
+--- a/indra/newview/llaurexaguidepolicy.h
++++ b/indra/newview/llaurexaguidepolicy.h
+@@ -1,38 +1,29 @@
+-/** Beginner guide content and navigation. SPDX-License-Identifier: LGPL-2.1-only */
++/** Guided onboarding content. SPDX-License-Identifier: LGPL-2.1-only */
+ #ifndef LL_AUREXA_GUIDE_POLICY_H
+ #define LL_AUREXA_GUIDE_POLICY_H
+ #include <algorithm>
+-namespace AurexaGuide
+-{
++namespace AurexaGuide {
+ struct Lesson { const char* title; const char* body; const char* action; const char* floater; };
+ inline constexpr Lesson lessons[] = {
+-    {"Make yourself at home",
+-     "Aurexa's docks bring common tools together. Hover over an icon to see its name. If a dock is hidden, move your pointer to its edge.\n\nTurn on Beginner Help below for extra explanations while you explore. You can turn it off at any time.\n\nStart by choosing a theme and comfortable interface size in Aurexa Studio.",
+-     "Open Aurexa Studio", "aurexa_theme"},
+-    {"Move yourself. Look around.",
+-     "Movement changes where your avatar stands. Camera controls change what you see.\n\nClick the world before using movement keys; a text field will accept typing instead. The Move tool provides on-screen movement controls.\n\nOpen Camera to practice orbiting, panning and zooming. Use its reset control if you lose your view.",
+-     "Open Camera", "camera"},
+-    {"Choose the right conversation",
+-     "Nearby chat is public to people within range. Conversations also holds private messages and chat history.\n\nIn Aurexa Nearby, Enter sends, Shift+Enter whispers and Ctrl+Enter shouts. Check who can hear you before sending.\n\nYou can keep nearby messages visible as side popups using Aurexa Studio's chat options.",
+-     "Open Nearby Chat", "aurexa_nearby"},
+-    {"Find things in Inventory",
+-     "Use search, folder shortcuts and sorting to find your items. Open a creator folder to browse what they packaged together.\n\nIf an item seems missing, clear the search and check your current folder and filters.\n\nSorting changes the order on screen. Folder actions and drag-and-drop can change where items are stored, so check the destination before dropping.",
+-     "Open Inventory", "aurexa_inventory"},
+-    {"Put together an outfit",
+-     "Select an item in Inventory and look at its available actions. Wearable clothing and attachments can behave differently.\n\nThe Wearing view helps you find what is currently attached or worn. Save a complete look in Outfits so you can return to it later.\n\nTry one change at a time. Opening these tools does not automatically change your clothes.",
+-     "Open Outfits", "appearance"},
+-    {"Give your avatar its own movement",
+-     "AO means Animation Override. It lets you choose animations for standing, walking and other movement.\n\nAdd animations you own to a set, then enable the AO when you are ready. Randomize can help you vary your choices.\n\nAvoid running several AOs at once: they can compete to animate your avatar.",
+-     "Open Animation Override", "aurexa_ao"},
+-    {"Set the mood",
+-     "Sky and lighting presets change how the world looks. Your personal view can differ from the region's environment.\n\nTry presets to find lighting you like, then return to region settings when you want the shared environment.\n\nFor smoother performance, adjust graphics gradually and compare the result in the same place.",
+-     "Open Sky & Lighting", "aurexa_environment"},
+-    {"You're ready to explore",
+-     "You can revisit any lesson from Help > Aurexa Beginner Guide, or the Beginner guide button in Aurexa Studio.\n\nKeep Beginner Help on while you learn, then turn it off when you prefer shorter tooltips. Normal tooltips keep their existing preference.\n\nThe guide only explains controls. It never sends chat, changes your outfit, teleports you or switches your settings automatically.",
+-     "Open Dashboard", "aurexa_home"}
++    {"Your new home", "Choose a comfortable theme and interface size in Aurexa Studio. Hover over dock icons to learn their names. Hidden docks appear when you move to their edge.\n\nThis short tour covers looking around, talking and dressing. Use the section selector to jump ahead. You can pause at any time.", "Open Studio", "aurexa_theme"},
++    {"Move and look around", "Click an empty part of the world before using movement keys, so you do not type into a chat field. Use the on-screen movement controls to walk.\n\nOpen Camera to try orbit, pan and zoom. Moving the camera changes your view; it does not move your avatar. Use Reset if you lose your view.", "Open Camera", "camera"},
++    {"Say hello", "Nearby chat is public to people within range. Private messages are in Conversations.\n\nOpen Nearby Chat, click its input field and type a greeting. Send only when you are ready. The guide never sends messages for you.\n\nNext: learn how to find and put on your items.", "Open Nearby Chat", "aurexa_nearby"},
++    {"Find your clothes", "Open Inventory. Search for the name of an item, or open the folder the creator provided. Keep its instructions with the product.\n\nIf something is missing, clear the search and filters first. Recent helps find new deliveries; Wearing shows what you have on.\n\nTry finding one accessory you already own.", "Open Inventory", "aurexa_inventory"},
++    {"Unpack a purchase", "A shopping bag or box is often packaging, not the clothing itself. Read the creator instructions. Many unpackers work when you Add them and click the bag or its HUD. Accept the delivered folder, then detach the bag.\n\nSome boxes must be placed on land where you can rez: right-click the box, Open, then copy its contents to inventory. Never drop a no-copy item casually.", "Open Inventory", "aurexa_inventory"},
++    {"Add or Wear?", "For mesh clothing, hair and accessories, right-click the item and choose Add when available. This keeps other attachments at the same attachment point. Wear can replace them.\n\nSystem clothing layers work differently; Add layers them where supported. Shapes and skins replace their current counterpart.\n\nTry one item at a time. Double-click behavior can depend on your preferences.", "Open Inventory", "aurexa_inventory"},
++    {"Take off just one item", "Use Wearing to find the item you want to remove. Attachments use Detach; clothing layers use Take Off.\n\nDo not remove your whole outfit to change a shirt. Your mesh body and head may also be attachments. Check the item name before removing it.\n\nIf a change looks wrong, put the previous item back on or restore a saved outfit.", "Open Outfits", "appearance"},
++    {"Save a look you love", "Once your avatar looks right, open Outfits and save the current outfit with a useful name, such as Everyday.\n\nOutfits use links to the original inventory items. Keep those originals. Saving a starter look before experimenting makes it easier to recover.\n\nThe guide does not save or replace an outfit for you.", "Open Outfits", "appearance"},
++    {"Want help setting up your avatar?", "You can keep the avatar you already have. Buying a mesh head or body is optional.\n\nChoose Guide me below for help with heads, bodies, skins, alphas and shopping. Already happy with your avatar? Choose I already have an avatar.\n\nYou can return later through Help > Aurexa Beginner Guide.", "Browse stores", "aurexa_stores"},
++    {"Start with a safe base", "Save your current outfit first. Decide what you want to change: your whole avatar, or only hair and clothes.\n\nA shape controls proportions. A skin supplies surface detail. Mesh heads and bodies are separate attachments, and their HUDs are on-screen controllers.\n\nKeep the creator instructions. Different brands and versions can need different setup steps.", "Open Outfits", "appearance"},
++    {"Choose compatible parts", "Before buying, check the exact body name and version supported by clothing. Check the head skin layout and the body skin match too. A brand name alone does not guarantee a fit.\n\nTry demos together and move your avatar to check clipping. Check the full price and what is included.\n\nBrowse stores whenever you like; your lesson stays saved.", "Browse stores", "aurexa_stores"},
++    {"Put on your head and body", "Work from the creator folder. Add the head or body and its matching HUD, then follow that product manual. Do not mix HUD and body versions.\n\nUse the recommended shape as a starting point only if you want to replace your current shape.\n\nChange one part at a time. Keep a saved outfit so you can return to your starting look.", "Open Inventory", "aurexa_inventory"},
++    {"Skins and Bakes on Mesh", "Bakes on Mesh (BoM) lets compatible mesh display system skin and clothing layers. Appliers send textures through a compatible HUD instead.\n\nUse the method your head and body support. Match the skin layout, tone and neck area. BoM does not make every skin compatible with every head.\n\nFollow the creator guide before changing modes.", "Open Inventory", "aurexa_inventory"},
++    {"Alphas: hide only what you need", "An alpha wearable hides parts of the avatar. A body HUD may also hide selected mesh sections to stop skin poking through clothing.\n\nDo not wear every alpha in a folder. A full-body alpha can hide a BoM body; an applier setup may require that alpha. Follow your specific head/body instructions.\n\nFor clothes, hide only the required areas. Undo the last alpha change if parts disappear.", "Open Inventory", "aurexa_inventory"},
++    {"Finish your style", "Add hair, clothing and accessories one at a time. Choose the clothing size made for your body. Check your look from the front, back and sides, then try walking and sitting.\n\nUse the creator HUD for supported colors or sizing. Keep your head/body HUDs somewhere easy to find.\n\nSave the finished look as a new outfit.", "Open Outfits", "appearance"},
++    {"Make it feel like you", "An Animation Override (AO) changes stands, walks and other movements. Avoid running several at once.\n\nLighting presets change your personal view; you can restore the region environment later.\n\nYou can repeat any lesson from Help > Aurexa Beginner Guide. Finish closes the tour; hover help remains your choice.", "Open Animation Override", "aurexa_ao"}
+ };
+-inline constexpr int count = sizeof(lessons) / sizeof(lessons[0]);
++inline constexpr int count = sizeof(lessons)/sizeof(lessons[0]);
+ inline int clampStep(int step) { return std::clamp(step, 0, count - 1); }
+-inline int advance(int step, int direction) { return clampStep(clampStep(step) + std::clamp(direction, -1, 1)); }
++inline int advance(int step,int direction) { return clampStep(clampStep(step)+std::clamp(direction,-1,1)); }
+ }
+ #endif
+diff --git a/indra/newview/llaurexahelp.cpp b/indra/newview/llaurexahelp.cpp
+index a22b0f6..224361a 100644
+--- a/indra/newview/llaurexahelp.cpp
++++ b/indra/newview/llaurexahelp.cpp
+@@ -1,14 +1,44 @@
+-/** Native beginner guide. SPDX-License-Identifier: LGPL-2.1-only */
++/** Native guided onboarding. SPDX-License-Identifier: LGPL-2.1-only */
+ #include "llviewerprecompiledheaders.h"
+ #include "llaurexahelp.h"
+ #include "llaurexaguidepolicy.h"
+ #include "llbutton.h"
+ #include "llcheckboxctrl.h"
++#include "llcombobox.h"
++#include "lldir.h"
++#include "llfile.h"
+ #include "llfloaterreg.h"
++#include "llrender2dutils.h"
++#include "llprogressview.h"
++#include "llscrolllistctrl.h"
++#include "llsdserialize.h"
+ #include "lltextbox.h"
+ #include "lltooltip.h"
++#include "lluicolortable.h"
+ #include "llstartup.h"
+ #include "llviewercontrol.h"
++#include "llviewerwindow.h"
++#include "llvoavatarself.h"
++#include "llweb.h"
++#include <cmath>
++
++void LLFloaterAurexaHelp::updateOnboarding()
++{
++    const auto state = LLStartUp::getStartupState();
++    if (state == STATE_LOGIN_WAIT && !gSavedSettings.getBOOL("AurexaWelcomeSeen"))
++    {
++        LLSD key; key["welcome"] = true;
++        if (LLFloaterReg::showInstance("aurexa_help", key))
++            gSavedSettings.setBOOL("AurexaWelcomeSeen", true);
++    }
++    if (state == STATE_STARTED && gSavedSettings.getBOOL("AurexaTourPending") &&
++        isAgentAvatarValid() && gAgentAvatarp->isFullyLoaded() && gViewerWindow &&
++        (!gViewerWindow->getProgressView() || !gViewerWindow->getProgressView()->getVisible()))
++    {
++        if (LLFloaterReg::showInstance("aurexa_help"))
++            gSavedSettings.setBOOL("AurexaTourPending", false);
++    }
++}
+ 
+ bool LLFloaterAurexaHelp::postBuild()
+ {
+@@ -16,17 +46,37 @@ bool LLFloaterAurexaHelp::postBuild()
+         mStep = AurexaGuide::advance(mStep, -1); refresh();
+     });
+     getChild<LLButton>("next")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+-        if (mStep == AurexaGuide::count - 1) closeFloater();
++        if (mWelcome)
++        {
++            gSavedSettings.setBOOL("AurexaTourPending", true);
++            gSavedSettings.setBOOL("AurexaTourComplete", false);
++            gSavedSettings.setS32("AurexaTourStep", 0);
++            closeFloater();
++        }
++        else if (mStep == AurexaGuide::count - 1)
++        {
++            gSavedSettings.setBOOL("AurexaTourComplete", true);
++            closeFloater();
++        }
+         else { mStep = AurexaGuide::advance(mStep, 1); refresh(); }
+     });
+-    getChild<LLButton>("restart")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+-        mStep = 0; refresh();
++    getChild<LLButton>("pause")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
++        gSavedSettings.setBOOL("AurexaTourPending", false); closeFloater();
+     });
+-    getChild<LLButton>("open_tool")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+-        // Only open the named tool when explicitly requested. No tool actions
+-        // or tutorial completion are inferred from the user's activity.
+-        if (LLStartUp::getStartupState() == STATE_STARTED)
+-            LLFloaterReg::showInstance(AurexaGuide::lessons[mStep].floater);
++    getChild<LLButton>("skip_avatar")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
++        if (mWelcome)
++        {
++            gSavedSettings.setBOOL("AurexaTourPending", false);
++            gSavedSettings.setBOOL("AurexaTourComplete", true); closeFloater();
++        }
++        else { mStep = AurexaGuide::count - 1; refresh(); }
++    });
++    getChild<LLButton>("open_tool")->setClickedCallback([this](LLUICtrl*, const LLSD&) { openTool(); });
++    getChild<LLButton>("stores")->setClickedCallback([](LLUICtrl*, const LLSD&) {
++        LLFloaterReg::showInstance("aurexa_stores");
++    });
++    getChild<LLComboBox>("section")->setCommitCallback([this](LLUICtrl* control, const LLSD&) {
++        mStep = AurexaGuide::clampStep(control->getValue().asInteger()); refresh();
+     });
+     getChild<LLCheckBoxCtrl>("help_enabled")->setCommitCallback([](LLUICtrl*, const LLSD&) {
+         LLToolTipMgr::instance().hideToolTips();
+@@ -36,24 +86,146 @@ bool LLFloaterAurexaHelp::postBuild()
+ void LLFloaterAurexaHelp::onOpen(const LLSD& key)
+ {
+     LLFloater::onOpen(key);
+-    mStep = AurexaGuide::clampStep(gSavedSettings.getS32("AurexaBeginnerStep"));
++    mWelcome = key["welcome"].asBoolean();
++    mStep = AurexaGuide::clampStep(gSavedSettings.getS32("AurexaTourStep"));
+     refresh();
+ }
+ void LLFloaterAurexaHelp::refresh()
+ {
++    mAnimation.reset();
+     mStep = AurexaGuide::clampStep(mStep);
+     const auto& lesson = AurexaGuide::lessons[mStep];
+-    getChild<LLTextBox>("lesson_title")->setText(std::string(lesson.title));
+-    getChild<LLTextBox>("lesson_body")->setText(std::string(lesson.body));
+-    getChild<LLTextBox>("progress")->setText("Lesson " + std::to_string(mStep + 1) + " of " + std::to_string(AurexaGuide::count));
++    setTitle(mWelcome ? "Welcome to Aurexa" : "Aurexa Beginner Guide");
++    getChild<LLTextBox>("lesson_title")->setText(std::string(mWelcome ? "Your Second Life starts here" : lesson.title));
++    getChild<LLTextBox>("lesson_body")->setText(std::string(mWelcome ?
++        "New here? Let us show you around. Start with camera and chat, then learn to find clothes, unpack purchases and save outfits.\n\nWant help building your avatar? There is an optional guide for heads, bodies, skins and alphas, plus places to shop.\n\nChoose Start after login. We will wait until your avatar loads. You can skip, pause or return through Help at any time." : lesson.body));
++    getChild<LLTextBox>("progress")->setText(mWelcome ? "WELCOME / OPTIONAL TOUR" :
++        "Step " + std::to_string(mStep + 1) + " / " + std::to_string(AurexaGuide::count));
++    getChild<LLComboBox>("section")->setValue(mStep < 3 ? "0" : mStep < 8 ? "3" : "8");
++    getChild<LLComboBox>("section")->setVisible(!mWelcome);
+     getChild<LLButton>("open_tool")->setLabel(lesson.action);
++    getChild<LLButton>("open_tool")->setVisible(!mWelcome);
++    getChild<LLButton>("stores")->setVisible(!mWelcome);
++    getChild<LLButton>("previous")->setVisible(!mWelcome);
+     getChild<LLButton>("previous")->setEnabled(mStep > 0);
+-    getChild<LLButton>("next")->setLabel(mStep == AurexaGuide::count - 1 ? "Finish" : "Next");
+-    gSavedSettings.setS32("AurexaBeginnerStep", mStep);
++    getChild<LLButton>("skip_avatar")->setVisible(mWelcome || mStep == 8);
++    getChild<LLButton>("skip_avatar")->setLabel(mWelcome ? "I know Second Life" : "I already have an avatar");
++    getChild<LLButton>("next")->setLabel(mWelcome ? "Start after login" : mStep == 8 ? "Guide me" : mStep == AurexaGuide::count - 1 ? "Finish" : "Next");
++    getChild<LLButton>("pause")->setLabel(mWelcome || mStep == 8 ? "Maybe later" : "Pause tour");
++    if (!mWelcome) gSavedSettings.setS32("AurexaTourStep", mStep);
++}
++void LLFloaterAurexaHelp::openTool()
++{
++    if (LLStartUp::getStartupState() != STATE_STARTED) return;
++    auto* tool = LLFloaterReg::showInstance(AurexaGuide::lessons[mStep].floater);
++    if (!tool || !getParent() || !gViewerWindow) return;
++    // Put the guide beside the requested window when space permits. Never move
++    // the user's tools; keep the guide on-screen when the desktop is narrower.
++    LLRect screen; tool->localRectToScreen(tool->getLocalRect(), &screen);
++    LLRect local; getParent()->screenRectToLocal(screen, &local);
++    const S32 width = getParent()->getRect().getWidth();
++    const S32 height = getParent()->getRect().getHeight();
++    S32 left = local.mRight + 16;
++    if (left + getRect().getWidth() > width) left = local.mLeft - getRect().getWidth() - 16;
++    setOrigin(llclamp(left, 0, llmax(0, width - getRect().getWidth())),
++        llclamp(local.mTop - getRect().getHeight(), 0, llmax(0, height - getRect().getHeight())));
++    setFocus(true);
++    mAnimation.reset();
+ }
+-
+ void LLFloaterAurexaHelp::draw()
+ {
+-    getChild<LLButton>("open_tool")->setEnabled(LLStartUp::getStartupState() == STATE_STARTED);
++    const bool ready = LLStartUp::getStartupState() == STATE_STARTED;
++    getChild<LLButton>("open_tool")->setEnabled(ready);
++    getChild<LLTextBox>("status")->setText(std::string(mWelcome ? "No changes to your avatar are made by the tour." : ready ?
++        "Open the tool to try this step. Continue when you are ready." : "Log in to use the tools. You can read the guide now."));
+     LLFloater::draw();
++    const bool reduced = gSavedSettings.getBOOL("AurexaReducedMotion");
++    const F32 time = mAnimation.getElapsedTimeF32();
++    const F32 pulse = reduced || time > 4.f ? 1.f : .80f + .20f * std::sin(time * 3.f);
++    LLColor4 color = LLUIColorTable::instance().getColor("AurexaAccent").get();
++    color.mV[VALPHA] *= pulse;
++    // Lightweight progress animation, no textures, blur buffers or timers.
++    const F32 fraction = mWelcome ? 1.f : F32(mStep + 1) / F32(AurexaGuide::count);
++    const F32 enter = reduced ? 1.f : llmin(1.f, time / .18f);
++    gl_rect_2d(24, getRect().getHeight()-113, 24+ll_round(432.f*fraction*enter), getRect().getHeight()-116, color);
++    if (!mWelcome && ready)
++    {
++        auto* tool = LLFloaterReg::findInstance(AurexaGuide::lessons[mStep].floater);
++        if (tool && tool != this && tool->isInVisibleChain() && !tool->isMinimized())
++        {
++            // A short pointer connects the card to the real tool. It never
++            // consumes input or draws over the tool's content.
++            LLRect screen; tool->localRectToScreen(tool->getLocalRect(), &screen);
++            LLRect local; screenRectToLocal(screen, &local);
++            const S32 y = getRect().getHeight() - 152;
++            if (local.mRight < 0 && local.mRight > -80)
++                gl_line_2d(local.mRight + 4, y, 0, y, color);
++            else if (local.mLeft > getRect().getWidth() && local.mLeft < getRect().getWidth() + 80)
++                gl_line_2d(getRect().getWidth(), y, local.mLeft - 4, y, color);
++        }
++    }
++}
++
++bool LLFloaterAurexaStores::postBuild()
++{
++    getChild<LLComboBox>("category")->setCommitCallback([this](LLUICtrl*, const LLSD&) { filter(); });
++    getChild<LLScrollListCtrl>("store_list")->setCommitOnSelectionChange(true);
++    getChild<LLScrollListCtrl>("store_list")->setCommitCallback([this](LLUICtrl*, const LLSD&) { selection(); });
++    getChild<LLButton>("visit")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
++        auto* list = getChild<LLScrollListCtrl>("store_list");
++        if (!list->getFirstSelected()) return;
++        const S32 index = list->getSelectedValue().asInteger();
++        if (index < 0 || index >= mStores.size()) return;
++        const auto url = mStores[index]["url"].asString();
++        if (url.rfind("https://", 0) == 0) LLWeb::loadURLExternal(url);
++    });
++    getChild<LLButton>("resume")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
++        closeFloater(); LLFloaterReg::showInstance("aurexa_help");
++    });
++    return true;
++}
++void LLFloaterAurexaStores::onOpen(const LLSD& key)
++{
++    LLFloater::onOpen(key);
++    mStores = LLSD::emptyArray();
++    // Local owner-editable directory. No remote executable content or checkout.
++    for (auto location : {LL_PATH_APP_SETTINGS, LL_PATH_USER_SETTINGS})
++    {
++        llifstream file(gDirUtilp->getExpandedFilename(location,"aurexa_starter_stores.xml"));
++        LLSD data;
++        if (file.is_open() && LLSDSerialize::fromXML(data,file) > 0 && data.isArray() && data.size() <= 100)
++        {
++            LLSD valid = LLSD::emptyArray();
++            for (const auto& row : llsd::inArray(data))
++                if (row.isMap() && row["name"].isString() && row["category"].isString() &&
++                    row["url"].asString().rfind("https://",0) == 0 && row["url"].asString().size() <= 2048 &&
++                    row["name"].asString().size() <= 100 && row["details"].asString().size() <= 600)
++                    valid.append(row);
++            if (valid.size() > 0) mStores = valid;
++        }
++    }
++    getChild<LLComboBox>("category")->setValue("All");
++    filter();
++}
++void LLFloaterAurexaStores::filter()
++{
++    auto* list = getChild<LLScrollListCtrl>("store_list"); list->deleteAllItems();
++    const auto category = getChild<LLComboBox>("category")->getValue().asString();
++    for (S32 i=0; i<mStores.size(); ++i)
++    {
++        const auto& row = mStores[i];
++        if (category != "All" && row["category"].asString() != category) continue;
++        LLSD item; item["value"] = i;
++        item["columns"][0]["value"] = row["category"].asString()+"  /  "+row["name"].asString();
++        list->addElement(item);
++    }
++    list->selectFirstItem(); selection();
++}
++void LLFloaterAurexaStores::selection()
++{
++    auto* list = getChild<LLScrollListCtrl>("store_list");
++    const S32 i = list->getSelectedValue().asInteger();
++    const bool valid = list->getFirstSelected() && i >= 0 && i < mStores.size();
++    getChild<LLButton>("visit")->setEnabled(valid);
++    getChild<LLTextBox>("details")->setText(valid ? mStores[i]["details"].asString() : "No stores in this category. Try All.");
+ }
+diff --git a/indra/newview/llaurexahelp.h b/indra/newview/llaurexahelp.h
+index 703da6e..d2c5b8a 100644
+--- a/indra/newview/llaurexahelp.h
++++ b/indra/newview/llaurexahelp.h
+@@ -1,7 +1,8 @@
+-/** Native, opt-in beginner guide. SPDX-License-Identifier: LGPL-2.1-only */
++/** Aurexa guided onboarding. SPDX-License-Identifier: LGPL-2.1-only */
+ #ifndef LL_AUREXA_HELP_H
+ #define LL_AUREXA_HELP_H
+ #include "llfloater.h"
++#include "llframetimer.h"
+ class LLFloaterAurexaHelp final : public LLFloater
+ {
+     friend class LLFloaterReg;
+@@ -10,8 +11,24 @@ public:
+     bool postBuild() override;
+     void onOpen(const LLSD& key) override;
+     void draw() override;
++    static void updateOnboarding();
+ private:
+     void refresh();
++    void openTool();
+     S32 mStep = 0;
++    bool mWelcome = false;
++    LLFrameTimer mAnimation;
++};
++class LLFloaterAurexaStores final : public LLFloater
++{
++    friend class LLFloaterReg;
++public:
++    explicit LLFloaterAurexaStores(const LLSD& key) : LLFloater(key) {}
++    bool postBuild() override;
++    void onOpen(const LLSD& key) override;
++private:
++    void filter();
++    void selection();
++    LLSD mStores;
+ };
+ #endif
+diff --git a/indra/newview/llviewerfloaterreg.cpp b/indra/newview/llviewerfloaterreg.cpp
+index b2c1cc9..f9d7918 100644
+--- a/indra/newview/llviewerfloaterreg.cpp
++++ b/indra/newview/llviewerfloaterreg.cpp
+@@ -353,6 +353,7 @@ void LLViewerFloaterReg::registerFloaters()
+     LLFloaterReg::add("aurexa_environment", "floater_aurexa_environment.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaEnvironment>);
+     LLFloaterReg::add("aurexa_overhead", "floater_aurexa_overhead.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloater>);
+     LLFloaterReg::add("aurexa_help", "floater_aurexa_help.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaHelp>);
++    LLFloaterReg::add("aurexa_stores", "floater_aurexa_stores.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaStores>);
+     LLFloaterReg::add("aurexa_shop", "floater_aurexa_shop.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaShop>);
+     LLFloaterReg::add("aurexa_theme", "floater_aurexa_theme.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTheme>);
+     LLFloaterReg::add("aurexa_ao", "floater_aurexa_ao.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaAO>);
+diff --git a/indra/newview/llviewerwindow.cpp b/indra/newview/llviewerwindow.cpp
+index b0bbef8..2328fd3 100644
+--- a/indra/newview/llviewerwindow.cpp
++++ b/indra/newview/llviewerwindow.cpp
+@@ -26,6 +26,7 @@
+ 
+ #include "llviewerprecompiledheaders.h"
+ #include "llaurexasound.h"
++#include "llaurexahelp.h"
+ #include "llviewerwindow.h"
+ #include "llaurexatheme.h"
+ 
+@@ -3599,6 +3600,7 @@ void append_xui_tooltip(LLView* viewp, LLToolTip::Params& params)
+ // event processing.
+ void LLViewerWindow::updateUI()
+ {
++    LLFloaterAurexaHelp::updateOnboarding();
+     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
+ 
+     static std::string last_handle_msg;
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_help.xml b/indra/newview/skins/default/xui/en/floater_aurexa_help.xml
+index 581bf2f..e5b9b51 100644
+--- a/indra/newview/skins/default/xui/en/floater_aurexa_help.xml
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_help.xml
+@@ -1,14 +1,21 @@
+ <?xml version='1.0' encoding='utf-8'?>
+-<floater name="aurexa_help" title="Aurexa Beginner Guide" width="500" height="470" can_resize="false" save_rect="true" reuse_instance="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+-  <panel name="canvas" left="0" top="25" width="500" height="445" follows="all" background_visible="false" background_opaque="true" bg_opaque_image="AurexaGlassLight" bg_opaque_image_overlay="AurexaSurfaceTint" />
+-  <text name="progress" left="24" top="44" width="300" height="20" font="SansSerifSmall" text_color="AurexaMuted" follows="left|top" font_shadow="none">Lesson 1 of 8</text>
+-  <text name="lesson_title" left="24" top="76" width="452" height="32" font="SansSerifLarge" text_color="AurexaText" word_wrap="true" follows="left|top" font_shadow="none" />
+-  <text name="lesson_body" left="24" top="120" width="452" height="196" font="SansSerif" text_color="AurexaText" word_wrap="true" follows="left|top" font_shadow="none" />
+-  <button name="open_tool" left="24" top="322" width="452" height="32" label="Open tool" tool_tip="Log in to open this tool. Opening it does not change your avatar or settings." follows="left|top" label_shadow="false" draw_focus_border="true" />
+-  <check_box name="help_enabled" control_name="AurexaBeginnerHelp" left="24" top="370" width="452" height="24" label="Enable Beginner Help hover tips" tool_tip="Add explanations to supported dock, inventory, nearby chat and theme controls" follows="left|top">
++<floater name="aurexa_help" title="Welcome to Aurexa" width="480" height="610" can_resize="false" save_rect="true" reuse_instance="true" single_instance="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
++  <text name="progress" left="24" top="44" width="432" height="20" layout="topleft" follows="left|top" font="SansSerifSmall" text_color="AurexaText" word_wrap="true" font_shadow="none" />
++  <combo_box name="section" left="24" top="76" width="432" height="30" layout="topleft" follows="left|top" tool_tip="Jump to a guide section">
++    <combo_box.item label="Basics - start here" value="0" />
++    <combo_box.item label="Dressing and inventory" value="3" />
++    <combo_box.item label="Avatar setup - optional" value="8" />
++  </combo_box>
++  <text name="lesson_title" left="24" top="126" width="432" height="56" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="AurexaText" word_wrap="true" font_shadow="none" />
++  <text name="lesson_body" left="24" top="192" width="432" height="214" layout="topleft" follows="left|top" font="SansSerif" text_color="AurexaText" word_wrap="true" font_shadow="none" />
++  <text name="status" left="24" top="412" width="432" height="34" layout="topleft" follows="left|top" font="SansSerifSmall" text_color="AurexaText" word_wrap="true" font_shadow="none" />
++  <button name="open_tool" left="24" top="452" width="432" height="32" layout="topleft" follows="left|top" label="Open tool" label_shadow="false" draw_focus_border="true" />
++  <button name="stores" left="24" top="494" width="210" height="30" layout="topleft" follows="left|top" label="Browse stores" label_shadow="false" draw_focus_border="true" />
++  <button name="skip_avatar" left="246" top="494" width="210" height="30" layout="topleft" follows="left|top" label="I already have an avatar" label_shadow="false" draw_focus_border="true" />
++  <check_box name="help_enabled" left="24" top="534" width="432" height="24" layout="topleft" follows="left|top" control_name="AurexaBeginnerHelp" label="Extra hover explanations">
+     <check_box.label_text left="20" text_color="AurexaText" />
+   </check_box>
+-  <button name="restart" left="24" top="418" width="138" height="30" label="Start over" follows="left|top" label_shadow="false" draw_focus_border="true" />
+-  <button name="previous" left="170" top="418" width="144" height="30" label="Back" follows="left|top" label_shadow="false" draw_focus_border="true" />
+-  <button name="next" left="322" top="418" width="154" height="30" label="Next" follows="left|top" label_shadow="false" draw_focus_border="true" />
+-</floater>
++  <button name="pause" left="24" top="572" width="130" height="30" layout="topleft" follows="left|top" label="Maybe later" label_shadow="false" draw_focus_border="true" />
++  <button name="previous" left="162" top="572" width="140" height="30" layout="topleft" follows="left|top" label="Back" label_shadow="false" draw_focus_border="true" />
++  <button name="next" left="310" top="572" width="146" height="30" layout="topleft" follows="left|top" label="Next" label_shadow="false" draw_focus_border="true" />
++</floater>
+\ No newline at end of file
+diff --git a/indra/newview/skins/default/xui/en/floater_aurexa_stores.xml b/indra/newview/skins/default/xui/en/floater_aurexa_stores.xml
+new file mode 100644
+index 0000000..de94f31
+--- /dev/null
++++ b/indra/newview/skins/default/xui/en/floater_aurexa_stores.xml
+@@ -0,0 +1,18 @@
++<?xml version='1.0' encoding='utf-8'?>
++<floater name="aurexa_stores" title="Avatar shopping guide" width="520" height="530" can_resize="false" save_rect="true" reuse_instance="true" single_instance="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
++  <text name="heading" left="24" top="44" width="472" height="32" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="AurexaText" word_wrap="true" font_shadow="none">Find pieces for your look</text>
++  <text name="intro" left="24" top="88" width="472" height="54" layout="topleft" follows="left|top" font="SansSerif" text_color="AurexaText" word_wrap="true" font_shadow="none">Optional places to start. Check compatibility and try demos before buying. Store links open in your browser.</text>
++  <combo_box name="category" left="24" top="154" width="472" height="30" layout="topleft" follows="left|top" tool_tip="Filter stores by category">
++    <combo_box.item label="All" value="All" />
++    <combo_box.item label="Heads" value="Heads" />
++    <combo_box.item label="Bodies" value="Bodies" />
++    <combo_box.item label="Skins" value="Skins" />
++    <combo_box.item label="Hair" value="Hair" />
++    <combo_box.item label="Clothing" value="Clothing" />
++    <combo_box.item label="Accessories" value="Accessories" />
++  </combo_box>
++  <scroll_list name="store_list" left="24" top="196" width="472" height="146" layout="topleft" follows="left|top" draw_heading="false" multi_select="false" />
++  <text name="details" left="24" top="354" width="472" height="104" layout="topleft" follows="left|top" font="SansSerif" text_color="AurexaText" word_wrap="true" font_shadow="none" />
++  <button name="visit" left="24" top="480" width="228" height="32" layout="topleft" follows="left|top" label="Open store page" label_shadow="false" draw_focus_border="true" />
++  <button name="resume" left="264" top="480" width="232" height="32" layout="topleft" follows="left|top" label="Return to my lesson" label_shadow="false" draw_focus_border="true" />
++</floater>
+\ No newline at end of file

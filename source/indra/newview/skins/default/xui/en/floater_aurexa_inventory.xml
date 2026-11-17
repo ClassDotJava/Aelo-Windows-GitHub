@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aurexa_inventory" title="Inventory" width="1120" height="760" min_width="900" min_height="620" can_resize="true" save_rect="true" reuse_instance="true" layout="topleft" header_font="SansSerifBold">
+  <text name="heading" left="24" top="44" width="620" height="30" font="SansSerifHuge" text_color="AurexaText" follows="left|top">Everything you own. One place.</text>
+  <button name="open_wardrobe_vault" label="Switch to Wardrobe &amp; Vault" left="886" top="44" width="210" height="32" follows="top|right" visible="false" />
+  <combo_box name="quick_locations" left="12" top="35" width="200" height="30" follows="top|left" visible="false">
+    <combo_box.item label="Quick locations" value="" />
+  </combo_box>
+  <text name="subtitle" left="24" top="82" width="1000" height="22" text_color="AurexaMuted" follows="left|top|right">Keep creator folders intact. Search, organize, wear and create with the same inventory you already own.</text>
+  <panel name="sidebar_surface" left="20" top="122" width="184" height="560" follows="left|top|bottom" background_visible="true" bg_alpha_color="AurexaControl" />
+  <text name="browse_label" left="36" top="140" width="150" height="20" font="SansSerifBold" text_color="AurexaMuted">QUICK LOCATIONS</text>
+  <button name="all_folders" label="All folders" tool_tip="Browse your full hierarchy; clears search filters." left="32" top="174" width="160" height="30" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="clothing" label="Clothing" tool_tip="Open the Clothing system folder. Items elsewhere stay in their creator folders." left="32" top="210" width="160" height="30" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="objects" label="Objects" tool_tip="Open your Objects folder." left="32" top="246" width="160" height="30" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="textures" label="Textures" tool_tip="Open your Textures folder." left="32" top="282" width="160" height="30" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="animations" label="Animations" tool_tip="Open your Animations folder." left="32" top="318" width="160" height="30" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="landmarks" label="Places" tool_tip="Open your Landmarks folder." left="32" top="354" width="160" height="30" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="trash" label="Trash" tool_tip="Review deleted items before permanently deleting anything." left="32" top="390" width="160" height="30" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="received" label="Received items" tool_tip="Open your Marketplace deliveries." left="32" top="426" width="160" height="30" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="outfits" label="Outfits &amp; wearing" tool_tip="Open saved outfits and appearance tools." left="32" top="462" width="160" height="30" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <button name="guide" label="How to use inventory" tool_tip="Show or hide the short guide below." left="32" top="498" width="160" height="30" follows="left|top" label_shadow="false" draw_focus_border="true" />
+  <panel name="main_panel" class="sidepanel_inventory" filename="sidepanel_inventory.xml" left="220" top="122" width="876" height="560" follows="all" />
+  <text name="instructions" left="24" top="700" width="1070" height="44" follows="left|right|bottom" word_wrap="true" text_color="AurexaMuted">Double-click to open or wear. Right-click for Add, Wear, Attach, Rename, Copy, Share and more. Drag items into folders or into the world. Use New to create folders; Sort changes ordering; Ctrl/Shift selects multiple items. Permissions still apply.</text>
+  <text name="load_status" left="32" top="548" width="160" height="92" wrap="true" font="SansSerifSmall" text_color="AurexaMuted" value="Loading inventory…" />
+</floater>

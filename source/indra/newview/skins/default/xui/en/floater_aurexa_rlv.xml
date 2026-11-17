@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="aurexa_rlv" title="Aelo • RLV (experimental)" width="540" height="652" can_resize="false" single_instance="true" reuse_instance="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <text name="heading" left="24" top="42" width="492" height="30" font="SansSerifLarge" text_color="AurexaText" follows="left|top" font_shadow="none">Scripted viewer controls</text>
+  <check_box name="enabled" label="Enable experimental RLV" left="24" top="84" width="492" height="28" label_text.text_color="AurexaText" follows="left|top" />
+  <text name="scope" left="24" top="116" width="492" height="64" word_wrap="true" text_color="AurexaText" follows="left|top" font_shadow="none">Experimental support covers standing, flying, teleports, and nearby chat. Objects you own can request restrictions.</text>
+  <text name="status" left="24" top="188" width="492" height="50" word_wrap="true" text_color="AurexaText" follows="left|top" font_shadow="none" />
+  <text_editor name="restrictions" left="24" top="242" width="492" height="118" read_only="true" word_wrap="true" follows="left|top" />
+  <text name="trust_heading" left="24" top="374" width="492" height="24" follows="left|top"
+        text_color="AurexaText" font="SansSerifBold">Saved object decisions</text>
+  <scroll_list name="trust_list" left="24" top="402" width="492" height="106"
+               follows="left|top" draw_heading="true" multi_select="false">
+    <column name="object" label="Object" dynamic_width="true"/>
+    <column name="choice" label="Decision" width="116"/>
+  </scroll_list>
+  <button name="forget_trust" label="Forget selected decision" left="24" top="516" width="194"
+          height="26" follows="left|top" enabled="false"/>
+  <text name="safeword_label" left="24" top="557" width="208" height="24" follows="left|top"
+        text_color="AurexaText">Nearby chat safeword</text>
+  <line_editor name="safeword" left="240" top="553" width="276" height="26" follows="left|top"
+               max_length_bytes="48" tool_tip="Enter this phrase in nearby chat to clear restrictions locally. Ctrl+Shift+F12 also releases RLV."/>
+  <button name="release" left="24" top="598" width="492" height="32" label="Turn off &amp; clear all restrictions" tool_tip="Immediately disable this mode and release every restriction" follows="left|top" label_shadow="false" draw_focus_border="true" />
+</floater>

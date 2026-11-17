@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="panel_login">
+  <panel.string name="forgot_password_url">http://secondlife.com/account/request.php</panel.string>
+  <scroll_container name="login_scroll">
+    <panel name="login_canvas">
+      <panel name="login_card">
+        <combo_box name="username_combo" tool_tip="Brugernavnet du valgte da du registrerde dig, som f.eks. bobsmith12 or Steller Sunshine" />
+        <button name="connect_btn" label="Log på" />
+        <text name="forgot_password_text">Har du glemt brugernavn eller password?</text>
+        <panel name="login_options">
+          <combo_box name="start_location_combo">
+            <combo_box.item name="MyLastLocation" label="Min sidste lokation" />
+            <combo_box.item name="MyHome" label="Hjem" />
+          </combo_box>
+        </panel>
+      </panel>
+    </panel>
+  </scroll_container>
+</panel>

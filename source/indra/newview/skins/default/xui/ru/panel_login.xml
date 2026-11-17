@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="panel_login">
+  <panel.string name="forgot_password_url">http://secondlife.com/account/request.php</panel.string>
+  <panel.string name="sign_up_url">https://join.secondlife.com/</panel.string>
+  <scroll_container name="login_scroll">
+    <panel name="login_canvas">
+      <panel name="login_card">
+        <combo_box name="username_combo" label="Имя пользователя" tool_tip="Имя пользователя, которое вы выбрали при регистрации, например, «bobsmith12» или «Steller Sunshine»" />
+        <line_editor name="password_edit" label="Пароль" />
+        <button name="connect_btn" label="Войти" />
+        <text name="forgot_password_text">Забыли пароль?</text>
+        <button name="sign_btn" label="Регистрация" />
+        <panel name="login_options">
+          <combo_box name="start_location_combo" label="Мои любимые места">
+            <combo_box.item name="MyLastLocation" label="Последнее местоположение" />
+            <combo_box.item name="MyHome" label="Мой дом" />
+          </combo_box>
+          <layout_stack name="login_stack">
+            <layout_panel name="grid_panel">
+              <combo_box name="server_combo" label="Выберите сетку" />
+            </layout_panel>
+          </layout_stack>
+        </panel>
+      </panel>
+    </panel>
+  </scroll_container>
+</panel>

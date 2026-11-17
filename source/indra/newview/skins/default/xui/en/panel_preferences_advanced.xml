@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<panel
+ border="true"
+ follows="all"
+ height="440"
+ label="Advanced"
+ layout="topleft"
+ left="102"
+ name="advanced"
+ top="1"
+ width="517">
+	<panel.string
+     name="aspect_ratio_text">
+        [NUM]:[DEN]
+    </panel.string>
+  <spinner
+   control_name="CacheSize"
+   decimal_digits="0"
+   follows="left|top"
+   height="26"
+   increment="64"
+   initial_value="1024"
+   label="Cache size (896 - 32768MB)"
+   label_width="170"
+   layout="topleft"
+   left="20"
+   max_val="32768"
+   min_val="896"
+
+   name="cachesizespinner"
+   width="252" top="12"/>
+  <text
+   type="string"
+   length="1"
+   follows="left|top"
+   height="24"
+   layout="topleft"
+
+   mouse_opaque="false"
+   name="text_box5"
+   width="35" left="282" top="13">
+    MB
+  </text>
+  <button
+   follows="left|top"
+   height="30"
+   label="Clear Cache"
+   label_selected="Clear Cache"
+   layout="topleft"
+
+   name="clear_cache"
+
+   width="135" left="330" top="10">
+  <button.commit_callback
+   function="Pref.ClearCache" />
+  </button>
+  <text
+   type="string"
+   length="1"
+   follows="left|top"
+   height="22"
+   layout="topleft"
+   left="20"
+   name="Cache location"
+
+   width="440" top="52">
+    Cache location:
+  </text>
+  <line_editor
+   control_name="CacheLocationTopFolder"
+   border_style="line"
+   border_thickness="1"
+   follows="left|top"
+   font="SansSerif"
+   height="27"
+   layout="topleft"
+   left="20"
+   max_length_bytes="4096"
+   name="cache_location"
+
+   width="235" top="78"/>
+  <button
+   follows="left|top"
+   height="30"
+   label="Browse"
+   label_selected="Browse"
+   layout="topleft"
+
+   name="set_cache"
+
+   width="96" left="265" top="76">
+  <button.commit_callback
+   function="Pref.SetCache" />
+  </button>
+  <button
+    follows="left|top"
+    height="30"
+    label="Default Location"
+    label_selected="Default Location"
+    layout="topleft"
+
+    name="default_cache_location"
+
+    width="130" left="370" top="76">
+    <button.commit_callback
+     function="Pref.ResetCache" />
+  </button>
+   <text
+   type="string"
+   length="1"
+   follows="left|top"
+   height="24"
+   layout="topleft"
+   left="20"
+   name="UI Size:"
+
+   width="114" top="124">
+    UI size:
+  </text>
+  <slider
+   control_name="UIScaleFactor"
+   decimal_digits="2"
+   follows="left|top"
+   height="24"
+   increment="0.025"
+   initial_value="1"
+   layout="topleft"
+
+   max_val="4.0"
+   min_val="0.75"
+   name="ui_scale_slider"
+
+   width="258" left="142" top="124"/>
+  <text
+  type="string"
+  length="1"
+  follows="left|top"
+  height="24"
+  layout="topleft"
+  left="20"
+  name="HUD Size:"
+
+  width="114" top="158">
+    HUD Scale:
+  </text>
+  <slider
+   control_name="HUDScaleFactor"
+   decimal_digits="2"
+   follows="left|top"
+   height="24"
+   increment="0.1"
+   initial_value="1"
+   layout="topleft"
+
+   max_val="2.0"
+   min_val="1.0"
+   name="hud_scale_slider"
+
+   width="258" left="142" top="158"/>
+
+    <check_box
+     control_name="AllowMultipleViewers"
+     follows="left|top"
+     height="24"
+     label="Allow Multiple Viewers"
+     layout="topleft"
+     left="20"
+     name="allow_multiple_viewer_check"
+
+     width="440" top="195"/>
+    <check_box
+     control_name="ForceShowGrid"
+     follows="left|top"
+     height="24"
+     label="Show Grid Selection at login"
+     layout="topleft"
+     left="20"
+     name="show_grid_selection_check"
+
+     width="440" top="222"/>
+    <check_box
+     control_name="UseDebugMenus"
+     follows="left|top"
+     height="24"
+     label="Show Advanced Menu"
+     layout="topleft"
+     left="20"
+     name="show_advanced_menu_check"
+
+     width="440" top="249"/>
+    <check_box
+     control_name="QAMode"
+     follows="left|top"
+     height="24"
+     label="Show Develop Menu"
+     layout="topleft"
+     left="20"
+     name="show_develop_menu_check"
+
+     width="440" top="276"/>
+    <button
+     follows="left|top"
+     layout="topleft"
+     label="Remembered Usernames"
+     name="remembered_usernames"
+     height="26"
+     left="20"
+
+     width="235" top="315">
+    <button.commit_callback
+     function="Pref.RememberedUsernames" />
+  </button>
+  <button
+     follows="left|top"
+     layout="topleft"
+     label="Default Creation Permissions"
+     name="default_creation_permissions"
+     height="26"
+     left="20"
+
+     width="235" top="351">
+    <button.commit_callback
+     function="Pref.PermsDefault" />
+  </button>
+  <button
+    follows="left|top"
+    layout="topleft"
+    label="Script Development"
+    name="scripting_development"
+    height="26"
+    left="20"
+
+    width="235" top="387">
+    <button.commit_callback
+      function="Pref.Scripting" />
+  </button>
+</panel>

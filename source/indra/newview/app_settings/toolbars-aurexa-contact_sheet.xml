@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<toolbars>
+  <left_toolbar button_display_mode="icons_only">
+    <command name="chat" />
+    <command name="people" />
+    <command name="speak" />
+    <command name="aurexa_nearby" />
+  </left_toolbar>
+  <bottom_toolbar button_display_mode="icons_only">
+    <command name="snapshot" />
+    <command name="aelo_flycam" />
+    <command name="appearance" />
+    <command name="inventory" />
+    <command name="aurexa_environment" />
+    <command name="aurexa_graphics" />
+    <command name="aurexa_creator" />
+  </bottom_toolbar>
+  <right_toolbar button_display_mode="icons_only">
+    <command name="move" />
+    <command name="view" />
+    <command name="map" />
+    <command name="aurexa_shop" />
+    <command name="aurexa_theme" />
+    <command name="preferences" />
+  </right_toolbar>
+</toolbars>

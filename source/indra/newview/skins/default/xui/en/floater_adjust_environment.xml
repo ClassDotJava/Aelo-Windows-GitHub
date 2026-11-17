@@ -1,0 +1,72 @@
+<?xml version='1.0' encoding='utf-8'?>
+<floater name="env_adjust_snapshot" title="Personal Lighting" layout="topleft" width="820" height="590" save_rect="false" can_resize="false" single_instance="true" help_topic="day_presets">
+  <string name="hdr_string">HDR Scale:</string>
+  <string name="brightness_string">Brightness:</string>
+  <string name="hdr_tooltip">Intensity of lighting effects such as realistically bright skies and dynamic exposure. 1.0 is the default, 0 is off, values between 0 and 1 are mixing Ambient with HDR.</string>
+  <text name="aelo_lighting_title" left="20" top="36" width="600" height="30" layout="topleft" font="SansSerifLarge" word_wrap="true">Personal Lighting</text>
+  <text name="aelo_lighting_help" left="20" top="72" width="775" height="36" layout="topleft" font="SansSerif" word_wrap="true">Shape your local sky and light. These changes affect your view, not the region.</text>
+  <tab_container name="aelo_lighting_tabs" left="16" top="116" width="788" height="408" layout="topleft" tab_position="top">
+    <panel name="light" label="Light &amp; color" width="788" height="380" layout="topleft">
+      <text name="light_section" left="20" top="18" width="330" height="24" layout="topleft" font="SansSerif" word_wrap="true">LIGHT BALANCE</text>
+      <text name="scene_gamma_label" height="22" layout="topleft" width="330" left="20" top="60">Brightness:</text>
+      <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" max_val="20" name="scene_gamma" width="330" can_edit_text="true" left="20" top="87" />
+      <text height="22" layout="topleft" width="330" left="20" top="136">Reflection Probe Ambiance:</text>
+      <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" min_val="0" max_val="10" name="probe_ambiance" tool_tip="Intensity of environment based indirect lighting. At zero HDR scale becomes Brightness" width="330" can_edit_text="true" left="20" top="163" />
+      <text name="light_help" left="20" top="222" width="330" height="80" layout="topleft" font="SansSerif" word_wrap="true">Brightness / HDR scale depends on the current sky. Reflection ambience changes the fill provided by probes.</text>
+      <text name="color_section" left="405" top="18" width="350" height="24" layout="topleft" font="SansSerif" word_wrap="true">SKY COLORS</text>
+      <text name="ambient_lbl" height="24" layout="topleft" width="165" left="405" top="60">Ambient</text>
+      <color_swatch can_apply_immediately="true" height="60" label_height="0" layout="topleft" name="ambient_light" width="155" left="405" top="90" />
+      <text name="sun_color_lbl" height="24" layout="topleft" width="165" left="585" top="60">Sun Color</text>
+      <color_swatch can_apply_immediately="true" height="60" label_height="0" layout="topleft" name="sun_color" width="155" left="585" top="90" />
+      <text name="blue_horizon_lbl" height="24" layout="topleft" width="165" left="405" top="182">Blue Horizon</text>
+      <color_swatch can_apply_immediately="true" height="60" label_height="0" layout="topleft" name="blue_horizon" width="155" left="405" top="212" />
+      <text name="blue_density_lbl" height="24" layout="topleft" width="165" left="585" top="182">Blue Density</text>
+      <color_swatch can_apply_immediately="true" height="60" label_height="0" layout="topleft" name="blue_density" width="155" left="585" top="212" />
+    </panel>
+    <panel name="sun_moon" label="Sun &amp; moon" width="788" height="380" layout="topleft">
+      <text name="sun_section" left="20" top="18" width="330" height="24" layout="topleft" font="SansSerif" word_wrap="true">SUN DIRECTION</text>
+      <sun_moon_trackball name="sun_rotation" height="160" width="160" thumb_mode="sun" left="104" top="50" layout="topleft" />
+      <text name="sun_azimuth_label" height="20" layout="topleft" width="330" left="20" top="224">Azimuth:</text>
+      <slider decimal_digits="2" height="26" increment="0.01" initial_value="0" layout="topleft" min_val="0" max_val="359.99" name="sun_azimuth" width="330" can_edit_text="true" left="20" top="247" />
+      <text name="sun_elevation_label" height="20" layout="topleft" width="330" left="20" top="283">Elevation:</text>
+      <slider decimal_digits="2" height="26" increment="0.01" initial_value="0" layout="topleft" min_val="-90" max_val="90" name="sun_elevation" width="330" can_edit_text="true" left="20" top="306" />
+      <check_box control_name="sunbeacon" width="200" height="24" label="Show Beacon" layout="topleft" name="sunbeacon" left="20" top="345" />
+      <text name="moon_section" left="405" top="18" width="330" height="24" layout="topleft" font="SansSerif" word_wrap="true">MOON DIRECTION</text>
+      <sun_moon_trackball name="moon_rotation" height="160" width="160" thumb_mode="moon" left="489" top="50" layout="topleft" />
+      <text name="moon_azimuth_label" height="20" layout="topleft" width="330" left="405" top="224">Azimuth:</text>
+      <slider decimal_digits="2" height="26" increment="0.01" initial_value="0" layout="topleft" min_val="0" max_val="359.99" name="moon_azimuth" width="330" can_edit_text="true" left="405" top="247" />
+      <text name="moon_elevation_label" height="20" layout="topleft" width="330" left="405" top="283">Elevation:</text>
+      <slider decimal_digits="2" height="26" increment="0.01" initial_value="0" layout="topleft" min_val="-90" max_val="90" name="moon_elevation" width="330" can_edit_text="true" left="405" top="306" />
+      <check_box control_name="moonbeacon" width="200" height="24" label="Show Beacon" layout="topleft" name="moonbeacon" left="405" top="345" />
+    </panel>
+    <panel name="atmosphere" label="Atmosphere &amp; glow" width="788" height="380" layout="topleft">
+      <text name="haze_horizon_label" height="24" layout="topleft" width="330" left="20" top="28">Haze Horizon:</text>
+      <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" min_val="0" max_val="5" name="haze_horizon" width="330" can_edit_text="true" left="20" top="58" />
+      <text name="haze_density_label" height="24" layout="topleft" width="330" left="20" top="124">Haze Density:</text>
+      <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" min_val="0" max_val="5" name="haze_density" width="330" can_edit_text="true" left="20" top="154" />
+      <text name="scale_label" height="24" layout="topleft" width="330" left="20" top="220">Scale:</text>
+      <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" min_val="0.25" max_val="20" name="sun_scale" width="330" can_edit_text="true" left="20" top="250" />
+      <text name="glow_focus_label" height="24" layout="topleft" width="330" left="405" top="28">Glow Focus:</text>
+      <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" min_val="-2" max_val="2" name="glow_focus" width="330" can_edit_text="true" left="405" top="58" />
+      <text name="glow_size_label" height="24" layout="topleft" width="330" left="405" top="124">Glow Size:</text>
+      <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" min_val="0" max_val="1.99" name="glow_size" width="330" can_edit_text="true" left="405" top="154" />
+      <text name="star_brightness_label" height="24" layout="topleft" width="330" left="405" top="220">Star Brightness:</text>
+      <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" min_val="0" max_val="500" name="star_brightness" width="330" can_edit_text="true" left="405" top="250" />
+    </panel>
+    <panel name="cloud_water" label="Clouds &amp; water" width="788" height="380" layout="topleft">
+      <text name="cloud_coverage_label" height="24" layout="topleft" width="330" left="20" top="32">Cloud Coverage:</text>
+      <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" min_val="0" max_val="1" name="cloud_coverage" width="330" can_edit_text="true" left="20" top="62" />
+      <text name="cloud_scale_label" height="24" layout="topleft" width="330" left="20" top="118">Cloud Scale:</text>
+      <slider decimal_digits="2" height="28" increment="0.01" initial_value="0" layout="topleft" min_val="0.01" max_val="3" name="cloud_scale" width="330" can_edit_text="true" left="20" top="148" />
+      <text name="cloud_color_lbl" height="24" layout="topleft" width="330" left="20" top="215">Cloud Color</text>
+      <color_swatch can_apply_immediately="true" height="60" label_height="0" layout="topleft" name="cloud_color" width="155" left="20" top="248" />
+      <text height="24" layout="topleft" name="cloud_map_label" width="165" left="405" top="32">Cloud Image</text>
+      <texture_picker height="180" layout="topleft" name="cloud_map" width="155" left="405" top="68" />
+      <text height="24" layout="topleft" name="water_map_label" width="165" left="590" top="32">Water Image</text>
+      <texture_picker height="180" layout="topleft" name="water_normal_map" width="155" left="590" top="68" />
+      <text name="texture_help" left="405" top="270" width="350" height="80" layout="topleft" font="SansSerif" word_wrap="true">Choose a cloud texture or water normal map. Original texture picker permissions still apply.</text>
+    </panel>
+  </tab_container>
+  <button height="28" label="Reset local changes" tool_tip="Close and reset to Shared Environment" layout="topleft" name="btn_reset" width="155" left="20" top="545" />
+  <text name="footer_help" left="195" top="543" width="585" height="38" layout="topleft" font="SansSerif" word_wrap="true">Drag the sun or moon globe to aim the light; use sliders for precise angles.</text>
+</floater>
