@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "id": "crimson_court",
+  "name": "Crimson Court",
+  "palette": {
+    "surface": [
+      35,
+      9,
+      15
+    ],
+    "raised": [
+      74,
+      21,
+      29
+    ],
+    "edge": [
+      162,
+      88,
+      69
+    ],
+    "text": [
+      255,
+      241,
+      215
+    ],
+    "accent": [
+      255,
+      183,
+      115
+    ]
+  },
+  "layout": {
+    "align": "center",
+    "compass_align": "center",
+    "gap": 7,
+    "inset": 17,
+    "radius": 16,
+    "button_shape": "shield",
+    "dock_shape": "shield",
+    "arc": 0,
+    "split": 0
+  },
+  "compass": {
+    "width": 122,
+    "track": "split",
+    "curved": false,
+    "roof": [
+      22,
+      11,
+      8,
+      8,
+      4,
+      0,
+      4,
+      8,
+      8,
+      11,
+      22
+    ],
+    "floor": [
+      80,
+      87,
+      89,
+      92,
+      96,
+      100,
+      96,
+      92,
+      89,
+      87,
+      80
+    ]
+  },
+  "motion": {
+    "style": "embers",
+    "period": 6
+  },
+  "artwork": {
+    "dock": "dock.png",
+    "compass": "compass.png",
+    "button": "button.png",
+    "window": "window.png",
+    "wallpaper": "wallpaper.png",
+    "hover": "hover.png",
+    "selected": "selected.png",
+    "drawer": "drawer.png",
+    "chat": "chat.png",
+    "status": "status.png"
+  },
+  "quality": {
+    "source_dpi": 192,
+    "icon_slot": [
+      24,
+      24
+    ],
+    "chat_inset": 10,
+    "frames": {
+      "dock": {
+        "margins": [
+          78,
+          16,
+          78,
+          16
+        ],
+        "tier": 2,
+        "min_aspect": 180,
+        "max_aspect": 2400
+      },
+      "button": {
+        "margins": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "tier": 2,
+        "min_aspect": 65,
+        "max_aspect": 2400
+      },
+      "hover": {
+        "margins": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "tier": 2,
+        "min_aspect": 65,
+        "max_aspect": 2400
+      },
+      "selected": {
+        "margins": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "tier": 2,
+        "min_aspect": 65,
+        "max_aspect": 2400
+      },
+      "drawer": {
+        "margins": [
+          28,
+          28,
+          28,
+          28
+        ],
+        "tier": 2,
+        "min_aspect": 50,
+        "max_aspect": 2400
+      },
+      "status": {
+        "margins": [
+          22,
+          21,
+          22,
+          21
+        ],
+        "tier": 2,
+        "min_aspect": 60,
+        "max_aspect": 2400
+      },
+      "window": {
+        "margins": [
+          30,
+          19,
+          30,
+          19
+        ],
+        "tier": 2,
+        "min_aspect": 25,
+        "max_aspect": 2400
+      },
+      "chat": {
+        "margins": [
+          10,
+          10,
+          10,
+          10
+        ],
+        "tier": 2,
+        "min_aspect": 30,
+        "max_aspect": 2400
+      }
+    },
+    "decorations": {
+      "compass": {
+        "anchor": "top",
+        "size": [
+          512,
+          80
+        ],
+        "tier": 2
+      },
+      "wallpaper": {
+        "anchor": "center",
+        "size": [
+          768,
+          432
+        ],
+        "tier": 2
+      }
+    }
+  }
+}

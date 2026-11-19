@@ -1498,10 +1498,13 @@ class LinuxManifest(ViewerManifest):
         # Get the icons based on the channel type
         icon_path = self.icon_path()
         print("DEBUG: icon_path '%s'" % icon_path)
-        with self.prefix(src=icon_path) :
-            self.path("secondlife_256.png","secondlife_icon.png")
-            with self.prefix(dst="res-sdl") :
-                self.path("secondlife_256.BMP","ll_icon.BMP")
+        if self.is_aurexa():
+            self.path("skins/default/textures/aurexa/login/AurexaLogo.png", "secondlife_icon.png")
+            self.path("res/aurexa_icon.bmp", "res-sdl/ll_icon.BMP")
+        else:
+            with self.prefix(src=icon_path):
+                self.path("secondlife_256.png", "secondlife_icon.png")
+                self.path("secondlife_256.BMP", "res-sdl/ll_icon.BMP")
 
         with self.prefix(src=os.path.join(self.args['build'], os.pardir, "llwebrtc" ), dst="lib"):
             self.path("libllwebrtc.so")

@@ -1708,6 +1708,9 @@ bool AurexaLoginBackground::draw(int width, int height, bool home)
 void LLPanelLogin::draw()
 {
     AurexaAlpha::poll();
+    AeloHudPack::revision();
+    AurexaThemePalette::updateEnvironment();
+    const bool themedChrome = AeloHudPack::hasChromeArtwork();
     const bool modern = AeloAppearance::enabled();
     // Native ambient light: three cached textured quads, no browser/video or
     // per-frame asset allocation. A 120-second period has no loop seam.
@@ -1725,7 +1728,8 @@ void LLPanelLogin::draw()
         {
             const bool isCard = std::string_view(entry.second) == "LoginCard";
             const auto themed = AurexaGlass::loginImage(isCard ? "Surface" : "Card");
-            const std::string desired = modern ? "AurexaTransparent" : themed ? themed->getName() : entry.second;
+            const std::string desired = modern || themedChrome ? "AurexaTransparent" :
+                themed ? themed->getName() : entry.second;
             if (icon->getImageName() != desired) icon->setImage(LLUI::getUIImage(desired));
         }
     }
@@ -1747,10 +1751,8 @@ void LLPanelLogin::draw()
     AurexaLoginAnimation::update();
     const bool motion=AurexaLoginAnimation::enabled();
     const F32 phase=AurexaLoginAnimation::time()*F_TWO_PI/120.f;
-    AeloHudPack::revision();
-    AurexaThemePalette::updateEnvironment();
     bool wallpaper = AurexaLoginBackground::draw(getRect().getWidth(), getRect().getHeight(), false) ||
-        AeloHudPack::wallpaper(getLocalRect());
+        AeloHudPack::wallpaper(getLocalRect(), 1.f, 0.f, gSavedSettings.getBOOL("AurexaLoginAnimate"));
     const auto savedPack = gSavedSettings.getString("AeloActiveHudPack");
     if (!wallpaper && savedPack.starts_with("shop:"))
     {
@@ -1842,34 +1844,46 @@ void LLPanelLogin::draw()
     auto* animatedLogo=findChild<LLIconCtrl>("login_person");
     const LLRect logoRect=animatedLogo?animatedLogo->getRect():LLRect();
     if (!modern && animatedLogo) animatedLogo->setRect(AurexaLoginAnimation::logo(logoRect));
-    if (modern)
+    // These surfaces are drawn outside LLPanel::draw(). Respect their
+    // parents' visibility and the sign-in form's scrolling viewport.
+    const auto drawVisibleSurface = [this](const auto& draw)
     {
-        for (const char* name : {"login_card_surface", "news_surface"})
+        const auto drawPanel = [this, &draw](const char* name)
         {
-            if (auto* card = findChild<LLIconCtrl>(name); card && card->getVisible())
+            if (auto* panel = findChild<LLPanel>(name); panel && panel->isInVisibleChain())
             {
                 LLRect bounds;
-                card->localRectToOtherView(card->getLocalRect(), &bounds, this);
-                AeloAppearance::surface(bounds, AeloAppearance::Material::Sheet, getDrawContext().mAlpha);
+                panel->localRectToOtherView(panel->getLocalRect(), &bounds, this);
+                if (!bounds.isEmpty()) draw(bounds);
             }
+        };
+        if (auto* scroll = findChild<LLScrollContainer>("login_scroll"); scroll && scroll->isInVisibleChain())
+        {
+            LLRect viewport;
+            scroll->localRectToOtherView(scroll->getContentWindowRect(), &viewport, this);
+            const LLLocalClipRect formClip(viewport);
+            drawPanel("login_card");
         }
-    }
+        drawPanel("login_news");
+    };
+    const F32 alpha = getDrawContext().mAlpha;
+    if (modern || themedChrome)
+        drawVisibleSurface([&](const LLRect& bounds)
+        {
+            if (!themedChrome || !AeloHudPack::drawChrome(AeloHudPack::Art::Window, bounds, alpha))
+                AeloAppearance::surface(bounds, AeloAppearance::Material::Sheet, alpha);
+        });
     LLPanel::draw();
     if(animatedLogo)animatedLogo->setRect(logoRect);
     // The first child draws these scenes' complete card behind the form.
     // Their Frame renderer includes a fill, so it cannot be used as trim.
-    if(!usesFormArtwork && !AurexaGlass::artStyle().empty()) {
-        for(const char* name:{"login_card_surface","news_surface"}) {
-            if(auto* card=findChild<LLIconCtrl>(name)) {
-                if(card->getVisible()) {
-                    LLRect bounds;card->localRectToOtherView(card->getLocalRect(),&bounds,this);
-                    AurexaAtelier::draw(AurexaGlass::artStyle(),"Frame",bounds,getDrawContext().mAlpha);
-                    AurexaPremium::frame(AurexaGlass::artStyle(),bounds,AurexaLoginAnimation::time(),
-                        motion,getDrawContext().mAlpha,false,false);
-                }
-            }
-        }
-    }
+    if (!themedChrome && !usesFormArtwork && !AurexaGlass::artStyle().empty())
+        drawVisibleSurface([&](const LLRect& bounds)
+        {
+            AurexaAtelier::draw(AurexaGlass::artStyle(), "Frame", bounds, alpha);
+            AurexaPremium::frame(AurexaGlass::artStyle(), bounds, AurexaLoginAnimation::time(),
+                                  motion, alpha, false, false);
+        });
 
     // Workaround for the black screen issue (see #5607)
     // Should be removed after the proper fix for resizing is implemented

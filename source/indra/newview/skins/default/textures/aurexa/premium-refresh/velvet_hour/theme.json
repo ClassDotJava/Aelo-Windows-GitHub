@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "id": "velvet_hour",
+  "name": "Velvet Hour",
+  "palette": {
+    "surface": [
+      33,
+      12,
+      22
+    ],
+    "raised": [
+      72,
+      33,
+      54
+    ],
+    "edge": [
+      162,
+      101,
+      105
+    ],
+    "text": [
+      255,
+      240,
+      220
+    ],
+    "accent": [
+      246,
+      186,
+      116
+    ]
+  },
+  "layout": {
+    "align": "center",
+    "compass_align": "center",
+    "gap": 7,
+    "inset": 17,
+    "radius": 16,
+    "button_shape": "ticket",
+    "dock_shape": "ticket",
+    "arc": 0,
+    "split": 0
+  },
+  "compass": {
+    "width": 122,
+    "track": "steps",
+    "curved": false,
+    "roof": [
+      21,
+      13,
+      13,
+      6,
+      6,
+      0,
+      6,
+      6,
+      13,
+      13,
+      21
+    ],
+    "floor": [
+      82,
+      90,
+      90,
+      96,
+      96,
+      100,
+      96,
+      96,
+      90,
+      90,
+      82
+    ]
+  },
+  "motion": {
+    "style": "glint",
+    "period": 8
+  },
+  "artwork": {
+    "dock": "dock.png",
+    "compass": "compass.png",
+    "button": "button.png",
+    "window": "window.png",
+    "wallpaper": "wallpaper.png",
+    "hover": "hover.png",
+    "selected": "selected.png",
+    "drawer": "drawer.png",
+    "chat": "chat.png",
+    "status": "status.png"
+  },
+  "quality": {
+    "source_dpi": 192,
+    "icon_slot": [
+      24,
+      24
+    ],
+    "chat_inset": 10,
+    "frames": {
+      "dock": {
+        "margins": [
+          78,
+          16,
+          78,
+          16
+        ],
+        "tier": 2,
+        "min_aspect": 180,
+        "max_aspect": 2400
+      },
+      "button": {
+        "margins": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "tier": 2,
+        "min_aspect": 65,
+        "max_aspect": 2400
+      },
+      "hover": {
+        "margins": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "tier": 2,
+        "min_aspect": 65,
+        "max_aspect": 2400
+      },
+      "selected": {
+        "margins": [
+          12,
+          12,
+          12,
+          12
+        ],
+        "tier": 2,
+        "min_aspect": 65,
+        "max_aspect": 2400
+      },
+      "drawer": {
+        "margins": [
+          28,
+          28,
+          28,
+          28
+        ],
+        "tier": 2,
+        "min_aspect": 50,
+        "max_aspect": 2400
+      },
+      "status": {
+        "margins": [
+          22,
+          21,
+          22,
+          21
+        ],
+        "tier": 2,
+        "min_aspect": 60,
+        "max_aspect": 2400
+      },
+      "window": {
+        "margins": [
+          30,
+          19,
+          30,
+          19
+        ],
+        "tier": 2,
+        "min_aspect": 25,
+        "max_aspect": 2400
+      },
+      "chat": {
+        "margins": [
+          10,
+          10,
+          10,
+          10
+        ],
+        "tier": 2,
+        "min_aspect": 30,
+        "max_aspect": 2400
+      }
+    },
+    "decorations": {
+      "compass": {
+        "anchor": "top",
+        "size": [
+          512,
+          80
+        ],
+        "tier": 2
+      },
+      "wallpaper": {
+        "anchor": "center",
+        "size": [
+          768,
+          432
+        ],
+        "tier": 2
+      }
+    }
+  }
+}

@@ -887,17 +887,18 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
         thumb->active = applied;
         thumb->setClickedCallback(apply);
         thumb->setEnabled(!item.needsUpdate);
-        if (item.shop && !item.image.empty())
-        {
-            thumb->shopPreview = item.image;
-        }
-        else if (!item.image.empty()) thumb->art = LLUI::getUIImage(item.image);
         thumb->style = item.shop || local ? "" : item.id;
         thumb->premium = item.premium && !item.shop && !local;
         thumb->light = item.light;
-        if (item.shop || local)
-            if (const char* poster = AeloHudPack::posterImage(item.id))
-                thumb->fallback = LLUI::getUIImage(poster);
+        const char* poster = AeloHudPack::posterImage(item.id);
+        if (item.shop && !item.image.empty()) thumb->shopPreview = item.image;
+        else if (poster && thumb->premium)
+        {
+            thumb->art = LLUI::getUIImage(poster);
+            thumb->style.clear();
+        }
+        else if (!item.image.empty()) thumb->art = LLUI::getUIImage(item.image);
+        if (poster && (item.shop || local)) thumb->fallback = LLUI::getUIImage(poster);
         cards->addChild(thumb);
 
         const auto label = [&](const std::string& text, LLRect rect, bool muted) {

@@ -3582,6 +3582,9 @@ void Orbit::draw()
         F32 alpha, F32 hover, bool selected, bool vertical = false)
     {
         if (box.getWidth() < 4 || box.getHeight() < 4) return;
+        const bool button = art == PackArt::Button || art == PackArt::Status;
+        const auto stateArtwork = button && selected ? PackArt::Selected : button && hover > .20f ? PackArt::Hover : art;
+        if (AeloHudPack::drawChrome(stateArtwork, box, alpha, vertical)) return;
         const F32 radius = F32(pack->radius);
         const auto rim = AurexaProfileDraw::mix(edge, accent, selected ? 1.f : hover * .72f);
         const auto face = AurexaProfileDraw::mix(raised, accent, selected ? .20f : hover * .11f);
@@ -3745,6 +3748,13 @@ void Orbit::draw()
             }
             if (bounds.isEmpty()) return;
             bounds.stretch(3);
+            LLRect artwork = bounds;
+            artwork.mLeft -= horizontal ? 9 : 2;
+            artwork.mRight += horizontal ? 9 : 2;
+            artwork.mBottom -= horizontal ? 2 : 7;
+            artwork.mTop += horizontal ? 2 : 7;
+            artwork.intersectWith(clip);
+            if (AeloHudPack::drawChrome(PackArt::Dock, artwork, 1.f, !horizontal)) return;
             bounds.intersectWith(clip);
             packPlate(bounds, PackArt::Dock, !horizontal && pack->dock == AurexaProfileDraw::Shape::Capsule
                 ? AurexaProfileDraw::Shape::Round : pack->dock, 1.f, 0.f, false, !horizontal);
@@ -3965,10 +3975,13 @@ void Orbit::draw()
     const F32 accentAmount = modern ? .17f + .10f * AeloAppearance::artworkPulse() : 0.f;
     if (pack)
     {
-        mCompassFrame.draw(compass, mCompass, raised, paper,
-            AurexaProfileDraw::mix(edge, accent, compassFocused ? 1.f : mDomeHover * .65f));
-        AeloHudPack::draw(PackArt::Compass, mCompass);
-        AeloHudPack::drawMotion(PackArt::Compass, mCompass, packPhase, 1.f, false, mLightEffects);
+        if (!AeloHudPack::drawChrome(PackArt::Compass, mCompass))
+        {
+            mCompassFrame.draw(compass, mCompass, raised, paper,
+                AurexaProfileDraw::mix(edge, accent, compassFocused ? 1.f : mDomeHover * .65f));
+            AeloHudPack::draw(PackArt::Compass, mCompass);
+            AeloHudPack::drawMotion(PackArt::Compass, mCompass, packPhase, 1.f, false, mLightEffects);
+        }
     }
     else if (premiumScene != AeloPremiumScenes::Style::None)
     {

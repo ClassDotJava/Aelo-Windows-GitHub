@@ -3132,11 +3132,14 @@
   <texture name="AurexaLogin70_mecha_pulse_Surface" file_name="aurexa/login70/mecha_pulse_Surface.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
   <texture name="AurexaLogin70_mecha_pulse_Card" file_name="aurexa/login70/mecha_pulse_Card.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
   <texture name="AurexaStudio70_mecha_pulse" file_name="aurexa/login70/mecha_pulse_Studio.png" />
-  <texture name="AurexaLogin70_crimson_court_Backdrop" file_name="aurexa/login70/crimson_court_Backdrop.png" />
-  <texture name="AurexaLogin70_gothic_eclipse_Backdrop" file_name="aurexa/login70/gothic_eclipse_Backdrop.png" />
+  <texture name="AurexaLogin70_crimson_court_Backdrop" file_name="aurexa/premium-refresh/crimson_court/wallpaper.png" preload="false" />
+  <texture name="AeloCrimsonCourtRefreshThumbnail" file_name="aurexa/premium-refresh/crimson_court/thumbnail.png" preload="false" />
+  <texture name="AurexaLogin70_gothic_eclipse_Backdrop" file_name="aurexa/premium-refresh/gothic_eclipse/wallpaper.png" preload="false" />
+  <texture name="AeloGothicEclipseRefreshThumbnail" file_name="aurexa/premium-refresh/gothic_eclipse/thumbnail.png" preload="false" />
   <texture name="AurexaLogin70_lofi_afterhours_Backdrop" file_name="aurexa/login70/lofi_afterhours_Backdrop.png" />
   <texture name="AurexaLogin70_sakura_daydream_Backdrop" file_name="aurexa/login70/sakura_daydream_Backdrop.png" />
-  <texture name="AurexaLogin70_velvet_senpai_Backdrop" file_name="aurexa/login70/velvet_senpai_Backdrop.png" />
+  <texture name="AurexaLogin70_velvet_senpai_Backdrop" file_name="aurexa/premium-refresh/velvet_senpai/wallpaper.png" preload="false" />
+  <texture name="AeloVelvetSenpaiRefreshThumbnail" file_name="aurexa/premium-refresh/velvet_senpai/thumbnail.png" preload="false" />
   <texture name="AurexaLogin70_static_hearts_Backdrop" file_name="aurexa/login70/static_hearts_Backdrop.png" />
   <texture name="AurexaLogin70_seaside_reverie_Backdrop" file_name="aurexa/login70/seaside_reverie_Backdrop.png" />
   <texture name="AurexaLogin70_mecha_pulse_Backdrop" file_name="aurexa/login70/mecha_pulse_Backdrop.png" />
@@ -4177,7 +4180,8 @@
   <texture name="AurexaDeepCurrent_Ray" file_name="aurexa/deep_current/Ray.png" preload="false" />
   <texture name="AurexaDeepCurrent_Pearl" file_name="aurexa/deep_current/Pearl.png" preload="false" />
   <texture name="AurexaEffect69_deep_current" file_name="aurexa/deep_current/Jelly.png" preload="false" />
-  <texture name="AurexaLogin70_deep_current_Backdrop" file_name="aurexa/deep_current/Backdrop.png" preload="false" />
+  <texture name="AurexaLogin70_deep_current_Backdrop" file_name="aurexa/premium-refresh/deep_current/wallpaper.png" preload="false" />
+  <texture name="AeloDeepCurrentRefreshThumbnail" file_name="aurexa/premium-refresh/deep_current/thumbnail.png" preload="false" />
   <texture name="AurexaPremium_deep_current_Backdrop_0" file_name="aurexa/deep_current/Backdrop.png" preload="false" />
   <texture name="AurexaPremium_deep_current_Emblem_0" file_name="aurexa/deep_current/Jelly.png" preload="false" />
   <texture name="AurexaPremium_deep_current_Surface" file_name="aurexa/deep_current/Surface.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
@@ -4240,7 +4244,8 @@
   <texture name="AurexaVelvetHour_Mask" file_name="aurexa/velvet_hour/Mask.png" preload="false" />
   <texture name="AurexaVelvetHour_Ticket" file_name="aurexa/velvet_hour/Ticket.png" preload="false" />
   <texture name="AurexaEffect69_velvet_hour" file_name="aurexa/velvet_hour/Rose.png" preload="false" />
-  <texture name="AurexaLogin70_velvet_hour_Backdrop" file_name="aurexa/velvet_hour/Backdrop.png" preload="false" />
+  <texture name="AurexaLogin70_velvet_hour_Backdrop" file_name="aurexa/premium-refresh/velvet_hour/wallpaper.png" preload="false" />
+  <texture name="AeloVelvetHourRefreshThumbnail" file_name="aurexa/premium-refresh/velvet_hour/thumbnail.png" preload="false" />
   <texture name="AurexaPremium_velvet_hour_Backdrop_0" file_name="aurexa/velvet_hour/Backdrop.png" preload="false" />
   <texture name="AurexaPremium_velvet_hour_Emblem_0" file_name="aurexa/velvet_hour/Rose.png" preload="false" />
   <texture name="AurexaPremium_velvet_hour_Surface" file_name="aurexa/velvet_hour/Surface.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />

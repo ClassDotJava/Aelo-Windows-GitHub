@@ -4,6 +4,7 @@
 #include "llaurexaprofiledraw.h"
 #include "llaurexashopaccount.h"
 #include "llaurexashopapi.h"
+#include "llaurexathemepalette.h"
 #include "llaurexarp.h"
 #include "llagent.h"
 #include "llbase64.h"
@@ -29,6 +30,7 @@
 #include <map>
 #include <mutex>
 #include <system_error>
+#include <utility>
 
 namespace AeloHudPack
 {
@@ -45,8 +47,15 @@ constexpr size_t artCount = size_t(Art::Count);
 constexpr size_t catalogLimit = 64;
 constexpr int maxPngBytes = 4 * 1024 * 1024;
 constexpr U32 maxPixels = 4 * 1024 * 1024;
-constexpr S32 kittyDockAtlasSize = 1024;
+constexpr S32 dockAtlasSize = 1024;
+constexpr S32 chromeAtlasSize = 2048;
 constexpr std::string_view kittyTheme = "kitty_hotline";
+constexpr std::array<std::string_view, 5> refreshedThemes{
+    "deep_current", "velvet_hour", "crimson_court", "gothic_eclipse", "velvet_senpai"};
+bool refreshedTheme(std::string_view id)
+{
+    return std::find(refreshedThemes.begin(), refreshedThemes.end(), id) != refreshedThemes.end();
+}
 constexpr U32 textureSide(U32 pixels)
 {
     U32 side = 1;
@@ -66,12 +75,15 @@ struct Artwork
 {
     Entry entry;
     std::array<LLUIImagePtr, artCount> images;
-    LLPointer<LLViewerTexture> kittyDockKeys;
+    LLPointer<LLViewerTexture> dockKeys;
+    LLPointer<LLViewerTexture> chrome;
     F32 wallpaperAspect = 0.f;
     bool ready = false;
     bool compatibility = false;
 };
-Artwork installed, trial;
+Artwork installed, trial, bundled;
+std::string bundledSelection;
+unsigned bundledRequest = 0;
 bool previewing = false;
 bool previewReady = false;
 unsigned previewRequest = 0;
@@ -102,7 +114,12 @@ struct Thumbnail
 std::map<std::string, Thumbnail> thumbnails;
 size_t pendingThumbnails = 0;
 
-Artwork& visibleArtwork() { return previewing ? trial : installed; }
+Artwork& visibleArtwork()
+{
+    if (previewing && trial.ready) return trial;
+    if (!previewing && installed.ready) return installed;
+    return bundled;
+}
 bool safeFrames() { static LLCachedControl<bool> enabled(gSavedSettings, "AeloSafeThemeFrames", true); return enabled; }
 constexpr bool needsSlice(Art role)
 {
@@ -345,7 +362,8 @@ struct Loaded
     std::array<LLPointer<LLImageRaw>, artCount> artwork;
     F32 wallpaperAspect = 0.f;
     std::array<std::array<S32, 2>, artCount> size{};
-    LLPointer<LLImageRaw> kittyDockKeys = nullptr;
+    LLPointer<LLImageRaw> dockKeys = nullptr;
+    LLPointer<LLImageRaw> chrome = nullptr;
 };
 
 LLPointer<LLImageRaw> decodePng(std::string_view bytes, U32& used, F32* aspect = nullptr,
@@ -402,16 +420,24 @@ std::string readPngFile(const fs::path& file)
     return bytes;
 }
 
-LLPointer<LLImageRaw> readKittyDockKeys(const Entry& entry)
+LLPointer<LLImageRaw> readAtlas(const fs::path& file, S32 side)
 {
-    if (entry.label.id != kittyTheme) return {};
-    const auto file = path(gDirUtilp->getExpandedFilename(LL_PATH_SKINS, "default", "textures",
-        "aurexa/kitty_hotline/dock-keys.png"));
     U32 used = 0;
     std::array<S32, 2> size{};
     auto raw = decodePng(readPngFile(file), used, nullptr, Art::Count, &size);
-    if (size[0] != kittyDockAtlasSize || size[1] != kittyDockAtlasSize) return {};
-    return raw;
+    return size[0] == side && size[1] == side ? raw : LLPointer<LLImageRaw>{};
+}
+
+LLPointer<LLImageRaw> readDockKeys(const Entry& entry)
+{
+    fs::path file;
+    if (entry.label.id == kittyTheme)
+        file = path(gDirUtilp->getExpandedFilename(LL_PATH_SKINS, "default", "textures",
+            "aurexa/kitty_hotline/dock-keys.png"));
+    else if (refreshedTheme(entry.label.id) && !entry.path.empty())
+        file = entry.path / "dock-keys.png";
+    else return {};
+    return readAtlas(file, dockAtlasSize);
 }
 
 void saveThumbnail(const fs::path& file, const std::string& key, const std::string& bytes)
@@ -462,7 +488,9 @@ Loaded readArtwork(const Entry& entry)
             Art(i), &result.size[i]);
         if (!result.artwork[i]) return Loaded{false, {}};
     }
-    result.kittyDockKeys = readKittyDockKeys(entry);
+    result.dockKeys = readDockKeys(entry);
+    if (refreshedTheme(entry.label.id))
+        result.chrome = readAtlas(entry.path / "chrome-motion.png", chromeAtlasSize);
     return result;
 }
 
@@ -499,11 +527,11 @@ Loaded shopArtwork(const Entry& entry, const LLSD& files)
         if (i == size_t(Art::Wallpaper)) result.wallpaperAspect = aspect;
     }
     if (files.size() != S32(byFile.size())) return Loaded{false, {}};
-    result.kittyDockKeys = readKittyDockKeys(entry);
+    result.dockKeys = readDockKeys(entry);
     return result;
 }
 
-bool drawKittyDockKey(const LLRect& box, F32 alpha, F32 hover, bool selected, bool pressed, F32 offset);
+bool drawAnimatedDockKey(const LLRect& box, F32 alpha, F32 hover, bool selected, bool pressed, F32 offset);
 
 bool drawShared(AurexaGlass::PackSurface kind, const LLRect& box, F32 alpha)
 {
@@ -516,6 +544,7 @@ bool drawShared(AurexaGlass::PackSurface kind, const LLRect& box, F32 alpha)
         kind == Surface::Dock || kind == Surface::VerticalDock ? Art::Dock : Art::Button;
     if (box.getWidth() < 6 || box.getHeight() < 6 || selected.artwork[size_t(art)].empty()) return false;
     const F32 opacity = kind == Surface::Panel ? alpha * .86f : alpha;
+    if (drawChrome(art, box, opacity, kind == Surface::VerticalDock)) return true;
     const auto shape = window || art == Art::Dock ? d.dock : d.button;
     const F32 radius = F32(d.radius);
     AurexaProfileDraw::silhouette(box, shape, d.edge % opacity, d.edge % opacity, radius);
@@ -544,7 +573,7 @@ void artworkChanged()
 {
     const auto& view = visibleArtwork();
     AurexaGlass::drawPackSurface = view.ready && view.images[size_t(Art::Window)] ? drawShared : nullptr;
-    AurexaGlass::drawPackDockKey = view.ready && view.kittyDockKeys ? drawKittyDockKey : nullptr;
+    AurexaGlass::drawPackDockKey = view.ready && view.dockKeys ? drawAnimatedDockKey : nullptr;
     if (AurexaGlass::drawPackSurface)
     {
         const auto& d = view.entry.design;
@@ -587,10 +616,11 @@ bool prepare(const Entry& candidate, const Loaded& result, Artwork& target)
         // Mipmap independent images. Atlas cells must use bilinear filtering
         // with a sample inset until art is supplied with mip-safe gutters.
         const bool atlas = index == size_t(Art::MotionArt);
-        auto texture = LLViewerTextureManager::getLocalTexture(raw.get(), !atlas && !slice);
+        const bool mipmap = !atlas && (!slice || result.chrome);
+        auto texture = LLViewerTextureManager::getLocalTexture(raw.get(), mipmap);
         if (!texture || !texture->hasGLTexture()) return false;
         texture->setAddressMode(LLTexUnit::TAM_CLAMP);
-        texture->setFilteringOption(!atlas && !slice ? LLTexUnit::TFO_TRILINEAR : LLTexUnit::TFO_BILINEAR);
+        texture->setFilteringOption(mipmap ? LLTexUnit::TFO_TRILINEAR : LLTexUnit::TFO_BILINEAR);
         auto image = new LLUIImage(candidate.artwork[index], LLPointer<LLTexture>(texture.get()));
         next.images[index] = image;
         const auto& size = result.size[index];
@@ -601,21 +631,57 @@ bool prepare(const Entry& candidate, const Loaded& result, Artwork& target)
         if (slice && !candidate.design.frames[index].fitsSource(size[0], size[1]))
             next.compatibility = true;
     }
-    if (result.kittyDockKeys)
+    const auto uploadAtlas = [](const LLPointer<LLImageRaw>& raw) -> LLPointer<LLViewerTexture>
     {
-        auto texture = LLViewerTextureManager::getLocalTexture(result.kittyDockKeys.get(), false);
-        if (texture && texture->hasGLTexture())
-        {
-            texture->setAddressMode(LLTexUnit::TAM_CLAMP);
-            texture->setFilteringOption(LLTexUnit::TFO_BILINEAR);
-            next.kittyDockKeys = std::move(texture);
-        }
-    }
-    if (candidate.label.id == kittyTheme && !next.kittyDockKeys)
-        LL_WARNS("AeloStudio") << "Could not load Kitty Hotline dock-key artwork. Using theme buttons." << LL_ENDL;
+        if (!raw) return {};
+        auto texture = LLViewerTextureManager::getLocalTexture(raw.get(), false);
+        if (!texture || !texture->hasGLTexture()) return {};
+        texture->setAddressMode(LLTexUnit::TAM_CLAMP);
+        texture->setFilteringOption(LLTexUnit::TFO_BILINEAR);
+        return texture;
+    };
+    next.dockKeys = uploadAtlas(result.dockKeys);
+    next.chrome = uploadAtlas(result.chrome);
+    if ((candidate.label.id == kittyTheme || refreshedTheme(candidate.label.id)) && !next.dockKeys)
+        LL_WARNS("AeloStudio") << "Could not load dock-key artwork for " << candidate.label.id << LL_ENDL;
     next.ready = true;
     target = std::move(next);
     return true;
+}
+
+// Bundled art follows the already-selected premium theme. It does not enter the
+// download library or change shop ownership, theme IDs, or the user's selection.
+void updateBundledArtwork()
+{
+    auto id = AurexaThemePalette::key();
+    if (!refreshedTheme(id) || (previewing ? trial.ready : installed.ready)) id.clear();
+    if (id == bundledSelection) return;
+
+    auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
+    if (!id.empty() && (!main || !worker)) return;
+    const unsigned current = ++bundledRequest;
+    bundledSelection = id;
+    if (bundled.ready)
+    {
+        bundled = {};
+        artworkChanged();
+    }
+    if (id.empty()) return;
+
+    const auto directory = path(gDirUtilp->getExpandedFilename(LL_PATH_SKINS, "default", "textures",
+        "aurexa/premium-refresh/" + id));
+    if (!main->postTo(worker, [directory]() -> std::pair<Entry, Loaded>
+        {
+            Entry entry;
+            if (!parse(directory, entry)) return {Entry{}, Loaded{false, {}}};
+            auto artwork = readArtwork(entry);
+            return {std::move(entry), std::move(artwork)};
+        }, [current, id](std::pair<Entry, Loaded> result)
+        {
+            if (current != bundledRequest || id != AurexaThemePalette::key()) return;
+            if (prepare(result.first, result.second, bundled)) artworkChanged();
+            else LL_WARNS("AeloStudio") << "Could not load bundled premium artwork for " << id << LL_ENDL;
+        })) bundledSelection.clear();
 }
 
 void load(const std::string& id)
@@ -1153,6 +1219,7 @@ bool applyPreview()
 
 unsigned revision()
 {
+    updateBundledArtwork();
     if (const F64 now = LLFrameTimer::getElapsedSeconds(); now >= nextShopCheck)
     {
         updateShop();
@@ -1201,7 +1268,11 @@ const Design* active()
     const auto& view = visibleArtwork();
     return view.ready ? &view.entry.design : nullptr;
 }
-unsigned artworkRevision() { return serial; }
+unsigned artworkRevision()
+{
+    updateBundledArtwork();
+    return serial;
+}
 std::string_view activeId()
 {
     return active() ? std::string_view(visibleArtwork().entry.label.id) : std::string_view{};
@@ -1216,6 +1287,11 @@ const char* posterImage(std::string_view id)
     if (id == "sample_room") return "AeloSampleRoomLoginBackdrop";
     if (id == "night_service") return "AeloNightServiceLoginBackdrop";
     if (id == "kitty_hotline") return "AeloKittyHotlineLoginBackdrop";
+    if (id == "deep_current") return "AeloDeepCurrentRefreshThumbnail";
+    if (id == "velvet_hour") return "AeloVelvetHourRefreshThumbnail";
+    if (id == "crimson_court") return "AeloCrimsonCourtRefreshThumbnail";
+    if (id == "gothic_eclipse") return "AeloGothicEclipseRefreshThumbnail";
+    if (id == "velvet_senpai") return "AeloVelvetSenpaiRefreshThumbnail";
     return nullptr;
 }
 
@@ -1224,9 +1300,114 @@ bool remoteCollection(std::string_view id)
     return id == "arcade_cabinet" || id == "paper_district" || id == "sample_room" || id == "night_service" || id == "kitty_hotline";
 }
 
+namespace
+{
+// Cell geometry matches the bundled premium artwork generator.
+struct LightBand
+{
+    S32 width, height, top;
+    S32 count = 16, first = 0;
+};
+constexpr LightBand dockLights{512, 96, 0}, compassLights{512, 80, 384},
+    buttonLights{512, 96, 704}, windowLights{512, 128, 1088}, wallpaperLights{256, 144, 1600};
+
+void drawReflections(LLTexture* texture, S32 side, const LightBand& band, F32 strength,
+                     F32 seconds, F32 offset, const auto& draw)
+{
+    const F64 phase = std::fmod(LLFrameTimer::getElapsedSeconds() / F64(seconds) + F64(offset), 1.);
+    const F32 sample = F32(phase) * F32(band.count);
+    const S32 frame = llclamp(S32(sample), 0, band.count - 1);
+    const F32 blend = sample - F32(frame);
+    const S32 columns = side / band.width;
+    const auto uv = [&](S32 index)
+    {
+        const S32 tile = band.first + index;
+        const F32 x = F32((tile % columns) * band.width), y = F32(band.top + (tile / columns) * band.height);
+        const F32 size = F32(side);
+        return LLRectf((x + .5f) / size, 1.f - (y + .5f) / size,
+                       (x + F32(band.width) - .5f) / size, 1.f - (y + F32(band.height) - .5f) / size);
+    };
+    // Only light changes during interpolation. Keep the surface's alpha,
+    // including when a floater is being captured for an opening animation.
+    gGL.blendFunc(LLRender::BF_SOURCE_ALPHA, LLRender::BF_ONE, LLRender::BF_ZERO, LLRender::BF_ONE);
+    draw(texture, uv(frame), strength * (1.f - blend));
+    if (blend > 0.f) draw(texture, uv((frame + 1) % band.count), strength * blend);
+    gGL.setSceneBlendType(LLRender::BT_ALPHA);
+}
+
+bool drawChromeArtwork(Art role, LLRect box, F32 alpha, bool vertical, bool topCap, bool bottomCap,
+                       F32 offset = 0.f)
+{
+    const auto& art = visibleArtwork();
+    if (!art.ready || !art.chrome || !art.chrome->hasGLTexture() ||
+        box.getWidth() < 8 || box.getHeight() < 8 || alpha <= 0.f)
+        return false;
+    const bool control = (role >= Art::Button && role <= Art::Selected) || role == Art::Status;
+    const bool compass = role == Art::Compass;
+    if (!control && !compass && role != Art::Dock && role != Art::Window && role != Art::Drawer && role != Art::Chat)
+        return false;
+
+    const bool compact = control && box.getWidth() * 2 < box.getHeight() * 3;
+    const auto surface = compact ? Art::Status : role == Art::Status ? Art::Button : role;
+    const auto& image = art.images[size_t(surface)];
+    if (!image || !image->getImage()) return false;
+    const S32 sourceWidth = image->getWidth(), sourceHeight = image->getHeight();
+    if (sourceWidth < 1 || sourceHeight < 1) return false;
+    auto spec = art.entry.design.frames[size_t(surface)];
+    spec.maxAspect = 10000;
+    if (role == Art::Window) spec.margins = {72, 56, 72, 56};
+    else if (role == Art::Drawer) spec.margins = {36, 27, 36, 27};
+    else if (control && !compact) spec.margins = {66, 20, 66, 20};
+    const auto layout = vertical ? AurexaProfileDraw::FrameLayout::Vertical : AurexaProfileDraw::FrameLayout::Compact;
+    if (compact || compass)
+    {
+        const F32 scale = llmin(F32(box.getWidth()) / F32(sourceWidth), F32(box.getHeight()) / F32(sourceHeight));
+        const S32 w = llmax(1, ll_round(F32(sourceWidth) * scale));
+        const S32 h = llmax(1, ll_round(F32(sourceHeight) * scale));
+        const S32 left = box.getCenterX() - w / 2, bottom = box.getCenterY() - h / 2;
+        box = LLRect(left, bottom + h, left + w, bottom);
+    }
+    const auto render = [&](LLTexture* tex, const LLRectf& uv, F32 opacity)
+    {
+        if (compact || compass)
+        {
+            gl_draw_scaled_image(box.mLeft, box.mBottom, box.getWidth(), box.getHeight(),
+                                 tex, LLColor4::white % opacity, uv);
+            return true;
+        }
+        return AurexaProfileDraw::frame(box, tex, uv, sourceWidth, sourceHeight, spec, opacity,
+                                       topCap, bottomCap, false, layout);
+    };
+    if (!render(image->getImage(), image->getClipRegion(), alpha)) return false;
+    if ((!control && role != Art::Dock && !compass && role != Art::Window) || motionPhase() < 0.f) return true;
+
+    const auto& texture = compact ? art.dockKeys : art.chrome;
+    if (!texture || !texture->hasGLTexture()) return true;
+    const bool highlighted = role == Art::Selected || role == Art::Hover;
+    const LightBand band = compact ? LightBand{128, 128, 0, 32, highlighted ? 32 : 0} :
+        role == Art::Dock ? dockLights : compass ? compassLights : role == Art::Window ? windowLights : buttonLights;
+    const F32 strength = alpha * (role == Art::Window ? .76f : highlighted ? 1.f : .94f);
+    drawReflections(texture.get(), compact ? dockAtlasSize : chromeAtlasSize, band, strength,
+                    F32(art.entry.design.period) * .64f, offset, render);
+    return true;
+}
+}
+
+bool drawChrome(Art role, const LLRect& box, F32 alpha, bool vertical)
+{
+    return drawChromeArtwork(role, box, alpha, vertical, true, true);
+}
+
+bool hasChromeArtwork()
+{
+    const auto& atlas = visibleArtwork().chrome;
+    return atlas && atlas->hasGLTexture();
+}
+
 bool draw(Art role, const LLRect& box, F32 alpha, bool vertical)
 {
     if (!active() || box.getWidth() < 1 || box.getHeight() < 1 || role == Art::Count) return false;
+    if (drawChrome(role, box, alpha, vertical)) return true;
     const size_t index = size_t(role);
     const auto& image = visibleArtwork().images[index];
     if (!image) return false;
@@ -1286,6 +1467,7 @@ bool draw(Art role, const LLRect& box, F32 alpha, bool vertical)
 bool drawChat(const LLRect& box, F32 alpha, bool topCap, bool bottomCap)
 {
     if (!safeFrames() || !active()) return false;
+    if (drawChromeArtwork(Art::Chat, box, alpha, false, topCap, bottomCap)) return true;
     const auto& value = visibleArtwork();
     const size_t index = size_t(Art::Chat);
     const auto& image = value.images[index];
@@ -1323,22 +1505,31 @@ F32 motionPhase()
 
 namespace
 {
-bool drawKittyDockKey(const LLRect& box, F32 alpha, F32 hover, bool selected, bool pressed, F32 offset)
+bool drawAnimatedDockKey(const LLRect& box, F32 alpha, F32 hover, bool selected, bool pressed, F32 offset)
 {
     constexpr S32 columns = 8, frames = 32;
     if (alpha <= 0.f || box.getWidth() < 12 || box.getHeight() < 12) return false;
     const auto* design = active();
-    const auto& atlas = visibleArtwork().kittyDockKeys;
+    const auto& art = visibleArtwork();
+    const auto& atlas = art.dockKeys;
     if (!design || !atlas || !atlas->hasGLTexture()) return false;
+    if (art.chrome)
+    {
+        LLRect face = box;
+        if (pressed && box.getHeight() > 12) face.stretch(-1);
+        return drawChromeArtwork(selected || pressed ? Art::Selected : hover > .20f ? Art::Hover : Art::Button,
+                                 face, alpha, false, true, true, offset);
+    }
 
     static LLCachedControl<bool> premiumMotion(gSavedSettings, "AurexaPremiumMotion", true);
     const bool animate = premiumMotion && !reduceDockMotion();
     // The top 32 cells are idle keys. The bottom 32 are the backlit keys
     // used for active tools and presses. Each row has eight 128px cells.
-    constexpr F64 loopSeconds = 1.85;
+    const bool kitty = activeId() == kittyTheme;
+    const F64 loopSeconds = kitty ? 1.85 : F64(design->period) * .5;
     const F64 phase = animate ? std::fmod(LLFrameTimer::getElapsedSeconds() / loopSeconds + offset, 1.) : 0.;
     const S32 frame = llclamp(S32(phase * frames), 0, frames - 1) + (selected || pressed ? frames : 0);
-    constexpr F32 cell = 1.f / columns, inset = .5f / kittyDockAtlasSize;
+    constexpr F32 cell = 1.f / columns, inset = .5f / dockAtlasSize;
     const F32 u = F32(frame % columns) * cell;
     const F32 v = 1.f - F32(frame / columns) * cell;
 
@@ -1353,7 +1544,8 @@ bool drawKittyDockKey(const LLRect& box, F32 alpha, F32 hover, bool selected, bo
     const S32 size = diameter - (pressed ? llmax(2, diameter / 12) : 0);
     const S32 left = box.mLeft + (diameter - size) / 2;
     const S32 bottom = box.mBottom + (diameter - size) / 2 - (pressed ? 1 : 0);
-    const auto color = AurexaProfileDraw::mix(LLColor4(.96f,.86f,.93f,1.f), LLColor4::white, hover);
+    const auto base = kitty ? LLColor4(.96f,.86f,.93f,1.f) : LLColor4(.90f,.92f,.95f,1.f);
+    const auto color = AurexaProfileDraw::mix(base, LLColor4::white, hover);
     gl_draw_scaled_image(left, bottom, size, size, atlas.get(), color % alpha,
         LLRectf(u+inset, v-inset, u+cell-inset, v-cell+inset));
     return true;
@@ -1445,6 +1637,7 @@ void drawMotion(Art role, const LLRect& box, F32 phase, F32 alpha, bool vertical
 {
     const auto* design = active();
     if (!design || alpha <= 0.f || box.getWidth() < 12 || box.getHeight() < 12) return;
+    if (visibleArtwork().chrome) return;
     const auto& d = *design;
     const auto id = activeId();
     const bool paper = id == "paper_district", cloth = id == "sample_room";
@@ -1593,7 +1786,7 @@ void drawMotion(Art role, const LLRect& box, F32 phase, F32 alpha, bool vertical
     gGL.color4f(1.f, 1.f, 1.f, 1.f);
 }
 
-bool wallpaper(const LLRect& box, F32 alpha, F32 scrim)
+bool wallpaper(const LLRect& box, F32 alpha, F32 scrim, bool animate)
 {
     const auto& image = visibleArtwork().images[size_t(Art::Wallpaper)];
     const auto* design = active();
@@ -1608,9 +1801,19 @@ bool wallpaper(const LLRect& box, F32 alpha, F32 scrim)
     const S32 x = box.getCenterX() - w / 2, y = box.getCenterY() - h / 2;
     const LLRect scene(x, y + h, x + w, y);
     if (!draw(Art::Wallpaper, scene, alpha)) return false;
-    if (scrim > 0.f) gl_rect_2d(box, design->surface % (alpha * scrim));
     static LLCachedControl<bool> lowPower(gSavedSettings, "AurexaLoginLowPower", false);
-    const F32 phase = lowPower ? -1.f : motionPhase();
+    const F32 phase = lowPower || !animate ? -1.f : motionPhase();
+    const auto& atlas = visibleArtwork().chrome;
+    if (phase >= 0.f && atlas && atlas->hasGLTexture())
+    {
+        drawReflections(atlas.get(), chromeAtlasSize, wallpaperLights, alpha * .92f,
+                        F32(design->period) * 1.18f, 0.f,
+            [&](LLTexture* texture, const LLRectf& uv, F32 strength)
+            {
+                gl_draw_scaled_image(x, y, w, h, texture, LLColor4::white % strength, uv);
+            });
+    }
+    if (scrim > 0.f) gl_rect_2d(box, design->surface % (alpha * scrim));
     if (const auto& train = visibleArtwork().images[size_t(Art::SceneTrain)])
         trainScene(train, scene, phase, alpha, scrim);
     else drawMotion(Art::Wallpaper, box, phase, alpha);

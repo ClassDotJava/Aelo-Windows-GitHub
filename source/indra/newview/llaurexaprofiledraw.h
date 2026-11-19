@@ -46,27 +46,45 @@ inline bool profileTrim(const LLRect& box, LLTexture* texture, const LLRectf& uv
     return true;
 }
 
+enum class FrameLayout { Standard, Compact, Vertical };
+
 inline bool frame(const LLRect& box, LLTexture* texture, const LLRectf& uv,
-                  int width, int height, const AeloFramePolicy::Frame& style, F32 alpha,
-                  bool topCap = true, bool bottomCap = true, bool profileBorder = false)
+                  int width, int height, AeloFramePolicy::Frame style, F32 alpha,
+                  bool topCap = true, bool bottomCap = true, bool profileBorder = false,
+                  FrameLayout layout = FrameLayout::Standard)
 {
     if (!texture || box.isEmpty() || !style.fitsSource(width, height)) return false;
-    const int aspect = 100 * box.getWidth() / box.getHeight();
+    const bool vertical = layout == FrameLayout::Vertical;
+    const int aspect = vertical ? 100 * box.getHeight() / box.getWidth() : 100 * box.getWidth() / box.getHeight();
     if (aspect < style.minAspect || aspect > style.maxAspect) return false;
+    if (vertical)
+    {
+        const auto margins = style.margins;
+        style.margins = {margins[1], margins[2], margins[3], margins[0]};
+        const int sourceWidth = width;
+        width = height;
+        height = sourceWidth;
+    }
     const auto scale = LLUI::getScaleFactor();
     const F32 sx = scale.mV[VX], sy = scale.mV[VY];
-    if (sx <= 0.f || sy <= 0.f || llmax(sx, sy) > F32(style.tier) + .01f) return false;
+    if (sx <= 0.f || sy <= 0.f ||
+        (layout == FrameLayout::Standard && llmax(sx, sy) > F32(style.tier) + .01f)) return false;
     const auto origin = gGL.getUITranslation();
     const auto coord = [](int n, F32 offset, F32 factor) { return ll_round((n + offset) * factor); };
     const int left = coord(box.mLeft, origin.mV[VX], sx), right = coord(box.mRight, origin.mV[VX], sx);
     const int bottom = coord(box.mBottom, origin.mV[VY], sy), top = coord(box.mTop, origin.mV[VY], sy);
     AeloFramePolicy::Axis x, y;
-    const auto slice = [profileBorder, &style](int first, int last, int size, int a, int b,
+    const F32 compactScale = llmin(llmin(sx, sy) * .5f, vertical ?
+        F32(right - left) / F32(width) : F32(top - bottom) / F32(height));
+    const auto slice = [profileBorder, layout, &style, compactScale](int first, int last, int size, int a, int b,
                                                 F32 scale, AeloFramePolicy::Axis& axis)
     {
-        if (!profileBorder) return AeloFramePolicy::sliceAxis(last - first, first, last, size, a, b, axis);
-        const int leading = llmax(1, ll_round(a * scale / style.tier));
-        const int trailing = llmax(1, ll_round(b * scale / style.tier));
+        if (!profileBorder && layout == FrameLayout::Standard)
+            return AeloFramePolicy::sliceAxis(last - first, first, last, size, a, b, axis);
+        const F32 ratio = layout == FrameLayout::Standard ? scale / style.tier :
+            llmin(compactScale, F32(last - first - 2) / F32(a + b));
+        const int leading = llmax(1, ll_round(a * ratio));
+        const int trailing = llmax(1, ll_round(b * ratio));
         if (leading + trailing >= last - first) return false;
         axis = {{0, a, size - b, size}, {first, first + leading, last - trailing, last}};
         return true;
@@ -80,8 +98,9 @@ inline bool frame(const LLRect& box, LLTexture* texture, const LLRectf& uv,
     gGL.begin(LLRender::TRIANGLES);
     const auto vertex = [&](int ix, int iy)
     {
-        gGL.texCoord2f(uv.mLeft + F32(x.source[ix]) / F32(width) * uv.getWidth(),
-                       uv.mBottom + F32(y.source[iy]) / F32(height) * uv.getHeight());
+        const F32 s = F32(x.source[ix]) / F32(width), t = F32(y.source[iy]) / F32(height);
+        gGL.texCoord2f(uv.mLeft + (vertical ? t : s) * uv.getWidth(),
+                       uv.mBottom + (vertical ? 1.f - s : t) * uv.getHeight());
         gGL.vertex2f(F32(x.destination[ix]) / sx - origin.mV[VX],
                      F32(y.destination[iy]) / sy - origin.mV[VY]);
     };
