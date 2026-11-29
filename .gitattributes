@@ -1,6 +1,4 @@
-# Historical patch checksums depend on their exact delivered bytes.
 * text=auto
-*.patch -text
 *.command text eol=lf
 *.sh text eol=lf
 *.py text eol=lf

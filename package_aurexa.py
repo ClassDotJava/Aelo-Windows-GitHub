@@ -46,39 +46,50 @@ def source_files(source,kit):
         if not path.is_file():raise RuntimeError('Source export is missing: '+name)
         yield path,'viewer/'+name
 
-def export_source(source,kit,destination):
-    with zipfile.ZipFile(destination,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
-        for path,name in source_files(source,kit):z.write(path,name)
-        # Keep the patch and build instructions required to reproduce this binary.
-        z.write(kit/'AELO_VIEWER_DIRECTORY.md','build-kit/AELO_VIEWER_DIRECTORY.md')
-        for name in ('build_aurexa.py','package_aurexa.py','source-lock.json','aurexa-native.patch',
-                     'BUILD_AUREXA.cmd','BUILD_INSTALLER.cmd','DISTRIBUTE_AUREXA_0_25.txt','LOGIN_ASSETS_FIX_0_26.txt','BEGINNER_HELP_0_27.txt','INSTALLER_UI_FIX_0_28.txt','UI_SPACING_FIX_0_29.txt','LIFE_AND_DESKTOP_0_30.txt','RADIAL_TOOLS_0_32.txt','CAMERA_AND_SPARKLES_0_33.txt'):
-            z.write(kit/name,'build-kit/'+name)
-        for name in ('aelo_theme_update.py','BUILD_AELO_INCREMENTAL.cmd','INCREMENTAL_BUILDS_0_83.md','VIEWER_REDESIGN_ARCHITECTURE_0_83.md','VIEWER_REDESIGN_IMPLEMENTATION_0_83.md','SHOP_WEBSITE_AND_ACCOUNT_FIX_0_83.md','SHOP_SOURCE_AND_PROFILE_FIX_0_83.md','SHOP_BUY_RECOVERY_0_83.md','TRANSPARENT_SNAPSHOT_FIX_0_83.md','SHOP_SELF_CHECKOUT_0_83.md','NAMETAG_ART_REPAIR_0_83.md','SHOP_CONNECTIONS_AND_TRANSPARENCY_0_83.md','SHOP_CONNECTIONS_TRANSPARENCY_PLAN_0_83.md','ROLEPLAY_AND_STICKERS_0_83.md','MOONVEIL_AND_SNAPSHOT_0_83.md','MOONVEIL_ART_PROMPTS_0_83.md','SHOP_PERFORMANCE_0_83.md','CAMERA_PHOTO_AND_BULK_MESH_0_83.md','CREATOR_MARKETPLACE_0_83.md','SHAPES_CHAT_AND_QUICK_VIEW_0_83.md','CONTACT_AND_STANDARD_THEMES_0_83.md','THEME_UPDATE_0_83.md','build_macos.py','package_macos.py','BUILD_MACOS.command','MACOS_START_HERE.txt','MAC_DEPLOYMENT_GUIDE_0_65.md','PREPARE_MAC_REPOSITORY.py','PREPARE_MAC_REPOSITORY.cmd','VALIDATION_0_65.txt','MAC_TOOLBAR_FIX_0_65_1.txt','MAC_LIVE_PREVIEW_FIX_0_65_2.txt','UPDATE_0_66.txt','UPDATE_0_67.txt','UPDATE_0_67_1.txt', 'UPDATE_0_67_2.txt', 'UPDATE_0_67_3.txt', 'UPDATE_0_67_4.txt', 'UPDATE_0_68.txt', 'UPDATE_0_69.txt', 'UPDATE_0_70.txt', 'UPDATE_0_70_1.txt', 'UPDATE_0_71.txt', 'UPDATE_0_71_1.txt', 'UPDATE_0_72.txt', 'UPDATE_0_73.txt', 'UPDATE_0_74.txt', 'UPDATE_0_74_1.txt', 'UPDATE_0_74_2.txt', 'UPDATE_0_74_3.txt', 'UPDATE_0_75.txt', 'UPDATE_0_76.txt', 'UPDATE_0_80.txt', 'VALIDATION_0_80.txt', 'UPDATE_0_79.txt', 'VALIDATION_0_79.txt', 'BUILD_AELO.cmd', 'START_AELO.cmd', 'UPDATE_0_78.txt', 'VALIDATION_0_78.txt', 'UPDATE_0_77.txt', 'VALIDATION_0_77.txt', 'VALIDATION_0_76.txt', 'VALIDATION_0_75.txt', 'VALIDATION_0_74.txt',
-                     '.github/workflows/build-macos.yml','.gitignore','.gitattributes','MAC_BUILD_0_83.md','WINDOWS_BUILD_FIX_0_33_1.txt','DIAMOND_GLINTS_AND_DOCKS_0_34.txt','SPARKLE_BINDING_FIX_0_34_1.txt','SPARKLE_DIAGNOSTICS_0_34_2.txt','CREATOR_WORKSPACE_0_35.txt','LOGIN_BACKGROUNDS_0_36.txt','LOFI_CAFE_0_37.txt','CREATOR_GUIDE_0_38.txt','THEME_LOGIN_POLISH_0_39.txt','INGAME_OVERHAUL_0_40.txt','INVENTORY_WORKSPACE_0_41.txt','LOGIN_HEADER_FIX_0_42.txt','WINDOWS_THEME_AUDIO_0_43.txt','UI_INVENTORY_FIXES_0_44.txt','SHOP_AND_CUTE_THEMES_0_45.txt','CUTE_REDESIGN_0_46.txt','CUTE_REDESIGN_0_46_PREVIEW.png','VOICE_INDICATOR_0_47.txt','WINDOW_RESIZE_AND_PACKER_0_48.txt','CHROME_OVERHAUL_0_49.txt','CHROME_OVERHAUL_0_49_PREVIEW.png','VENDOR_SHOP_0_50.txt','PROFILE_CARD_0_51.txt','BEGINNER_TOUR_0_52.txt','PROFILE_POLISH_0_53.txt','GEM_LIGHTING_0_54.txt','STARTUP_REGISTRATION_FIX_0_54_1.txt', 'LEGACY_REFLECTIONS_0_55.txt', 'PROFILE_AND_SPECULAR_0_56.txt', 'LOW_ENVIRONMENT_SPECULAR_0_57.txt', 'FACET_GLINTS_0_58.txt', 'SHADER_CACHE_REPAIR_0_58_1.txt', 'POSE_STUDIO_0_59.txt', 'POSE_TEXT_BUILD_FIX_0_59_1.txt', 'POSE_CONTROLS_0_60.txt', 'LIVE_PREVIEW_AND_INVENTORY_0_61.txt', 'RECEIVED_ITEMS_AND_SHOP_0_62.txt', 'VALIDATION_0_62.txt', 'PROFILE_COLLECTIONS_0_63.txt', 'UPLOADS_AND_NAME_TAGS_0_64.txt', 'VALIDATION_0_64.txt', 'VALIDATION_0_63.txt'):
-            if (kit/name).is_file(): z.write(kit/name,'build-kit/'+name)
-        payload=json.loads((kit/'source-lock.json').read_text(encoding='utf-8'))['prepared_083_themes_sha256']
+def export_source(source, kit, destination):
+    """Export the matching viewer source and its reproducible build kit."""
+    kit = Path(kit)
+    required = ('build_aurexa.py', 'package_aurexa.py', 'source-lock.json')
+    optional = (
+        'aelo_theme_update.py', 'build_macos.py', 'package_macos.py',
+        'BUILD_AUREXA.cmd', 'BUILD_AELO.cmd', 'BUILD_AELO_INCREMENTAL.cmd',
+        'BUILD_INSTALLER.cmd', 'BUILD_MACOS.command',
+        'PREPARE_WINDOWS_REPOSITORY.py', 'PREPARE_MAC_REPOSITORY.py',
+        'PREPARE_MAC_REPOSITORY.cmd', 'README.md', 'CHANGELOG.md',
+        'CONTRIBUTING.md', 'LICENSE', '.gitattributes', '.gitignore',
+        'docs/BUILDING.md', 'docs/RELEASING.md', 'docs/assets/aelo-mark.webp',
+        '.github/workflows/build-windows.yml', '.github/workflows/build-macos.yml',
+    )
+    with zipfile.ZipFile(destination, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        for path, name in source_files(source, kit):
+            archive.write(path, name)
+        for name in required:
+            archive.write(kit / name, 'build-kit/' + name)
+        for name in optional:
+            path = kit / name
+            if path.is_file():
+                archive.write(path, 'build-kit/' + name)
+        payload = json.loads((kit / 'source-lock.json').read_text(encoding='utf-8'))['prepared_083_themes_sha256']
         for name in sorted(payload):
-            path=kit/'source'/name
-            if path.is_symlink():raise RuntimeError('Source overlay refuses symlinks: '+str(path))
-            z.write(path,'build-kit/source/'+name)
-        for folder in ('tests','repair-assets','NameTag-Art-Repair-0.83'):
-            for path in sorted((kit/folder).rglob('*')):
-                if not path.is_file() or '__pycache__' in path.parts or path.suffix=='.pyc':continue
-                if path.is_symlink():raise RuntimeError('Source export refuses symlinks: '+str(path))
-                z.write(path,'build-kit/'+path.relative_to(kit).as_posix())
-        for name in ('shop_workspace.py','shop-ui-common.js','shop-workspace.js','shop-workspace.css','creator-worker.js','owner-workspace.js','WEBSITE_SMOOTHING_AUDIT_0_83.md','test_shop_workspace_083.py','server.py','README.md','START_HERE.txt','LEGACY_SETUP_PRE_083.txt','nametag_art.py','nametag-repair-pack.json','test_nametag_art_083.py','NAMETAG_ART_REPAIR_0_83.md','shop_sessions.py','shop-service.json','SHOP_WEBSITE_AND_ACCOUNT_FIX_0_83.md','test_shop_service_config_083.py','shop_orders.py','SHOP_SELF_CHECKOUT_0_83.md','shop-api-v1.openapi.json','test_direct_shop_083.py','link.html','link.css','link.js','SHOP_CONNECTIONS_AND_TRANSPARENCY_0_83.md','stickers.py','test_stickers_083.py','ROLEPLAY_AND_STICKERS_0_83.md','marketplace.py','marketplace.html','marketplace.css','marketplace.js','appearance.css','appearance.js','owner-studio.css','owner-studio.js','staff_access.py','test_moonveil_083.py','test_packs_067.py','test_marketplace.py','test_staff_081.py','CREATOR_MARKETPLACE_0_83.md','.dockerignore','test_delete_078.py','TEXT_EFFECTS_0_77.txt','test_text_effects_077.py','owner_tools.py','EVENTS_0_75.txt','test_events_075.py','alpha_access.py','test_alpha.py','ALPHA_TESTING_SETUP.txt','admin.html','catalog.json','verify-avatar.lsl','Dockerfile','requirements.txt','SETUP.txt','test_server.py','vendor.lsl','START_VENDOR_HERE.txt','test_vendor.py','test_checkout.py','SETUP_GUI_CHECKOUT_0_62.txt','PROFILE_COLLECTIONS_0_63.txt', 'UPLOADS_AND_NAME_TAGS_0_64.txt', 'VALIDATION_0_64.txt','test_profile_slots.py','CATALOG_IDS_0_63.csv'):
-            path=kit/'Decoration-Shop'/name
-            if path.is_file(): z.write(path,'build-kit/Decoration-Shop/'+name)
-        for path in sorted((kit/'Decoration-Shop/previews').glob('*.png')):
-            if path.is_symlink():raise RuntimeError('Shop preview export refuses symlinks: '+str(path))
-            if path.is_file():z.write(path,'build-kit/Decoration-Shop/previews/'+path.name)
-        for path in sorted((kit/'blender_addon').rglob('*.py')):
-            z.write(path,'build-kit/blender_addon/'+path.relative_to(kit/'blender_addon').as_posix())
-        for patch in sorted(kit.glob('upgrade-from-*.patch')):
-            z.write(patch,'build-kit/'+patch.name)
-        z.writestr('README.txt','Matching Aelo source. See build-kit/DISTRIBUTE_AUREXA_0_25.txt.\n'
-                   'The complete patched viewer is in viewer/. Build-kit can reproduce it from the pinned upstream revision.\n')
+            path = kit / 'source' / name
+            if path.is_symlink():
+                raise RuntimeError('Source export refuses symlinks: ' + str(path))
+            archive.write(path, 'build-kit/source/' + name)
+        for folder in ('tests', 'tools', 'blender_addon'):
+            for path in sorted((kit / folder).rglob('*')):
+                relative = path.relative_to(kit)
+                if any(part in {'.git', '__pycache__', 'node_modules'} for part in relative.parts):
+                    continue
+                if not path.is_file() or path.name == '.env' or path.suffix in {'.pyc', '.log', '.exe', '.obj', '.pdb', '.p12', '.pfx'}:
+                    continue
+                if path.is_symlink():
+                    raise RuntimeError('Source export refuses symlinks: ' + str(path))
+                archive.write(path, 'build-kit/' + relative.as_posix())
+        archive.writestr('README.txt',
+            'Aelo Viewer matching source\n\n'
+            'viewer/ contains the complete source for this binary.\n'
+            'build-kit/ contains the locked source update and build tools.\n'
+            'See build-kit/README.md and build-kit/docs/BUILDING.md.\n')
 
 def file_sha256(path):
     digest=hashlib.sha256()

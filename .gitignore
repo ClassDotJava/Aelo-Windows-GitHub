@@ -11,3 +11,9 @@ __pycache__/
 *.mobileprovision
 *-backup-*/
 *.before-*
+.env
+.env.*
+*.local
+*.local.md
+theme-results/
+performance-results/

@@ -5,6 +5,7 @@ import os
 import tempfile
 from functools import cache
 from pathlib import Path
+from pathlib import Path
 
 def digest(path):
     if path.is_symlink():return 'symlink'
@@ -71,36 +72,6 @@ def apply_upstream_overlay(source, root, manifest, target):
     print(f"Aelo source prepared on Second Life {manifest['viewer_release']} ({len(pending)} files updated).")
 
 
-def apply(source,root,manifest,prepare_base):
-    source=Path(source).resolve();root=Path(root).resolve()
-    target=manifest['prepared_083_themes_sha256']
-    if 'viewer_upstream_sha256' in manifest:
-        return apply_upstream_overlay(source, root, manifest, target)
-    changes=manifest['theme_083_overlay']
-    # Validate all delivered payload before touching the build checkout.
-    for name in changes:
-        if digest(root/'source'/name)!=target[name]:
-            raise RuntimeError('Theme payload checksum mismatch: '+name)
-    if all(name.endswith('/aurexa_audio/soft-pop.wav') or digest(source/name)==value for name,value in target.items()):
-        print('Aelo 0.83 theme source already prepared.');return
-    base=manifest['prepared_0830_sha256']
-    unchanged={name:value for name,value in base.items() if name not in changes}
-    if not all(name.endswith('/aurexa_audio/soft-pop.wav') or digest(source/name)==value for name,value in unchanged.items()):
-        prepare_base(source)
-    # Permit restart after interrupted copying, but reject every conflicting edit.
-    previous=manifest.get('theme_083_previous_sha256',{})
-    for name,old in changes.items():
-        path=source/name
-        allowed=(old,target[name],*previous.get(name,[]))
-        if any(parent.is_symlink() for parent in path.parents) or digest(path) not in allowed:
-            raise RuntimeError('Conflicting theme source: '+name+'. Keep build-work; no theme files overwritten.')
-    for name,value in unchanged.items():
-        if not name.endswith('/aurexa_audio/soft-pop.wav') and digest(source/name)!=value:
-            raise RuntimeError('Unexpected 0.83 baseline file: '+name)
-    for name in changes:
-        path=source/name
-        if digest(path)==target[name]:continue
-        replace_file(path, (root/'source'/name).read_bytes())
-    if not all(name.endswith('/aurexa_audio/soft-pop.wav') or digest(source/name)==value for name,value in target.items()):
-        raise RuntimeError('Theme source verification failed; keep build-work.')
-    print('Aelo 0.83 Modern, Cozy Breeze and Dreem source prepared.')
+def apply(source, root, manifest, prepare_base=None):
+    """Apply the current locked source update."""
+    apply_upstream_overlay(Path(source), Path(root), manifest, manifest['prepared_083_themes_sha256'])

@@ -13,16 +13,26 @@ from aelo_theme_update import digest
 
 ROOT = Path(__file__).resolve().parent
 BUILD_FILES = (
-    'source-lock.json', 'build_aurexa.py', 'aelo_theme_update.py', 'package_aurexa.py',
-    'BUILD_AELO.cmd', 'BUILD_AELO_INCREMENTAL.cmd', 'BUILD_AUREXA.cmd', 'BUILD_INSTALLER.cmd',
-    'DISTRIBUTE_AUREXA_0_25.txt', 'LICENSE', '.gitignore', '.gitattributes',
-    # export_source() includes these instructions in every matching source ZIP.
-    'LOGIN_ASSETS_FIX_0_26.txt', 'BEGINNER_HELP_0_27.txt', 'INSTALLER_UI_FIX_0_28.txt',
-    'UI_SPACING_FIX_0_29.txt', 'LIFE_AND_DESKTOP_0_30.txt', 'RADIAL_TOOLS_0_32.txt',
-    'CAMERA_AND_SPARKLES_0_33.txt',
-    'CHANGELOG.md', 'AELO_FEATURE_HISTORY.md', 'AELO_VIEWER_DIRECTORY.md',
+    '.gitattributes',
+    '.gitignore',
+    'BUILD_AELO.cmd',
+    'BUILD_AELO_INCREMENTAL.cmd',
+    'BUILD_AUREXA.cmd',
+    'BUILD_INSTALLER.cmd',
+    'CHANGELOG.md',
+    'CONTRIBUTING.md',
+    'LICENSE',
+    'PREPARE_WINDOWS_REPOSITORY.py',
+    'aelo_theme_update.py',
+    'build_aurexa.py',
+    'docs/BUILDING.md',
+    'docs/RELEASING.md',
+    'docs/assets/aelo-mark.webp',
+    'package_aurexa.py',
+    'source-lock.json',
     'tests/test_build_guard.py',
 )
+
 WORKFLOW = '.github/workflows/build-windows.yml'
 TEMPLATE = 'design/windows-github/build-windows.yml'
 
@@ -70,8 +80,8 @@ def prepare(destination):
     destination = destination.resolve()
     if destination == ROOT or destination.is_relative_to(ROOT) or destination.exists():
         raise RuntimeError('Choose a new folder outside this kit.')
-    files = validate(ROOT, TEMPLATE)
-    readme = checked_file(ROOT, 'design/windows-github/README.md')
+    files = validate(ROOT, WORKFLOW if (ROOT / WORKFLOW).is_file() else TEMPLATE)
+    readme = checked_file(ROOT, 'README.md')
     destination.mkdir(parents=True)
     for name in files:
         target = destination / name
@@ -79,7 +89,7 @@ def prepare(destination):
         shutil.copy2(ROOT / name, target)
     workflow = destination / WORKFLOW
     workflow.parent.mkdir(parents=True)
-    shutil.copy2(ROOT / TEMPLATE, workflow)
+    shutil.copy2(ROOT / (WORKFLOW if (ROOT / WORKFLOW).is_file() else TEMPLATE), workflow)
     shutil.copy2(readme, destination / 'README.md')
     print(f'Windows repository ready at {destination}')
 

@@ -1,25 +1,41 @@
-# Aelo Viewer for Windows
+<img src="docs/assets/aelo-mark.webp" alt="Aelo" width="76" />
 
-The Windows build kit targets x64 and uses the viewer revision and source overlay pinned in `source-lock.json`. It builds the Aelo Viewer setup executable and its matching source archive.
+# Aelo Viewer
 
-## Publish this repository
+A custom Second Life viewer for creating, styling, photography and everyday use.
 
-In GitHub Desktop, choose **File → Add local repository**, select this folder, then choose **Publish repository**. Use `Aelo-Windows-GitHub` or your preferred name. Review the repository’s visibility before publishing. [GitHub Desktop guide](https://docs.github.com/en/desktop/adding-and-cloning-repositories/adding-an-existing-project-to-github-using-github-desktop)
+**Windows x64 · Intel and AMD**
 
-## Build on GitHub Actions
+[Website](https://aelo-viewer-website-production.up.railway.app) · [Downloads](https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases) · [Build guide](docs/BUILDING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/ClassDotJava/Aelo-Windows-GitHub/issues)
 
-1. Open **Actions → Build Aelo for Windows → Run workflow** on the default branch.
-2. Choose **check** to verify the source and runner tools, **configure** to generate the Visual Studio build, or **build** to compile and package the installer. Start with one compile job.
-3. Open the successful build run and download the **Aelo-Windows-x64** artifact. Extract its `Setup.exe`, matching `Source.zip` and `SHA256SUMS.txt`. A separate build log is available for troubleshooting.
+## What is included
 
-This workflow uses GitHub’s `windows-2022` runner with Visual Studio 2022, Python 3.12 and NSIS. It runs when manually started. Unsigned builds need a clean Windows installation, login, and uninstall test before distribution. [Windows runner software](https://github.com/actions/runner-images/blob/main/images/windows/Windows2022-Readme.md)
+- **Outfits & Appearance:** outfit picture cards, favorites, clothing layers and
+  quick access to body and attachment controls.
+- **Creator tools:** Edit Studio, Rig Preview, mesh upload and product packaging.
+- **Photo Studio:** camera, lighting, posing, composition and shared photo tools.
+- **Chat and people:** conversation navigation, chat heads, GIFs and video cards.
+- **Personalization:** native themes, profile decorations and adjustable docks.
+- **Graphics:** local weather, lighting presets and screen-space effects.
 
-## Build locally
+## Downloads
 
-Install Git for Windows, Python 3.12, Visual Studio 2022 with Desktop development with C++, and NSIS 3. Then run `BUILD_INSTALLER.cmd`. The files are written to `dist`.
+Download packaged builds from the [Aelo website](https://aelo-viewer-website-production.up.railway.app) or this repository's
+[Releases page](https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases). GitHub's
+**Code → Download ZIP** contains source code, not an installed viewer.
 
-## Publish a Windows download
+## Build from source
 
-Attach the tested setup executable, matching source archive and checksums to a public GitHub Release. Keep the matching source available for each distributed build and follow the [Aelo release checklist](AELO_VIEWER_DIRECTORY.md).
+Open **Actions → Build Aelo for Windows → Run workflow**, or follow the
+[local build instructions](docs/BUILDING.md). Every packaged build includes its
+matching source archive and checksums.
 
-In [Aelo Release Studio](https://aelo-viewer-website-production.up.railway.app/studio), choose **New release** or edit the existing release. Enter the version, channel and corresponding source link. Paste the GitHub asset URL for the setup executable into **Windows → Intel / AMD · x64** and click **Publish release**. Alpha builds can use the **Preview** channel.
+The [other platform repository](https://github.com/ClassDotJava/Aurexa-Mac-083-GitHub-20261106) uses the
+same viewer source. See [release packaging](docs/RELEASING.md) and
+[contributing](CONTRIBUTING.md) for development details.
+
+## License
+
+Aelo Viewer builds on the Second Life viewer. See [LICENSE](LICENSE) and the
+license notices in the source. Second Life is a trademark of Linden Research,
+Inc. Aelo is an independent viewer project.
