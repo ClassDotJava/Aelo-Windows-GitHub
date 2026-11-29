@@ -15,5 +15,6 @@ __pycache__/
 .env.*
 *.local
 *.local.md
+/START_*.cmd
 theme-results/
 performance-results/

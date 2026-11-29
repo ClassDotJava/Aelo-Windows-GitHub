@@ -15,10 +15,6 @@ ROOT = Path(__file__).resolve().parent
 BUILD_FILES = (
     '.gitattributes',
     '.gitignore',
-    'BUILD_AELO.cmd',
-    'BUILD_AELO_INCREMENTAL.cmd',
-    'BUILD_AUREXA.cmd',
-    'BUILD_INSTALLER.cmd',
     'CHANGELOG.md',
     'CONTRIBUTING.md',
     'LICENSE',

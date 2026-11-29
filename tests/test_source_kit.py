@@ -57,6 +57,8 @@ class SourceKitTests(unittest.TestCase):
             (kit / '.env').write_text('local configuration')
             (kit / 'private-notes.md').write_text('local notes')
             (kit / 'unused.patch').write_text('retired migration')
+            (kit / 'BUILD_INSTALLER.cmd').write_text('retired command shortcut')
+            (kit / 'BUILD_MACOS.command').write_text('retired command shortcut')
             destination = root / 'source.zip'
             with patch.object(package.subprocess, 'check_output', return_value=b'tracked.cpp\0'):
                 package.export_source(viewer, kit, destination)
@@ -71,6 +73,7 @@ class SourceKitTests(unittest.TestCase):
                 self.assertNotIn('build-kit/.env', names)
                 self.assertNotIn('build-kit/private-notes.md', names)
                 self.assertFalse(any(name.endswith('.patch') for name in names))
+                self.assertFalse(any(name.startswith('build-kit/') and name.endswith(('.cmd', '.command')) for name in names))
                 self.assertEqual(len(archive.namelist()), len(names))
 
 

@@ -9,8 +9,9 @@ source update. No historical upgrade patches are required.
 Use Windows x64 with Git, Python 3.12, Visual Studio 2022's Desktop development
 with C++ workload, and NSIS 3.
 
-Run `BUILD_INSTALLER.cmd` to create the installer. For subsequent local builds,
-use `BUILD_AELO_INCREMENTAL.cmd`. Outputs are written to `dist/`.
+Create the installer with `py -3.12 build_aurexa.py --installer`. For subsequent
+local builds, use `py -3.12 build_aurexa.py --incremental`. Outputs are written
+to `dist/`.
 
 On GitHub, open **Actions → Build Aelo for Windows → Run workflow**. Select
 `build` and one compiler job. The `Aelo-Windows-x64` artifact contains the setup
@@ -22,7 +23,7 @@ Use a Mac with full Xcode 26.3 or newer and Python 3.12. From the Mac repository
 
 ```sh
 python3 build_macos.py --validate-kit
-bash BUILD_MACOS.command --incremental --jobs 2
+python3 build_macos.py --incremental --jobs 2
 ```
 
 On GitHub, open **Actions → Build Aelo for macOS → Run workflow**. Use
