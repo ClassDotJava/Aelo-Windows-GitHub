@@ -632,6 +632,14 @@
      function="Inventory.DoToSelected"
      parameter="save_selected_as" />
   </menu_item_call>
+    <menu_item_call
+     label="Eat"
+     layout="topleft"
+     name="Aelo Eat">
+        <menu_item_call.on_click
+         function="Inventory.DoToSelected"
+         parameter="aelo_eat" />
+    </menu_item_call>
     <menu_item_separator
      layout="topleft" 
      name="Wearable And Object Separator"/>

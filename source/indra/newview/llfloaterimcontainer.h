@@ -104,6 +104,14 @@ public:
 
     LLConversationViewModel& getRootViewModel() { return mConversationViewModel; }
     LLUUID getSelectedSession() { return mSelectedSession; }
+    // The redesign keeps chat to one card: People and the conversation list
+    // open inside it instead of beside it. "" shows the chat itself.
+    void showAeloOverlay(const std::string& which);
+    // True when the chat list stays on the left (the redesign with AeloChatRail).
+    static bool aeloRail();
+    const std::string& aeloOverlay() const { return mAeloOverlay; }
+    // The conversations, for the redesign's list inside the chat card.
+    const conversations_items_map& aeloConversations() const { return mConversationsItems; }
     void setSelectedSession(LLUUID sessionID) { mSelectedSession = sessionID; }
     LLConversationItem* getSessionModel(const LLUUID& session_id);
     LLConversationSort& getSortOrder() { return mConversationViewModel.getSorter(); }
@@ -230,6 +238,14 @@ private:
     // Conversation list data
     LLPanel* mConversationsListPanel;   // This is the main widget we add conversation widget to
     conversations_items_map mConversationsItems;
+private:
+    class LLPanelAeloPeople* mAeloPeople = nullptr;
+    class LLPanelAeloConversations* mAeloConversations = nullptr;
+    // The always-visible list of chats on the left (AeloChatRail).
+    class LLPanelAeloConversations* mAeloRail = nullptr;
+    std::string mAeloOverlay;
+    void placeAeloOverlay();
+public:
     conversations_widgets_map mConversationsWidgets;
     LLConversationViewModel mConversationViewModel;
     LLFolderView* mConversationsRoot;

@@ -29,6 +29,7 @@
 
 #include "llchathistory.h"
 #include "llaelochatmedia.h"
+#include "lliconctrl.h"
 #include "llaelohudpack.h"
 #include "llaeloframepolicy.h"
 #include "llchatentry.h"
@@ -38,6 +39,8 @@
 #include "llrptopbar.h"
 #include "llaurexashop.h"
 #include "rpsocial.h"
+#include "llaeloavatarportrait.h"
+#include "llfloateraurexarp.h" // AeloRPDraw
 #include "llaurexaglass.h"
 #include "llaurexaoverhead.h"
 #include "llaurexasocial.h"
@@ -72,6 +75,8 @@
 #include "llcorehttputil.h"
 #include "llcoros.h"
 #include "llmediactrl.h"
+#include "lllocalcliprect.h"
+#include "llpluginclassmedia.h"
 #include "llfloaterreporter.h"
 #include "llfloatersidepanelcontainer.h"
 #include "llmutelist.h"
@@ -1549,6 +1554,17 @@ struct AeloGifFrames
     std::vector<LLPointer<LLImageRaw>> images;
     std::vector<F64> ends;
     F32 aspect = 1.f;
+    // One texture per frame, made on the main thread a few at a time as the
+    // GIF first shows, and shared by every copy of it. Playback then only
+    // switches textures; re-uploading each frame as it changed made GIFs hitch.
+    mutable std::vector<LLPointer<LLViewerTexture>> textures;
+    mutable size_t ready = 0;
+    size_t frameBytes() const
+    {
+        return images.empty() ? 0 : size_t(images.front()->getWidth()) * images.front()->getHeight() * 4;
+    }
+    // Very long GIFs keep one texture and update it in place.
+    bool perFrame() const { return images.size() > 1 && images.size() * frameBytes() <= 24u * 1024u * 1024u; }
 };
 
 class AeloGifCache
@@ -1666,7 +1682,10 @@ AeloGifFrames decodeChatGif(const LLSD::Binary& bytes)
                 pixels.get() + frame * stride + size_t(height - y - 1) * width * 4, size_t(width) * 4);
         image->biasedScaleToPowerOfTwo(256);
         result.images.push_back(image);
-        end += llclamp(durations.get()[frame] / 1000., .035, 10.);
+        // Browsers play frames marked faster than 20 ms at 100 ms; match them
+        // so a GIF runs at the speed its sender saw.
+        const F64 delay = durations.get()[frame] / 1000.;
+        end += delay < .02 ? .1 : llmin(delay, 10.);
         result.ends.push_back(end);
     }
     return result;
@@ -1677,6 +1696,8 @@ class AeloChatMediaCard final : public LLPanel
 public:
     static constexpr S32 HEIGHT = 32;
     static constexpr S32 IMAGE_HEIGHT = 152;
+    // Strip under a GIF for its source and Open, as in the redesign.
+    static constexpr S32 GIF_CAPTION = 24;
 
     AeloChatMediaCard(AeloChatMedia::Link link, const LLUUID& sender, const LLUUID& session, LLTextEditor& editor)
     : LLPanel(LLPanel::Params()), mLink(std::move(link)), mSender(sender), mSession(session), mAccount(gAgent.getID()), mEditor(editor)
@@ -1724,7 +1745,7 @@ public:
     bool isKlipyGif() const { return isGif() && AeloChatMedia::klipyMedia(mLink.host); }
     S32 preferredHeight() const
     {
-        if (isImage()) return IMAGE_HEIGHT;
+        if (isImage()) return isGif() ? IMAGE_HEIGHT + GIF_CAPTION : IMAGE_HEIGHT;
         return mLink.kind == AeloChatMedia::Kind::Twitch ? 350 : 264;
     }
 
@@ -1737,8 +1758,9 @@ public:
             const S32 left = (width - openWidth) / 2;
             mOpen->setShape(LLRect(left, height / 2 + 13, left + openWidth, height / 2 - 13));
         }
-        else mOpen->setShape(LLRect(width - openWidth, HEIGHT - 3, width, 1));
-        if (mPlay) mPlay->setShape(LLRect(0, HEIGHT - 3, width - openWidth - 4, 1));
+        else mOpen->setShape(LLRect(width - llmin(76, width / 3), HEIGHT - 4, width, 4));
+        // Videos: Play on the left, the source in the middle, Pop out on the right.
+        if (mPlay) mPlay->setShape(LLRect(0, HEIGHT - 4, llmin(96, width / 3), 4));
         if (mBrowser) mBrowser->setShape(browserRect());
     }
 
@@ -1752,11 +1774,20 @@ public:
         const bool loading = display && mGifRequested && !ready && !mGifFailed;
         if (isGif() && !embeddedGif)
             layoutGifButton(ready, loading);
-        mOpen->setVisible(!embeddedGif);
+        // The well carries the loading state; a disabled button in the middle
+        // of an empty box read as something broken.
+        mOpen->setVisible(!embeddedGif && !loading);
         mOpen->setEnabled(allowed && !loading);
         if (mPlay) mPlay->setEnabled(allowed);
-        if (ready) drawGif();
+        const F32 shown = ready ? gifFade() : 0.f;
+        // The card keeps its picture-sized well while waiting for a click or a
+        // download, so "Load GIF" sits on a GIF card rather than on nothing.
+        if (isGif() && allowed && !embeddedGif && shown < 1.f) drawGifWell(loading, 1.f - shown);
+        if (ready) drawGif(shown);
+        if (isGif() && allowed) drawGifChrome(getDrawContext().mAlpha);
+        if (!isImage()) drawVideoChrome(getDrawContext().mAlpha);
         LLPanel::draw();
+        if (mBrowser) drawBrowserCover();
     }
 
     bool handleMouseDown(S32 x, S32 y, MASK mask) override
@@ -1840,7 +1871,7 @@ public:
     }
 
 private:
-    using Slots = std::array<AeloChatMediaCard*, 5>;
+    using Slots = std::array<AeloChatMediaCard*, 10>;
     static Slots& slots() { static Slots active{}; return active; }
     static AeloChatMediaCard*& inlineVideo() { static AeloChatMediaCard* active = nullptr; return active; }
 
@@ -1859,8 +1890,8 @@ private:
         if (mGifLabel != label)
         {
             mGifLabel = label;
-            constexpr const char* labels[]{"Load GIF", "Loading GIF…", "Open in player", "GIF ↗",
-                "Load KLIPY GIF"};
+            constexpr const char* labels[]{"Load GIF", "Loading GIF…", "Open in player", "Open",
+                "Load GIF"};
             mOpen->setLabel(labels[label]);
             if (label == 4)
                 mOpen->setToolTip(LLStringExplicit("Load this GIF in chat. KLIPY may receive your IP address."));
@@ -1868,9 +1899,12 @@ private:
                 mOpen->setToolTip(LLStringExplicit("Open in the media player. The provider may receive your IP address."));
         }
         const auto width = getRect().getWidth(), height = getRect().getHeight();
-        const S32 center = width / 2, half = llmin(74, center);
-        LLRect button(center - half, height / 2 + 13, center + half, height / 2 - 13);
-        if (ready) button.set(llmax(0, width - 60), height - 3, width - 3, height - 25);
+        const LLRect picture = pictureRect();
+        const S32 center = picture.getCenterX(), middle = picture.getCenterY(), half = llmin(64, picture.getWidth() / 2);
+        LLRect button(center - half, middle + 13, center + half, middle - 13);
+        // Once playing, Open sits at the right of the source line.
+        if (ready) button.set(llmax(0, picture.mRight - 56), GIF_CAPTION - 2, picture.mRight, 2);
+        (void)width; (void)height;
         if (mOpen->getRect() != button) mOpen->setShape(button);
     }
 
@@ -1883,9 +1917,13 @@ private:
             chatMediaSenderAllowed(mSender);
     }
 
+    // GIFs drawn by the viewer itself only pause without focus; web players
+    // (videos, KLIPY) still stop.
+    bool localGif() const { return isGif() && !isKlipyGif(); }
+
     bool inViewport() const
     {
-        if (!mayUseMedia() || !gFocusMgr.getAppHasFocus() || !isInVisibleChain())
+        if (!mayUseMedia() || (!localGif() && !mPlaying && !gFocusMgr.getAppHasFocus()) || !isInVisibleChain())
             return false;
         // Unrated Wikimedia files remain click-to-view outside Adult regions.
         if (mLink.host == "upload.wikimedia.org" &&
@@ -1893,6 +1931,11 @@ private:
             return false;
         LLRect viewport;
         mEditor.localRectToScreen(mEditor.getVisibleTextRect(), &viewport);
+        if (isGif())
+        {
+            viewport.mTop += 320;
+            viewport.mBottom -= 320;
+        }
         const LLRect box = calcScreenRect();
         return viewport.overlaps(box) && (mLink.isGif() || viewport.mTop >= box.mBottom + HEIGHT + 12);
     }
@@ -1922,8 +1965,20 @@ private:
 
     static void updatePlayers(void*)
     {
+        const F64 now = LLFrameTimer::getElapsedSeconds();
         for (auto* card : slots())
-            if (card && !card->mayDisplay()) card->stopBrowser();
+        {
+            if (!card) continue;
+            if (!card->mayUseMedia()) { card->stopBrowser(); continue; }
+            if (card->mayDisplay()) { card->mOutSince = 0.; continue; }
+            // Scrolled away: wait, so scrolling past and back does not restart it.
+            if (card->mOutSince <= 0.) card->mOutSince = now;
+            else if (now - card->mOutSince > (card->localGif() ? 6. : card->mPlaying ? 2.5 : 1.5))
+            {
+                card->mOutSince = 0.;
+                card->stopBrowser();
+            }
+        }
 
         auto& active = player();
         auto* window = active.floater.get();
@@ -2009,7 +2064,8 @@ private:
         mGifRequested = true;
         if (auto existing=gifCache().get(mInlineGifUrl))
         {
-            useGif(std::move(existing));
+            // Already seen: show it at once instead of fading in again.
+            useGif(std::move(existing), true);
             return;
         }
         const auto generation = ++mGifGeneration;
@@ -2056,10 +2112,22 @@ private:
         return cache;
     }
 
-    void useGif(std::shared_ptr<const AeloGifFrames> frames)
+    void useGif(std::shared_ptr<const AeloGifFrames> frames, bool instant = false)
     {
         if (frames)
-            mGifTexture = LLViewerTextureManager::getLocalTexture(frames->images.front().get(), false);
+        {
+            if (frames->textures.size() != frames->images.size())
+            {
+                frames->textures.assign(frames->images.size(), LLPointer<LLViewerTexture>());
+                frames->ready = 0;
+            }
+            if (frames->textures.front().isNull())
+            {
+                frames->textures.front() = LLViewerTextureManager::getLocalTexture(frames->images.front().get(), false);
+                ++frames->ready;
+            }
+            mGifTexture = frames->textures.front();
+        }
         if (!mGifTexture)
         {
             mGifFailed = true;
@@ -2067,34 +2135,220 @@ private:
             return;
         }
         mGif = std::move(frames);
-        mGifStarted = LLFrameTimer::getElapsedSeconds();
+        mGifFrame = 0;
+        mGifStarted = LLFrameTimer::getElapsedSeconds() - (instant ? 10. : 0.);
     }
 
-    void drawGif()
+    // Where the picture is drawn now: the 4:3 well while waiting, then a short
+    // glide to the GIF's own shape when it arrives, so nothing jumps.
+    LLRect pictureRect() const
     {
-        if (automaticGif() && gFocusMgr.getAppHasFocus() && mGif->ends.size() > 1)
+        const LLRect well = gifRect(4.f / 3.f);
+        if (!mGif) return well;
+        const LLRect target = gifRect(mGif->aspect);
+        const F32 t = gSavedSettings.getBOOL("AurexaReducedMotion") ? 1.f :
+            llclamp(F32((LLFrameTimer::getElapsedSeconds() - mGifStarted) / .32), 0.f, 1.f);
+        const F32 e = 1.f - (1.f - t) * (1.f - t) * (1.f - t);
+        const auto blendSide = [e](S32 from, S32 to) { return from + ll_round(F32(to - from) * e); };
+        return LLRect(blendSide(well.mLeft, target.mLeft), blendSide(well.mTop, target.mTop),
+            blendSide(well.mRight, target.mRight), blendSide(well.mBottom, target.mBottom));
+    }
+
+    // Where the picture sits in the card. Until a GIF's shape is known the
+    // well uses 4:3, so the card never changes size when it arrives.
+    LLRect gifRect(F32 aspect) const
+    {
+        const S32 caption = isGif() ? GIF_CAPTION : 0;
+        const S32 room = llmax(1, getRect().getHeight() - caption);
+        const S32 height = llmin(room, ll_round(getRect().getWidth() / aspect));
+        const S32 width = llmin(getRect().getWidth(), ll_round(height * aspect));
+        // GIFs sit on the left like any other message content.
+        const S32 left = isGif() ? 0 : (getRect().getWidth() - width) / 2;
+        const S32 bottom = caption + (room - height) / 2;
+        return LLRect(left, bottom + height, left + width, bottom);
+    }
+
+    // Video cards share the GIF card's look: a dark well until the player
+    // draws over it, a badge, and the source between the two buttons.
+    void drawVideoChrome(F32 alpha)
+    {
+        const LLRect well(0, getRect().getHeight(), getRect().getWidth(), HEIGHT + 4);
+        if (well.getHeight() > 20 && !mBrowser)
         {
-            const F64 elapsed = std::fmod(LLFrameTimer::getElapsedSeconds() - mGifStarted, mGif->ends.back());
-            const size_t frame = std::upper_bound(mGif->ends.begin(), mGif->ends.end(), elapsed) - mGif->ends.begin();
-            if (frame != mGifFrame && frame < mGif->images.size())
+            const LLColor4 fill(.06f, .07f, .09f, .92f * alpha);
+            AurexaProfileDraw::rounded(well, 8.f, fill, fill);
+            const S32 cx = well.getCenterX(), cy = well.getCenterY();
+            S32 mx = 0, my = 0;
+            LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
+            const bool over = well.pointInRect(mx, my);
+            AurexaProfileDraw::ellipse(LLRect(cx - 26, cy + 26, cx + 26, cy - 26), LLColor4(1.f, 1.f, 1.f, (over ? .28f : .16f) * alpha));
+            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+            const LLColor4 mark(1.f, 1.f, 1.f, .95f * alpha);
+            gl_triangle_2d(cx - 7, cy + 11, cx - 7, cy - 11, cx + 12, cy, mark, true);
+        }
+        if (well.getHeight() > 20)
+        {
+            static const LLWString badgeText = utf8str_to_wstring("VIDEO");
+            const auto* bold = LLFontGL::getFontSansSerifBold();
+            const LLRect badge(well.mLeft + 6, well.mTop - 6, well.mLeft + 50, well.mTop - 22);
+            const LLColor4 shade(0.f, 0.f, 0.f, .55f * alpha);
+            AurexaProfileDraw::rounded(badge, 4.f, shade, shade);
+            bold->render(badgeText, 0, F32(badge.getCenterX()), F32(badge.getCenterY()), LLColor4::white % alpha,
+                LLFontGL::HCENTER, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW);
+        }
+        if (mHostCaption.empty() && !mLink.host.empty()) mHostCaption = utf8str_to_wstring(mLink.host);
+        LLColor4 muted = LLUIColorTable::instance().getColor("AurexaMuted").get();
+        muted.mV[3] = alpha;
+        const S32 left = mPlay ? mPlay->getRect().mRight + 8 : 4;
+        const S32 right = mOpen ? mOpen->getRect().mLeft - 8 : getRect().getWidth() - 4;
+        if (right - left > 30)
+            LLFontGL::getFontSansSerifSmall()->render(mHostCaption, 0, F32((left + right) / 2), F32(HEIGHT / 2), muted,
+                LLFontGL::HCENTER, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, right - left,
+                nullptr, true);
+    }
+
+    // The "GIF" badge on the picture and the source line under it.
+    void drawGifChrome(F32 alpha)
+    {
+        const LLRect picture = pictureRect();
+        const auto* bold = LLFontGL::getFontSansSerifBold();
+        const auto* small = LLFontGL::getFontSansSerifSmall();
+        static const LLWString badgeText = utf8str_to_wstring("GIF");
+        const LLRect badge(picture.mLeft + 6, picture.mTop - 6, picture.mLeft + 36, picture.mTop - 22);
+        const LLColor4 shade(0.f, 0.f, 0.f, .55f * alpha);
+        AurexaProfileDraw::rounded(badge, 4.f, shade, shade);
+        bold->render(badgeText, 0, F32(badge.getCenterX()), F32(badge.getCenterY()), LLColor4::white % alpha,
+            LLFontGL::HCENTER, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW);
+        LLColor4 muted = LLUIColorTable::instance().getColor("AurexaMuted").get();
+        muted.mV[3] = alpha;
+        if (mHostCaption.empty() && !mLink.host.empty()) mHostCaption = utf8str_to_wstring(mLink.host);
+        small->render(mHostCaption, 0, F32(picture.mLeft + 2), F32(GIF_CAPTION / 2), muted, LLFontGL::LEFT,
+            LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, llmax(20, picture.getWidth() - 64),
+            nullptr, true);
+    }
+
+    F32 gifFade() const
+    {
+        if (gSavedSettings.getBOOL("AurexaReducedMotion")) return 1.f;
+        return llclamp(F32((LLFrameTimer::getElapsedSeconds() - mGifStarted) / .22), 0.f, 1.f);
+    }
+
+    void drawGifWell(bool loading, F32 strength)
+    {
+        const LLRect well = pictureRect();
+        const bool still = gSavedSettings.getBOOL("AurexaReducedMotion");
+        const F32 breath = loading && !still ? .5f + .5f * F32(std::sin(LLFrameTimer::getElapsedSeconds() * 2.6)) : 0.f;
+        LLColor4 fill = LLUIColorTable::instance().getColor("AurexaMuted").get();
+        const F32 alpha = getDrawContext().mAlpha * strength;
+        fill.mV[3] = (.14f + .03f * breath) * alpha;
+        AurexaProfileDraw::rounded(well, 8.f, fill, fill);
+        if (loading && !still && well.getWidth() > 20)
+        {
+            const LLLocalClipRect clip(well);
+            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+            const S32 band = llmax(24, well.getWidth() / 3);
+            const F32 phase = F32(std::fmod(LLFrameTimer::getElapsedSeconds() * .8, 1.3));
+            const S32 start = well.mLeft - band + ll_round(phase * F32(well.getWidth() + 2 * band));
+            constexpr S32 strips = 10;
+            for (S32 i = 0; i < strips; ++i)
+            {
+                const F32 middle = 1.f - std::abs((F32(i) + .5f) / F32(strips) * 2.f - 1.f);
+                const S32 x0 = start + band * i / strips, x1 = start + band * (i + 1) / strips;
+                gl_rect_2d(x0, well.mTop, x1, well.mBottom, LLColor4(1.f, 1.f, 1.f, .07f * middle * alpha), true);
+            }
+        }
+        if (loading && well.getWidth() >= 96)
+        {
+            static const LLWString label = utf8str_to_wstring("Loading GIF…");
+            LLColor4 ink = LLUIColorTable::instance().getColor("AurexaMuted").get();
+            ink.mV[3] = alpha;
+            LLFontGL::getFontSansSerifSmall()->render(label, 0, F32(well.getCenterX()), F32(well.getCenterY()), ink,
+                LLFontGL::HCENTER, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW);
+        }
+    }
+
+    void drawGif(F32 shown)
+    {
+        const size_t count = mGif->images.size();
+        const bool perFrame = mGif->perFrame();
+        if (perFrame && mGif->ready < count)
+        {
+            // A few frames per draw; the GIF starts moving once every frame is
+            // ready, so its first loop is as smooth as the rest.
+            size_t made = 0;
+            for (size_t i = 0; i < count && made < 4; ++i)
+                if (mGif->textures[i].isNull())
+                {
+                    mGif->textures[i] = LLViewerTextureManager::getLocalTexture(mGif->images[i].get(), false);
+                    ++mGif->ready;
+                    ++made;
+                }
+        }
+        LLViewerTexture* texture = mGifTexture.get();
+        const bool moving = automaticGif() && count > 1 && (perFrame ? mGif->ready >= count : gFocusMgr.getAppHasFocus());
+        if (moving)
+        {
+            // One shared clock: a GIF scrolled away and back carries on where
+            // it would have been, and two copies of it stay in step.
+            const F64 elapsed = std::fmod(LLFrameTimer::getElapsedSeconds(), mGif->ends.back());
+            const size_t frame = std::min<size_t>(
+                size_t(std::upper_bound(mGif->ends.begin(), mGif->ends.end(), elapsed) - mGif->ends.begin()), count - 1);
+            if (perFrame)
+            {
+                if (mGif->textures[frame].notNull()) texture = mGif->textures[frame].get();
+            }
+            else if (frame != mGifFrame)
             {
                 const auto* raw = mGif->images[frame].get();
                 if (mGifTexture->setSubImage(raw, 0, 0, raw->getWidth(), raw->getHeight()))
                     mGifFrame = frame;
             }
         }
-        const S32 height = llmin(getRect().getHeight(), ll_round(getRect().getWidth() / mGif->aspect));
-        const S32 width = llmin(getRect().getWidth(), ll_round(height * mGif->aspect));
-        const S32 left=(getRect().getWidth()-width)/2, bottom=(getRect().getHeight()-height)/2;
-        const LLRect image(left,bottom+height,left+width,bottom);
-        const LLColor4 tint=LLColor4::white % getDrawContext().mAlpha;
-        AurexaProfileDraw::rounded(image,8.f,tint,tint,mGifTexture.get(),LLRectf(0.f,1.f,1.f,0.f));
+        const LLRect image = pictureRect();
+        const LLColor4 tint=LLColor4::white % (getDrawContext().mAlpha * shown);
+        AurexaProfileDraw::rounded(image,8.f,tint,tint,texture,LLRectf(0.f,1.f,1.f,0.f));
+    }
+
+    // Web players (videos, KLIPY) start white or half-drawn. A dark cover with
+    // a spinner stays over them until the page reports it has loaded and has
+    // had a moment to paint, then fades away.
+    void drawBrowserCover()
+    {
+        const F64 now = LLFrameTimer::getElapsedSeconds();
+        if (mBrowserReadyAt <= 0.)
+        {
+            auto* plugin = mBrowser->getMediaPlugin();
+            const auto status = plugin ? plugin->getStatus() : LLPluginClassMediaOwner::MEDIA_NONE;
+            const bool loaded = status == LLPluginClassMediaOwner::MEDIA_LOADED || status == LLPluginClassMediaOwner::MEDIA_PLAYING ||
+                status == LLPluginClassMediaOwner::MEDIA_PAUSED || status == LLPluginClassMediaOwner::MEDIA_DONE;
+            if (loaded || now - mBrowserStarted > 8.) mBrowserReadyAt = now + .35;
+        }
+        const F32 cover = mBrowserReadyAt <= 0. ? 1.f : 1.f - llclamp(F32((now - mBrowserReadyAt) / .25), 0.f, 1.f);
+        if (cover <= 0.f) return;
+        const F32 alpha = cover * getDrawContext().mAlpha;
+        const LLRect box = browserRect();
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+        const LLColor4 fill(.06f, .07f, .09f, .97f * alpha);
+        AurexaProfileDraw::rounded(box, 8.f, fill, fill);
+        if (box.getHeight() > 40) drawSpinner(box.getCenterX(), box.getCenterY(), alpha);
+    }
+
+    static void drawSpinner(S32 cx, S32 cy, F32 alpha)
+    {
+        const F32 turn = gSavedSettings.getBOOL("AurexaReducedMotion") ? 0.f : F32(std::fmod(LLFrameTimer::getElapsedSeconds() * 1.1, 1.0));
+        for (S32 i = 0; i < 8; ++i)
+        {
+            const F32 angle = F_TWO_PI * (F32(i) / 8.f - turn);
+            const S32 x = cx + ll_round(std::cos(angle) * 11.f), y = cy + ll_round(std::sin(angle) * 11.f);
+            const F32 strength = .2f + .8f * F32(i) / 7.f;
+            AurexaProfileDraw::ellipse(LLRect(x - 2, y + 2, x + 2, y - 2), LLColor4(1.f, 1.f, 1.f, strength * alpha));
+        }
     }
 
     void startMedia(bool playing)
     {
         if (isImage() && std::count_if(slots().begin(), slots().end(), [](const AeloChatMediaCard* card)
-            { return card && card->isImage(); }) >= 4) return;
+            { return card && card->isImage(); }) >= 8) return;
         if (isKlipyGif() && std::count_if(slots().begin(), slots().end(), [](const AeloChatMediaCard* card)
             { return card && card->isKlipyGif(); }) >= 2) return;
         auto free = std::find(slots().begin(), slots().end(), nullptr);
@@ -2117,7 +2371,7 @@ private:
 
     LLRect browserRect() const
     {
-        return LLRect(0, getRect().getHeight(), getRect().getWidth(), isKlipyGif() ? 0 : HEIGHT);
+        return LLRect(0, getRect().getHeight(), getRect().getWidth(), isKlipyGif() ? GIF_CAPTION : HEIGHT);
     }
 
     bool startBrowserSurface(bool playing)
@@ -2132,6 +2386,8 @@ private:
         params.trusted_content = false;
         params.focus_on_click = playing;
         mBrowser = LLUICtrlFactory::create<LLMediaCtrl>(params);
+        mBrowserStarted = LLFrameTimer::getElapsedSeconds();
+        mBrowserReadyAt = 0.;
         addChild(mBrowser);
         sendChildToFront(mOpen);
         mBrowser->setMouseOpaque(playing);
@@ -2172,6 +2428,7 @@ private:
 
     AeloChatMedia::Link mLink;
     std::string mInlineGifUrl;
+    LLWString mHostCaption;
     LLUUID mSender;
     LLUUID mSession;
     LLUUID mAccount;
@@ -2187,23 +2444,37 @@ private:
     U32 mGifGeneration = 0;
     size_t mGifFrame = 0;
     F64 mGifStarted = 0.;
+    F64 mOutSince = 0., mBrowserStarted = 0., mBrowserReadyAt = 0.;
     std::shared_ptr<const AeloGifFrames> mGif;
     LLPointer<LLViewerTexture> mGifTexture;
 };
 
 class AurexaHistoryBubble final: public LLPanel {
 public:
- enum class Style { Legacy, Framed, Grouped, Compact };
- AurexaHistoryBubble(const LLChat& chat,LLView* header,const LLStyle::Params& style,LLTextEditor& editor,
+ enum class Style { Legacy, Framed, Grouped, Compact, Plain };
+ // Plain rows: avatar, name and time on one line, text underneath, no box.
+ // Theme colours and the window's own artwork carry the look.
+ static constexpr S32 PLAIN_INDENT=34;
+ std::array<S32,4> insets(S32 width,bool compact) const {
+  if(mStyle==Style::Plain) return {PLAIN_INDENT,mTopCap?6:1,8,mBottomCap?8:2};
+  return AurexaShop::chatInsets(width,compact,mTopCap,mBottomCap);
+ }
+ AurexaHistoryBubble(const LLChat& chat,LLView* header,const LLStyle::Params& style,const LLStyle::Params& nameStyle,LLTextEditor& editor,
                      Style appearance, bool continuation):
-     LLPanel(LLPanel::Params()),mHeader(header),mSender(chat.mSourceType==CHAT_SOURCE_AGENT?chat.mFromID:LLUUID::null),
+     LLPanel(LLPanel::Params()),mEditor(editor),mHeader(header),mSender(chat.mSourceType==CHAT_SOURCE_AGENT?chat.mFromID:LLUUID::null),
      mStyle(appearance),mTopCap(!continuation),mMine(chat.mFromID==gAgent.getID() && chat.mSourceType==CHAT_SOURCE_AGENT),
      mBirth(chat.mChatStyle==CHAT_STYLE_HISTORY?0.:LLFrameTimer::getTotalSeconds()) {
   setFollows(FOLLOWS_LEFT|FOLLOWS_RIGHT|FOLLOWS_TOP);
+  mSenderName=chat.mFromName;
+  if(mSender.notNull() && chat.mSessionID.notNull() && gAgent.isInGroup(chat.mSessionID))mGroup=chat.mSessionID;
+  mHeaderNameColor=nameStyle.color();mHeaderReadonlyColor=nameStyle.readonly_color();
   if(mHeader){
-   if(appearance==Style::Compact)
-    if(auto* panel=dynamic_cast<LLPanel*>(mHeader))panel->setBackgroundVisible(false);
-   mHeaderHeight=mHeader->getRect().getHeight();addChild(mHeader);
+   if(auto* panel=dynamic_cast<LLPanel*>(mHeader))mHeaderBackground=panel->isBackgroundVisible();
+   mHeaderName=mHeader->findChild<LLTextBox>("user_name");mHeaderTime=mHeader->findChild<LLTextBox>("time_box");
+   mIcon=mHeader->findChild<LLIconCtrl>("avatar_icon");
+   if(appearance==Style::Compact||appearance==Style::Plain)
+    if(auto* panel=dynamic_cast<LLPanel*>(mHeader)){panel->setBackgroundVisible(false);if(appearance==Style::Plain)mHeaderBackground=false;}
+   mHeaderBaseHeight=mHeaderHeight=mHeader->getRect().getHeight();addChild(mHeader);
   }
   LLTextBox::Params p;p.name="aurexa_pack_text_message";p.wrap=true;p.clip_partial=false;p.read_only=true;p.parse_urls=true;p.trusted_content=false;p.use_emoji=true;p.allow_scroll=false;p.max_text_length=65536;p.font=AurexaChat::font();p.text_color=style.color();p.text_readonly_color=style.readonly_color();
   mBody=LLUICtrlFactory::create<LLTextBox>(p);addChild(mBody);
@@ -2226,18 +2497,19 @@ public:
   setToolTip(chat.mFromName + " · " + chat.mTimeStr);
  }
  bool joinNext(Style style) {
-  if(mStyle!=style || mMedia || (style!=Style::Grouped && style!=Style::Framed)) return false;
-  mBottomCap=false; return true;
+  if(mStyle!=style || mMedia || (style!=Style::Grouped && style!=Style::Framed && style!=Style::Plain)) return false;
+  mBottomCap=false;reshape(getRect().getWidth(),getRect().getHeight(),false);mEditor.needsReflow();return true;
  }
  void reshape(S32 width,S32 height,bool called_from_parent=true) override {
   (void)height;
   const bool orbit = RPTopBar::enabled();
-  const S32 shift = orbit ? (width > 260 ? 18 : 8) : (width > 260 ? 32 : 12);
+  const bool plain=mStyle==Style::Plain;
+  const S32 shift = plain ? 0 : orbit ? (width > 260 ? 18 : 8) : (width > 260 ? 32 : 12);
   const bool legacy=mStyle==Style::Legacy;
   const bool compact=mStyle==Style::Compact || (legacy && AurexaConversation::compactRows());
-  mInset=llclamp(legacy?(compact?10:14):compact?8:AeloHudPack::chatInset(),6,llmax(6,(width-shift-40)/2));
-  mBottom=legacy?(compact?7:14):compact?3:mInset;
-  const S32 bodyWidth=llmax(1,width-shift-2*mInset);
+  const auto spacing=insets(width-shift,compact);
+  mInset=spacing[0];mRightInset=spacing[2];mTopInset=spacing[1];mBottom=spacing[3];
+  const S32 bodyWidth=llmax(1,width-shift-mInset-mRightInset);
   const auto* parent = gFloaterView ? gFloaterView->getParentFloater(this) : nullptr;
   const auto* font = parent ? LLFontGL::scaledWindowFont(AurexaChat::font(), parent->getAurexaViewScale()) : mBody->getFont();
   mBody->setFont(font);
@@ -2247,8 +2519,8 @@ public:
   const S32 mediaHeight = mMedia ? mMedia->preferredHeight() : 0;
   const S32 gap = mHeader && (mHasBody || mMedia) ? 5 : 0;
   if (mHeader)
-      mHeaderHeight = llmax(mHeaderHeight, font->getLineHeight()+10);
-  LLPanel::reshape(width, bodyHeight + mediaHeight + mHeaderHeight + gap + 2*mBottom, called_from_parent);
+      mHeaderHeight = llmax(!plain&&AurexaShop::chatUsesArtwork()?24:mHeaderBaseHeight,font->getLineHeight()+6);
+  LLPanel::reshape(width, bodyHeight + mediaHeight + mHeaderHeight + gap + mTopInset+mBottom, called_from_parent);
   mBody->reshape(bodyWidth, bodyHeight);
   const S32 x = (mMine ? shift : 0) + mInset;
   const S32 bottom = mBottom;
@@ -2258,7 +2530,35 @@ public:
       mMedia->reshape(llmin(bodyWidth, mMedia->isImage() ? 260 : 520), mediaHeight);
       mMedia->setOrigin(x, bottom);
   }
-  if (mHeader)
+  if (mHeader && plain)
+  {
+      // Avatar in the gutter, then name, then time right after the name.
+      mHeader->reshape(width, mHeaderHeight);
+      mHeader->setOrigin(0, bodyHeight + mediaHeight + mBottom + gap);
+      constexpr S32 avatar=24;
+      if (auto* icon = mIcon)
+      {
+          icon->setShape(LLRect(2, (mHeaderHeight + avatar) / 2, 2 + avatar, (mHeaderHeight - avatar) / 2));
+          // The control stays for clicks and menus; the picture is drawn round in draw().
+          icon->setColor(LLColor4(1.f, 1.f, 1.f, 0.f));
+      }
+      const S32 nameRight = llmax(PLAIN_INDENT + 40, width - 70);
+      S32 nameEnd = PLAIN_INDENT;
+      if (mHeaderName)
+      {
+          mHeaderName->setShape(LLRect(PLAIN_INDENT, mHeaderHeight, nameRight, 0));
+          // The badge sits right after the name; the time comes after the badge.
+          const S32 badge = RPSocial::primaryBadge(mSender, RPSocial::BadgePlacement::Chat).space();
+          nameEnd = llmin(nameRight, PLAIN_INDENT + mHeaderName->getTextPixelWidth() + 8 + badge);
+      }
+      if (mHeaderTime)
+      {
+          mHeaderTime->setHAlign(LLFontGL::LEFT);
+          mHeaderTime->setShape(LLRect(nameEnd, mHeaderHeight - 2, llmin(width, nameEnd + 70), 2));
+      }
+      mRoleX = nameEnd + (mHeaderTime && mHeaderTime->getVisible() ? mHeaderTime->getTextPixelWidth() + 10 : 0);
+  }
+  else if (mHeader)
   {
       mHeader->reshape(bodyWidth, mHeaderHeight);
       mHeader->setOrigin(x, bodyHeight + mediaHeight + mBottom + gap);
@@ -2266,19 +2566,31 @@ public:
  }
  void draw() override {
   const bool orbit = RPTopBar::enabled();
-  const S32 pad = orbit ? (getRect().getWidth() > 260 ? 18 : 8) : (getRect().getWidth() > 260 ? 32 : 12);
+  const bool plain=mStyle==Style::Plain;
+  const S32 pad = plain ? 0 : orbit ? (getRect().getWidth() > 260 ? 18 : 8) : (getRect().getWidth() > 260 ? 32 : 12);
+  const bool compact=mStyle==Style::Compact || (mStyle==Style::Legacy&&AurexaConversation::compactRows());
+  const auto spacing=insets(getRect().getWidth()-pad,compact);
+  if(spacing!=std::array<S32,4>{mInset,mTopInset,mRightInset,mBottom}){
+   reshape(getRect().getWidth(),getRect().getHeight(),false);mEditor.needsReflow();
+  }
+  // A badge that arrives after the message moves the time along.
+  if(plain&&mHeaderName&&mSender.notNull()&&LLFrameTimer::getElapsedSeconds()>=mBadgeCheck){
+   mBadgeCheck=LLFrameTimer::getElapsedSeconds()+1.;
+   const S32 badge=RPSocial::primaryBadge(mSender,RPSocial::BadgePlacement::Chat).space();
+   if(badge!=mBadgeSpace){mBadgeSpace=badge;reshape(getRect().getWidth(),getRect().getHeight(),false);mEditor.needsReflow();}
+  }
   LLRect box=getLocalRect();if(mMine)box.mLeft+=pad;else box.mRight-=pad;
   const F32 age=F32(LLFrameTimer::getTotalSeconds()-mBirth);
   const bool modern = AeloAppearance::enabled();
   static LLCachedControl<bool> conversationLayout(gSavedSettings,"AeloConversationLayout",true);
   const bool animated=(conversationLayout || mStyle==Style::Legacy) &&
-      mBirth>0. && age<.25f && !gSavedSettings.getBOOL("AurexaReducedMotion");
+      mTopCap&&mBottomCap&&mBirth>0. && age<.25f && !gSavedSettings.getBOOL("AurexaReducedMotion");
   LLViewDrawContext arrival_context(animated ? AurexaShop::chatFade(age) : 1.f);
   LLUI::pushMatrix();
   if (animated) LLUI::translate(0.f, -AurexaShop::chatArrival(age));
-  const bool decorated = AurexaShop::chatStyled();
+  const bool decorated = !plain && AurexaShop::chatStyled();
   const bool gifOnly = !mHasBody && mMedia && mMedia->isGif();
-  if (!gifOnly)
+  if (!gifOnly && !plain)
   {
       if(mStyle==Style::Compact)
       {
@@ -2293,10 +2605,12 @@ public:
           const auto& theme=AurexaThemePalette::current();
           const auto fill=decorated?AurexaShop::chatSurface(mMine):
               AurexaProfileDraw::mix(theme.surface,theme.accent,mMine?.13f:.045f);
+          if(!AurexaShop::chatUsesArtwork()){
           if(mTopCap && mBottomCap)
               AurexaProfileDraw::rounded(box,8.f,fill % getDrawContext().mAlpha,fill % getDrawContext().mAlpha);
           else
               gl_rect_2d(box,fill % getDrawContext().mAlpha);
+          }
           if(decorated)
               AurexaShop::drawChatBubble(box,age,mMine,getDrawContext().mAlpha,mTopCap,mBottomCap);
           else
@@ -2317,20 +2631,101 @@ public:
           if (image) image->draw(box, (!solid && mMine ? LLColor4(.66f,.82f,1.f,1.f) : LLColor4::white) % getDrawContext().mAlpha);
       }
   }
-  const LLColor4 ink = mStyle==Style::Compact ? AurexaThemePalette::current().text :
+  const LLColor4 ink = mStyle==Style::Compact || plain ? (modern ? AeloAppearance::tokens.ink : AurexaThemePalette::current().text) :
       modern && !decorated ? AeloAppearance::tokens.ink
       : orbit && !decorated ? AurexaConversation::messageInk() : AurexaShop::chatText(mMine,age);
+  const bool embedded=!plain&&AurexaShop::chatUsesArtwork()&&mStyle!=Style::Compact;
+  if(auto* panel=dynamic_cast<LLPanel*>(mHeader))panel->setBackgroundVisible(!embedded&&mStyle!=Style::Compact&&mHeaderBackground);
+  if(embedded&&(!mEmbeddedHeader||mHeaderInk!=ink)){
+   if(mHeaderName){mHeaderName->setColor(ink);mHeaderName->setReadOnlyColor(ink);}
+   if(mHeaderTime){mHeaderTime->setColor(ink);mHeaderTime->setReadOnlyColor(ink);}
+   mHeaderInk=ink;
+  }else if(!embedded&&mEmbeddedHeader){
+   if(mHeaderName){mHeaderName->setColor(mHeaderNameColor);mHeaderName->setReadOnlyColor(mHeaderReadonlyColor);}
+   if(mHeaderTime){const auto color=LLUIColorTable::instance().getColor("ChatTimestampColor");mHeaderTime->setColor(color);mHeaderTime->setReadOnlyColor(color);}
+  }
+  mEmbeddedHeader=embedded;
   if(ink!=mInk){mInk=ink;mBody->setColor(ink);mBody->setReadOnlyColor(ink);}
   const S32 x = (mMine ? pad : 0) + mInset;
   const S32 y = mBottom + (mMedia ? mMedia->preferredHeight() : 0) +
       (animated ? ll_round(AurexaShop::chatTextShift(mMine,age)) : 0);
   if (mBody->getRect().mLeft != x || mBody->getRect().mBottom != y) mBody->setOrigin(x, y);
-  AurexaTextFX::Scope body_ink(AurexaShop::chatGlyphEffect(mSender,AurexaShop::chatStyled()?AurexaShop::chatSurface(mMine).mV[0]<.5f:!(AurexaGlass::lightSurface() || AurexaGlass::kitty())));
-        LLPanel::draw();LLUI::popMatrix();
+  // Text effects choose their light or dark variant from what is actually
+  // behind the text: the window itself for plain rows.
+  const LLColor4 behind = plain ? (modern ? AeloAppearance::tokens.surface : AurexaThemePalette::current().surface) :
+      AurexaShop::chatStyled() ? AurexaShop::chatSurface(mMine) : AurexaThemePalette::current().surface;
+  if (mHeaderName && mSender.notNull())
+  {
+      LLColor4 name = embedded ? ink : mHeaderNameColor.get();
+      const bool light = behind.mV[0] * .299f + behind.mV[1] * .587f + behind.mV[2] * .114f > .55f;
+      AurexaShop::nameEffect(mSender, name, light);
+      if (!mNameShown || name != mShownName)
+      {
+          mHeaderName->setColor(name);
+          mHeaderName->setReadOnlyColor(name);
+          mShownName = name;
+          mNameShown = true;
+      }
+  }
+  AurexaTextFX::Scope body_ink(AurexaShop::chatGlyphEffect(mSender, behind));
+        LLPanel::draw();
+  if (plain && mHeader && mHeader->getVisible())
+  {
+      if (auto* icon = mIcon)
+      {
+          LLRect circle = icon->getRect();
+          circle.translate(mHeader->getRect().mLeft, mHeader->getRect().mBottom);
+          if (mSender.notNull())
+              // Their profile picture and equipped avatar border, as on their profile.
+              AeloAvatarPortrait::draw(mSender, mSenderName, circle, getDrawContext().mAlpha);
+          else if (auto picture = icon->getImage(); picture && picture->getImage())
+          {
+              const LLColor4 tint = LLColor4::white % getDrawContext().mAlpha;
+              AurexaProfileDraw::rounded(circle, F32(circle.getWidth()) * .5f, tint, tint,
+                  picture->getImage().get(), picture->getClipRegion());
+          }
+      }
+      // Group chats: their role (group title, or Moderator) after the time.
+      if (const std::string& title = role(); !title.empty() && mRoleX > 0)
+      {
+          const auto c = AeloRPDraw::colors();
+          const S32 w = llmin(AeloRPDraw::textWidth(title, true) + 16, 160);
+          const S32 left = mHeader->getRect().mLeft + mRoleX, cy = mHeader->getRect().mBottom + mHeaderHeight / 2;
+          if (left + w < getRect().getWidth())
+          {
+              const LLRect tag(left, cy + 8, left + w, cy - 8);
+              const F32 alpha = getDrawContext().mAlpha;
+              AurexaProfileDraw::rounded(tag, 8.f, c.accent % (.16f * alpha), c.accent % (.16f * alpha));
+              AeloRPDraw::text(title, tag.getCenterX(), cy, c.text % alpha, true, w - 8, 1);
+          }
+      }
+  }
+  LLUI::popMatrix();
  }
-private:LLColor4 mInk;LLView* mHeader=nullptr;LLTextBox* mBody=nullptr;AeloChatMediaCard* mMedia=nullptr;
- S32 mHeaderHeight=0,mInset=10,mBottom=7;LLUUID mSender;Style mStyle;
+private:
+ // The sender's group title, or "Moderator", checked now and then (never
+ // asks the simulator for a member list; uses what the viewer already has).
+ const std::string& role() {
+  if(mGroup.isNull()||mSender.isNull())return mRole;
+  const F64 now=LLFrameTimer::getElapsedSeconds();
+  if(now<mRoleNext)return mRole;
+  mRoleNext=now+(mRole.empty()?2.:15.);
+  std::string found;
+  if(auto* data=LLGroupMgr::getInstance()->getGroupData(mGroup);data&&data->isMemberDataComplete())
+   if(auto member=data->mMembers.find(mSender);member!=data->mMembers.end()&&member->second)found=member->second->getTitle();
+  if(found.empty())
+   if(auto* speakers=LLIMModel::getInstance()->getSpeakerManager(mGroup))
+    if(auto speaker=speakers->findSpeaker(mSender);speaker.notNull()&&speaker->mIsModerator)found="Moderator";
+  if(found!=mRole)mRole=found;
+  return mRole;
+ }
+ LLUUID mGroup;std::string mRole,mSenderName;F64 mRoleNext=0.,mBadgeCheck=0.;S32 mBadgeSpace=-1;S32 mRoleX=0;LLIconCtrl* mIcon=nullptr;
+ LLColor4 mShownName;bool mNameShown=false;
+ LLTextEditor& mEditor;LLColor4 mInk;LLView* mHeader=nullptr;LLTextBox* mBody=nullptr;AeloChatMediaCard* mMedia=nullptr;
+ S32 mHeaderHeight=0,mHeaderBaseHeight=0,mInset=10,mRightInset=10,mTopInset=7,mBottom=7;LLUUID mSender;Style mStyle;
  bool mTopCap=true,mBottomCap=true,mMine=false,mHasBody=true;F64 mBirth=0.;
+ LLTextBox *mHeaderName=nullptr,*mHeaderTime=nullptr;LLUIColor mHeaderNameColor,mHeaderReadonlyColor;
+ LLColor4 mHeaderInk;bool mHeaderBackground=true,mEmbeddedHeader=false;
 };
 }
 
@@ -2470,10 +2865,25 @@ void LLChatHistory::appendMessage(const LLChat& incoming, const LLSD &args, cons
     bool prependNewLineState = mEditor->getText().size() != 0;
 
     using BubbleStyle = AurexaHistoryBubble::Style;
+    // The redesign's plain rows replace whichever frame style was saved before,
+    // once. After that the resident's own choice in Themes & Appearance stands.
+    static const bool plainIntroduced = []
+    {
+        if (!gSavedSettings.getBOOL("AeloChatPlainRowsIntroduced"))
+        {
+            gSavedSettings.setString("AeloChatFrameStyle", "plain");
+            gSavedSettings.setBOOL("AeloChatPlainRowsIntroduced", true);
+        }
+        return true;
+    }();
+    (void)plainIntroduced;
     const auto mode=gSavedSettings.getString("AeloChatFrameStyle");
     const bool system=chat.mSourceType==CHAT_SOURCE_SYSTEM || chat.mSourceType==CHAT_SOURCE_REGION || teleport_separator;
     const auto style=mode=="legacy"?BubbleStyle::Legacy:system || mode=="compact"?BubbleStyle::Compact:
-        mode=="framed"?BubbleStyle::Framed:BubbleStyle::Grouped;
+        mode=="framed"?BubbleStyle::Framed:
+        // A chat pack with its own bubble artwork needs a frame to draw on, so
+        // plain rows use its grouped bubbles. Without one, rows stay seamless.
+        mode=="plain"&&!AurexaShop::chatUsesArtwork()?BubbleStyle::Plain:BubbleStyle::Grouped;
     if(gSavedSettings.getBOOL("AurexaModernChat") && !use_plain_text_chat_history &&
         chat.mNotifId.isNull() && (!teleport_separator || style!=BubbleStyle::Legacy)) {
         const LLDate now=LLDate::now();
@@ -2490,7 +2900,7 @@ void LLChatHistory::appendMessage(const LLChat& incoming, const LLSD &args, cons
         // header itself because it owns the existing interaction.
         LLView* header=grouped || (style==BubbleStyle::Compact && system && !teleport_separator)
             ? nullptr : getHeader(chat,name_params,args);
-        auto* bubble=new AurexaHistoryBubble(chat,header,body_message_params,*mEditor,style,joined);
+        auto* bubble=new AurexaHistoryBubble(chat,header,body_message_params,name_params,*mEditor,style,joined);
         mPreviousBubble=teleport_separator?LLHandle<LLView>():bubble->getHandle();
         bubble->reshape(llmax(1,mEditor->getDocumentView()->getRect().getWidth()-mLeftWidgetPad-mRightWidgetPad-mEditor->getHPad()),40);
         LLInlineViewSegment::Params p;p.view=bubble;p.force_newline=true;p.left_pad=mLeftWidgetPad;p.right_pad=mRightWidgetPad;

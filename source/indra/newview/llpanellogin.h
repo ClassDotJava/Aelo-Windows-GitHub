@@ -95,6 +95,27 @@ public:
 
     void collapseGridPanel(bool collapse);
 
+    // Aelo account home. These drive the stock fields, so logging in, saving
+    // passwords and choosing a start location still take the stock path.
+    // Fills the fields for a saved account; true when its password is saved.
+    static bool aeloChooseAccount(const std::string& user_key);
+    static std::string aeloSelectedAccount();
+    static void aeloConnect();
+    static void aeloNewAccount();
+    // Forgets a saved account and its password on this computer.
+    static void aeloForgetAccount(const std::string& user_key);
+    // "last", "home" or a region name.
+    static void aeloSetStart(const std::string& where);
+    static std::string aeloStart();
+    static void aeloShowForm(bool show);
+    static bool aeloNewsOpen();
+    static void aeloOpenNews();
+    static void aeloCloseNews();
+    static void aeloOpenOptions();
+    static void aeloUseThemeBackground();
+    static void aeloFocusPassword();
+    static LLPanelLogin* aeloInstance() { return sInstance; }
+
 private:
     friend class LLPanelLoginListener;
     void addFavoritesToStartLocation();

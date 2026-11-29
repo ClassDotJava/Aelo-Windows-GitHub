@@ -5,6 +5,7 @@
 #include "llfocusmgr.h"
 #include "llui.h"
 #include "llview.h"
+#include "llaeloshopdesigntokens.h"
 
 #include <algorithm>
 #include <cmath>
@@ -49,22 +50,27 @@ inline bool (*suppress)() = nullptr;
 inline LLView* alternateFloaterView = nullptr;
 inline LLHandle<LLView> externalParent;
 inline bool (*externalPointer)(LLView*, S32&, S32&) = nullptr;
+// A bounded Overview owns only the windows it presents. Snapshot capture still
+// uses their normal native draw; modal/notification windows remain untouched.
+inline bool (*overviewOwns)(LLView*) = nullptr;
+// Reestablish the overlay group after native keyboard-focus ordering.
+inline void (*overviewLayer)() = nullptr;
 
 struct Settings
 {
     Style style = Style::Scale;
-    float open = .30f;
-    float close = .20f;
-    float stiffness = 320.f;
-    float damping = 30.f;
-    float overshoot = .02f;
-    float stagger = .024f;
+    float open = AeloShopDesign::openSeconds;
+    float close = AeloShopDesign::closeSeconds;
+    float stiffness = AeloShopDesign::stiffness;
+    float damping = AeloShopDesign::damping;
+    float overshoot = AeloShopDesign::overshoot;
+    float stagger = AeloShopDesign::staggerSeconds;
     bool shadow = true;
 };
 
 inline Settings settings(bool reduced)
 {
-    if (reduced) return {Style::Fade, .08f, .08f, 320.f, 30.f, 0.f, 0.f, false};
+    if (reduced) return {Style::Fade, AeloShopDesign::reducedSeconds, AeloShopDesign::reducedSeconds, AeloShopDesign::stiffness, AeloShopDesign::damping, 0.f, 0.f, false};
     return {};
 }
 
@@ -82,7 +88,7 @@ inline float ease(float t, const Settings& recipe, bool closing)
         const float phase = seconds * frequency;
         return 1.f - std::exp(-decay * seconds) * (std::cos(phase) + decay / frequency * std::sin(phase));
     };
-    constexpr float springTail = .46f;
+    constexpr float springTail = AeloShopDesign::springTail;
     return std::clamp(response(t * springTail) / response(springTail), 0.f, 1.f + recipe.overshoot);
 }
 

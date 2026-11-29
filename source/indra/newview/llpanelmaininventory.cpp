@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llpanelmaininventory.h"
+#include "llaeloinventorysearch.h"
 
 #include "llagent.h"
 #include "llagentbenefits.h"
@@ -819,8 +820,35 @@ void LLPanelMainInventory::onClearSearch()
     }
 }
 
+void LLPanelMainInventory::ensureSearchFetch()
+{
+    auto& fetch = LLInventoryModelBackgroundFetch::instance();
+    const F64 now = LLTimer::getElapsedSeconds();
+    if (!gInventory.isInventoryUsable()) return;
+    if (!fetch.inventoryFetchStarted())
+    {
+        // The normal startup path requests both inventory and library roots.
+        mNextSearchRetry = now + 15.;
+        fetch.start();
+        return;
+    }
+    // inventoryFetchCompleted walks the fetch queue: never poll that walk for
+    // every drawn frame or keystroke while a large inventory is arriving.
+    if (fetch.isEverythingFetched() ||
+        fetch.folderFetchActive() || now < mNextSearchRetry) return;
+    const bool resume = AeloInventorySearch::resumeFetch(fetch.inventoryFetchCompleted(), false, now, mNextSearchRetry);
+    mNextSearchRetry = now + 15.;
+    if (resume)
+    {
+        // Explicit root resumes an interrupted native traversal even if its
+        // startup flag was already set. Keep the native queue/rate limits.
+        fetch.start(gInventory.getRootFolderID(), true);
+    }
+}
+
 void LLPanelMainInventory::onFilterEdit(const std::string& search_string )
 {
+    if (!AeloInventorySearch::trim(search_string).empty()) ensureSearchFetch();
     if(mSingleFolderMode && isGalleryViewMode())
     {
         mFilterSubString = search_string;
@@ -844,7 +872,6 @@ void LLPanelMainInventory::onFilterEdit(const std::string& search_string )
 
     if (!LLInventoryModelBackgroundFetch::instance().inventoryFetchStarted())
     {
-        llassert(false); // this should have been done on startup
         LLInventoryModelBackgroundFetch::instance().start();
     }
 
@@ -940,7 +967,6 @@ void LLPanelMainInventory::onFilterSelected()
     }
     if (filter.isActive() && !LLInventoryModelBackgroundFetch::instance().inventoryFetchStarted())
     {
-        llassert(false); // this should have been done on startup
         LLInventoryModelBackgroundFetch::instance().start();
     }
     setFilterTextFromFilter();
@@ -995,6 +1021,7 @@ void LLPanelMainInventory::setFocusOnFilterEditor()
 // virtual
 void LLPanelMainInventory::draw()
 {
+    if (!AeloInventorySearch::trim(mFilterSubString).empty()) ensureSearchFetch();
     if (mActivePanel && mFilterEditor)
     {
         mFilterEditor->setText(mFilterSubString);
@@ -1069,6 +1096,34 @@ void LLPanelMainInventory::updateItemcountText()
         }
     }
 
+    const std::string scope = mSingleFolderMode ? "this folder" :
+        mActivePanel == mRecentPanel ? "recent items" :
+        mActivePanel == mWornItemsPanel ? "worn items" :
+        mActivePanel == mFavoritesPanel ? "favorites" : "all folders";
+    if (scope != mLastSearchScope)
+    {
+        mLastSearchScope = scope;
+        if (mFilterEditor) mFilterEditor->setLabel("Search " + scope);
+    }
+    std::string searchStatus;
+    if (!AeloInventorySearch::trim(mFilterSubString).empty())
+    {
+        if (!LLInventoryModelBackgroundFetch::instance().isEverythingFetched())
+            searchStatus = "Loading items - search incomplete (" + scope + ")";
+        else if (mActivePanel && !(mSingleFolderMode && isGalleryViewMode()) &&
+                 mActivePanel->getRootFolder() &&
+                 mActivePanel->getRootFolder()->getViewModelItem()->getLastFilterGeneration() <
+                     mActivePanel->getFilter().getCurrentGeneration())
+            searchStatus = "Searching " + scope + "...";
+        else
+            searchStatus = "Search: " + scope;
+    }
+    if (mLastSearchStatus != searchStatus)
+    {
+        mLastSearchStatus = searchStatus;
+        update = true;
+    }
+
     if (mLastFilterText != getFilterText())
     {
         mLastFilterText = getFilterText();
@@ -1111,6 +1166,7 @@ void LLPanelMainInventory::updateItemcountText()
             }
         }
 
+        if (!mLastSearchStatus.empty()) text = mLastSearchStatus + " | " + text;
         mCounterCtrl->setValue(text);
         mCounterCtrl->setToolTip(text);
     }
@@ -1148,7 +1204,6 @@ void LLPanelMainInventory::toggleFindOptions()
 
         if (!LLInventoryModelBackgroundFetch::instance().inventoryFetchStarted())
         {
-            llassert(false); // this should have been done on startup
             LLInventoryModelBackgroundFetch::instance().start();
         }
 
@@ -1597,6 +1652,19 @@ void LLPanelMainInventory::initListCommandsHandlers()
 
 void LLPanelMainInventory::updateListCommands()
 {
+}
+
+void LLPanelMainInventory::showAddMenu(LLView* anchor)
+{
+    LLMenuGL* menu = (LLMenuGL*)mMenuAddHandle.get();
+    if (!menu || !anchor) return;
+    disableAddIfNeeded();
+    setUploadCostIfNeeded();
+    menu->buildDrawLabels();
+    menu->updateParent(LLMenuGL::sMenuContainer);
+    S32 menu_x, menu_y;
+    anchor->localPointToOtherView(0, 0, &menu_x, &menu_y, this);
+    LLMenuGL::showPopup(this, menu, menu_x, menu_y);
 }
 
 void LLPanelMainInventory::onAddButtonClick()

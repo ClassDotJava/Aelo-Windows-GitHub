@@ -29,6 +29,7 @@
 #include "lldir.h"
 
 #include "llaudioengine_openal.h"
+#include <cmath>
 #include "lllistener_openal.h"
 #include <AL/efx.h>
 #include <cstring>
@@ -386,7 +387,9 @@ bool LLAudioChannelOpenAL::isPlaying()
 void LLAudioChannelOpenAL::updateOcclusion()
 {
  const F32 amount=mCurrentSourcep?llclamp(mCurrentSourcep->getOcclusion(),0.f,1.f):0.f;
- mOcclusionGain=1.f-.45f*amount;
+ // Walls take the treble first and only some of the level: through one
+ // wall a sound is dull but clear, through a building it is a soft thud.
+ mOcclusionGain=1.f-.38f*amount;
  if(amount<=.001f && mOcclusionFilter==AL_NONE)return;
  auto& api=aeloEFX();if(!api.ready())return;
  if(mOcclusionFilter==AL_NONE)
@@ -398,7 +401,7 @@ void LLAudioChannelOpenAL::updateOcclusion()
   if(alGetError()!=AL_NO_ERROR){api.del(1,&mOcclusionFilter);mOcclusionFilter=AL_NONE;return;}
  }
  api.scalar(mOcclusionFilter,AL_LOWPASS_GAIN,1.f);
- api.scalar(mOcclusionFilter,AL_LOWPASS_GAINHF,1.f-.90f*amount);
+ api.scalar(mOcclusionFilter,AL_LOWPASS_GAINHF,llmax(.03f,1.f-.97f*std::sqrt(amount)));
  alSourcei(mALSource,AL_DIRECT_FILTER,amount>.001f?ALint(mOcclusionFilter):AL_FILTER_NULL);
 }
 

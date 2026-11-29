@@ -72,7 +72,26 @@ void AurexaShopAccount::connect(bool create){
  message=create?"Opening Create account inside the shop…":"Opening the shop account connection…";
  AurexaShop::openAccount(create);LLFloaterReg::hideInstance("aurexa_shop_connect");
 }
-void AurexaShopAccount::refresh(){ensure();if(sessionToken.empty()||busy||avatar.isNull())return;busy=true;const auto serial=generation;next=LLFrameTimer::getElapsedSeconds()+30.;AurexaShopAPI::request(origin,"/v1/me/entitlements",sessionToken,LLSD(),[serial](LLSD value){if(!identity(serial))return;busy=false;if(value.has("error")){message=value["error"].asString();if(value["http_status"].asInteger()==401){sessionToken.clear();me=LLSD();ownedIDs.clear();AurexaShopCredentials::erase(key());gSavedSettings.setBOOL("AurexaShopConnected",false);}else{++failures;next=LLFrameTimer::getElapsedSeconds()+std::min(300.,30.*std::pow(2.,std::min(failures,3u)));}return;}if(!AurexaShopAPI::validAccount(value,avatar.asString())){message="Account response did not match this avatar.";return;}failures=0;me=value;ownedIDs.clear();for(const auto& id:llsd::inArray(value["owned"]))ownedIDs.insert(id.asString());gSavedSettings.setBOOL("AurexaShopConnected",true);AurexaShop::acceptThemeAccount(value);if(!quote.busy&&confirming.empty()&&orders.empty())message="Account connected. Ownership updates automatically.";});}
+void AurexaShopAccount::refresh(){
+ ensure();if(sessionToken.empty()||busy||avatar.isNull())return;
+ busy=true;const auto serial=generation;const auto requestedToken=sessionToken;
+ next=LLFrameTimer::getElapsedSeconds()+30.;
+ AurexaShopAPI::request(origin,"/v1/me/entitlements",requestedToken,LLSD(),[serial,requestedToken](LLSD value){
+  if(!identity(serial))return;busy=false;
+  // A response for an older credential cannot erase a newly adopted sign-in.
+  if(sessionToken!=requestedToken){next=0;return;}
+  if(value.has("error")){
+   message=value["error"].asString();
+   if(value["http_status"].asInteger()==401){sessionToken.clear();me=LLSD();ownedIDs.clear();AurexaShopCredentials::erase(key());gSavedSettings.setBOOL("AurexaShopConnected",false);}
+   else{++failures;next=LLFrameTimer::getElapsedSeconds()+std::min(300.,30.*std::pow(2.,std::min(failures,3u)));}
+   return;
+  }
+  if(!AurexaShopAPI::validAccount(value,avatar.asString())){message="Account response did not match this avatar.";return;}
+  failures=0;me=value;ownedIDs.clear();for(const auto& id:llsd::inArray(value["owned"]))ownedIDs.insert(id.asString());
+  gSavedSettings.setBOOL("AurexaShopConnected",true);AurexaShop::acceptThemeAccount(value);
+  if(!quote.busy&&confirming.empty()&&orders.empty())message="Account connected. Ownership updates automatically.";
+ });
+}
 void AurexaShopAccount::update(){
  ensure();const auto now=LLFrameTimer::getElapsedSeconds();expireQuote(now);if(!gSavedSettings.getBOOL("AurexaShopWebEnabled")||avatar.isNull()||!gAgent.getRegion())return;
  if(!capsBusy&&now>=capAt){capsBusy=true;capAt=now+60.;const auto serial=generation;AurexaShopAPI::request(origin,"/v1/capabilities","",LLSD(),[serial](LLSD value){if(!identity(serial))return;capsBusy=false;if(!value.has("error")&&value["version"].asInteger()==1)caps=value;else{caps["payments_available"]=false;caps["linking_available"]=false;}});}
@@ -131,13 +150,21 @@ void AurexaShopAccount::payOrder(const LLSD& order,bool confirm,std::function<vo
 void AurexaShopAccount::shutdown(){clearQuote();++generation;sessionToken.clear();me=caps=LLSD();loaded=false;busy=capsBusy=proofBusy=false;orders.clear();confirming.clear();ownedIDs.clear();gSavedSettings.setBOOL("AurexaShopConnected",false);}
 void AurexaShopAccount::registerUI(){LLFloaterReg::add("aurexa_shop_receipt","floater_aurexa_shop_receipt.xml",(LLFloaterBuildFunc)&LLFloaterReg::build<Receipt>);LLFloaterReg::add("aurexa_shop_connect","floater_aurexa_shop_connect.xml",(LLFloaterBuildFunc)&LLFloaterReg::build<Welcome>);auto& callbacks=LLUICtrl::CommitCallbackRegistry::currentRegistrar();callbacks.add("AurexaShop.Connect",[](LLUICtrl*,const LLSD&){connect(false);});callbacks.add("AurexaShop.Create",[](LLUICtrl*,const LLSD&){connect(true);});callbacks.add("AurexaShop.Disconnect",[](LLUICtrl*,const LLSD&){disconnect();});callbacks.add("AurexaShop.Switch",[](LLUICtrl*,const LLSD&){disconnect();connect(false);});callbacks.add("AurexaShop.ServiceStatus",[](LLUICtrl*,const LLSD&){LLSD args;args["MESSAGE"]=AurexaShopService::status();LLNotificationsUtil::add("GenericAlert",args);});callbacks.add("AurexaShop.ServiceSave",[](LLUICtrl* control,const LLSD&){if(auto* parent=control->getParent()){auto* field=parent->findChild<LLLineEditor>("service_token");if(field){AurexaShopService::setCredential(field->getText());field->clear();}}});}
 
-void AurexaShopAccount::sendProof(const std::string& service,const std::string& proof){
- ensure();auto alert=[](const std::string& text){message=text;LLSD args;args["MESSAGE"]=text;LLNotificationsUtil::add("GenericAlert",args);};
- if(LLUUID(service).isNull()||proof.size()!=10||proof.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ23456789")!=std::string::npos){alert("The account verification link is invalid. Request a fresh code on the shop website.");return;}
+void AurexaShopAccount::sendProof(const std::string& service,const std::string& proof,std::function<void(LLSD)> done){
+ ensure();auto alert=[done](const std::string& text){message=text;if(done){LLSD result;result["error"]=text;done(result);return;}LLSD args;args["MESSAGE"]=text;LLNotificationsUtil::add("GenericAlert",args);};
+ if(LLUUID(service).isNull()||proof.size()!=10||proof.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ23456789")!=std::string::npos){alert("The account verification code is invalid. Request a fresh code and try again.");return;}
  if(avatar.isNull()||!gAgent.getRegion()){alert("Sign into your avatar and wait for the region, then click verification again.");return;}
  if(proofBusy){alert("Shop verification is already being checked. Please wait.");return;}
  proofBusy=true;message="Checking the shop verification service…";const auto serial=generation;
- AurexaShopAPI::request(origin,"/v1/capabilities","",LLSD(),[serial,service,proof,alert](LLSD result){if(!identity(serial))return;proofBusy=false;if(result.has("error")){alert("The shop verification service could not be reached. "+result["error"].asString());return;}if(result["version"].asInteger()!=1||service!=result["service_avatar"].asString()){alert("The verification service did not match this shop. Request a new code from the shop account page.");return;}if(!result["linking_available"].asBoolean()){alert("The shop account service is offline. You can browse and retry later.");return;}caps=result;
-  LLSD args;args["CODE"]=proof;args["HOST"]=origin;LLNotificationsUtil::add("AurexaShopVerifyWebsite",args,LLSD(),[serial,service,proof](const LLSD& n,const LLSD& response){if(identity(serial)&&LLNotificationsUtil::getSelectedOption(n,response)==0){sendProofIM(LLUUID(service),proof);message="Verification sent from your avatar. Return to the account page and finish connecting Aelo.";}return false;});
+ AurexaShopAPI::request(origin,"/v1/capabilities","",LLSD(),[serial,service,proof,alert,done](LLSD result){if(!identity(serial))return;proofBusy=false;if(result.has("error")){alert("The shop verification service could not be reached. "+result["error"].asString());return;}if(result["version"].asInteger()!=1||service!=result["service_avatar"].asString()){alert("The verification service did not match this shop. Request a new code and try again.");return;}if(!result["linking_available"].asBoolean()){alert("The shop account service is offline. You can browse and retry later.");return;}caps=result;
+  LLSD args;args["CODE"]=proof;args["HOST"]=origin;
+  auto notice=LLNotificationsUtil::add("AurexaShopVerifyWebsite",args,LLSD(),[serial,service,proof,done](const LLSD& n,const LLSD& response){
+   if(!identity(serial))return false;
+   LLSD outcome;
+   if(LLNotificationsUtil::getSelectedOption(n,response)==0){sendProofIM(LLUUID(service),proof);message=done?"Verification sent. Waiting for Aelo to finish signing in…":"Verification sent from your avatar. Return to the account page and finish connecting Aelo.";outcome["status"]="sent";}
+   else{message="Account verification canceled.";outcome["status"]="cancelled";}
+   if(done)done(outcome);return false;
+  });
+  if(done&&notice){LLSD outcome;outcome["status"]="confirmation_required";outcome["notification"]=notice->getID();done(outcome);}
  });
 }

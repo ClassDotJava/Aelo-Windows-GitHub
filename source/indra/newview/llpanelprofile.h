@@ -35,6 +35,7 @@
 #include "llmediactrl.h"
 #include "llvoiceclient.h"
 #include <vector>
+#include <array>
 
 // class LLPanelProfileClassifieds;
 // class LLTabContainer;
@@ -209,6 +210,7 @@ private:
     LLProfileImageCtrl* mSecondLifePic;
     LLPanel*            mSecondLifePicLayout;
     bool                mLayeredProfile = false;
+    std::array<S32,4>    mFrameLayoutInsets{};
     S32                 mProfileAppearance = -1;
     bool                mHideProfileStickers = false;
     LLColor4            mProfileBodyInk;

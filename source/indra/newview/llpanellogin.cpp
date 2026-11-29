@@ -91,6 +91,7 @@
 #include "lltrans.h"
 #include "llglheaders.h"
 #include "llpanelloginlistener.h"
+#include "llaelologinhome.h"
 #include "stringize.h"
 
 #if LL_WINDOWS
@@ -383,6 +384,10 @@ LLPanelLogin::LLPanelLogin(const LLRect &rect,
     getChild<LLCheckBoxCtrl>("remember_password")->setCommitCallback(boost::bind(&LLPanelLogin::onRememberPasswordCheck, this));
 
     updateLoginLayout();
+
+    // The account home sits above the stock card and drives its fields.
+    if (gSavedSettings.getBOOL("AeloLoginAccountHome"))
+        addChild(AeloLoginHome::create(getLocalRect()));
 
     mAlertListener = LLNotifications::instance().getChannel("Alerts")->connectChanged([this](const LLSD& notify){ return onUpdateNotification(notify); });
 }
@@ -1710,13 +1715,14 @@ void LLPanelLogin::draw()
     AurexaAlpha::poll();
     AeloHudPack::revision();
     AurexaThemePalette::updateEnvironment();
-    const bool themedChrome = AeloHudPack::hasChromeArtwork();
+    const bool nativeTheme=AeloNativePremium::find(AurexaGlass::premiumStyle())!=nullptr;
+    const bool themedChrome = nativeTheme || AeloHudPack::hasChromeArtwork();
     const bool modern = AeloAppearance::enabled();
     // Native ambient light: three cached textured quads, no browser/video or
     // per-frame asset allocation. A 120-second period has no loop seam.
     const bool gothic = AurexaGlass::chromeHearts();
     const std::string style = AurexaGlass::presentation();
-    const bool usesFormArtwork = style == "glasshouse" ||
+    const bool usesFormArtwork = nativeTheme || style == "glasshouse" ||
         AeloPremiumScenes::style(style) != AeloPremiumScenes::Style::None;
     if (mLoginTheme != style) { mLoginTheme = style; updateLoginLayout(); }
     for (const auto& entry : {std::make_pair("login_card_surface", "LoginCard"),
@@ -1870,6 +1876,7 @@ void LLPanelLogin::draw()
     if (modern || themedChrome)
         drawVisibleSurface([&](const LLRect& bounds)
         {
+            if(nativeTheme&&AurexaGlass::nativeSurface(AeloNativePremium::Surface::Panel,bounds,alpha*.88f))return;
             if (!themedChrome || !AeloHudPack::drawChrome(AeloHudPack::Art::Window, bounds, alpha))
                 AeloAppearance::surface(bounds, AeloAppearance::Material::Sheet, alpha);
         });
@@ -1954,4 +1961,147 @@ bool LLFloaterAurexaLoginBackground::postBuild()
 void LLFloaterAurexaLoginBackground::onClose(bool app_quitting)
 {
     ++mPickerGeneration;LLFloater::onClose(app_quitting);
+}
+
+// ---- Aelo account home ---------------------------------------------------
+
+// static
+bool LLPanelLogin::aeloChooseAccount(const std::string& user_key)
+{
+    if (!sInstance || user_key.empty()) return false;
+    const auto grid = LLGridManager::getInstance()->getGrid();
+    LLPointer<LLCredential> cred = gSecAPIHandler->loadFromCredentialMap("login_list", grid, user_key);
+    if (cred.isNull()) return false;
+    auto* combo = sInstance->getChild<LLComboBox>("username_combo");
+    combo->setSelectedByValue(LLSD(user_key), true);
+    setFields(cred);
+    sInstance->mPasswordModified = false;
+    sInstance->getChild<LLUICtrl>("remember_name")->setValue(true);
+    const LLSD authenticator = cred->getAuthenticator();
+    const bool saved = authenticator.isMap() && authenticator.has("secret") && !authenticator["secret"].asString().empty();
+    sInstance->getChild<LLUICtrl>("remember_password")->setValue(saved);
+    sInstance->getChildView("remember_password")->setEnabled(true);
+    sInstance->updateLoginButtons();
+    return saved;
+}
+
+// static
+std::string LLPanelLogin::aeloSelectedAccount()
+{
+    if (!sInstance) return {};
+    auto* combo = sInstance->getChild<LLComboBox>("username_combo");
+    return combo->getCurrentIndex() >= 0 ? combo->getSelectedValue().asString() : std::string();
+}
+
+// static
+void LLPanelLogin::aeloConnect()
+{
+    onClickConnect(true);
+}
+
+// static
+void LLPanelLogin::aeloNewAccount()
+{
+    if (!sInstance) return;
+    auto* combo = sInstance->getChild<LLComboBox>("username_combo");
+    combo->clear();
+    combo->setValue(std::string());
+    combo->setLabel(std::string());
+    sInstance->getChild<LLUICtrl>("password_edit")->setValue(std::string());
+    sInstance->mUsernameLength = 0;
+    sInstance->mPasswordLength = 0;
+    sInstance->mPasswordModified = true;
+    sInstance->getChild<LLUICtrl>("remember_name")->setValue(true);
+    sInstance->updateLoginButtons();
+    combo->setFocus(true);
+}
+
+// static
+void LLPanelLogin::aeloForgetAccount(const std::string& user_key)
+{
+    if (!sInstance || user_key.empty()) return;
+    const auto grid = LLGridManager::getInstance()->getGrid();
+    gSecAPIHandler->removeFromCredentialMap("login_list", grid, user_key);
+    // The single "last used" credential too, when it is this account.
+    LLPointer<LLCredential> last = gSecAPIHandler->loadCredential(grid);
+    if (last.notNull() && last->userID() == user_key) gSecAPIHandler->deleteCredential(last);
+    sInstance->populateUserList(LLPointer<LLCredential>());
+}
+
+// static
+void LLPanelLogin::aeloSetStart(const std::string& where)
+{
+    if (!sInstance) return;
+    auto* combo = sInstance->getChild<LLComboBox>("start_location_combo");
+    if (where == "last") combo->setCurrentByIndex(0);
+    else if (where == "home") combo->setCurrentByIndex(1);
+    else if (!where.empty()) combo->setTextEntry(LLStringExplicit(where));
+    else return;
+    sInstance->onLocationSLURL();
+}
+
+// static
+std::string LLPanelLogin::aeloStart()
+{
+    if (!sInstance) return "last";
+    auto* combo = sInstance->getChild<LLComboBox>("start_location_combo");
+    const S32 index = combo->getCurrentIndex();
+    if (index == 0) return "last";
+    if (index == 1) return "home";
+    const auto value = combo->getValue().asString();
+    return value.empty() || value == "last" ? "last" : value == "home" ? "home" : value;
+}
+
+// static
+void LLPanelLogin::aeloShowForm(bool show)
+{
+    if (!sInstance) return;
+    auto* scroll = sInstance->getChildView("login_scroll");
+    if (sInstance->getChildView("login_news")->getVisible()) show = false;
+    if (scroll->getVisible() != show) scroll->setVisible(show);
+}
+
+// static
+bool LLPanelLogin::aeloNewsOpen()
+{
+    return sInstance && sInstance->getChildView("login_news")->getVisible();
+}
+
+// static
+void LLPanelLogin::aeloOpenNews()
+{
+    if (sInstance) sInstance->getChild<LLButton>("login_news_btn")->onCommit();
+}
+
+// static
+void LLPanelLogin::aeloCloseNews()
+{
+    if (sInstance && sInstance->getChildView("login_news")->getVisible())
+        sInstance->getChild<LLButton>("login_news_close")->onCommit();
+}
+
+// static
+void LLPanelLogin::aeloOpenOptions()
+{
+    if (!sInstance) return;
+    auto* options = sInstance->getChild<LLButton>("login_options_btn");
+    if (!options->getToggleState()) { options->setToggleState(true); sInstance->updateLoginLayout(); }
+}
+
+// static
+void LLPanelLogin::aeloUseThemeBackground()
+{
+    const auto old = gSavedSettings.getString("AurexaLoginBackgroundFile");
+    if (old.empty()) return;
+    gSavedSettings.setString("AurexaLoginBackgroundFile", "");
+    if (auto worker = LL::WorkQueue::getInstance("General")) worker->post([old]() { removeManagedLoginBackground(old); });
+}
+
+// static
+void LLPanelLogin::aeloFocusPassword()
+{
+    if (!sInstance) return;
+    auto* edit = sInstance->getChild<LLLineEditor>("password_edit");
+    edit->setFocus(true);
+    edit->selectAll();
 }

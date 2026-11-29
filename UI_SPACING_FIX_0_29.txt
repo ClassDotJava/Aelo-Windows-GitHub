@@ -1,0 +1,47 @@
+AUREXA 0.29 - PANEL SPACING AND THEMED CONTROL FIXES
+
+UPDATE
+Close Aurexa, merge the complete update kit into your existing kit folder,
+keep build-work, and run BUILD_INSTALLER.cmd. It builds the viewer and then
+packages the new Setup.exe in dist. Run that new Setup to update the installed
+viewer and send that same Setup to your friend. BUILD_AUREXA.cmd is not needed
+as a separate first step. Settings and the custom click WAV are preserved.
+
+These changes include native C++ rendering fixes. Copying source files or
+running the older artwork repair alone will not fix these layout problems.
+
+FIXES
+- Sky & lighting has a wider layout with aligned previous/preset/next controls,
+  clear separation between Sky, Water and Day cycle, and space for status text.
+- Removed the hard-coded opening resize that moved top-anchored controls into
+  other labels. The fixed size now comes from the layout file.
+- All 12 Aurexa windows explicitly account for their 25px title bar. They no
+  longer receive an extra legacy height adjustment. Fixed panels consistently
+  anchor authored controls to the top of the window.
+- Themed checkbox/radio artwork and other replaced, unscaled button artwork
+  render inside their native image footprint, including focus and glow.
+  Large theme textures no longer spill into labels. The existing clickable
+  label areas and control behavior remain intact, including in legacy panels.
+- Separated the AO sitting-override option from its neighboring note.
+- Tightened checkbox label spacing in login and the beginner guide after
+  correcting the oversized artwork; expanded a speech-settings help line.
+
+COVERAGE
+Reviewed the 12 custom Aurexa panels: AO, docks, Sky & lighting, graphics,
+beginner help, Home, Collection, Nearby, overhead labels, RLV, sounds and Studio.
+Collection keeps its existing responsive layout and was checked in 80 states.
+The shared button-rendering correction also applies to legacy viewer windows.
+This is not a claim that every upstream dialog or language was visually tested.
+
+PRESERVED
+Themes/custom colors, guide content, inventory operations, animations, preset
+selection, chat behavior and keybindings are unchanged. No settings reset.
+The complete installer asset checks from 0.28 remain included.
+
+VALIDATION
+Native C++ syntax checks, production draw-branch regression checks, authored
+panel bounds/overlap checks at 75/100/125/150% scale, responsive inventory tests,
+preset-action tests and installer/migration checks passed on Linux.
+The geometry scale checks do not simulate an entire Windows desktop or prove
+every fixed-size window fits every monitor. Full Windows build and visual
+checks at your preferred UI size remain necessary.

@@ -9,7 +9,7 @@
       <button name="browse" left="154" top="88" width="120" height="32" layout="topleft" follows="left|top" label="Browse" draw_focus_border="true" />
       <button name="owned" left="284" top="88" width="120" height="32" layout="topleft" follows="left|top" label="Owned" draw_focus_border="true" />
       <button name="favorites" left="414" top="88" width="120" height="32" layout="topleft" follows="left|top" label="Favorites" draw_focus_border="true" />
-      <line_editor name="search" left="570" top="88" width="270" height="32" layout="topleft" follows="left|top" label="Search decorations" max_length="128" />
+      <line_editor name="search" left="570" top="88" width="270" height="32" layout="topleft" follows="left|top" label="Search decorations" max_length_chars="128" />
       <combo_box name="sort" left="852" top="88" width="204" height="32" layout="topleft" follows="left|top">
         <combo_box.item label="Featured" value="featured" />
         <combo_box.item label="Name A-Z" value="name" />
@@ -207,7 +207,7 @@
       <button name="remove_chat" label="Remove chat pack" left="244" top="852" width="208" height="28" layout="topleft" />
       <button name="remove_theme" label="Remove premium theme" left="464" top="852" width="208" height="28" layout="topleft" />
       <button name="remove_text_effect" label="Remove text effect" left="684" top="852" width="208" height="28" layout="topleft" />
-      <line_editor name="gift_recipient" left="24" top="894" width="490" height="32" layout="topleft" label="Gift recipient: paste avatar UUID from profile" max_length="36" />
+      <line_editor name="gift_recipient" left="24" top="894" width="490" height="32" layout="topleft" label="Gift recipient: paste avatar UUID from profile" max_length_chars="36" />
       <button name="gift" left="530" top="894" width="180" height="32" layout="topleft" label="Gift owned item" tool_tip="Transfer your selected owned item to another avatar; no extra payment" />
       <text name="gift_help" left="726" top="892" width="325" height="40" layout="topleft" word_wrap="true" text_color="AurexaText">Gifting transfers ownership. You can buy another copy afterward.</text>
       <button name="preview_message" label="Preview message" left="24" top="748" width="196" height="26" layout="topleft" />

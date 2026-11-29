@@ -37,9 +37,9 @@ inline void release()
 }
 
 template<class Draw>
-const Frame* snapshot(LLView& view, const LLRect& rect, F64 freshSince, Draw&& draw)
+const Frame* snapshot(LLView& view, const LLRect& rect, F64 freshSince, Draw&& draw, bool boundedOverview = false)
 {
-    if (AeloUIBlend::capturing || rect.isEmpty() || adaptive) return nullptr;
+    if (AeloUIBlend::capturing || rect.isEmpty() || (adaptive && !boundedOverview)) return nullptr;
     const auto& scale = LLUI::getScaleFactor();
     const F32 sx = scale.mV[VX], sy = scale.mV[VY];
     const S32 left = llfloor(static_cast<F32>(rect.mLeft) * sx);
@@ -166,6 +166,72 @@ inline void composite(const Frame& frame, const Pose& pose, F32 elapsed = 1.f, F
     gGL.setSceneBlendType(LLRender::BT_ALPHA);
     unit->unbind(LLTexUnit::TT_TEXTURE);
 }
+
+// Overview copies at most the shared service's single capture each frame into
+// density-sized card textures. It never redraws all windows on entry. The cache
+// is constructed only while the Overview is open and owns no media readback.
+class CardCache
+{
+public:
+    static constexpr U64 byteLimit=32u*1024u*1024u;
+    std::array<Frame,12> cards;
+    const Frame* find(LLView& view)const{for(const auto& frame:cards)if(frame.view.get()==&view&&frame.target.isComplete())return &frame;return nullptr;}
+    void clear(){for(auto& frame:cards){
+        for(auto& shared:frames)if(shared.view==frame.view&&shared.captured==frame.captured){shared.target.release();shared.view.markDead();shared.captured=-1.;}
+        frame.target.release();frame.view.markDead();frame.captured=-1.;
+    }}
+    U64 bytes()const{U64 count=0;for(const auto& f:cards)if(f.target.isComplete())count+=U64(f.target.getWidth())*f.target.getHeight()*4u;
+        for(const auto& f:frames)if(f.target.isComplete())count+=U64(f.target.getWidth())*f.target.getHeight()*4u;return count;}
+    template<class Draw> const Frame* refresh(LLView& view,const LLRect& rect,S32 displayWidth,S32 displayHeight,F64 freshSince,Draw&& draw)
+    {
+        if(const auto* cached=find(view);cached&&cached->captured>=freshSince&&cached->rect==rect)return cached;
+        const auto& uiScale=LLUI::getScaleFactor();
+        const S32 sw=llceil(rect.mRight*uiScale.mV[VX])-llfloor(rect.mLeft*uiScale.mV[VX]);
+        const S32 sh=llceil(rect.mTop*uiScale.mV[VY])-llfloor(rect.mBottom*uiScale.mV[VY]);
+        if(sw<=0||sh<=0||sw>2048||sh>2048||sw*sh>1572864)return find(view);
+        const U64 reserve=U64((sw+63)/64*64)*U64((sh+63)/64*64)*4u;
+        // Reserve the source readback as well as the density copy. Enforce the
+        // quota before allocation, including the shared service's four slots.
+        while(bytes()+reserve>byteLimit){
+            Frame* victim=nullptr;for(auto& f:cards)if(f.target.isComplete()&&(!victim||f.captured<victim->captured))victim=&f;
+            if(!victim)return find(view);victim->target.release();victim->view.markDead();victim->captured=-1.;
+        }
+        const auto* source=snapshot(view,rect,freshSince,std::forward<Draw>(draw),true);
+        if(!source)return find(view);
+        const F32 ratio=llmin(1.f,llmin(F32(llclamp(displayWidth,64,1024))/F32(source->width),F32(llclamp(displayHeight,64,576))/F32(source->height)));
+        const S32 width=llmax(1,ll_round(source->width*ratio)),height=llmax(1,ll_round(source->height*ratio));
+        const U32 tx=U32((width+63)/64*64),ty=U32((height+63)/64*64);const U64 required=U64(tx)*ty*4u;
+        Frame* slot=&cards.front();for(auto& frame:cards){if(frame.view.get()==&view){slot=&frame;break;}if(frame.captured<slot->captured)slot=&frame;}
+        const U64 old=slot->target.isComplete()?U64(slot->target.getWidth())*slot->target.getHeight()*4u:0u;
+        while(bytes()-old+required>byteLimit){
+            Frame* victim=nullptr;for(auto& f:cards)if(&f!=slot&&f.target.isComplete()&&(!victim||f.captured<victim->captured))victim=&f;
+            if(!victim)return find(view);victim->target.release();victim->view.markDead();victim->captured=-1.;
+        }
+        gGL.flush();
+        if(!slot->target.isComplete()||slot->target.getWidth()!=tx||slot->target.getHeight()!=ty){
+            slot->view.markDead();if(!slot->target.allocate(tx,ty,GL_RGBA8))return nullptr;
+        }
+        GLboolean mask[4];glGetBooleanv(GL_COLOR_WRITEMASK,mask);
+        slot->target.bindTarget();gGL.setColorMask(true,true);
+        {
+            LLGLDisable scissor(GL_SCISSOR_TEST);LLGLDisable depth(GL_DEPTH_TEST);
+            constexpr GLfloat transparent[4]{};glClearBufferfv(GL_COLOR,0,transparent);
+            gGL.matrixMode(LLRender::MM_PROJECTION);gGL.pushMatrix();gGL.loadIdentity();gGL.ortho(0.f,F32(tx),0.f,F32(ty),-1.f,1.f);
+            gGL.matrixMode(LLRender::MM_MODELVIEW);gGL.pushMatrix();gGL.loadIdentity();
+            gGL.getTexUnit(0)->bindManual(LLTexUnit::TT_TEXTURE,source->target.getTexture());
+            gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ZERO);gGL.color4f(1.f,1.f,1.f,1.f);
+            const F32 u=F32(source->width)/F32(source->target.getWidth()),v=F32(source->height)/F32(source->target.getHeight());
+            gGL.begin(LLRender::TRIANGLE_STRIP);
+            gGL.texCoord2f(0.f,0.f);gGL.vertex2f(0.f,0.f);gGL.texCoord2f(u,0.f);gGL.vertex2f(F32(width),0.f);
+            gGL.texCoord2f(0.f,v);gGL.vertex2f(0.f,F32(height));gGL.texCoord2f(u,v);gGL.vertex2f(F32(width),F32(height));gGL.end();
+            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.setSceneBlendType(LLRender::BT_ALPHA);
+            gGL.popMatrix();gGL.matrixMode(LLRender::MM_PROJECTION);gGL.popMatrix();gGL.matrixMode(LLRender::MM_MODELVIEW);
+        }
+        gGL.flush();slot->target.flush();gGL.setColorMask(mask[0],mask[1],mask[2],mask[3]);
+        slot->view=view.getHandle();slot->rect=rect;slot->width=width;slot->height=height;slot->scaleX=source->scaleX;slot->scaleY=source->scaleY;slot->captured=source->captured;
+        return slot;
+    }
+};
 
 template<class Draw>
 void live(const Pose& pose, Draw&& draw)

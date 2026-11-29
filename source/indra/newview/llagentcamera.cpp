@@ -2592,10 +2592,16 @@ void LLAgentCamera::changeCameraToCustomizeAvatar()
         at.normalize();
         gAgent.resetAxes(at);
 
-        gAgent.sendAnimationRequest(ANIM_AGENT_CUSTOMIZE, ANIM_REQUEST_START);
-        gAgent.setCustomAnim(true);
-        gAgentAvatarp->startMotion(ANIM_AGENT_CUSTOMIZE);
-        LLMotion* turn_motion = gAgentAvatarp->findMotion(ANIM_AGENT_CUSTOMIZE);
+        // Aelo (Preferences > Poses): you can keep your own pose while
+        // editing your shape, outfit or clothing.
+        const bool appearancePose = gSavedSettings.getBOOL("AeloAppearancePose");
+        if (appearancePose)
+        {
+            gAgent.sendAnimationRequest(ANIM_AGENT_CUSTOMIZE, ANIM_REQUEST_START);
+            gAgent.setCustomAnim(true);
+            gAgentAvatarp->startMotion(ANIM_AGENT_CUSTOMIZE);
+        }
+        LLMotion* turn_motion = appearancePose ? gAgentAvatarp->findMotion(ANIM_AGENT_CUSTOMIZE) : nullptr;
 
         if (turn_motion)
         {

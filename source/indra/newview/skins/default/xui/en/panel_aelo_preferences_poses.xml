@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="aelo_pose_preferences" width="612" height="526" layout="topleft">
+  <text name="poses_title" left="24" top="18" width="560" height="24" layout="topleft" font="SansSerifBold" text_color="AurexaText" follows="left|top">Poses the viewer plays for you</text>
+  <text name="poses_intro" left="24" top="44" width="560" height="36" layout="topleft" text_color="AurexaMuted" word_wrap="true" follows="left|top">Switch any of these off to keep your own pose or AO instead, like Firestorm. Changes apply right away.</text>
+  <check_box name="pose_edit" control_name="EnableSelectionHints" label="Point at what I edit" left="84" top="106" width="480" height="22" layout="topleft" follows="left|top" tool_tip="Your arm reaches toward objects you edit. Off also hides it from others." />
+  <text name="pose_edit_hint" left="108" top="130" width="456" height="20" layout="topleft" text_color="AurexaMuted" use_ellipses="true" follows="left|top">Your arm reaches toward objects you edit. Off also hides it from others.</text>
+  <check_box name="pose_appearance" control_name="AeloAppearancePose" label="Pose while editing my look" left="84" top="198" width="480" height="22" layout="topleft" follows="left|top" tool_tip="The arms-out pose when you edit your shape, outfit or clothing." />
+  <text name="pose_appearance_hint" left="108" top="222" width="456" height="20" layout="topleft" text_color="AurexaMuted" use_ellipses="true" follows="left|top">The arms-out pose when you edit your shape, outfit or clothing.</text>
+  <check_box name="pose_away" control_name="AeloAwayPose" label="Slump when I’m away" left="84" top="290" width="480" height="22" layout="topleft" follows="left|top" tool_tip="The tired Away pose. Off keeps your pose; you still show as Away." />
+  <text name="pose_away_hint" left="108" top="314" width="456" height="20" layout="topleft" text_color="AurexaMuted" use_ellipses="true" follows="left|top">The tired Away pose. Off keeps your pose; you still show as Away.</text>
+  <check_box name="pose_typing" control_name="PlayTypingAnim" label="Type with my hands" left="84" top="382" width="480" height="22" layout="topleft" follows="left|top" tool_tip="The typing animation while you write in chat." />
+  <text name="pose_typing_hint" left="108" top="406" width="456" height="20" layout="topleft" text_color="AurexaMuted" use_ellipses="true" follows="left|top">The typing animation while you write in chat.</text>
+</panel>

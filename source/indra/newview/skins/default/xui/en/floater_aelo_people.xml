@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_people" title="" width="560" height="680" min_width="460" min_height="480" can_resize="true" can_close="true" can_minimize="true" single_instance="true" save_rect="true" header_height="52" legacy_header_height="52" background_visible="false" layout="topleft">
+</floater>

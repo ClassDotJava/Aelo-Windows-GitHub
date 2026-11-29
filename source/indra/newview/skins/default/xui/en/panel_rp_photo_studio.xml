@@ -1,0 +1,162 @@
+<?xml version='1.0' encoding='utf-8'?>
+<panel name="rp_phone_chrome" width="1280" height="800" layout="topleft" follows="all" mouse_opaque="false" background_visible="false">
+  <panel name="rp_phone_header" left="0" top="0" width="1280" height="48" layout="topleft" background_visible="true" mouse_opaque="true">
+    <button name="rp_exit" left="12" top="8" width="104" height="32" label="Exit · Esc" tool_tip="Leave Photo Studio. Temporary lighting, graphics, visibility and Studio poses restore." layout="topleft" />
+    <text name="rp_brand" left="128" top="10" width="600" height="28" font="SansSerifLarge" text_color="AurexaText" value="Photo Studio" layout="topleft" />
+    <button name="rp_keep_view" left="996" top="8" width="160" height="32" label="Exit &amp; keep view" tool_tip="Keep this camera framing. Temporary lighting, graphics, visibility and Studio poses still restore." layout="topleft" />
+    <button name="rp_classic" left="1168" top="8" width="100" height="32" label="Classic" tool_tip="Open the previous Photo Mode interface" layout="topleft" />
+  </panel>
+  <panel name="rp_phone_quick" left="1136" top="60" width="132" height="400" layout="topleft" background_visible="false" mouse_opaque="false">
+    <button name="rp_pose" left="0" top="3" width="132" height="34" label="Pose" tool_tip="Built-in poses, your animations and local joint posing" layout="topleft" />
+    <button name="rp_windlight" left="0" top="43" width="132" height="34" label="Windlight" tool_tip="Sky, water and day-cycle presets, sun and clouds" layout="topleft" />
+    <button name="rp_more_light" left="0" top="83" width="132" height="34" label="Light &amp; weather" tool_tip="Local presets, region lighting and Weather Studio" layout="topleft" />
+    <button name="rp_graphics" left="0" top="123" width="132" height="34" label="Graphics" tool_tip="Shadows, ambient occlusion, depth of field, bloom and exposure" layout="topleft" />
+    <button name="rp_looks" left="0" top="163" width="132" height="34" label="Looks" tool_tip="Color palettes, grain, vignette and other photo effects" layout="topleft" />
+    <button name="rp_frame" left="0" top="203" width="132" height="34" label="Frame" tool_tip="Guides, hidden names and HUDs while framing" layout="topleft" />
+    <button name="rp_camera" left="0" top="243" width="132" height="34" label="Lens &amp; focus" tool_tip="Lens length, roll, focus distance and orbit controls" layout="topleft" />
+    <button name="rp_scenes" left="0" top="283" width="132" height="34" label="Scenes" tool_tip="Saved viewpoints and camera paths" layout="topleft" />
+    <button name="rp_shared" left="0" top="323" width="132" height="34" label="Shared shoot" tool_tip="Shared Photo Sessions with nearby friends" layout="topleft" />
+    <button name="rp_export" left="0" top="363" width="132" height="34" label="Subjects" tool_tip="Transparent subjects, custom sizes and export options" layout="topleft" />
+  </panel>
+  <panel name="rp_status_pill" left="360" top="590" width="560" height="30" layout="topleft" background_visible="true" mouse_opaque="false" visible="false">
+    <text name="rp_status" left="14" top="5" width="532" height="22" text_color="AurexaText" font="SansSerif" font_halign="center" mouse_opaque="false" value="Space or Enter takes a photo" use_ellipses="true" layout="topleft" />
+  </panel>
+  <panel name="rp_phone_bottom" left="300" top="620" width="680" height="180" layout="topleft" background_visible="true" mouse_opaque="true">
+    <combo_box name="rp_timer" left="12" top="14" width="104" height="30" label="Timer off" tool_tip="Shutter timer. You can also hold the shutter." layout="topleft">
+      <combo_box.item value="0" label="Timer off" />
+      <combo_box.item value="3" label="3 seconds" />
+      <combo_box.item value="10" label="10 seconds" />
+    </combo_box>
+    <button name="rp_lens_05" left="230" top="14" width="52" height="30" label="0.5×" tool_tip="18 mm equivalent" layout="topleft" />
+    <button name="rp_lens_1" left="286" top="14" width="52" height="30" label="1×" tool_tip="35 mm equivalent" layout="topleft" />
+    <button name="rp_lens_2" left="342" top="14" width="52" height="30" label="2×" tool_tip="70 mm equivalent" layout="topleft" />
+    <button name="rp_lens_4" left="398" top="14" width="52" height="30" label="4×" tool_tip="140 mm equivalent" layout="topleft" />
+    <check_box name="rp_guides" left="568" top="14" width="100" height="30" label="Guides" tool_tip="Show composition guides. They are never in the photo." layout="topleft" />
+    <button name="rp_mode_Photo" left="8" top="54" width="128" height="32" label="Photo" layout="topleft" />
+    <button name="rp_mode_Portrait" left="140" top="54" width="128" height="32" label="Portrait" tool_tip="Depth of field at f/2.8 with a 4:5 frame" layout="topleft" />
+    <button name="rp_mode_Transparent" left="272" top="54" width="128" height="32" label="Transparent" tool_tip="Transparent PNG of the subjects you keep" layout="topleft" />
+    <button name="rp_mode_Selfie" left="404" top="54" width="128" height="32" label="Selfie" tool_tip="Face the camera toward you" layout="topleft" />
+    <button name="rp_mode_Pro" left="536" top="54" width="128" height="32" label="Pro" tool_tip="Lens, roll and focus controls" layout="topleft" />
+    <panel name="rp_gallery_anchor" left="16" top="102" width="64" height="64" mouse_opaque="false" background_visible="false" layout="topleft" />
+    <panel name="rp_shutter_anchor" left="302" top="96" width="76" height="76" mouse_opaque="false" background_visible="false" layout="topleft" />
+    <combo_box name="rp_aspect" left="528" top="102" width="136" height="28" control_name="RPPhotoStudioAspect" tool_tip="Photo frame. The guides show exactly what is captured." layout="topleft">
+      <combo_box.item value="screen" label="Full screen" />
+      <combo_box.item value="square" label="Square · 1:1" />
+      <combo_box.item value="portrait" label="Portrait · 4:5" />
+      <combo_box.item value="tall" label="Portrait · 3:4" />
+      <combo_box.item value="landscape" label="Landscape · 3:2" />
+      <combo_box.item value="wide" label="Wide · 16:9" />
+    </combo_box>
+    <combo_box name="rp_quality" left="528" top="138" width="136" height="28" control_name="RPPhotoStudioQuality" tool_tip="Screen size is instant. Sizes larger than your screen render at full resolution and can pause briefly." layout="topleft">
+      <combo_box.item value="screen" label="Screen · instant" />
+      <combo_box.item value="hd" label="HD · 1920" />
+      <combo_box.item value="2k" label="2K · 2560" />
+      <combo_box.item value="4k" label="4K · 3840" />
+      <combo_box.item value="8k" label="8K · 7680" />
+      <combo_box.item value="custom" label="Custom size" />
+    </combo_box>
+  </panel>
+  <panel name="rp_phone_review" left="12" top="56" width="1256" height="736" background_visible="true" mouse_opaque="true" visible="false" layout="topleft">
+    <text name="rp_review_heading" left="16" top="12" width="1224" height="28" text_color="AurexaText" font="SansSerifLarge" value="Gallery" use_ellipses="true" layout="topleft" />
+    <panel name="rp_review_surface" left="16" top="52" width="1224" height="440" background_visible="false" mouse_opaque="false" layout="topleft" />
+    <panel name="rp_filmstrip_anchor" left="16" top="500" width="1224" height="92" background_visible="false" mouse_opaque="false" layout="topleft" />
+    <text name="rp_review_folder" left="16" top="600" width="1224" height="20" text_color="AurexaMuted" font="SansSerifSmall" value="" use_ellipses="true" layout="topleft" />
+    <check_box name="rp_autosave" left="16" top="632" width="296" height="28" label="Save every photo automatically" control_name="RPPhotoStudioAutoSave" layout="topleft" />
+    <check_box name="rp_review_after" left="320" top="632" width="296" height="28" label="Show each photo after taking it" control_name="RPPhotoStudioReviewAfterShot" layout="topleft" />
+    <combo_box name="rp_format" left="624" top="632" width="296" height="28" control_name="RPPhotoStudioFormat" tool_tip="Transparent photos always save as PNG" layout="topleft">
+      <combo_box.item value="png" label="PNG · lossless" />
+      <combo_box.item value="jpg" label="JPEG · smaller files" />
+    </combo_box>
+    <button name="rp_change_folder" left="928" top="632" width="296" height="28" label="Change folder…" layout="topleft" />
+    <button name="rp_retake" left="16" top="684" width="296" height="36" label="Back to camera" tool_tip="Esc" layout="topleft" />
+    <button name="rp_open_folder" left="320" top="684" width="296" height="36" label="Open folder" layout="topleft" />
+    <button name="rp_save" left="624" top="684" width="296" height="36" label="Save a copy…" layout="topleft" />
+    <button name="rp_share" left="928" top="684" width="296" height="36" label="Share…" tool_tip="Standard Second Life sharing tools" layout="topleft" />
+  </panel>
+  <panel name="rp_phone_drawer" left="748" top="104" width="520" height="488" background_visible="true" mouse_opaque="true" visible="false" layout="topleft">
+    <text name="rp_drawer_heading" left="12" top="12" width="404" height="28" text_color="AurexaText" font="SansSerifLarge" value="Poses &amp; animations" layout="topleft" />
+    <button name="rp_drawer_close" left="432" top="12" width="76" height="28" label="Close" layout="topleft" />
+    <tab_container name="rp_extra_tabs" left="8" top="56" width="504" height="424" hide_tabs="true" tab_position="top" follows="all" layout="topleft">
+      <panel name="rp_tab_library" label="Poses" width="504" height="424">
+        <scroll_container name="rp_library_scroll" left="0" top="0" width="504" height="424" follows="all" opaque="false" layout="topleft">
+          <panel name="rp_library_content" left="0" top="0" width="484" height="756" background_visible="false" layout="topleft">
+            <text name="rp_library_help" left="16" top="16" width="452" height="52" text_color="AurexaText" word_wrap="true" value="Built-in poses and animations from your own inventory. Studio only stops playback it started; your AO resumes when you stop." layout="topleft" />
+            <combo_box name="rp_builtin_pose" left="16" top="80" width="452" height="32" label="Choose a built-in pose" layout="topleft">
+              <combo_box.item value="t_pose" label="T-pose" />
+              <combo_box.item value="down_together" label="Arms down · feet together" />
+              <combo_box.item value="down_sitting" label="Arms down · seated" />
+              <combo_box.item value="downward_apart" label="Arms lowered · feet apart" />
+              <combo_box.item value="downward_together" label="Arms lowered · feet together" />
+              <combo_box.item value="forward_apart" label="Arms forward · feet apart" />
+              <combo_box.item value="forward_together" label="Arms forward · feet together" />
+              <combo_box.item value="straight_apart" label="Arms straight · feet apart" />
+              <combo_box.item value="straight_sitting" label="Arms straight · seated" />
+              <combo_box.item value="upward_apart" label="Arms raised · feet apart" />
+              <combo_box.item value="upward_together" label="Arms raised · feet together" />
+            </combo_box>
+            <button name="rp_play_preset" left="16" top="124" width="452" height="34" label="Play built-in pose" layout="topleft" />
+            <line_editor name="rp_animation_search" left="16" top="174" width="452" height="32" label="Search my animations · Enter" max_length_bytes="128" layout="topleft" />
+            <scroll_list name="rp_animations" left="16" top="220" width="452" height="248" multi_select="false" draw_border="true" layout="topleft">
+              <scroll_list.columns name="name" label="My animations" dynamic_width="true" />
+            </scroll_list>
+            <button name="rp_play_animation" left="16" top="484" width="216" height="34" label="Play selected on me" layout="topleft" />
+            <button name="rp_stop_animation" left="252" top="484" width="216" height="34" label="Stop Studio animation" layout="topleft" />
+            <button name="rp_edit_joints" left="16" top="532" width="452" height="34" label="Edit my joints · local Poser" layout="topleft" />
+            <button name="rp_refresh_library" left="16" top="580" width="452" height="34" label="Load / refresh inventory animations" layout="topleft" />
+            <text name="rp_library_status" left="16" top="632" width="452" height="92" text_color="AurexaMuted" word_wrap="true" value="Your owned animations load when this panel opens." layout="topleft" />
+          </panel>
+        </scroll_container>
+      </panel>
+      <panel name="rp_tab_graphics" label="Graphics" width="504" height="424">
+        <scroll_container name="rp_graphics_scroll" left="0" top="0" width="504" height="424" follows="all" opaque="false" layout="topleft">
+          <panel name="rp_graphics_content" left="0" top="0" width="484" height="1044" background_visible="false" layout="topleft">
+            <text name="rp_graphics_help" left="16" top="16" width="452" height="64" text_color="AurexaText" word_wrap="true" value="Real renderer settings for this photo session. Exit restores your previous values. Higher shadow resolution increases GPU memory and capture cost." layout="topleft" />
+            <check_box name="rp_RenderHDREnabled" left="16" top="90" width="452" height="28" label="HDR tone mapping" layout="topleft" tool_tip="Enable HDR to adjust scene exposure. Requires OpenGL 4.1 or newer." />
+            <slider name="rp_RenderExposure" left="16" top="140" width="452" height="30" label="Exposure" label_width="170" min_val=".5" max_val="4" increment=".01" show_text="true" layout="topleft" tool_tip="Enable HDR tone mapping above to adjust exposure." />
+            <slider name="rp_RenderCASSharpness" left="16" top="186" width="452" height="30" label="Sharpness" label_width="170" min_val="0" max_val="1" increment=".01" show_text="true" layout="topleft" />
+            <check_box name="rp_RenderDepthOfField" left="16" top="232" width="452" height="28" label="Depth of field" layout="topleft" />
+            <spinner name="rp_CameraFNumber" left="16" top="276" width="452" height="30" label="Aperture · f-number" label_width="170" min_val=".5" max_val="32" increment=".1" decimal_digits="1" layout="topleft" />
+            <combo_box name="rp_RenderShadowDetail" left="16" top="322" width="452" height="32" layout="topleft">
+              <combo_box.item value="0" label="Shadows · off" />
+              <combo_box.item value="1" label="Shadows · sun / moon" />
+              <combo_box.item value="2" label="Shadows · sun / moon and projectors" />
+            </combo_box>
+            <slider name="rp_RenderShadowResolutionScale" left="16" top="370" width="452" height="30" label="Shadow resolution" label_width="170" min_val=".5" max_val="2" increment=".25" show_text="true" layout="topleft" />
+            <check_box name="rp_RenderDeferredSSAO" left="16" top="416" width="452" height="28" label="Ambient occlusion" layout="topleft" />
+            <combo_box name="rp_RenderReflectionProbeDetail" left="16" top="460" width="452" height="32" layout="topleft">
+              <combo_box.item value="0" label="Reflections · static only" />
+              <combo_box.item value="1" label="Reflections · static and dynamic" />
+              <combo_box.item value="2" label="Reflections · realtime" />
+            </combo_box>
+            <check_box name="rp_RenderGlow" left="16" top="508" width="452" height="28" label="Bloom / glow" layout="topleft" />
+            <check_box name="rp_AeloStableShadowFilter" left="16" top="556" width="452" height="30" label="Stable Aelo shadows" layout="topleft" />
+            <slider name="rp_AeloShadowSharpness" left="16" top="602" width="452" height="30" label="Aelo shadow sharpness" label_width="170" min_val="0" max_val="1" increment=".05" show_text="true" layout="topleft" />
+            <slider name="rp_RenderShadowBlurSize" left="16" top="648" width="452" height="30" label="Shadow softness" label_width="170" min_val="0" max_val="3" increment=".05" show_text="true" layout="topleft" />
+            <check_box name="rp_AeloPrecisionAO" left="16" top="694" width="452" height="30" label="Precision ambient occlusion" layout="topleft" />
+            <slider name="rp_AeloContactDepth" left="16" top="740" width="452" height="30" label="Contact depth" label_width="170" min_val="0" max_val="2" increment=".05" show_text="true" layout="topleft" />
+            <slider name="rp_AeloMaterialGlints" left="16" top="786" width="452" height="30" label="Material glints" label_width="170" min_val="0" max_val="1" increment=".05" show_text="true" layout="topleft" />
+            <slider name="rp_RenderGlowStrength" left="16" top="832" width="452" height="30" label="Highlight bloom" label_width="170" min_val="0" max_val="1" increment=".01" show_text="true" layout="topleft" />
+            <button name="rp_reset_graphics" left="16" top="894" width="452" height="34" label="Reset to my entry settings" layout="topleft" />
+            <text name="rp_graphics_note" left="16" top="944" width="452" height="76" text_color="AurexaMuted" word_wrap="true" value="Use Looks for color, grain and vignette. Higher shadow and reflection settings cost more GPU time. Exit restores the settings you had before entering Studio." layout="topleft" />
+          </panel>
+        </scroll_container>
+      </panel>
+      <panel name="rp_tab_windlight" label="Windlight" width="504" height="424">
+        <scroll_container name="rp_windlight_scroll" left="0" top="0" width="504" height="424" follows="all" opaque="false" layout="topleft">
+          <panel name="rp_windlight_content" left="0" top="0" width="484" height="690" background_visible="false" layout="topleft">
+            <text name="rp_windlight_help" left="16" top="16" width="452" height="64" text_color="AurexaText" word_wrap="true" value="Personal sky, water and day-cycle presets, including EEP settings loaded in your inventory. Changes affect your view and restore when you leave Studio." layout="topleft" />
+            <combo_box name="rp_sky" left="16" top="96" width="452" height="32" label="Choose a sky preset" layout="topleft" />
+            <combo_box name="rp_water" left="16" top="144" width="452" height="32" label="Choose a water preset" layout="topleft" />
+            <combo_box name="rp_day" left="16" top="192" width="452" height="32" label="Choose a day cycle" layout="topleft" />
+            <spinner name="rp_sun_elevation" left="16" top="252" width="452" height="30" label="Sun elevation · degrees" label_width="190" min_val="-90" max_val="90" increment="1" decimal_digits="1" layout="topleft" />
+            <spinner name="rp_sun_azimuth" left="16" top="298" width="452" height="30" label="Sun direction · degrees" label_width="190" min_val="-180" max_val="180" increment="1" decimal_digits="1" layout="topleft" />
+            <slider name="rp_clouds" left="16" top="350" width="452" height="30" label="Cloud coverage" label_width="170" min_val="0" max_val="1" increment=".01" show_text="true" layout="topleft" />
+            <slider name="rp_haze" left="16" top="396" width="452" height="30" label="Haze density" label_width="170" min_val="0" max_val="4" increment=".01" show_text="true" layout="topleft" />
+            <button name="rp_refresh_eep" left="16" top="440" width="452" height="34" label="Load / refresh my EEP presets" layout="topleft" />
+            <text name="rp_windlight_note" left="16" top="496" width="452" height="132" text_color="AurexaMuted" word_wrap="true" value="Sky sliders create a fixed personal sky. Choosing a day cycle resumes animated lighting. EEP changes respect environment restrictions. Use the existing Light panel for local preset files, region lighting and Weather Studio." layout="topleft" />
+          </panel>
+        </scroll_container>
+      </panel>
+    </tab_container>
+  </panel>
+</panel>

@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaurexathemepalette.h"
 #include "llaelohudpack.h"
+#include "llaelonativepremiumloader.h"
 #include "llaurexarp.h"
 #include "llaurexaprofiledraw.h"
 #include "llaurexaglass.h"
@@ -26,6 +27,7 @@ F64 nextEnvironmentCheck = 0.;
 bool containsCompass(const LLRect& bounds, S32 mouseX, S32 mouseY)
 {
     if (!bounds.pointInRect(mouseX, mouseY) || bounds.isEmpty()) return false;
+    if(AeloNativePremium::find(AurexaGlass::premiumStyle()))return true;
     const auto* pack = AeloHudPack::active();
     const auto& design = pack ? pack->compass : *palette.compass;
     const F32 x = 100.f * (mouseX - bounds.mLeft) / bounds.getWidth();
@@ -132,6 +134,7 @@ void ensure(){
 std::string AurexaThemePalette::key(){
  if(!AurexaGlass::previewTheme.empty())return AurexaGlass::previewTheme;
  const auto decorative=AurexaGlass::decorativeStyle();if(!decorative.empty())return decorative;
+ if(const auto mockup=gSavedSettings.getString("AeloMockupTheme");!mockup.empty())return mockup;
  if(gSavedSettings.getBOOL("AurexaWhiteMatte"))return "white_matte";
  if(!gSavedSettings.getBOOL("AurexaDashboardTheme")&&!gSavedSettings.getBOOL("AurexaGlassTheme"))return "modern";
  if(gSavedSettings.getBOOL("AurexaGlassTheme"))return "glass";
@@ -139,6 +142,15 @@ std::string AurexaThemePalette::key(){
 }
 void AurexaThemePalette::updateEnvironment()
 {
+    // Shop activation and Try mode can change the live presentation between
+    // palette refreshes. Follow theme tracks that presentation immediately.
+    const auto liveTheme=key();
+    static std::string previousTheme;
+    if(previousTheme!=liveTheme){previousTheme=liveTheme;refresh();}
+    const auto livePack=AeloHudPack::activeId();
+    AeloCursors::style=AeloCursors::select(gSavedSettings.getS32("AeloCursorStyle"),
+        AeloHudPack::remoteCollection(livePack)?livePack:std::string_view(liveTheme));
+    AeloNativePremium::update();
     const auto pack = AeloHudPack::artworkRevision();
     static unsigned previousPack = 0;
     if (previousPack != pack)
@@ -184,7 +196,7 @@ void AurexaThemePalette::refresh(){
  auto& shared = AeloAppearance::tokens;
  shared.glassBackdrop = theme == "macos";
  shared.dark = !AurexaGlass::lightSurface();
- shared.reduceMotion = (systemAppearance & LessMotion) != 0;
+ shared.reduceMotion = gSavedSettings.getBOOL("AurexaReducedMotion") || (systemAppearance & LessMotion) != 0;
  shared.reduceTransparency = gSavedSettings.getBOOL("AeloAppearanceLessTransparency") || (systemAppearance & LessTransparency);
  shared.adaptive = gSavedSettings.getBOOL("AeloAppearanceAdaptive");
  shared.premium = !AurexaGlass::premiumStyle().empty();

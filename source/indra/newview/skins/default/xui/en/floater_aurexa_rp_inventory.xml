@@ -132,7 +132,7 @@
     <button name="tidy_rules" label="Autopilot &amp; rules" left="10" top="154" width="239" height="28" follows="left|top" />
     <button name="tidy_patterns" label="Name patterns" left="10" top="190" width="239" height="28" follows="left|top" />
   </panel>
-  <panel name="item_menu" left="708" top="164" width="214" height="192" follows="right|top" visible="false" mouse_opaque="true" background_visible="true" bg_alpha_color="AurexaControl">
+  <panel name="item_menu" left="708" top="164" width="214" height="227" follows="right|top" visible="false" mouse_opaque="true" background_visible="true" bg_alpha_color="AurexaControl">
     <button name="context_wear" label="Wear" left="10" top="10" width="94" height="27" />
     <button name="context_add_wear" label="Add" left="111" top="10" width="94" height="27" />
     <button name="context_rename" label="Rename" left="10" top="45" width="94" height="27" />
@@ -141,7 +141,8 @@
     <button name="context_move" label="Move to…" left="111" top="80" width="94" height="27" />
     <button name="context_copy_link" label="Copy link" left="10" top="115" width="94" height="27" />
     <button name="context_properties" label="Properties" left="111" top="115" width="94" height="27" />
-    <button name="context_trash" label="Move to Trash" left="10" top="150" width="195" height="27" />
+    <button name="context_eat" label="Eat" left="10" top="150" width="195" height="27" tool_tip="Have it now" />
+    <button name="context_trash" label="Move to Trash" left="10" top="185" width="195" height="27" />
   </panel>
   <panel name="review" left="222" top="111" width="706" height="392" follows="left|right|top" visible="false" mouse_opaque="true" background_visible="true" bg_alpha_color="AurexaControl">
     <text name="review_title" left="14" top="14" width="678" height="44" follows="left|right|top" font="SansSerifBold" text_color="AurexaText" word_wrap="true" />

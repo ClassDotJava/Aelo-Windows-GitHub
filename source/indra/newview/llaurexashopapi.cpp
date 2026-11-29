@@ -3,6 +3,7 @@
 #include "llaurexarp.h"
 #include "llviewercontrol.h"
 #include "llcorehttputil.h"
+#include "bufferarray.h"
 #include "llcoros.h"
 #include "lldir.h"
 #include "llbase64.h"
@@ -31,9 +32,25 @@ void AurexaShopAPI::request(const std::string& base,const std::string& path,cons
    auto h=std::make_shared<LLCore::HttpHeaders>();h->append("Accept","application/json");h->append("Content-Type","application/json");
    if(!token.empty())h->append("Authorization","Bearer "+token);
    auto http=std::make_shared<LLCore::HttpRequest>();
-   result=body.isUndefined()?a->getJsonAndSuspend(http,base+path,options(),h):a->postJsonAndSuspend(http,base+path,body,options(),h);
+   const bool outfitPhoto=!body.isUndefined();
+   if(outfitPhoto){
+    // The JSON helper logs request bodies, including device proofs and photos.
+    const auto json=boost::json::serialize(LlsdToJson(body));
+    LLCore::BufferArray::ptr_t buffer(new LLCore::BufferArray);
+    buffer->append(json.data(),json.size());
+    result=a->postRawAndSuspend(http,base+path,buffer,options(),h);
+   }else result=body.isUndefined()?a->getJsonAndSuspend(http,base+path,options(),h):a->postJsonAndSuspend(http,base+path,body,options(),h);
    const auto metadata=result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS];
    const auto status=LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(metadata);
+   if(outfitPhoto&&status){
+    const auto bytes=result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW].asBinary();
+    if(!bytes.empty()&&bytes.size()<=4*1024*1024){
+     boost::system::error_code ec;
+     const auto parsed=boost::json::parse(std::string(bytes.begin(),bytes.end()),ec);
+     if(!ec&&parsed.is_object())result=LlsdFromJson(parsed);
+    }
+    result.erase(LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW);
+   }
    // LLCore retains 5xx bodies only in metadata. Keep the backend's useful
    // service_offline message instead of losing it during adapter cleanup.
    if(!status&&!result.has("error")){
@@ -78,6 +95,25 @@ void AurexaShopAPI::previewImage(const std::string& base, const std::string& pat
     });
 }
 void AurexaShopAPI::cacheCatalog(const LLSD& data){if(validCatalog(data))AurexaRP::writeJSON(cachePath(),data);}
+void AurexaShopAPI::storeImage(const std::string& base,const std::string& path,const std::string& token,Done done)
+{
+ if(!https(base)||!path.starts_with("/v1/store-builder/image/")||path.size()>180||
+    path.find_first_not_of("/abcdefghijklmnopqrstuvwxyz0123456789_.?=-")!=std::string::npos||token.size()>256||token.find_first_of("\r\n")!=std::string::npos)
+ {done(LLSD());return;}
+ LLCoros::instance().launch("AeloStoreImage",[base,path,token,done]()
+ {
+  LLSD result;
+  try{
+   auto adapter=std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>("AeloStoreImage",LLCore::HttpRequest::DEFAULT_POLICY_ID);
+   auto headers=std::make_shared<LLCore::HttpHeaders>();if(!token.empty())headers->append("Authorization","Bearer "+token);
+   const auto response=adapter->getRawAndSuspend(std::make_shared<LLCore::HttpRequest>(),base+path,options(),headers);
+   const auto status=LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(response[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
+   const auto bytes=response[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW].asBinary();
+   if(status&&!bytes.empty()&&bytes.size()<=16*1024*1024)result["image"]=bytes;
+  }catch(const LLCoros::Stop&){throw;}catch(const std::exception&){}
+  done(result);
+ });
+}
 namespace {
 void catalogPage(const std::string& base,const std::string& cursor,LLSD accumulated,int pages,AurexaShopAPI::Done done){
  AurexaShopAPI::request(base,"/v1/catalog?limit=64"+(cursor.empty()?"":"&cursor="+cursor),"",LLSD(),[base,accumulated,pages,done](LLSD page) mutable {

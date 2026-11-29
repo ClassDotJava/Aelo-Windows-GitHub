@@ -1670,6 +1670,7 @@ static void initPixmapCursor(int cursorid, int hotspotX, int hotspotY)
 }
 
 CursorRef createAeloImageCursor(const char* path, int hotspotX, int hotspotY);
+CursorRef createAeloPixelCursor(const unsigned char* rgba,int side,int hotspotX,int hotspotY);
 
 void LLWindowMacOSX::updateCursor()
 {
@@ -1691,9 +1692,10 @@ void LLWindowMacOSX::updateCursor()
 
     static auto lastStyle = AeloCursors::Style::Viewer;
     static size_t sizeLast = 0;
+    static std::uint64_t lastArtwork=0;
     const F32 dpi = AeloCursors::style != AeloCursors::Style::Viewer ? getSystemUISize() : 1.f;
     const size_t size = dpi >= 3.f ? 2 : dpi >= 1.5f ? 1 : 0;
-    if (mCurrentCursor == mNextCursor && lastStyle == AeloCursors::style && sizeLast == size)
+    if (mCurrentCursor == mNextCursor && lastStyle == AeloCursors::style && sizeLast == size && lastArtwork==AeloCursors::generatedRevision)
     {
         if(mCursorHidden && mHideCursorPermanent && isCGCursorVisible())
         {
@@ -1704,8 +1706,31 @@ void LLWindowMacOSX::updateCursor()
     }
     lastStyle = AeloCursors::style;
     sizeLast = size;
+    lastArtwork=AeloCursors::generatedRevision;
+    if(const auto* art=AeloCursors::generatedFor(mNextCursor,lastStyle,size))
+    {
+        struct Cached { CursorRef handle=nullptr;std::uint64_t fingerprint=0; };
+        static std::array<std::array<std::array<Cached,2>,AeloCursors::sizes.size()>,AeloCursors::themePacks.size()> generated{};
+        const auto theme=size_t(lastStyle)-AeloCursors::firstThemeStyle;
+        if(theme<generated.size())
+        {
+            auto& cached=generated[theme][size][mNextCursor==UI_CURSOR_HAND?1:0];
+            CursorRef retired=nullptr;
+            if(!cached.handle||cached.fingerprint!=art->fingerprint)
+                if(const auto replacement=createAeloPixelCursor(art->rgba.data(),art->side,art->hotX,art->hotY))
+                {
+                    retired=cached.handle;cached.handle=replacement;cached.fingerprint=art->fingerprint;
+                }
+            if(cached.handle&&setImageCursor(cached.handle)==noErr)
+            {
+                if(retired)releaseImageCursor(retired);
+                mCurrentCursor=mNextCursor;return;
+            }
+            if(retired)releaseImageCursor(retired);
+        }
+    }
     const auto index = AeloCursors::designFor(mNextCursor, lastStyle);
-    if (index < AeloCursors::designCount)
+    if (!AeloCursors::waitingForGenerated(lastStyle) && index < AeloCursors::designCount)
     {
         static std::array<std::array<CursorRef, AeloCursors::designCount>, AeloCursors::sizes.size()> themed{};
         auto& cursor = themed[size][index];

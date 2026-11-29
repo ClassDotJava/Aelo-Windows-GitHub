@@ -27,6 +27,8 @@
 
 #include "llviewerprecompiledheaders.h" // must be first include
 #include "lloutfitgallery.h"
+#include "rpoutfitcards/llrpoutfitcapture.h"
+#include "rpoutfitcatalog/llrpoutfitcatalog.h"
 #include "llaurexainventoryactivate.h"
 
 // llcommon
@@ -1256,6 +1258,23 @@ LLContextMenu* LLOutfitGalleryContextMenu::createMenu()
     registrar.add("Outfit.TakeOff",
                   boost::bind(&LLAppearanceMgr::takeOffOutfit, &LLAppearanceMgr::instance(), selected_id));
     registrar.add("Outfit.Edit", boost::bind(editOutfit));
+    registrar.add("Aelo.OutfitCard", [selected_id](LLUICtrl*, const LLSD&)
+    {
+        if (gSavedSettings.getBOOL("AeloOutfitCards")) LLFloaterReg::showInstance("aelo_outfit_card", LLSD(selected_id));
+    });
+    registrar.add("Aelo.OutfitCatalog", [](LLUICtrl*, const LLSD&) { RPOutfitCatalog::open(); });
+    enable_registrar.add("Aelo.OutfitCardAvailable", [](LLUICtrl*, const LLSD&)
+    {
+        return gSavedSettings.getBOOL("AeloOutfitCards");
+    });
+    registrar.add("Aelo.PreviewOutfit", [selected_id](LLUICtrl*, const LLSD&)
+    {
+        RPOutfitCards::openCapture(selected_id, {});
+    });
+    enable_registrar.add("Aelo.PreviewOutfitAvailable", [](LLUICtrl*, const LLSD&)
+    {
+        return gSavedSettings.getBOOL("AeloOutfitSpinCards");
+    });
     registrar.add("Outfit.Rename", boost::bind(renameOutfit, selected_id));
     registrar.add("Outfit.Delete", boost::bind(LLOutfitGallery::onRemoveOutfit, selected_id));
     registrar.add("Outfit.Create", boost::bind(&LLOutfitGalleryContextMenu::onCreate, this, _2));

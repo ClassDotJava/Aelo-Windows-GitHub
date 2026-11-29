@@ -228,4 +228,6 @@
   <!-- Sizes scoped to the Aelo login, leaving other viewer typography intact. -->
   <font_size name="LoginHeading" size="25.0" />
   <font_size name="LoginField" size="16.0" />
+  <font_size name="AeloLoginDisplay" size="30.0" />
+  <font_size name="AeloLoginTitle" size="14.0" />
 </fonts>

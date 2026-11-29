@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_nearby_people" title="People nearby" width="300" height="400" min_width="260" min_height="300" can_resize="true" can_minimize="false" single_instance="true" save_rect="false" layout="topleft" header_height="25" legacy_header_height="25">
+  <text name="nearby_summary" left="12" top="32" width="276" height="18" follows="left|right|top" font="SansSerifSmall" text_color="AurexaMuted" use_ellipses="true">Looking around…</text>
+  <scroll_list name="people" left="8" top="54" width="284" height="220" follows="all" draw_heading="false" multi_select="false" column_padding="6">
+    <column name="name" dynamic_width="true" />
+    <column name="distance" width="70" />
+  </scroll_list>
+  <text name="selected_name" left="12" top="284" width="276" height="20" follows="left|right|bottom" font="SansSerifBold" text_color="AurexaText" use_ellipses="true">Choose someone to adjust</text>
+  <slider name="volume" label="Voice volume" label_width="90" left="12" top="308" width="276" height="20" follows="left|right|bottom" min_val="0" max_val="1" increment="0.05" initial_value="0.5" show_text="false" tool_tip="Turn this person's voice up or down for you only" />
+  <button name="mute_voice" label="Mute voice" left="12" top="336" width="88" height="28" follows="left|bottom" tool_tip="Mute or unmute this person's voice for you only" />
+  <button name="profile" label="Profile" left="106" top="336" width="88" height="28" follows="left|bottom" />
+  <button name="message" label="Message" left="200" top="336" width="88" height="28" follows="left|bottom" appearance_role="primary" />
+  <text name="volume_hint" left="12" top="372" width="276" height="18" follows="left|right|bottom" font="SansSerifSmall" text_color="AurexaMuted" use_ellipses="true">Changes only affect what you hear.</text>
+</floater>

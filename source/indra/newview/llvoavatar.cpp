@@ -25,15 +25,18 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "rprigpreview/llrplocalbodymask.h"
 #include "llaelophotostudio.h"
 #include "llaelomaterialize.h"
 #include "llaurexashop.h"
+#include "llaurexachatfont.h"
 #include "llaurexatools.h"
 #include "llaurexasocial.h"
 #include "llaurexaconversation.h"
 #include "llaurexashoes.h"
 
 #include "llvoavatar.h"
+#include "rpflow/llrpflow.h"
 #include "llaurexapose.h"
 
 #include <stdio.h>
@@ -3706,7 +3709,7 @@ void LLVOAvatar::idleUpdateNameTagText(bool new_name)
 
     if (mVisibleChat)
     {
-        mNameText->setFont(LLFontGL::getFontSansSerif());
+        mNameText->setFont(AurexaChat::font());
         mNameText->setTextAlignment(LLHUDNameTag::ALIGN_TEXT_LEFT);
         mNameText->setFadeDistance(CHAT_NORMAL_RADIUS * 2.f, 5.f);
 
@@ -4848,6 +4851,7 @@ bool LLVOAvatar::computeNeedsUpdate()
 //------------------------------------------------------------------------
 bool LLVOAvatar::updateCharacter(LLAgent &agent)
 {
+    RPFlow::Scope avatarWork(RPFlow::Task::Avatar, false);
     AurexaTools::beforeAvatar(*this);
     AurexaPose::beforeUpdate(*this);
     updateDebugText();
@@ -5240,6 +5244,7 @@ bool LLVOAvatar::shouldAlphaMask()
 //-----------------------------------------------------------------------------
 U32 LLVOAvatar::renderSkinned()
 {
+    RPRigPreview::LocalBodyMask::Scope localMask(isSelf());
     if(AeloPhoto::hideObject(this))return 0;
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
 
@@ -7497,6 +7502,7 @@ void LLVOAvatar::dirtyMesh()
 }
 void LLVOAvatar::dirtyMesh(S32 priority)
 {
+    if(isSelf())RPRigPreview::LocalBodyMask::invalidate();
     mDirtyMesh = llmax(mDirtyMesh, priority);
 }
 
@@ -7506,6 +7512,13 @@ void LLVOAvatar::dirtyMesh(S32 priority)
 LLViewerJoint*  LLVOAvatar::getViewerJoint(S32 idx)
 {
     return dynamic_cast<LLViewerJoint*>(mMeshLOD[idx]);
+}
+
+LLPolyMesh* LLVOAvatar::getSelfPreviewMesh(S32 mesh)
+{
+    if (!isSelf() || !isBuilt() || mesh < 0 || static_cast<std::size_t>(mesh) >= mMeshLOD.size()) return nullptr;
+    auto* joint = mMeshLOD[mesh];
+    return joint && !joint->mMeshParts.empty() ? joint->mMeshParts.front()->getMesh() : nullptr;
 }
 
 //-----------------------------------------------------------------------------
@@ -11074,7 +11087,8 @@ bool LLVOAvatar::shouldImpostor(const F32 rank_factor)
     {
         return true;
     }
-    return sLimitNonImpostors && (mVisibilityRank > sMaxNonImpostors * rank_factor);
+    return sLimitNonImpostors && (mVisibilityRank > sMaxNonImpostors *
+        RPFlow::impostorFactor(*this, rank_factor, sLimitNonImpostors));
 }
 
 bool LLVOAvatar::needsImpostorUpdate() const

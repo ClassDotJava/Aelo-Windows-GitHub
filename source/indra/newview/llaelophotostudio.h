@@ -4,16 +4,35 @@
 #include "llenvironment.h"
 #include "llvoavatar.h"
 #include "llagentcamera.h"
+#include <memory>
+#include <atomic>
+#include <functional>
+#include <string>
+namespace RPPhotoStudio { class Controller; }
 class LLViewerObject;
 class LLViewerTexture;
 class LLToolset;class LLTool;
 namespace AeloPhoto {
 bool playing();bool hidingTags();void tick();void pause();void stop();
+void shutdown();
 bool cameraMode();
+// The Studio is open with its controls hidden.
+bool cleanView();
+bool studioMotion();
 bool hideLoadingEffects();
 bool takeNativeCamera();
 void updateWorkspace();
+bool captureSessionPreview();
 bool focusTarget(LLVector3d& target);bool followingTarget();
+// Focus. With nothing locked, depth of field follows your chosen subjects,
+// else a face near the pointer, else whatever is under it (RPPhotoStudioAutoFocus).
+// focusFace() locks onto the face nearest the frame's centre; each further
+// call moves to the next face, and after the last returns to auto focus.
+std::string focusFace();
+bool faceLocked();
+bool autoFocusing();
+// The Studio's own controls: the pointer over them never moves the focus.
+void setPointerTest(std::function<bool(S32,S32)> test);
 bool isolatingSubjects();bool hideObject(LLViewerObject* object);bool pickSubject(S32 x,S32 y,MASK mask);
 void refreshVisibility();
 void drawGuides(S32 width,S32 height);
@@ -25,7 +44,7 @@ class RenderScope {bool mActive=false;S32 mOcclusion=0;public:RenderScope();~Ren
 }
 class LLFloaterAeloPhotoStudio final : public LLFloater {
 public:
- explicit LLFloaterAeloPhotoStudio(const LLSD& key):LLFloater(key){}
+ explicit LLFloaterAeloPhotoStudio(const LLSD& key);
  ~LLFloaterAeloPhotoStudio() override;
  bool postBuild() override;
  void onOpen(const LLSD& key) override;
@@ -41,8 +60,18 @@ public:
  bool takeNativeCamera();
  bool cleanView() const { return mClean; }
  bool pickSubject(S32 x,S32 y,MASK mask);
+ bool sessionPreview();
 private:
- void applyLens();void syncAspect();void isolate();void refreshSubjects();bool addSubject(LLViewerObject* object,bool exclude,bool update=true);void startFraming(const std::string& page);void restoreSession();void collapse();
+ friend class RPPhotoStudio::Controller;
+ friend void AeloPhoto::shutdown();
+ void savePhoto(bool choose=true);
+ std::unique_ptr<RPPhotoStudio::Controller> mStudio;
+ bool mPhoneRequested=false,mEncoding=false;
+ U64 mCaptureGeneration=0;
+ std::shared_ptr<std::atomic<bool>> mEncodeCancel;
+ std::string mStatusText;
+ LLRect mWorkspaceBounds;
+ void applyLens();void syncAspect();void isolate();void refreshSubjects();bool addSubject(LLViewerObject* object,bool exclude,bool update=true);void startFraming(const std::string& page);void restoreSession(bool disconnecting=false);void collapse();
  void beginWorkspace();void restoreWorkspace();void layoutWorkspace();void setCleanView(bool clean);
  void selectPage(const std::string& name,bool open=true);void showHelper(const std::string& name,const LLSD& key=LLSD());
  void rememberView(LLView* view,bool initial);void hideWorkspaceViews(bool initial);
@@ -68,9 +97,12 @@ private:
  LLSettingsDay::Seconds mBeforeDayLength{},mBeforeDayOffset{};
  LLPointer<LLImageRaw> mPhoto;
  LLPointer<LLViewerTexture> mPreview;
+ LLRectf mPreviewUV{0.f,1.f,1.f,0.f};
+ F64 mPreviewAspect=1.;
  std::vector<LLAnimPauseRequest> mPausedAvatars;
  struct ViewState {LLHandle<LLView> view;bool visible=false,floater=false,minimized=false;LLRect rect;};
  std::vector<ViewState> mBeforeViews;std::vector<LLHandle<LLView>> mHelpers;
+ std::vector<LLView*> mWorkspaceScratch;
  LLHandle<LLView> mBeforeFocus,mPoseOverlay;
  LLHandle<LLView> mBeforeParent,mStatusContainer;bool mBeforeStatusMouse=true;
  LLToolset* mBeforeToolset=nullptr;LLTool* mBeforeTool=nullptr;LLTool* mWorkspaceTool=nullptr;

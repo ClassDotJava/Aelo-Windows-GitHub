@@ -35,6 +35,12 @@ bool AurexaLoginAnimation::draw(const LLRect& rect){
  const S32 width=rect.getWidth(),height=rect.getHeight();const bool motion=enabled();
  gl_rect_2d(rect,palette.surface);
  const auto style=AurexaThemePalette::key();
+ if(poster&&AeloNativePremium::backdrop(style,poster->getImage(),poster->getClipRegion(),
+     F32(poster->getWidth())/F32(llmax(1,poster->getHeight())),rect,1.f,motion))
+ {
+  if(motion)drawMotif(rect);
+  return true;
+ }
  if(style=="contact_sheet"){
   if(poster){
    const F32 aspect=F32(poster->getWidth())/llmax(1,poster->getHeight());
@@ -61,6 +67,8 @@ bool AurexaLoginAnimation::draw(const LLRect& rect){
 void AurexaLoginAnimation::drawMotif(const LLRect& rect){
  const auto& palette=AurexaThemePalette::current();
  const auto style=AurexaThemePalette::key();
+ if(AeloNativePremium::scene(style,rect,.72f,AeloNativePremium::artwork.motion?
+     F32(std::fmod(LLFrameTimer::getElapsedSeconds(),120.)):0.f))return;
  if(const auto scene=AeloPremiumScenes::style(style);scene!=AeloPremiumScenes::Style::None){
   AeloPremiumScenes::home(rect,scene,.88f,AeloPremiumScenes::motionTime()>0.f?elapsed:0.f);
   return;

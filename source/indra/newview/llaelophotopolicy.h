@@ -22,6 +22,20 @@ inline float unmatte(const float* black,const float* white,float* rgb) {
 }
 inline int pixels(int value){return std::clamp(value,256,4096)/4*4;}
 struct Dimensions {int width,height;};
+struct PreviewLayout {
+ int width=0,height=0,texture_width=0,texture_height=0;
+ double aspect=1.;
+};
+inline PreviewLayout previewLayout(int width,int height){
+ PreviewLayout r;if(width<1||height<1||width>4096||height>4096)return r;
+ r.aspect=double(width)/height;
+ const double ratio=std::min(1.,2048./std::max(width,height));
+ r.width=std::max(1,int(std::round(width*ratio)));r.height=std::max(1,int(std::round(height*ratio)));
+ r.texture_width=r.texture_height=1;
+ while(r.texture_width<r.width)r.texture_width*=2;
+ while(r.texture_height<r.height)r.texture_height*=2;
+ return r;
+}
 struct Workspace {
  Frame top,bottom,rail,dock,restore;
  bool compact=false,showRail=false,showDock=false;

@@ -62,6 +62,9 @@ bool Rig::loadStandard()
             joint.end = vec(end);
             joint.skinPivot = vec(pivot);
             joint.base = child->hasName("bone") && support == "base";
+            joint.volume = child->hasName("collision_volume");
+            joint.eulerDegrees = vec(rotation);
+            joint.supportBase = support != "extended";
             const int index = static_cast<int>(mJoints.size());
             mNames.emplace(joint.name, index);
             std::string aliases;
@@ -107,6 +110,81 @@ bool Rig::captureSelf(const Rig& standard, bool currentOffsets)
     return true;
 }
 
+bool Rig::captureLivePose()
+{
+    mLivePose.clear();
+    if (!gAgent.getRegion() || !isAgentAvatarValid() || !gAgentAvatarp->isBuilt()) return false;
+    mLivePose.reserve(mJoints.size());
+    for (const auto& joint : mJoints)
+    {
+        glm::quat rotation = joint.rotation;
+        if (auto* live = gAgentAvatarp->getJoint(joint.name))
+        {
+            // Local rotation relative to the parent joint; the pelvis is
+            // relative to the avatar, so which way you face doesn't matter.
+            const LLQuaternion& q = live->getRotation();
+            rotation = glm::quat(q.mQ[VW], q.mQ[VX], q.mQ[VY], q.mQ[VZ]);
+        }
+        mLivePose.push_back(rotation);
+    }
+    return true;
+}
+
+std::map<std::string, std::string, std::less<>> Rig::aliases() const
+{
+    std::map<std::string, std::string, std::less<>> names;
+    for (const auto& [alias, index] : mNames) names.emplace(alias, mJoints[std::size_t(index)].name);
+    return names;
+}
+
+Rig Rig::withJointPositions(const std::vector<std::pair<int, glm::vec3>>& positions) const
+{
+    Rig moved = *this;
+    for (const auto& [joint, position] : positions)
+        if (joint >= 0 && std::size_t(joint) < moved.mJoints.size()) moved.mJoints[std::size_t(joint)].position = position;
+    return moved;
+}
+
+std::vector<JointPose> restPose(const Rig& rig)
+{
+    std::vector<JointPose> pose;
+    rig.sample(Motion::TPose, Hand::Both, 0.f, pose); // the T-pose adds no rotation: the rest skeleton
+    return pose;
+}
+
+ImportedModel pinToBone(const ImportedModel& model, const Rig& rig, int bone,
+                        const glm::vec3& offset, const glm::vec3& turn, float size)
+{
+    ImportedModel pinned = model;
+    if (bone < 0 || bone >= int(rig.joints().size())) return pinned;
+    const auto rest = restPose(rig);
+    const glm::vec3 centre = (model.boundsMin + model.boundsMax) * .5f;
+    const glm::mat4 place = glm::translate(glm::mat4(1.f), rest[std::size_t(bone)].position + offset) *
+        glm::mat4_cast(glm::quat(glm::radians(turn))) * glm::scale(glm::mat4(1.f), glm::vec3(std::max(.01f, size))) *
+        glm::translate(glm::mat4(1.f), -centre);
+    const glm::mat3 normals = glm::transpose(glm::inverse(glm::mat3(place)));
+    SkinJoint joint;
+    joint.joint = bone;
+    joint.inverseBind = glm::inverse(rest[std::size_t(bone)].matrix);
+    joint.name = rig.joints()[std::size_t(bone)].name;
+    bool first = true;
+    for (auto& surface : pinned.surfaces)
+    {
+        surface.skin = {joint};
+        for (auto& vertex : surface.vertices)
+        {
+            vertex.position = glm::vec3(place * glm::vec4(vertex.position, 1.f));
+            vertex.normal = glm::normalize(normals * vertex.normal);
+            vertex.weights = {0.9999f, 0.f, 0.f, 0.f};
+            pinned.boundsMin = first ? vertex.position : glm::min(pinned.boundsMin, vertex.position);
+            pinned.boundsMax = first ? vertex.position : glm::max(pinned.boundsMax, vertex.position);
+            first = false;
+        }
+        surface.unweighted.clear();
+    }
+    return pinned;
+}
+
 int Rig::find(const std::string& name) const
 {
     const auto it = mNames.find(name);
@@ -120,6 +198,10 @@ float duration(Motion motion)
         case Motion::FingerWiggle: return 2.4f;
         case Motion::Run: return 0.82f;
         case Motion::JumpingJacks: return 1.4f;
+        case Motion::Idle: return 4.f;
+        case Motion::Wave: return 2.6f;
+        case Motion::Walk: return 1.1f;
+        case Motion::Fly: return 1.8f;
         default: return 1.f;
     }
 }
@@ -131,6 +213,17 @@ void Rig::sample(Motion motion, Hand hand, float phase, std::vector<JointPose>& 
     const float stride = std::sin(cycle);
     const float open = 0.5f - 0.5f * std::cos(cycle);
     const float lift = std::abs(std::sin(cycle));
+    // Wave: the right arm rises, waves twice, calmly, and comes back down. The
+    // waving only runs while the arm is up and starts and ends at the middle of
+    // a swing, so nothing snaps; the wrist follows the forearm a beat later.
+    const auto ease = [](float x) { x = llclamp(x, 0.f, 1.f); return x * x * (3.f - 2.f * x); };
+    const float raised = motion == Motion::Wave ? ease(phase / .26f) * ease((1.f - phase) / .26f) : 0.f;
+    const float waveTime = llclamp((phase - .2f) / .6f, 0.f, 1.f);
+    const float waving = motion == Motion::Wave ? std::sin(waveTime * F_TWO_PI * 2.f) * raised * raised : 0.f;
+    const float trailing = motion == Motion::Wave ? std::sin(waveTime * F_TWO_PI * 2.f - .7f) * raised * raised : 0.f;
+    // Idle: breathing twice a loop, a small weight shift and a look around.
+    const float breath = motion == Motion::Idle ? 0.5f - 0.5f * std::cos(cycle * 2.f) : 0.f;
+    const float sway = motion == Motion::Idle ? std::sin(cycle) : 0.f;
     const auto turn = [](float degrees, const glm::vec3& axis)
     {
         return glm::angleAxis(glm::radians(degrees), axis);
@@ -145,6 +238,24 @@ void Rig::sample(Motion motion, Hand hand, float phase, std::vector<JointPose>& 
         const float swing = side * stride;
         glm::vec3 position = joint.position;
         glm::quat rotation = joint.rotation;
+        if (motion == Motion::MyPose && hasLivePose())
+        {
+            rotation = mLivePose[i];
+            auto& held = pose[i];
+            if (joint.parent >= 0)
+            {
+                const auto& parent = pose[joint.parent];
+                held.position = parent.position + parent.rotation * (position * mJoints[joint.parent].scale);
+                held.rotation = parent.rotation * rotation;
+            }
+            else
+            {
+                held.position = position;
+                held.rotation = rotation;
+            }
+            held.matrix = glm::scale(glm::translate(glm::mat4(1.f), held.position) * glm::mat4_cast(held.rotation), joint.scale);
+            continue;
+        }
         if (name.starts_with("mShoulder"))
         {
             if (motion == Motion::FingerWiggle)
@@ -153,12 +264,87 @@ void Rig::sample(Motion motion, Hand hand, float phase, std::vector<JointPose>& 
                 rotation *= turn((-79.f + 158.f * open) * side, xAxis);
             else if (motion == Motion::APose)
                 rotation *= turn(-35.f * side, xAxis);
+            else if (motion == Motion::Wave && right)
+                // Out to the side and a little forward, about 40 degrees below level,
+                // with a small lift on each swing.
+                rotation *= turn(15.f * raised, zAxis) * turn(-72.f * side - (34.f + 3.f * std::fabs(waving)) * raised, xAxis);
             else if (motion != Motion::TPose)
             {
                 if (motion == Motion::Run)
                     rotation *= turn(-35.f * swing, yAxis);
+                if (motion == Motion::Fly)
+                    // Arms low beside the body and swept a little back, as if gliding.
+                    rotation *= turn(18.f + 2.f * std::sin(cycle + side), yAxis) * turn(-10.f * side, zAxis);
+                if (motion == Motion::Walk)
+                    // Arms swing opposite the legs, a little further forward than back.
+                    rotation *= turn(-26.f * swing - 4.f, yAxis) * turn(3.f * side * (1.f - std::fabs(swing)), zAxis);
                 rotation *= turn(-72.f * side, xAxis);
             }
+        }
+        if (motion == Motion::Idle || motion == Motion::Wave)
+        {
+            // Arms hang relaxed, not dead straight.
+            if (name.starts_with("mElbow") && !(motion == Motion::Wave && right))
+                rotation *= turn((-8.f - 2.f * breath) * side, zAxis);
+            if (name == "mPelvis") position.y += 0.012f * sway;
+            if (name == "mTorso") rotation *= turn(-1.5f * sway, xAxis);
+            if (name == "mChest") rotation *= turn(-1.6f * breath, yAxis);
+            if (name == "mHead")
+                rotation *= turn(7.f * sway, zAxis) * turn(2.5f * std::sin(cycle * 2.f) * (motion == Motion::Idle ? 1.f : 0.f), yAxis) *
+                            turn(5.f * raised, xAxis) * turn(-1.5f * waving, zAxis);
+            if (motion == Motion::Wave && name == "mTorso") rotation *= turn(-2.5f * raised, xAxis); // leans into the wave a touch
+            if (motion == Motion::Wave && right)
+            {
+                // Forearm up, swinging side to side in front of the shoulder.
+                if (name == "mElbowRight") rotation *= turn(-8.f * side * (1.f - raised), zAxis) * turn(-112.f * raised + 24.f * waving, xAxis);
+                if (name == "mWristRight") rotation *= turn(14.f * trailing, xAxis) * turn(-6.f * raised, zAxis);
+            }
+        }
+        if (motion == Motion::Walk)
+        {
+            // A relaxed gait. Each leg's swing lags its hip a little, so the knee
+            // folds as the foot leaves the ground and straightens to land; the
+            // pelvis rises twice a cycle, shifts over the standing leg and turns
+            // with the stride; chest and head turn back so the gaze stays level.
+            const float lagged = side * std::sin(cycle - .6f);            // this leg's swing, a little later
+            const float reach = std::max(0.f, -lagged);                  // folding through the swing
+            const float plant = std::max(0.f, side * std::sin(cycle + .9f)); // pushing off behind
+            if (name == "mPelvis")
+            {
+                position.z += .016f * std::cos(2.f * cycle) - .012f;
+                position.y += .018f * std::sin(cycle);
+                rotation *= turn(6.f * stride, zAxis) * turn(-3.f * std::sin(cycle), xAxis);
+            }
+            if (name == "mTorso") rotation *= turn(3.f, yAxis) * turn(-4.f * stride, zAxis) * turn(2.f * std::sin(cycle), xAxis);
+            if (name == "mChest") rotation *= turn(-4.f * stride, zAxis) * turn(-1.2f * std::cos(2.f * cycle), yAxis);
+            if (name == "mNeck") rotation *= turn(2.f * stride, zAxis);
+            if (name == "mHead") rotation *= turn(2.f * stride, zAxis) * turn(1.5f * std::cos(2.f * cycle), yAxis);
+            if (name.starts_with("mElbow")) rotation *= turn((-16.f - 14.f * std::max(0.f, -swing)) * side, zAxis);
+            if (name.starts_with("mWrist")) rotation *= turn(-6.f * side, zAxis);
+            if (name.starts_with("mHip")) rotation *= turn(-26.f * swing, yAxis) * turn(2.f * side, xAxis);
+            if (name.starts_with("mKnee")) rotation *= turn(6.f + 52.f * reach * reach + 10.f * plant, yAxis);
+            if (name.starts_with("mAnkle")) rotation *= turn(-6.f - 14.f * reach + 12.f * plant, yAxis);
+        }
+        if (motion == Motion::Fly)
+        {
+            // A calm, upright glide: leaning forward a little, rising and settling
+            // on a slow swell and banking gently side to side. Legs stay together
+            // with one knee softly bent and the toes pointed; nothing paddles.
+            const float glide = std::sin(cycle), bank = std::sin(cycle + .6f);
+            if (name == "mPelvis")
+            {
+                position.z += .02f * glide;
+                rotation *= turn(16.f + 1.5f * std::cos(cycle), yAxis) * turn(3.f * bank, xAxis);
+            }
+            if (name == "mTorso") rotation *= turn(-3.f, yAxis) * turn(-1.f * bank, xAxis);
+            if (name == "mChest") rotation *= turn(-2.f + .8f * glide, yAxis);
+            if (name == "mNeck") rotation *= turn(-4.f, yAxis);
+            if (name == "mHead") rotation *= turn(-3.f, yAxis) * turn(-1.5f * bank, xAxis); // eyes on the horizon
+            if (name.starts_with("mElbow")) rotation *= turn((-14.f - 2.f * glide) * side, zAxis);
+            if (name.starts_with("mWrist")) rotation *= turn(-10.f * side, zAxis);
+            if (name.starts_with("mHip")) rotation *= turn((right ? 10.f : 4.f) + 1.5f * glide, yAxis) * turn(1.5f * side, xAxis);
+            if (name.starts_with("mKnee")) rotation *= turn((right ? 22.f : 6.f) + 2.f * glide, yAxis);
+            if (name.starts_with("mAnkle")) rotation *= turn(30.f, yAxis);
         }
         if (motion == Motion::Run)
         {
@@ -212,7 +398,7 @@ void Rig::sample(Motion motion, Hand hand, float phase, std::vector<JointPose>& 
     }
 }
 
-ImportedModel standardBody(const Rig& standard)
+ImportedModel standardBody(const Rig& standard, bool selfShape)
 {
     ImportedModel body;
     const auto& bones = standard.joints();
@@ -224,9 +410,23 @@ ImportedModel standardBody(const Rig& standard)
         if (bone.base) pivots[i] += bone.skinPivot;
     }
     constexpr std::array<const char*, 3> meshes{"avatar_head.llm", "avatar_upper_body.llm", "avatar_lower_body.llm"};
-    for (const char* filename : meshes)
+    constexpr std::array meshIDs{LLAvatarAppearanceDefines::MESH_ID_HEAD, LLAvatarAppearanceDefines::MESH_ID_UPPER_BODY,
+                                 LLAvatarAppearanceDefines::MESH_ID_LOWER_BODY};
+    constexpr std::array skinLayers{LLAvatarAppearanceDefines::TEX_HEAD_BODYPAINT, LLAvatarAppearanceDefines::TEX_UPPER_BODYPAINT,
+                                    LLAvatarAppearanceDefines::TEX_LOWER_BODYPAINT};
+    for (std::size_t meshIndex = 0; meshIndex < meshes.size(); ++meshIndex)
     {
-        std::unique_ptr<LLPolyMesh> mesh(LLPolyMesh::getMesh(filename));
+        std::unique_ptr<LLPolyMesh> reference;
+        LLPolyMesh* mesh = nullptr;
+        if (selfShape && isAgentAvatarValid())
+        {
+            mesh = gAgentAvatarp->getSelfPreviewMesh(meshIDs[meshIndex]);
+        }
+        else
+        {
+            reference.reset(LLPolyMesh::getMesh(meshes[meshIndex]));
+            mesh = reference.get();
+        }
         if (!mesh || !mesh->hasWeights()) return {};
         std::vector<bool> used(bones.size(), false);
         for (U32 i = 0; i < mesh->getNumJointNames(); ++i)
@@ -236,6 +436,7 @@ ImportedModel standardBody(const Rig& standard)
             used[index] = true;
         }
         Surface surface;
+        if (selfShape) surface.skinLayer = skinLayers[meshIndex];
         // Classic avatar weights index a depth-first palette containing each skin joint
         // and its closest base ancestor if that ancestor is not already last.
         auto append = [&](int index)
@@ -265,8 +466,10 @@ ImportedModel standardBody(const Rig& standard)
             const auto bone = std::floor(packed);
             const auto fraction = packed - bone;
             if (fraction > 0.f && bone + 1.f >= static_cast<float>(surface.skin.size())) return {};
+            const auto& uv = mesh->getTexCoords()[i];
             surface.vertices[i] = {{p[0], p[1], p[2]}, {n[0], n[1], n[2]},
-                                   {bone + std::min(0.9999f, 1.f - fraction), bone + 1.f + fraction, 0.f, 0.f}};
+                                   {bone + std::min(0.9999f, 1.f - fraction), fraction > 0.f ? bone + 1.f + fraction : 0.f, 0.f, 0.f},
+                                   {uv.mV[0], uv.mV[1]}};
         }
         for (S32 face = 0; face < mesh->getNumFaces(); ++face)
         {

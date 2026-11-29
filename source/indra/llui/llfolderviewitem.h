@@ -176,6 +176,10 @@ protected:
 public:
     static void initClass();
     static void cleanupClass();
+    // Draw this folder view's rows as the Aelo redesign's inventory list:
+    // taller rounded rows, a Worn tag, and Type and Items columns.
+    static void setAeloColumns(const LLFolderView* root, bool on);
+    static bool aeloColumns(const LLFolderView* root);
 
     bool postBuild();
 
@@ -329,6 +333,7 @@ public:
 private:
     static std::map<U8, LLFontGL*> sFonts; // map of styles to fonts
     static S32 sTopPad;
+    void drawAeloRow(bool show_context, bool filled);
     static LLUIImagePtr sFolderArrowImg;
     static LLUIImagePtr sSelectionImg;
     static LLUIImagePtr sFavoriteImg;

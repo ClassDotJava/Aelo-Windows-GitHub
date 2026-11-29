@@ -3,6 +3,10 @@
 #include "llaurexarpobjects.h"
 #include "llaurexarpobjectpicker.h"
 #include "llaurexarp.h"
+#include "llfloateraurexarp.h"
+#include "llfloaterreg.h"
+#include "llaeloflycam.h"
+#include "lltoolmgr.h"
 #include "llaurexathemepalette.h"
 #include "llviewerparcelmgr.h"
 #include "llviewercamera.h"
@@ -23,10 +27,122 @@
 #include "llsdutil_math.h"
 #include "message.h"
 #include <set>
+#include <string_view>
+#include <deque>
+#include <array>
+#include <algorithm>
+#include "lluicolortable.h"
+#include "llaurexaprofiledraw.h"
+#include "llaelophotostudio.h"
+#include "llaelorplabels.h"
+#include "llbbox.h"
+#include "llrender.h"
+#include "llaelorpbuild.h"
+#include "llaurexatools.h"
 namespace {
 std::string activeID,activeLabel;double elapsed=0,amount=0,nextFallback=0;LLUUID region;
 std::map<LLUUID,std::string> names;std::set<LLUUID> requested;std::vector<LLUUID> queue;
 std::map<LLUUID,LLUUID> owners;
+// Share my home: descriptions as last seen, objects to untag, and timers.
+std::map<LLUUID,std::string> descriptions;std::set<LLUUID> untag;double nextShare=0.,nextGuestScan=0.;
+constexpr std::string_view homeTagStart="[aelo:";
+std::string stripHomeTag(std::string description)
+{
+    const auto start=description.find(homeTagStart);
+    if(start==std::string::npos)return description;
+    const auto end=description.find(']',start);
+    description.erase(start,end==std::string::npos?std::string::npos:end-start+1);
+    LLStringUtil::trim(description);
+    return description;
+}
+std::string homeTag(const LLSD& entry)
+{
+    std::string tag=std::string(homeTagStart)+entry["type"].asString();
+    if(!entry["kind"].asString().empty())tag+="|"+entry["kind"].asString();
+    return tag+"]";
+}
+void sendDescription(LLViewerObject* object,const std::string& description)
+{
+    if(!object||!object->getRegion()||!gMessageSystem)return;
+    LLMessageSystem* msg=gMessageSystem;
+    msg->newMessageFast(_PREHASH_ObjectDescription);
+    msg->nextBlockFast(_PREHASH_AgentData);
+    msg->addUUIDFast(_PREHASH_AgentID,gAgent.getID());
+    msg->addUUIDFast(_PREHASH_SessionID,gAgent.getSessionID());
+    msg->nextBlockFast(_PREHASH_ObjectData);
+    msg->addU32Fast(_PREHASH_LocalID,object->getLocalID());
+    msg->addStringFast(_PREHASH_Description,description);
+    msg->sendReliable(object->getRegion()->getHost());
+}
+// Guests' labels are never kept: they go when you leave the region.
+void removeGuestLabels()
+{
+    auto& entries=AurexaRP::data()["objects"];
+    for(S32 i=S32(entries.size())-1;i>=0;--i)if(entries[i]["guest"].asBoolean())entries.erase(i);
+}
+// A label the owner shared, read from a [aelo:Type|kind] tag.
+void readGuestLabel(const LLUUID& id,const std::string& name,const LLUUID& owner,const std::string& description)
+{
+    if(!AurexaRP::active()||owner.isNull()||owner==gAgent.getID()||!gAgent.getRegion())return;
+    const auto start=description.find(homeTagStart);
+    if(start==std::string::npos)return;
+    const auto end=description.find(']',start);
+    if(end==std::string::npos)return;
+    std::string body=description.substr(start+homeTagStart.size(),end-start-homeTagStart.size());
+    std::string type=body,kind;
+    if(const auto bar=body.find('|');bar!=std::string::npos){type=body.substr(0,bar);kind=body.substr(bar+1);}
+    if(type.empty()||type.size()>40||kind.size()>40||!AurexaRP::config()["objects"].has(type))return;
+    auto* object=gObjectList.findObject(id);
+    if(!object||object->isDead()||object->getRootEdit()!=object||object->getRegion()!=gAgent.getRegion())return;
+    auto& entries=AurexaRP::data()["objects"];
+    int guests=0;
+    for(const auto& entry:llsd::inArray(entries))
+    {
+        if(entry["object"].asUUID()==id)return; // already labelled, by you or the owner
+        if(entry["guest"].asBoolean())++guests;
+    }
+    if(guests>=32)return;
+    LLSD entry;
+    entry["id"]=LLUUID::generateNewID();entry["object"]=id;entry["region"]=gAgent.getRegion()->getRegionID();
+    entry["position"]=ll_sd_from_vector3d(object->getPositionGlobal());entry["original_name"]=name.substr(0,255);
+    entry["name"]=type;entry["type"]=type;if(!kind.empty())entry["kind"]=kind;
+    entry["radius"]=AurexaRP::config()["interaction_radius"];entry["duration"]=AurexaRP::config()["interaction_seconds"];
+    entry["mode"]="either";entry["effects"]=AurexaRP::config()["objects"][type];
+    entry["guest"]=true;entry["shared_by"]=owner;
+    entries.append(entry);
+}
+LLUUID manualAction;
+// Actions chosen while another one is running: they start in order, each as
+// soon as the resident is within reach of its object.
+struct Job { LLUUID assignment; int action = -1; };
+std::vector<Job> pending;
+// Which of the running object's actions this is; -1 uses the entry's own effects.
+int manualIndex = -1;
+double activeDuration = 0., activeSpeed = 1.;
+// Label mode, and a tag picked from the home list that glows for a moment.
+bool labelMode = false;
+LLUUID focusObject;
+double focusUntil = 0.;
+LLSD cachedSuggestions = LLSD::emptyArray();
+double suggestionsAt = 0.;
+// What the resident gained lately, newest first, for the Roleplay dashboard.
+std::deque<std::string> recentGains;
+// Things you sat on that already said what they do, so the note shows once per sit.
+std::set<LLUUID> sittingStarted;
+// The needs the running action is raising, for the HUD's rising arrows.
+std::array<double, AeloRPLabels::NeedCount> risingNeeds{};
+const AeloRPLabels::Kind& kindOf(const LLSD& entry)
+{
+    return AeloRPLabels::kindOf(entry["kind"].asString(), entry["type"].asString());
+}
+// An action that runs on the HUD: not the entry's own effects and not a window.
+const AeloRPLabels::Action* timedAction(const LLSD& entry, int index)
+{
+    const auto& kind = kindOf(entry);
+    if (index < 0 || size_t(index) >= kind.actionCount) return nullptr;
+    const auto& action = kind.actions[size_t(index)];
+    return action.seconds > 0 ? &action : nullptr;
+}
 std::string objectName(LLViewerObject* object){
  if(auto* node=LLSelectMgr::instance().getSelection()->findNode(object);node&&!node->mName.empty())return node->mName;
  auto it=names.find(object->getID());return it==names.end()?std::string():it->second;
@@ -58,8 +174,10 @@ LLUUID owner(LLViewerObject* object)
     const auto found=owners.find(object->getID());
     return found==owners.end()?LLUUID::null:found->second;
 }
-void properties(const LLUUID& object,const std::string& name,const LLUUID& owner){
+void properties(const LLUUID& object,const std::string& name,const LLUUID& owner,const std::string& description){
  if(!requested.count(object))return;
+ if(descriptions.size()<512||descriptions.count(object))descriptions[object]=description;
+ readGuestLabel(object,name,owner,description);
  if(names.size()<512||names.count(object))names[object]=name.substr(0,255);
  if(owners.size()<512||owners.count(object))owners[object]=owner;
  auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["object"].asUUID()==object)entries[i]["original_name"]=name.substr(0,255);
@@ -73,14 +191,14 @@ LLSD nearby(){
  std::sort(found.begin(),found.end(),[](const auto& a,const auto& b){return a.first<b.first;});
  for(size_t i=0;i<std::min(size_t(128),found.size());++i){auto* o=found[i].second;ask(o);LLSD row;row["id"]=o->getID();row["name"]=objectName(o);row["distance"]=found[i].first;out.append(row);}return out;
 }
-bool assign(LLViewerObject* object,const std::string& type,const std::string& label,const LLSD& effects){
+bool assign(LLViewerObject* object,const std::string& type,const std::string& label,const LLSD& effects,bool chooseAction,const std::string& kind){
  if(!AurexaRP::active()||!object||object->isDead()||object->isAvatar()||object->isAttachment()||object->getRegion()!=gAgent.getRegion()||!AurexaRP::config()["objects"].has(type))return false;
  object=object->getRootEdit();if(!object)return false;auto& entries=AurexaRP::data()["objects"];if(entries.size()>=64){AurexaRP::setStatus("Remove an assignment before adding more (64 maximum).");return false;}
  for(S32 i=0;i<entries.size();++i)if(entries[i]["object"].asUUID()==object->getID()&&entries[i]["type"].asString()==type){AurexaRP::setStatus("That object already has this role.");return false;}
  ask(object);LLSD entry;entry["id"]=LLUUID::generateNewID();entry["object"]=object->getID();entry["region"]=gAgent.getRegion()->getRegionID();entry["position"]=ll_sd_from_vector3d(object->getPositionGlobal());entry["original_name"]=objectName(object);entry["name"]=label.empty()?type:label.substr(0,80);entry["type"]=type;
- entry["radius"]=AurexaRP::config()["interaction_radius"];entry["duration"]=AurexaRP::config()["interaction_seconds"];entry["mode"]="either";entry["effects"]=effects.isArray()&&effects.size()==4?effects:AurexaRP::config()["objects"][type];entries.append(entry);AurexaRP::save();AurexaRP::setStatus(type+" assigned. Move near it to interact.");return true;
+ entry["radius"]=AurexaRP::config()["interaction_radius"];entry["duration"]=AurexaRP::config()["interaction_seconds"];entry["mode"]=chooseAction?"manual":"either";entry["effects"]=effects.isArray()&&effects.size()==4?effects:AurexaRP::config()["objects"][type];if(!kind.empty())entry["kind"]=kind;entries.append(entry);AurexaRP::save();AurexaRP::setStatus(chooseAction ? type+" assigned. Click it or use Ctrl+click with scripted objects." : type+" assigned. Move near it to interact.");return true;
 }
-void remove(const std::string& id){auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["id"].asString()==id){entries.erase(i);break;}AurexaRP::save();}
+void remove(const std::string& id){auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["id"].asString()==id){if(!entries[i]["guest"].asBoolean())untag.insert(entries[i]["object"].asUUID());entries.erase(i);break;}AurexaRP::save();}
 void rename(const std::string& id,const std::string& name){auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["id"].asString()==id)entries[i]["name"]=name.substr(0,80);AurexaRP::save();}
 void beginPick(const std::string& type)
 {
@@ -90,34 +208,592 @@ void beginPick(const std::string& type)
         if (hit) assign(gObjectList.findObject(hit->object), type, type);
     });
 }
-void reset(){cancelPick();region.setNull();names.clear();owners.clear();requested.clear();queue.clear();nextFallback=0;}
-void cancelPick(){AurexaRPObjectPicker::cancel();activeID.clear();activeLabel.clear();elapsed=amount=0;}
+void reset(){cancelPick();pending.clear();manualIndex=-1;labelMode=false;focusObject.setNull();cachedSuggestions=LLSD::emptyArray();region.setNull();names.clear();owners.clear();requested.clear();queue.clear();nextFallback=0;}
+void cancelPick(){AurexaRPObjectPicker::cancel();manualAction.setNull();manualIndex=-1;activeID.clear();activeLabel.clear();elapsed=amount=0;}
+bool worldActions(S32 x, S32 y, MASK mask)
+{
+    // A click in the world closes an open action menu.
+    if (auto* menu = LLFloaterReg::findInstance("aelo_rp_home_actions"); menu && menu->getVisible()) menu->closeFloater();
+    if (!gSavedSettings.getBOOL("AeloRoleplayHomeTool") || !AurexaRP::active() || AurexaRP::paused() ||
+        (mask != MASK_NONE && mask != MASK_CONTROL) || AeloFlycam::active() || gAgentCamera.cameraMouselook() ||
+        LLToolMgr::instance().inEdit() || AurexaRP::savedData()["objects"].size() == 0) return false;
+    const auto picked = AurexaRPObjectPicker::raycastWorld(x, y, mask).getObject();
+    auto* root = picked && !picked->isAvatar() && !picked->isAttachment() ? picked->getRootEdit() : nullptr;
+    if (!root || root->getRegion() != gAgent.getRegion()) return false;
+    const bool scripted = picked->flagHandleTouch() || picked->getClickAction() || root->flagHandleTouch() || root->getClickAction();
+    if (mask == MASK_NONE && scripted) return false;
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"]))
+    {
+        if (entry["region"].asUUID() != region || entry["object"].asUUID() != root->getID()) continue;
+        // Like a life-sim: click from across the room and the action waits in
+        // the queue until you are close enough to start it.
+        const auto distance = (root->getPositionGlobal() - gAgent.getPositionGlobal()).length();
+        if (!sittingOn(root) && !AurexaRPStats::withinRange(distance, 24., true))
+            return false;
+        if (auto* popup = dynamic_cast<LLFloaterAeloHomeActions*>(LLFloaterReg::showInstance("aelo_rp_home_actions")))
+        {
+            popup->showFor(entry, x, y);
+            return true;
+        }
+        break;
+    }
+    return false;
+}
+
+bool activate(const LLUUID& assignment, int action)
+{
+    if (!AurexaRP::active() || AurexaRP::paused() || assignment.isNull()) return false;
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"]))
+    {
+        if (entry["id"].asUUID() != assignment || entry["region"].asUUID() != region) continue;
+        auto* object = gObjectList.findObject(entry["object"].asUUID());
+        if (!object || object->isDead() || object->getRegion() != gAgent.getRegion()) return false;
+        const auto distance = (object->getPositionGlobal() - gAgent.getPositionGlobal()).length();
+        if (!sittingOn(object) && !AurexaRPStats::withinRange(distance, std::clamp(entry["radius"].asReal(), .5, 20.), true)) return false;
+        manualAction = assignment;
+        manualIndex = action;
+        activeID.clear();
+        elapsed = amount = 0.;
+        return true;
+    }
+    return false;
+}
+std::string assignmentName(const LLUUID& assignment)
+{
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"]))
+        if (entry["id"].asUUID() == assignment) return entry["name"].asString();
+    return {};
+}
+
+namespace
+{
+std::string jobLabel(const Job& job)
+{
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"]))
+        if (entry["id"].asUUID() == job.assignment)
+        {
+            const auto& kind = kindOf(entry);
+            if (job.action >= 0 && size_t(job.action) < kind.actionCount && kind.key != std::string("other"))
+                return kind.actions[size_t(job.action)].verb;
+            return entry["name"].asString();
+        }
+    return {};
+}
+}
+
+bool enqueue(const LLUUID& assignment, int action)
+{
+    if (!AurexaRP::active() || AurexaRP::paused() || assignment.isNull()) return false;
+    if (manualAction.isNull() && pending.empty() && activate(assignment, action)) return true;
+    const auto same = [&](const Job& job) { return job.assignment == assignment && job.action == action; };
+    if ((assignment == manualAction && action == manualIndex) || std::any_of(pending.begin(), pending.end(), same)) return true;
+    if (assignmentName(assignment).empty()) return false;
+    if (pending.size() >= 3)
+    {
+        AurexaRP::setStatus("Your queue is full. Finish or stop an action first.");
+        return false;
+    }
+    pending.push_back({assignment, action});
+    AurexaRP::setStatus("Queued: " + jobLabel(pending.back()) + ".");
+    return true;
+}
+
+LLSD queued()
+{
+    LLSD out = LLSD::emptyArray();
+    for (const auto& job : pending) out.append(jobLabel(job));
+    return out;
+}
+
+void dequeue(size_t index)
+{
+    if (index < pending.size()) pending.erase(pending.begin() + std::ptrdiff_t(index));
+}
+
+bool busy() { return manualAction.notNull() || !pending.empty(); }
+
+void cancelCurrent()
+{
+    // The next queued action starts on the next update.
+    manualAction.setNull();
+    manualIndex = -1;
+    activeID.clear();
+    activeLabel.clear();
+    elapsed = amount = 0.;
+}
+
+double remaining()
+{
+    if (manualAction.isNull()) return 0.;
+    return std::max(0., (activeDuration - elapsed) / std::max(.01, activeSpeed));
+}
+
+void stopActions()
+{
+    const bool had = busy();
+    pending.clear();
+    cancelCurrent();
+    if (had) AurexaRP::setStatus("Stopped.");
+}
+
+void logGain(const std::string& text)
+{
+    if (text.empty()) return;
+    recentGains.push_front(text);
+    while (recentGains.size() > 6) recentGains.pop_back();
+}
+
+LLSD recent()
+{
+    LLSD out = LLSD::emptyArray();
+    for (const auto& line : recentGains) out.append(line);
+    return out;
+}
+
+std::array<double, 6> rising()
+{
+    std::array<double, 6> out{};
+    if (manualAction.notNull())
+        for (size_t i = 0; i < out.size(); ++i) out[i] = risingNeeds[i];
+    return out;
+}
+
+// The nearest labelled action that helps a need, for the dashboard's
+// "Have a snack" buttons. Empty when nothing labelled here helps it.
+LLSD helperFor(int need)
+{
+    LLSD best;
+    if (!gAgent.getRegion() || need < 0 || need >= AeloRPLabels::NeedCount) return best;
+    double bestDistance = 1.e9;
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"]))
+    {
+        if (entry["region"].asUUID() != gAgent.getRegion()->getRegionID()) continue;
+        const auto& kind = kindOf(entry);
+        for (size_t i = 0; i < kind.actionCount; ++i)
+        {
+            const auto& action = kind.actions[i];
+            if (action.seconds <= 0 || action.restores[size_t(need)] < 5.) continue;
+            const double distance = (ll_vector3d_from_sd(entry["position"]) - gAgent.getPositionGlobal()).length();
+            // Prefer what is close; among near equals, what gives most.
+            const double score = distance - action.restores[size_t(need)] * .05;
+            if (score >= bestDistance) continue;
+            bestDistance = score;
+            best = LLSD::emptyMap();
+            best["assignment"] = entry["id"];
+            best["action"] = S32(i);
+            best["label"] = std::string(action.verb) + " \xC2\xB7 " + entry["name"].asString();
+        }
+    }
+    return best;
+}
+
+void setLabelMode(bool on)
+{
+    labelMode = on;
+    suggestionsAt = 0.;
+}
+
+bool labelModeActive() { return labelMode; }
+
+void focus(const LLUUID& object)
+{
+    focusObject = object;
+    focusUntil = LLFrameTimer::getElapsedSeconds() + 4.;
+}
+
+bool sharingHome() { return AurexaRP::savedData()["options"]["share_home"].asBoolean(); }
+void setSharingHome(bool on)
+{
+    AurexaRP::data()["options"]["share_home"] = on;
+    AurexaRP::save();
+    nextShare = 0.;
+    AurexaRP::setStatus(on ? "Sharing your home: guests using Aelo can use your labelled things." :
+        "Your home is no longer shared. Labels are being removed from your objects.");
+}
+int guestLabels()
+{
+    int count = 0;
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"])) if (entry["guest"].asBoolean()) ++count;
+    return count;
+}
+
+LLSD home()
+{
+    LLSD out = LLSD::emptyArray();
+    if (!gAgent.getRegion()) return out;
+    std::vector<std::pair<double, LLSD>> rows;
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"]))
+    {
+        if (entry["guest"].asBoolean() || entry["region"].asUUID() != gAgent.getRegion()->getRegionID()) continue;
+        const auto& kind = kindOf(entry);
+        LLSD row;
+        row["id"] = entry["id"];
+        row["object"] = entry["object"];
+        row["name"] = entry["name"];
+        row["kind"] = kind.key;
+        row["detail"] = std::string(kind.title) + " \xC2\xB7 " + kind.helps;
+        const double distance = (ll_vector3d_from_sd(entry["position"]) - gAgent.getPositionGlobal()).length();
+        row["distance"] = distance;
+        rows.emplace_back(distance, row);
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (const auto& row : rows) out.append(row.second);
+    return out;
+}
+
+LLSD suggestions()
+{
+    const double now = LLFrameTimer::getElapsedSeconds();
+    if (now < suggestionsAt) return cachedSuggestions;
+    suggestionsAt = now + 1.;
+    cachedSuggestions = LLSD::emptyArray();
+    if (!AurexaRP::active() || !gAgent.getRegion()) return cachedSuggestions;
+    std::set<LLUUID> labelled;
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"])) labelled.insert(entry["object"].asUUID());
+    // Nearby things whose name says what they are and that are not labelled yet.
+    for (const auto& row : llsd::inArray(nearby()))
+    {
+        if (cachedSuggestions.size() >= 6 || row["distance"].asReal() > 12.) break;
+        const auto id = row["id"].asUUID();
+        if (labelled.count(id)) continue;
+        const auto& kind = AeloRPLabels::guess(row["name"].asString());
+        if (&kind == &AeloRPLabels::kinds[AeloRPLabels::otherKind]) continue;
+        auto* object = gObjectList.findObject(id);
+        if (!object) continue;
+        const auto size = object->getScale();
+        if (std::max({size.mV[VX], size.mV[VY], size.mV[VZ]}) > 8.f) continue; // floors, walls, whole houses
+        LLSD out = row;
+        out["kind"] = kind.key;
+        out["title"] = kind.title;
+        cachedSuggestions.append(out);
+    }
+    return cachedSuggestions;
+}
+
+std::string room()
+{
+    if (!gAgent.getRegion()) return {};
+    double best = 8.;
+    std::string found;
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"]))
+    {
+        if (entry["region"].asUUID() != gAgent.getRegion()->getRegionID()) continue;
+        const double distance = (ll_vector3d_from_sd(entry["position"]) - gAgent.getPositionGlobal()).length();
+        const auto* name = kindOf(entry).room;
+        if (distance < best && name && *name) { best = distance; found = name; }
+    }
+    return found;
+}
+
+bool homeHere()
+{
+    if (!gAgent.getRegion()) return false;
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"]))
+        if (entry["region"].asUUID() == gAgent.getRegion()->getRegionID()) return true;
+    return false;
+}
+
+bool relabel(const std::string& id, const std::string& kindKey, const std::string& name)
+{
+    const auto& kind = AeloRPLabels::byKey(kindKey);
+    if (!AurexaRP::active() || !AurexaRP::config()["objects"].has(kind.role)) return false;
+    auto& entries = AurexaRP::data()["objects"];
+    for (S32 i = 0; i < entries.size(); ++i)
+    {
+        if (entries[i]["id"].asString() != id) continue;
+        entries[i]["kind"] = kind.key;
+        if (entries[i]["type"].asString() != kind.role)
+        {
+            entries[i]["type"] = kind.role;
+            entries[i]["effects"] = AurexaRP::config()["objects"][kind.role];
+        }
+        entries[i]["name"] = (name.empty() ? std::string(kind.title) : name).substr(0, 80);
+        AurexaRP::save();
+        return true;
+    }
+    return false;
+}
+
+// Name tags over labelled objects, so a home reads at a glance. In label mode
+// unlabelled things that look like something get a dashed "What is this?".
+namespace
+{
+bool screenPoint(const LLVector3& agent, S32& x, S32& y)
+{
+    LLCoordGL point;
+    if (!LLViewerCamera::getInstance()->projectPosAgentToScreen(agent, point, false)) return false;
+    const auto scale = gViewerWindow->getDisplayScale();
+    x = ll_round(F32(point.mX) / llmax(.01f, scale.mV[VX]));
+    y = ll_round(F32(point.mY) / llmax(.01f, scale.mV[VY]));
+    return true;
+}
+
+// The object's outline on screen, from the corners of its bounding box.
+bool screenBounds(LLViewerObject* object, LLRect& out)
+{
+    const LLBBox box = object->getBoundingBoxAgent();
+    const auto lo = box.getMinLocal(), hi = box.getMaxLocal();
+    bool any = false;
+    for (int corner = 0; corner < 8; ++corner)
+    {
+        const LLVector3 local(corner & 1 ? hi.mV[VX] : lo.mV[VX], corner & 2 ? hi.mV[VY] : lo.mV[VY],
+            corner & 4 ? hi.mV[VZ] : lo.mV[VZ]);
+        S32 x, y;
+        if (!screenPoint(box.localToAgent(local), x, y)) return false;
+        if (!any) out.set(x, y, x, y);
+        else
+        {
+            out.mLeft = llmin(out.mLeft, x); out.mRight = llmax(out.mRight, x);
+            out.mBottom = llmin(out.mBottom, y); out.mTop = llmax(out.mTop, y);
+        }
+        any = true;
+    }
+    return any && out.getWidth() < 4000 && out.getHeight() < 4000;
+}
+
+void outline(const LLRect& box, F32 thickness, const LLColor4& color)
+{
+    LLRect outer(box);
+    outer.stretch(6);
+    for (F32 t = 0.f; t < thickness; t += 1.f)
+    {
+        LLRect ring(outer);
+        ring.stretch(-S32(t));
+        gl_rect_2d(ring, color, false);
+    }
+}
+
+void dashed(const LLRect& pill, const LLColor4& color)
+{
+    for (S32 x = pill.mLeft + 10; x < pill.mRight - 10; x += 8)
+    {
+        gl_rect_2d(x, pill.mTop, llmin(x + 4, pill.mRight - 10), pill.mTop - 1, color);
+        gl_rect_2d(x, pill.mBottom + 1, llmin(x + 4, pill.mRight - 10), pill.mBottom, color);
+    }
+}
+}
+
+void drawTags()
+{
+    static LLCachedControl<bool> show(gSavedSettings, "AeloRoleplayObjectTags", true);
+    if ((!show() && !labelMode) || !AurexaRP::active() || !gAgent.getRegion() || !gViewerWindow ||
+        gAgentCamera.cameraMouselook() || AeloPhoto::cameraMode()) return;
+    const auto* font = LLFontGL::getFontSansSerifSmall();
+    const auto* bold = LLFontGL::getFontSansSerifSmallBold();
+    if (!font) return;
+    if (!bold) bold = font;
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    const auto regionID = gAgent.getRegion()->getRegionID();
+    auto& colors = LLUIColorTable::instance();
+    const LLColor4 surface = colors.getColor("AurexaOrbitSurface").get();
+    const LLColor4 ink = colors.getColor("AurexaText").get();
+    const LLColor4 accent = colors.getColor("AurexaOrbitAccent").get();
+    const LLColor4 green(.435f, .812f, .592f, 1.f);
+    const double now = LLFrameTimer::getElapsedSeconds();
+    const auto pill = [&](S32 x, S32 y, const std::string& text, F32 alpha, bool filled, const LLColor4& dot,
+        bool ask)
+    {
+        const S32 width = llmin(200, bold->getWidth(text) + (ask ? 22 : 34)), height = 24;
+        const LLRect box(x - width / 2, y + height, x + width / 2, y);
+        const LLColor4 rim = (filled ? accent : AurexaProfileDraw::mix(surface, ink, .22f)) % (.95f * alpha);
+        AurexaProfileDraw::rounded(box, 12.f, rim, rim);
+        LLRect face(box);
+        face.stretch(-1);
+        const LLColor4 fill = (filled ? accent : surface) % ((filled ? 1.f : .86f) * alpha);
+        AurexaProfileDraw::rounded(face, 11.f, fill, fill);
+        if (ask) dashed(box, ink % (.75f * alpha));
+        S32 textLeft = box.mLeft + 11;
+        if (!filled && !ask)
+        {
+            const LLColor4 mark = dot % alpha;
+            AurexaProfileDraw::rounded(LLRect(box.mLeft + 10, y + 16, box.mLeft + 18, y + 8), 4.f, mark, mark);
+            textLeft = box.mLeft + 23;
+        }
+        const LLColor4 tone = filled ? LLColor4::white % alpha : ink % alpha;
+        bold->renderUTF8(text, 0, F32(textLeft), F32(y + height / 2), tone, LLFontGL::LEFT, LLFontGL::VCENTER,
+            LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, box.getWidth() - (textLeft - box.mLeft) - 8, nullptr, true);
+    };
+    S32 drawn = 0;
+    for (const auto& entry : llsd::inArray(AurexaRP::savedData()["objects"]))
+    {
+        if (drawn >= 14) break;
+        if (entry["region"].asUUID() != regionID) continue;
+        auto* object = gObjectList.findObject(entry["object"].asUUID());
+        if (!object || object->isDead()) continue;
+        const F32 distance = F32((object->getPositionGlobal() - gAgent.getPositionGlobal()).length());
+        constexpr F32 reach = 24.f;
+        if (distance > reach) continue;
+        const std::string name = entry["name"].asString();
+        if (name.empty()) continue;
+        LLVector3 top = object->getPositionAgent();
+        top.mV[VZ] += object->getScale().mV[VZ] * .5f + .25f;
+        S32 x, y;
+        if (!screenPoint(top, x, y)) continue;
+        const bool current = manualAction.notNull() && entry["id"].asUUID() == manualAction;
+        const bool focused = object->getID() == focusObject && now < focusUntil;
+        // Fade over the last few metres instead of popping at the limit.
+        const F32 alpha = llclamp((reach - distance) / 6.f, 0.f, 1.f);
+        if (focused)
+        {
+            LLRect bounds;
+            const F32 glow = .55f + .45f * F32(std::sin(now * 5.));
+            if (screenBounds(object, bounds)) outline(bounds, 3.f, accent % (glow * alpha));
+        }
+        pill(x, y, name, alpha, current || focused, labelMode ? green : accent, false);
+        if (current && amount > 0.)
+        {
+            const S32 width = llmin(200, bold->getWidth(name) + 34);
+            const S32 left = x - width / 2 + 10, right = x + width / 2 - 10;
+            gl_rect_2d(left, y - 3, right, y - 6, surface % (.8f * alpha));
+            gl_rect_2d(left, y - 3, left + S32(F64(right - left) * amount), y - 6, accent % alpha);
+        }
+        ++drawn;
+    }
+    if (!labelMode) return;
+    for (const auto& row : llsd::inArray(suggestions()))
+    {
+        auto* object = gObjectList.findObject(row["id"].asUUID());
+        if (!object || object->isDead()) continue;
+        LLRect bounds;
+        if (!screenBounds(object, bounds)) continue;
+        LLRect box(bounds);
+        box.stretch(6);
+        const LLColor4 dash = ink % .7f;
+        for (S32 x = box.mLeft; x < box.mRight; x += 10)
+        {
+            gl_rect_2d(x, box.mTop, llmin(x + 6, box.mRight), box.mTop - 2, dash);
+            gl_rect_2d(x, box.mBottom + 2, llmin(x + 6, box.mRight), box.mBottom, dash);
+        }
+        for (S32 y = box.mBottom; y < box.mTop; y += 10)
+        {
+            gl_rect_2d(box.mLeft, llmin(y + 6, box.mTop), box.mLeft + 2, y, dash);
+            gl_rect_2d(box.mRight - 2, llmin(y + 6, box.mTop), box.mRight, y, dash);
+        }
+        pill(box.getCenterX(), box.mTop + 6, "What is this?", 1.f, false, ink, true);
+    }
+}
+
 bool nearType(const std::string& type){if(!AurexaRP::active())return false;auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["type"].asString()==type)if(auto* object=resolve(entries[i])){
  const double radius=type=="Wardrobe"?gSavedPerAccountSettings.getF32("AurexaRPWardrobeRadius"):std::clamp(entries[i]["radius"].asReal(),.5,20.);
  if(AurexaRPStats::withinRange((object->getPositionGlobal()-gAgent.getPositionGlobal()).length(),radius,true))return true;
  }return false;}
 void update(double dt){
  if(!gAgent.getRegion())return;
- if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();names.clear();owners.clear();requested.clear();queue.clear();if(AurexaRP::data()["objects"].size())nearby();}
- const double now=LLFrameTimer::getElapsedSeconds();if(now>=nextFallback){nextFallback=now+15.;bool missing=false;for(const auto& e:llsd::inArray(AurexaRP::data()["objects"]))if(e["region"].asUUID()==region&&!gObjectList.findObject(e["object"].asUUID()))missing=true;if(missing){requested.clear();queue.clear();nearby();}}
+ if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();manualAction.setNull();manualIndex=-1;pending.clear();names.clear();owners.clear();requested.clear();queue.clear();descriptions.clear();removeGuestLabels();nearby();nextGuestScan=0.;}
+ const double now=LLFrameTimer::getElapsedSeconds();
+ // Guests: things that come into view are checked for a shared label.
+ if(AurexaRP::active()&&now>=nextGuestScan){nextGuestScan=now+20.;nearby();}
+ // Owner: keep each labelled object's [aelo:...] tag in step with Share my home.
+ if(now>=nextShare)
+ {
+  nextShare=now+2.;
+  const bool share=AurexaRP::savedData()["options"]["share_home"].asBoolean();
+  int sent=0;
+  std::set<LLUUID> tagged;
+  for(const auto& entry:llsd::inArray(AurexaRP::savedData()["objects"]))
+  {
+   if(sent>=4)break;
+   if(entry["guest"].asBoolean()||entry["region"].asUUID()!=region||!tagged.insert(entry["object"].asUUID()).second)continue;
+   auto* object=gObjectList.findObject(entry["object"].asUUID());
+   if(!object||object->isDead()||!object->permYouOwner()||!object->permModify())continue;
+   const auto known=descriptions.find(object->getID());
+   if(known==descriptions.end()){ask(object);continue;}
+   std::string want=stripHomeTag(known->second);
+   if(share)
+   {
+    const auto tag=homeTag(entry);
+    want=utf8str_truncate(want,S32(126-tag.size()));
+    want=want.empty()?tag:want+" "+tag;
+   }
+   if(want!=known->second){sendDescription(object,want);known->second=want;++sent;}
+  }
+  for(auto it=untag.begin();it!=untag.end()&&sent<4;)
+  {
+   auto* object=gObjectList.findObject(*it);
+   const auto known=descriptions.find(*it);
+   bool stillLabelled=false;
+   for(const auto& entry:llsd::inArray(AurexaRP::savedData()["objects"]))if(!entry["guest"].asBoolean()&&entry["object"].asUUID()==*it)stillLabelled=true;
+   if(!stillLabelled&&object&&!object->isDead()&&known!=descriptions.end()&&object->permModify()&&known->second.find(homeTagStart)!=std::string::npos)
+   {const auto plain=stripHomeTag(known->second);sendDescription(object,plain);known->second=plain;++sent;}
+   it=untag.erase(it);
+  }
+ }
+ if(now>=nextFallback){nextFallback=now+15.;bool missing=false;for(const auto& e:llsd::inArray(AurexaRP::data()["objects"]))if(e["region"].asUUID()==region&&!gObjectList.findObject(e["object"].asUUID()))missing=true;if(missing){requested.clear();queue.clear();nearby();}}
  for(int n=0;n<4&&!queue.empty();++n){const auto id=queue.back();queue.pop_back();if(auto* object=gObjectList.findObject(id)){LLMessageSystem* msg=gMessageSystem;msg->newMessageFast(_PREHASH_RequestObjectPropertiesFamily);msg->nextBlockFast(_PREHASH_AgentData);msg->addUUIDFast(_PREHASH_AgentID,gAgent.getID());msg->addUUIDFast(_PREHASH_SessionID,gAgent.getSessionID());msg->nextBlockFast(_PREHASH_ObjectData);msg->addU32Fast(_PREHASH_RequestFlags,0);msg->addUUIDFast(_PREHASH_ObjectID,id);msg->sendReliable(object->getRegion()->getHost());}}
+ // Sitting or lying on a labelled thing (a bath, bed, sofa...) starts its
+ // main action by itself, and keeps it going while a need it helps is not full.
+ if(manualAction.isNull()&&pending.empty()&&isAgentAvatarValid()&&gAgentAvatarp->isSitting()&&!AurexaRP::paused()){
+  for(const auto& e:llsd::inArray(AurexaRP::savedData()["objects"])){
+   if(e["region"].asUUID()!=region)continue;
+   auto* object=gObjectList.findObject(e["object"].asUUID());
+   if(!object||object->isDead()||!sittingOn(object))continue;
+   const auto* action=timedAction(e,0);
+   if(!action)break;
+   bool helps=false;
+   for(size_t n=0;n<action->restores.size();++n)if(action->restores[n]>0.&&AurexaRP::stats()[n]<98.)helps=true;
+   if(helps&&activate(e["id"].asUUID(),0)&&!sittingStarted.count(e["id"].asUUID())){
+    sittingStarted.insert(e["id"].asUUID());
+    AurexaRP::notice(std::string(action->doing)+" Â· "+AeloRPLabels::gains(action->restores)+" while you stay");
+   }
+   break;
+  }
+ }
+ if(!isAgentAvatarValid()||!gAgentAvatarp->isSitting())sittingStarted.clear();
+ // Start the next queued action once nothing is running and its object is in reach.
+ if(manualAction.isNull()&&!pending.empty()){
+  if(assignmentName(pending.front().assignment).empty())pending.erase(pending.begin());
+  else if(activate(pending.front().assignment,pending.front().action))pending.erase(pending.begin());
+ }
  auto& entries=AurexaRP::data()["objects"];S32 chosen=-1;double best=1.e9;
- for(S32 i=0;i<entries.size()&&i<64;++i){auto& e=entries[i];if(e["type"].asString()=="Wardrobe"||e["type"].asString()=="Fridge/Kitchen")continue;
+ const bool chooseAction = gSavedSettings.getBOOL("AeloRoleplayHomeTool");
+ for(S32 i=0;i<entries.size()&&i<64;++i){auto& e=entries[i];// Kitchens and wardrobes only run an action the resident chose.
+ if((e["type"].asString()=="Wardrobe"||e["type"].asString()=="Fridge/Kitchen")&&(manualAction.isNull()||e["id"].asUUID()!=manualAction))continue;
+ if (manualAction.notNull() && e["id"].asUUID() != manualAction) continue;
+ if (chooseAction && e["mode"].asString()=="manual" && manualAction.isNull()) continue;
  if(auto* object=resolve(e)){const double distance=(object->getPositionGlobal()-gAgent.getPositionGlobal()).length();const bool seated=sittingOn(object);const auto mode=e["mode"].asString();if((mode=="sit"&&!seated)||(mode=="near"&&!AurexaRPStats::withinRange(distance,std::clamp(e["radius"].asReal(),.5,20.),true)))continue;
  if((seated||AurexaRPStats::withinRange(distance,std::clamp(e["radius"].asReal(),.5,20.),true))&&distance<best){chosen=i;best=distance;}}
  }
- if(chosen<0){activeID.clear();activeLabel.clear();elapsed=amount=0;return;}
+ if(chosen<0){risingNeeds.fill(0.);if(manualAction.notNull())AurexaRP::setStatus("Action canceled. Move near the object to try again.");manualAction.setNull();manualIndex=-1;activeID.clear();activeLabel.clear();elapsed=amount=0;return;}
  auto& entry=entries[chosen];if(activeID!=entry["id"].asString()){activeID=entry["id"].asString();elapsed=0;}
- activeLabel=entry["name"].asString();
+ const auto* job=manualAction.notNull()?timedAction(entry,manualIndex):nullptr;
+ activeLabel=job?std::string(job->doing):entry["name"].asString();
  const auto type=entry["type"].asString();
  const double speed=AurexaRP::interactionSpeed(AurexaRP::InteractionKind::Object,type);
+ const double duration=job?std::clamp(job->seconds,1.,300.):std::clamp(entry["duration"].asReal(),1.,300.);
+ const double before=std::clamp(elapsed/duration,0.,1.);
  elapsed+=std::clamp(dt,0.,2.)*speed;
- const double duration=std::clamp(entry["duration"].asReal(),1.,300.);
+ activeDuration=duration;activeSpeed=speed;
  amount=std::min(1.,elapsed/duration);
- if(amount>=1.){double bonus=type=="TV"&&isAgentAvatarValid()&&gAgentAvatarp->isSitting()?std::clamp(AurexaRP::config()["tv_seated_bonus"].asReal(),1.,3.):1.;AurexaRP::restore(entry["effects"],dt*bonus);}
+ const double bonus=type=="TV"&&isAgentAvatarValid()&&gAgentAvatarp->isSitting()?std::clamp(AurexaRP::config()["tv_seated_bonus"].asReal(),1.,3.):1.;
+ risingNeeds.fill(0.);
+ if(job)
+ {
+  // Life-sim actions raise needs while they run, so the bars climb as you
+  // use the object; the full amount is in once it finishes.
+  for(size_t i=0;i<risingNeeds.size();++i)risingNeeds[i]=job->restores[i]*bonus;
+  if(amount>before)
+  {
+   LLSD gains=LLSD::emptyMap();
+   for(int i=0;i<AurexaRPStats::Count;++i)if(job->restores[size_t(i)]!=0.)gains[AurexaRPStats::keys[size_t(i)]]=job->restores[size_t(i)];
+   AurexaRP::restore(gains,(amount-before)*bonus);
+  }
+ }
+ if(amount>=1.){
+  if (manualAction.notNull() && job)
+  {
+   std::array<double,AeloRPLabels::NeedCount> total{};
+   for(size_t i=0;i<total.size();++i)total[i]=job->restores[i]*bonus;
+   const auto summary=AeloRPLabels::gains(total);
+   logGain(std::string(job->verb)+(summary.empty()?std::string():" \xC2\xB7 "+summary));
+   AurexaRP::save();AurexaRP::notice(std::string("Done: ")+job->verb+(summary.empty()?std::string("."):" \xC2\xB7 "+summary));
+   manualAction.setNull();manualIndex=-1;risingNeeds.fill(0.);
+  }
+  else if (manualAction.notNull()) { AurexaRP::restore(entry["effects"],duration*bonus);AurexaRP::save();AurexaRP::notice(activeLabel+" complete.");manualAction.setNull();manualIndex=-1; }
+  else AurexaRP::restore(entry["effects"],dt*bonus*speed); // the speed slider sets how fast it fills
+ }
 }
-double progress(){return AurexaRPZones::interaction().empty()?amount:AurexaRPZones::progress();}
-std::string interaction(){const auto zone=AurexaRPZones::interaction();return zone.empty()?activeLabel:zone;}
+double progress(){return manualAction.notNull()||AurexaRPZones::interaction().empty()?amount:AurexaRPZones::progress();}
+std::string interaction(){if(manualAction.notNull())return activeLabel;const auto zone=AurexaRPZones::interaction();return zone.empty()?activeLabel:zone;}
 }
 
 namespace
@@ -143,6 +819,9 @@ struct Outline
     Ring points;
 };
 Draft draft;
+// Build mode draws on a level plane (one per floor) with its own snapping.
+bool planeOverride = false;
+F32 planeZ = 0.f, snapStep = .5f;
 struct CameraReturn
 {
     LLUUID region;
@@ -364,6 +1043,24 @@ bool sample(S32 x,S32 y,LLVector3& point)
     auto* region=gAgent.getRegion();
     if(!gViewerWindow||!region||draft.region!=region->getRegionID()||draft.parcel!=parcelID()) return false;
     LLVector3d position;
+    if(planeOverride)
+    {
+        // A new room starts on the surface you can see under the pointer, so
+        // it is never drawn up on a roof that is hidden from view.
+        if(draft.points.empty()&&draft.editMode.empty())
+        {
+            LLVector3d seen;
+            if(AurexaTools::visiblePointUnderMouse(x,y,seen))
+                planeZ=region->getPosRegionFromGlobal(seen).mV[VZ];
+        }
+        if(!gViewerWindow->mousePointOnPlaneGlobal(position,x,y,region->getPosGlobalFromRegion(LLVector3(0.f,0.f,planeZ)),
+                                                   LLVector3(0,0,1))) return false;
+        point=region->getPosRegionFromGlobal(position);
+        point.mV[VZ]=planeZ;
+        for(int i=0;i<2;++i) point.mV[i]=std::round(point.mV[i]/snapStep)*snapStep;
+        return point.isFinite()&&point.mV[VX]>=0&&point.mV[VY]>=0
+            &&point.mV[VX]<region->getWidth()&&point.mV[VY]<region->getWidth();
+    }
     if(draft.points.empty())
     {
         const auto pick=gViewerWindow->pickImmediate(x,y,false,true);
@@ -399,7 +1096,14 @@ LLColor4 zoneColor(const LLSD& zone)
 
 bool project(const LLVector3& p,LLCoordGL& screen)
 {
-    return LLViewerCamera::getInstance()->projectPosAgentToScreen(gAgent.getRegion()->getPosAgentFromRegion(p),screen,false);
+    // Points off the edge of the window still project; only points behind the
+    // camera do not. Rejecting off-screen corners hid a whole room as soon as
+    // one corner left the view, such as when zooming in from above.
+    const auto* camera=LLViewerCamera::getInstance();
+    const LLVector3 agent=gAgent.getRegion()->getPosAgentFromRegion(p);
+    camera->projectPosAgentToScreen(agent,screen,false);
+    LLVector3 toPoint=agent-camera->getOrigin();
+    return toPoint*camera->getAtAxis()>camera->getNear();
 }
 
 void edge(const LLVector3& a,const LLVector3& b,const LLColor4& color)
@@ -408,21 +1112,131 @@ void edge(const LLVector3& a,const LLVector3& b,const LLColor4& color)
     if(project(a,x)&&project(b,y)) gl_line_2d(x.mX,x.mY,y.mX,y.mY,color);
 }
 
+// What a zone gives, for its label: "+70 Hygiene".
+std::string zoneGain(const LLSD& zone)
+{
+    const double duration=zoneDuration(zone);
+    std::array<double,AeloRPLabels::NeedCount> gains{};
+    if(zone["effects"].isMap())
+        for(int i=0;i<AurexaRPStats::Count;++i) gains[size_t(i)]=zone["effects"][AurexaRPStats::keys[i]].asReal()*duration;
+    else
+    {
+        const auto& base=AurexaRP::config()["objects"][zone["type"].asString()];
+        for(int i=0;i<4&&i<base.size();++i) gains[size_t(i)]=base[i].asReal()*duration;
+    }
+    return AeloRPLabels::gains(gains);
+}
+
+// The redesign's zone: a soft glow on the floor, a slow light running along
+// the edge and one plain label. Drawn on screen from projected corners, so it
+// costs a few triangles per zone and nothing in the 3D passes.
 void drawVolume(const Ring& points,const LLSD& zone,F32 opacity)
 {
     if(points.empty()) return;
+    const bool building=AeloRPBuild::active();
+    const auto look=zone["look"].asString();
+    if(look=="hidden"&&!building&&!AurexaRPZones::drawing()) return;
     const auto color=zoneColor(zone);
-    const LLVector3 up(0,0,zoneHeight(zone));
-    for(size_t i=0,j=points.size()-1;i<points.size();j=i++)
+    const auto center=centerOf(points);
+    // Fade with distance instead of popping at the limit.
+    if(!building)
     {
-        edge(points[j],points[i],color%opacity);
-        edge(points[j]+up,points[i]+up,color%(opacity*.8f));
-        edge(points[i],points[i]+up,color%(opacity*.64f));
+        const auto at=gAgent.getRegion()->getPosRegionFromGlobal(gAgent.getPositionGlobal());
+        const F32 distance=(center-at).length();
+        opacity*=llclamp((24.f-distance)/6.f,0.f,1.f);
+        if(opacity<=.01f) return;
     }
-    LLCoordGL title;
-    if(project(points.front()+up,title))
-        LLFontGL::getFontSansSerifSmall()->renderUTF8(zone["name"].asString(),0,F32(title.mX+7),F32(title.mY+6),
-            AurexaThemePalette::current().text,LLFontGL::LEFT,LLFontGL::BASELINE,LLFontGL::BOLD,LLFontGL::DROP_SHADOW);
+    std::vector<LLCoordGL> screen;
+    screen.reserve(points.size());
+    for(const auto& point:points)
+    {
+        LLCoordGL at;
+        if(!project(point+LLVector3(0,0,.03f),at)) return;
+        screen.push_back(at);
+    }
+    LLCoordGL middle;
+    if(!project(center+LLVector3(0,0,.03f),middle)) return;
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    if(look!="outline")
+    {
+        // Brighter in the middle, softer at the edges.
+        gGL.begin(LLRender::TRIANGLES);
+        for(size_t i=0,j=screen.size()-1;i<screen.size();j=i++)
+        {
+            gGL.color4fv((color%(.30f*opacity)).mV);
+            gGL.vertex2i(middle.mX,middle.mY);
+            gGL.color4fv((color%(.14f*opacity)).mV);
+            gGL.vertex2i(screen[j].mX,screen[j].mY);
+            gGL.vertex2i(screen[i].mX,screen[i].mY);
+        }
+        gGL.end();
+    }
+    // Edge: a 2 px line and a short light that travels around it.
+    F32 perimeter=0.f;
+    std::vector<F32> lengths;
+    for(size_t i=0,j=screen.size()-1;i<screen.size();j=i++)
+    {
+        const F32 dx=F32(screen[i].mX-screen[j].mX),dy=F32(screen[i].mY-screen[j].mY);
+        lengths.push_back(std::sqrt(dx*dx+dy*dy));
+        perimeter+=lengths.back();
+        gl_line_2d(screen[j].mX,screen[j].mY,screen[i].mX,screen[i].mY,color%(.85f*opacity));
+        gl_line_2d(screen[j].mX,screen[j].mY+1,screen[i].mX,screen[i].mY+1,color%(.45f*opacity));
+    }
+    static LLCachedControl<bool> reduced(gSavedSettings,"AurexaReducedMotion",false);
+    if(!reduced()&&perimeter>40.f)
+    {
+        F32 travel=F32(std::fmod(LLFrameTimer::getElapsedSeconds()*.18,1.))*perimeter;
+        for(size_t i=0,j=screen.size()-1;i<screen.size();j=i++)
+        {
+            const F32 length=lengths[i];
+            if(travel>length){travel-=length;continue;}
+            const F32 a=travel/llmax(1.f,length),b=llmin(1.f,(travel+perimeter*.06f)/llmax(1.f,length));
+            const S32 x1=screen[j].mX+S32((screen[i].mX-screen[j].mX)*a),y1=screen[j].mY+S32((screen[i].mY-screen[j].mY)*a);
+            const S32 x2=screen[j].mX+S32((screen[i].mX-screen[j].mX)*b),y2=screen[j].mY+S32((screen[i].mY-screen[j].mY)*b);
+            gl_line_2d(x1,y1,x2,y2,LLColor4::white%(.9f*opacity));
+            gl_line_2d(x1,y1+1,x2,y2+1,LLColor4::white%(.5f*opacity));
+            break;
+        }
+    }
+    // Label: colour dot, room name and what it gives; a ring fills while it runs.
+    const auto* bold=LLFontGL::getFontSansSerifSmallBold();
+    const auto* small=LLFontGL::getFontSansSerifSmall();
+    if(bold&&small)
+    {
+        const std::string name=zone["name"].asString();
+        const std::string gain=zoneGain(zone);
+        const S32 w=24+bold->getWidth(name)+(gain.empty()?8:small->getWidth(gain)+16);
+        const LLRect pill(middle.mX-w/2,middle.mY+40,middle.mX+w/2,middle.mY+14);
+        const auto& theme=AurexaThemePalette::current();
+        AurexaProfileDraw::rounded(pill,13.f,theme.text%(.16f*opacity),theme.text%(.16f*opacity));
+        LLRect face(pill);
+        face.stretch(-1);
+        AurexaProfileDraw::rounded(face,12.f,theme.surface%(.86f*opacity),theme.surface%(.86f*opacity));
+        const LLRect dot(pill.mLeft+9,pill.getCenterY()+5,pill.mLeft+19,pill.getCenterY()-5);
+        AurexaProfileDraw::ellipse(dot,color%opacity);
+        const bool running=zone["id"].asString()==selectedZone["id"].asString()&&zoneProgress>0.;
+        if(running)
+        {
+            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+            gGL.color4fv((color%opacity).mV);
+            const F32 cx=F32(dot.getCenterX()),cy=F32(dot.getCenterY());
+            const S32 steps=24;
+            gGL.begin(LLRender::LINES);
+            for(S32 k=0;k<S32(steps*zoneProgress);++k)
+            {
+                const F32 a1=F_PI_BY_TWO-F_TWO_PI*k/steps,a2=F_PI_BY_TWO-F_TWO_PI*(k+1)/steps;
+                gGL.vertex2f(cx+8.f*std::cos(a1),cy+8.f*std::sin(a1));
+                gGL.vertex2f(cx+8.f*std::cos(a2),cy+8.f*std::sin(a2));
+            }
+            gGL.end();
+        }
+        F32 right=0.f;
+        bold->renderUTF8(name,0,F32(pill.mLeft+25),F32(pill.getCenterY()),theme.text%opacity,LLFontGL::LEFT,LLFontGL::VCENTER,
+            LLFontGL::NORMAL,LLFontGL::NO_SHADOW,S32_MAX,w-30,&right);
+        if(!gain.empty())
+            small->renderUTF8(gain,0,right+8.f,F32(pill.getCenterY()),LLColor4(.56f,.88f,.69f,1.f)%opacity,LLFontGL::LEFT,
+                LLFontGL::VCENTER,LLFontGL::NORMAL,LLFontGL::NO_SHADOW);
+    }
     if(AurexaRPZones::setupActive())
         for(const auto& spot:llsd::inArray(zone["serving"]))
         {
@@ -435,6 +1249,27 @@ void drawVolume(const Ring& points,const LLSD& zone,F32 opacity)
             LLFontGL::getFontSansSerifSmall()->renderUTF8(spot["name"].asString(),0,F32(marker.mX+9),F32(marker.mY),
                 AurexaThemePalette::current().text,LLFontGL::LEFT,LLFontGL::BASELINE,LLFontGL::NORMAL,LLFontGL::DROP_SHADOW);
         }
+}
+
+// The floor grid for build mode: 0.5 m squares around the view, brighter
+// every metre, on the drawing plane.
+void drawBuildGrid()
+{
+    auto* region=gAgent.getRegion();
+    if(!region) return;
+    const auto at=region->getPosRegionFromGlobal(gAgent.getPositionGlobal());
+    const F32 step=snapStep>=.5f?snapStep:1.f,reach=20.f;
+    const F32 ox=std::round(at.mV[VX]/step)*step,oy=std::round(at.mV[VY]/step)*step;
+    const auto ink=AurexaThemePalette::current().text;
+    const S32 lines=S32(reach/step);
+    for(S32 i=-lines;i<=lines;++i)
+    {
+        const F32 offset=F32(i)*step;
+        const bool metre=std::fmod(std::fabs(offset),1.f)<.01f;
+        const auto color=ink%(metre?.22f:.10f);
+        edge(LLVector3(ox+offset,oy-reach,planeZ+.02f),LLVector3(ox+offset,oy+reach,planeZ+.02f),color);
+        edge(LLVector3(ox-reach,oy+offset,planeZ+.02f),LLVector3(ox+reach,oy+offset,planeZ+.02f),color);
+    }
 }
 }
 
@@ -456,6 +1291,36 @@ bool begin(const std::string& type,const std::string& label,bool polygon)
 }
 
 bool drawing(){return !draft.type.empty();}
+void cancelDraft(){draft=Draft();}
+size_t draftPoints(){return draft.points.size();}
+void setDrawPlane(bool on,F32 z,F32 step){planeOverride=on;planeZ=z;snapStep=llclamp(step,.05f,4.f);}
+// The zone under the pointer on the drawing plane, smallest first.
+LLSD zoneAt(S32 x,S32 y)
+{
+    auto* region=gAgent.getRegion();
+    if(!region||!gViewerWindow) return LLSD();
+    LLVector3d hit;
+    const F32 z=planeOverride?planeZ:region->getPosRegionFromGlobal(gAgent.getPositionGlobal()).mV[VZ]-.9f;
+    if(!gViewerWindow->mousePointOnPlaneGlobal(hit,x,y,region->getPosGlobalFromRegion(LLVector3(0.f,0.f,z)),LLVector3(0,0,1)))
+        return LLSD();
+    const auto p=region->getPosRegionFromGlobal(hit);
+    LLSD best;
+    F32 bestArea=F32_MAX;
+    for(const auto& zone:llsd::inArray(AurexaRP::savedData()["zones"]))
+    {
+        if(!currentParcel(zone)) continue;
+        const auto ring=worldPoints(zone);
+        if(ring.size()<3) continue;
+        bool in=false;
+        for(size_t i=0,j=ring.size()-1;i<ring.size();j=i++)
+            if(((ring[i].mV[VY]>p.mV[VY])!=(ring[j].mV[VY]>p.mV[VY]))&&
+               (p.mV[VX]<(ring[j].mV[VX]-ring[i].mV[VX])*(p.mV[VY]-ring[i].mV[VY])/(ring[j].mV[VY]-ring[i].mV[VY])+ring[i].mV[VX]))
+                in=!in;
+        const F32 size=area(ring);
+        if(in&&size<bestArea){bestArea=size;best=zone;}
+    }
+    return best;
+}
 bool setupActive(){return drawing()||setupView.region.notNull()||!studioPreview.empty();}
 void cancel(){draft=Draft();studioPreview.clear();restoreSetupView();}
 
@@ -507,6 +1372,16 @@ bool finish()
 
 bool pointer(S32 x,S32 y,bool down)
 {
+    if(down&&AurexaRP::active()&&AeloRPBuild::active()&&
+       (AeloRPBuild::tool()==AeloRPBuild::Tool::Move||AeloRPBuild::tool()==AeloRPBuild::Tool::Resize))
+    {
+        const auto hit=zoneAt(x,y);
+        if(hit.isMap()&&(!drawing()||draft.zone["id"].asUUID()!=hit["id"].asUUID()))
+        {
+            draft=Draft();
+            beginEdit(hit,AeloRPBuild::tool()==AeloRPBuild::Tool::Move?"move":"resize");
+        }
+    }
     if(!drawing()||!AurexaRP::active()) return false;
     LLVector3 point;
     if(!draft.editMode.empty())
@@ -786,7 +1661,7 @@ void update(double dt)
     {
         if(!currentParcel(zone)||!zone["enabled"].asBoolean()) continue;
         const auto points=worldPoints(zone);
-        if(setupActive()||AurexaRP::savedData()["options"]["show_zones"].asBoolean())
+        if(setupActive()||AeloRPBuild::active()||AurexaRP::savedData()["options"]["show_zones"].asBoolean())
             if(!points.empty()&&(centerOf(points)-pos).lengthSquared()<2304.f) outlines.push_back({zone,points});
         const auto height=zoneHeight(zone);
         const bool bed=zone["type"].asString()=="Bed";
@@ -890,13 +1765,14 @@ void update(double dt)
 void draw()
 {
     if(!AurexaRP::active()||!gAgent.getRegion()||zoneRegion!=gAgent.getRegion()->getRegionID()||zoneParcel!=parcelID()) return;
-    if(!setupActive()&&!AurexaRP::savedData()["options"]["show_zones"].asBoolean()) return;
-    for(const auto& outline:outlines) drawVolume(outline.points,outline.zone,setupActive()?.82f:.34f);
+    if(!setupActive()&&!AeloRPBuild::active()&&!AurexaRP::savedData()["options"]["show_zones"].asBoolean()) return;
+    if(AeloRPBuild::active()) drawBuildGrid();
+    for(const auto& outline:outlines) drawVolume(outline.points,outline.zone,setupActive()||AeloRPBuild::active()?.9f:.6f);
     for(const auto& preview:studioPreview) drawVolume(preview.points,preview.zone,.9f);
     if(!drawing()||draft.points.empty()) return;
     const auto tint=AurexaThemePalette::current().accent;
     const auto origin=draft.points.front();
-    for(int i=-8;i<=8;++i)
+    for(int i=-8;i<=8&&!AeloRPBuild::active();++i)
     {
         const F32 offset=i*grid;
         const auto color=tint%(i==0?.55f:.23f);

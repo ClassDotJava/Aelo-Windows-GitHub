@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_creator_setup" title="Creator Mode setup" width="520" height="448" layout="topleft"
+         single_instance="true" reuse_instance="true" can_resize="true" min_width="520" min_height="448">
+  <text name="heading" left="24" top="42" width="472" height="32" follows="left|right|top" font="SansSerifHuge" text_color="AurexaText" value="What do you make?" />
+  <text name="help" left="24" top="88" width="472" height="42" follows="left|right|top" word_wrap="true" text_color="AurexaMuted" value="Choose one or more interests. This selects your starting workspace and keeps your current theme." />
+  <check_box name="clothing" label="Clothing" left="28" top="150" width="216" height="32" />
+  <check_box name="builds" label="Builds and decor" left="268" top="150" width="216" height="32" />
+  <check_box name="mesh" label="Mesh" left="28" top="202" width="216" height="32" />
+  <check_box name="textures" label="Textures and materials" left="268" top="202" width="216" height="32" />
+  <check_box name="scripts" label="Scripts" left="28" top="254" width="216" height="32" />
+  <check_box name="everything" label="Everything" left="268" top="254" width="216" height="32" />
+  <text name="shortcuts" left="24" top="310" width="472" height="40" follows="left|right|top" word_wrap="true" text_color="AurexaMuted" value="Ctrl+Alt+E switches mode. Ctrl+Alt+T opens Texture. Hold Shift when right-clicking for the Classic object menu." />
+  <button name="skip" label="Skip for now" left="24" top="382" width="200" height="34" follows="left|bottom" />
+  <button name="start" label="Start creating" left="268" top="382" width="224" height="34" follows="right|bottom" />
+</floater>

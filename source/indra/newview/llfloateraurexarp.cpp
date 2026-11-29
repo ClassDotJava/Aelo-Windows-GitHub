@@ -7,6 +7,7 @@
 #include "llaurexarpobjects.h"
 #include "llaurexarpfood.h"
 #include "llaurexarpobjectpicker.h"
+#include "llaelorplabels.h"
 #include "llaurexarpwardrobe.h"
 #include "llaurexathemepalette.h"
 #include "lltabcontainer.h"
@@ -49,8 +50,15 @@
 #include "llfontgl.h"
 #include "lluiimage.h"
 #include "llrender2dutils.h"
+#include "llrender.h"
 #include "llsdutil.h"
+#include "llaurexaprofiledraw.h"
+#include "llrptopbar.h"
+#include "llaelorpbuild.h"
+#include "llcallbacklist.h"
+#include "llavatarnamecache.h"
 #include <cmath>
+#include <tuple>
 #include <set>
 #include <sstream>
 namespace {
@@ -73,6 +81,7 @@ constexpr SpeedSlider speedSliders[]{
     {"object_speed_toilet",InteractionKind::Object,"Toilet/Bath"},
     {"object_speed_tv",InteractionKind::Object,"TV"},
     {"object_speed_other",InteractionKind::Object,"Other"},
+    {"object_speed_kitchen",InteractionKind::Object,"Fridge/Kitchen"},
     {"meal_speed_food",InteractionKind::Meal,"Food"},
     {"meal_speed_drink",InteractionKind::Meal,"Drink"},
 };
@@ -271,6 +280,7 @@ void LLFloaterAurexaRP::showFoodLabel()
     if(mFoodLabels.empty())
     {
         getChild<LLIconCtrl>("food_label_thumbnail")->setValue(LLSD());
+        if (mHomeSimpleFood) homePage("home_guide");
         return;
     }
     const auto& recipe=mFoodLabels.front();
@@ -363,6 +373,7 @@ void LLFloaterAurexaRP::commitFoodLabel(bool save,bool eat,bool share)
     {
         mFoodLabels.erase(mFoodLabels.begin());
         showFoodLabel();
+        if (mHomeSimpleFood && !mFoodLabels.empty()) showHomeFood();
         if(world&&save&&mBatchWorldFood&&mFoodLabels.empty()) beginFoodPick(true);
     }
     else previewFoodLabel();
@@ -405,6 +416,9 @@ void LLFloaterAurexaRP::resetFoodLabelAccount()
     mFoodLabels.clear();
     mQuickFood=mQuickChoices=mDeletedFood=LLSD();
     mLastWorldFood=LLSD();
+    mHomeObject.setNull();
+    mHomeSuggestions = LLSD();
+    mHomeSimpleFood = false;
     mBatchWorldFood=false;
     mFoodUndoUntil=0.;
     showFoodLabel();
@@ -414,6 +428,7 @@ void LLFloaterAurexaRP::resetFoodLabelAccount()
 void LLFloaterAurexaRP::openFoodLabeler()
 {
     resetFoodLabelAccount();
+    mHomeSimpleFood = false;
     getChild<LLTabContainer>("pages")->selectTabByName("rp_food");
     mQuickFood=LLSD();
     showFoodAdvanced(false);
@@ -438,12 +453,14 @@ bool LLFloaterAurexaRP::queueWorldFood(LLSD recipe)
     getChild<LLTabContainer>("pages")->selectTabByName("rp_food");
     showFoodAdvanced(true);
     showFoodLabel();
+    if (mHomeSimpleFood) showHomeFood();
     return true;
 }
 
 void LLFloaterAurexaRP::inspectWorldFood(const LLSD& recipe)
 {
     resetFoodLabelAccount();
+    mHomeSimpleFood = gSavedSettings.getBOOL("AeloRoleplayHomeTool");
     mFoodSelection=foodLabelIndex(AurexaRP::savedData()["food"],recipe);
     queueWorldFood(recipe);
 }
@@ -971,8 +988,389 @@ bool LLFloaterAurexaRP::postBuild(){
      party->showParty();
  });
  bindZones();
+ bindHomeTool();
  getChild<LLComboBox>("object_type")->setValue("Shower");getChild<LLComboBox>("object_mode")->setValue("either");return true;
 }
+
+namespace
+{
+struct HomeRole { const char* key; const char* room; const char* hint; const char* title; };
+constexpr std::array<HomeRole, 6> homeRoles{{
+    {"Bed", "Bedroom", "bed", "Pick a bed"}, {"Shower", "Bathroom", "shower", "Pick a shower"},
+    {"Fridge/Kitchen", "Kitchen", "fridge", "Pick a kitchen object"}, {"TV", "Living room", "tv", "Pick a fun spot"},
+    {"Wardrobe", "Closet", "closet", "Pick a closet"}, {"Other", "Custom room", "", "Custom"},
+}};
+constexpr int guideSteps = 5;
+constexpr std::array<std::string_view, 5> fillingNames{"Tiny", "Small", "Medium", "Big", "Feast"};
+constexpr std::array<double, 5> fillingValue{5., 12., 24., 39., 60.};
+constexpr std::array<const char*, 4> homeBonus{"home_food_comfort", "home_food_healthy", "home_food_fancy", "home_food_spicy"};
+}
+
+void LLFloaterAurexaRP::homePage(const char* page)
+{
+    if (!gSavedSettings.getBOOL("AeloRoleplayHomeTool")) return;
+    getChild<LLTabContainer>("pages")->selectTabByName("rp_home_tool");
+    const std::string_view current(page);
+    for (const auto* card : {"home_guide", "home_assign", "home_room_card", "home_food_card"})
+        childSetVisible(card, current == card);
+    for (const auto& [button, card] : std::array<std::pair<const char*, const char*>, 3>{{
+        {"home_pick", "home_assign"}, {"home_room", "home_room_card"}, {"home_label", "home_food_card"}}})
+        getChild<LLButton>(button)->setToggleState(current == card);
+    if (current == "home_guide") refreshHomeGuide();
+}
+
+void LLFloaterAurexaRP::refreshHomeGuide()
+{
+    const auto& data = AurexaRP::savedData();
+    const int skipped = data["options"]["home_guide_skipped"].asInteger();
+    std::array<bool, guideSteps> done{};
+    for (int index = 0; index < guideSteps; ++index) done[index] = (skipped & (1 << index)) != 0;
+    for (const auto* list : {"objects", "zones"})
+        for (const auto& row : llsd::inArray(data[list]))
+            for (int index = 0; index < guideSteps; ++index)
+                if (row["type"].asString() == homeRoles[index].key) done[index] = true;
+    mHomeStep = static_cast<int>(std::find(done.begin(), done.end(), false) - done.begin());
+    const auto completed = static_cast<int>(std::count(done.begin(), done.end(), true));
+    getChild<LLUICtrl>("home_guide_progress")->setValue(100. * completed / guideSteps);
+    const bool active = AurexaRP::active();
+    getChild<LLTextBox>("home_guide_step")->setText(std::string(!active ? "Set up your home" :
+        mHomeStep == guideSteps ? "Home setup complete" : homeRoles[mHomeStep].title));
+    getChild<LLTextBox>("home_guide_hint")->setText(std::string(!active ? "Enable Roleplay Mode above to start." :
+        mHomeStep == guideSteps ? "Use Pick or Room to add to your setup. Edit opens your existing objects and rooms." :
+        "Pick an object in-world or find a nearby object using the list."));
+    getChild<LLButton>("home_guide_pick")->setEnabled(active && mHomeStep < guideSteps);
+    getChild<LLButton>("home_guide_skip")->setEnabled(active && mHomeStep < guideSteps);
+    getChild<LLButton>("home_restart")->setEnabled(active && skipped != 0);
+    getChild<LLComboBox>("home_difficulty")->setValue(data["options"]["preset"].asString());
+}
+
+void LLFloaterAurexaRP::homeNearby(bool suggestions)
+{
+    if (!AurexaRP::active()) return;
+    const auto nearby = AurexaRPObjects::nearby();
+    auto* list = getChild<LLScrollListCtrl>("home_nearby");
+    list->deleteAllItems();
+    mHomeSuggestions = LLSD::emptyArray();
+    std::array<bool, guideSteps> seen{};
+    for (const auto& entry : llsd::inArray(nearby))
+    {
+        auto name = entry["name"].asString();
+        if (name.empty() || name == entry["id"].asString()) continue;
+        if (suggestions)
+        {
+            auto normalized = name;
+            LLStringUtil::toLower(normalized);
+            int matched = 0;
+            for (; matched < guideSteps; ++matched)
+                if (!seen[matched] && normalized.find(homeRoles[matched].hint) != std::string::npos) break;
+            if (matched == guideSteps) continue;
+            seen[matched] = true;
+            LLSD candidate = entry;
+            candidate["role"] = matched;
+            mHomeSuggestions.append(candidate);
+            name = std::string(homeRoles[matched].room) + " · " + name;
+        }
+        LLSD row;
+        row["value"] = entry["id"];
+        row["columns"][0]["column"] = "name";
+        row["columns"][0]["value"] = name;
+        list->addElement(row);
+    }
+    childSetVisible("home_starter_apply", suggestions && mHomeSuggestions.size() > 0);
+    if (list->getItemCount() == 0) AurexaRP::setStatus("No named nearby objects are ready. Pick in world or try Find nearby again.");
+}
+
+void LLFloaterAurexaRP::pickHomeObject(bool guide)
+{
+    if (!AurexaRP::active()) return;
+    const auto handle = getHandle();
+    const auto owner = gAgent.getID();
+    if (AurexaRPObjectPicker::begin({"Choose a home object", {}, false}, [handle, owner, guide](const AurexaRPObjectPicker::Hit* hit)
+        {
+            auto* self = dynamic_cast<LLFloaterAurexaRP*>(handle.get());
+            if (!self || owner != gAgent.getID() || !AurexaRP::active()) return;
+            self->setVisible(true);
+            if (hit) self->useHomeObject(hit->object, guide);
+        })) setVisible(false);
+}
+
+void LLFloaterAurexaRP::useHomeObject(const LLUUID& id, bool guide)
+{
+    auto* object = gObjectList.findObject(id);
+    if (!object || object->isDead() || object->getRegion() != gAgent.getRegion()) return;
+    if (guide && mHomeStep < guideSteps)
+    {
+        const auto& role = homeRoles[mHomeStep];
+        if (AurexaRPObjects::assign(object, role.key, AurexaRPObjects::name(object), LLSD(), true))
+        {
+            AurexaRP::notice(std::string(role.room) + " is ready.");
+            refreshHomeGuide();
+        }
+        return;
+    }
+    mHomeObject = id;
+    getChild<LLTextBox>("home_object_name")->setText(AurexaRPObjects::name(object));
+    homePage("home_assign");
+}
+
+void LLFloaterAurexaRP::showHomeFood()
+{
+    if (mFoodLabels.empty()) return;
+    const auto& recipe = mFoodLabels.front();
+    getChild<LLLineEditor>("home_food_name")->setValue(recipe["name"]);
+    const auto category = AurexaRPFood::category(recipe);
+    getChild<LLComboBox>("home_food_category")->setValue(category == "alcohol" ? "drinks" : category);
+    const double amount = recipe["food"].asReal();
+    const auto nearest = std::min_element(fillingValue.begin(), fillingValue.end(), [amount](double a, double b)
+        { return std::abs(amount - a) < std::abs(amount - b); });
+    getChild<LLUICtrl>("home_food_size")->setValue(static_cast<int>(nearest - fillingValue.begin()));
+    for (const auto* name : homeBonus) getChild<LLCheckBoxCtrl>(name)->setValue(false);
+    mHomeFoodAdjusted = false;
+    homePage("home_food_card");
+    fillHomeFood(false);
+}
+
+void LLFloaterAurexaRP::fillHomeFood(bool changed)
+{
+    if (mFoodLabels.empty()) return;
+    mHomeFoodAdjusted |= changed;
+    const int size = std::clamp(getChild<LLUICtrl>("home_food_size")->getValue().asInteger(), 0, 4);
+    getChild<LLTextBox>("home_food_size_name")->setText(std::string(fillingNames[size]));
+    const auto values = [this](const char* name) { return getChild<LLCheckBoxCtrl>(name)->getValue().asBoolean(); };
+    using namespace AurexaRPStats;
+    const auto category = getChild<LLComboBox>("home_food_category")->getValue();
+    auto* previous = getChild<LLComboBox>("food_label_category");
+    if (mHomeFoodAdjusted)
+    {
+        previous->setValue(category);
+        const bool drink = category.asString() == "drinks";
+        const double amount = fillingValue[size];
+        getChild<LLUICtrl>("food_label_food")->setValue(drink ? 0. : amount);
+        getChild<LLUICtrl>("food_label_drink")->setValue(drink ? amount : (values("home_food_spicy") ? 0. : amount * .15));
+        getChild<LLUICtrl>("food_label_sanity")->setValue((values("home_food_comfort") ? 8. : 0.) +
+            (values("home_food_fancy") ? 5. : 0.) + (values("home_food_spicy") ? 3. : 0.));
+        getChild<LLUICtrl>("food_label_health")->setValue(values("home_food_healthy") ? 5. : 0.);
+    }
+    for (const auto& [label, field, need] : std::array<std::tuple<const char*, const char*, Need>, 3>{{
+        {"home_food_meter_food", "food_label_food", Food}, {"home_food_meter_drink", "food_label_drink", Drink},
+        {"home_food_meter_mood", "food_label_sanity", Sanity}}})
+        getChild<LLUICtrl>(label)->setValue(finite(AurexaRP::stats()[need] + getChild<LLUICtrl>(field)->getValue().asReal()));
+}
+
+void LLFloaterAurexaRP::saveHomeFood(bool eat, bool advanced)
+{
+    if (mFoodLabels.empty()) return;
+    getChild<LLLineEditor>("food_label_name")->setValue(getChild<LLLineEditor>("home_food_name")->getValue());
+    if (advanced)
+    {
+        mHomeSimpleFood = false;
+        getChild<LLTabContainer>("pages")->selectTabByName("rp_food");
+        showFoodAdvanced(true);
+        previewFoodLabel();
+        return;
+    }
+    const auto id = mFoodLabels.front()["world_object"].asUUID();
+    const auto before = mFoodLabels.size();
+    if (eat) mBatchWorldFood = false;
+    commitFoodLabel(true, eat && id.isNull());
+    if (eat && id.notNull() && mFoodLabels.size() < before) AurexaRPFood::eatWorldLabel(id);
+}
+
+void LLFloaterAurexaRP::bindHomeTool()
+{
+    auto* tabs = getChild<LLTabContainer>("pages");
+    const bool feature = gSavedSettings.getBOOL("AeloRoleplayHomeTool");
+    tabs->setTabVisibility(getChild<LLPanel>("rp_home_tool"), feature);
+    if (!feature) tabs->selectTabByName("rp_dashboard");
+    const auto click = [this](const std::string& name, auto callback)
+    {
+        getChild<LLButton>(name)->setClickedCallback([callback](LLUICtrl*, const LLSD&) { callback(); });
+    };
+    click("home_pick", [this] { pickHomeObject(false); });
+    click("home_guide_pick", [this] { pickHomeObject(true); });
+    click("home_room", [this] { homePage("home_room_card"); });
+    click("home_label", [this] { mHomeSimpleFood = true; beginFoodPick(); });
+    click("home_edit", [tabs] { tabs->selectTabByName("rp_zones"); });
+    click("home_food_inventory", [this] { openFoodLabeler(); });
+    click("home_room_cancel", [this] { AurexaRPZones::cancel(); homePage("home_guide"); });
+    click("home_assign_back", [this] { mHomeObject.setNull(); homePage("home_guide"); });
+    click("home_food_back", [this] { mHomeSimpleFood = false; homePage("home_guide"); });
+    click("home_food_more", [this] { saveHomeFood(false, true); });
+    click("home_food_save", [this] { saveHomeFood(false, false); });
+    click("home_food_save_eat", [this] { saveHomeFood(true, false); });
+    click("home_room_here", [this] { if (AurexaRPZones::starter(homeRoles[mHomeRoom].key)) homePage("home_guide"); });
+    click("home_food_batch", [this] { mHomeSimpleFood = true; beginFoodPick(true); });
+    click("home_food_same", [this] { mHomeSimpleFood = true; beginFoodPick(true, true); });
+    click("home_starter", [this] { homeNearby(true); });
+    click("home_nearby_refresh", [this] { homeNearby(false); });
+    click("home_nearby_choose", [this] { useHomeObject(LLUUID(selected(getChild<LLScrollListCtrl>("home_nearby"))), true); });
+    click("home_screen", [] { LLFloaterReg::showInstance("aelo_watch_together"); });
+    click("home_pause_lock", [] { AurexaRPWardrobe::unlockTemporarily(); });
+    click("home_guide_skip", [this]
+    {
+        if (!AurexaRP::active() || mHomeStep >= guideSteps) return;
+        auto& skipped = AurexaRP::data()["options"]["home_guide_skipped"];
+        skipped = skipped.asInteger() | (1 << mHomeStep);
+        AurexaRP::save();
+        refreshHomeGuide();
+    });
+    click("home_restart", [this]
+    {
+        if (!AurexaRP::active()) return;
+        AurexaRP::data()["options"].erase("home_guide_skipped");
+        AurexaRP::save();
+        refreshHomeGuide();
+    });
+    click("home_starter_apply", [this]
+    {
+        if (!AurexaRP::active()) return;
+        for (const auto& candidate : llsd::inArray(mHomeSuggestions))
+        {
+            const auto& role = homeRoles[candidate["role"].asInteger()];
+            AurexaRPObjects::assign(gObjectList.findObject(candidate["id"].asUUID()), role.key, candidate["name"].asString(), LLSD(), true);
+        }
+        mHomeSuggestions.clear();
+        childSetVisible("home_starter_apply", false);
+        refreshHomeGuide();
+    });
+    for (std::size_t index = 0; index < homeRoles.size(); ++index)
+    {
+        click("home_action_" + std::to_string(index), [this, index]
+        {
+            auto* object = gObjectList.findObject(mHomeObject);
+            if (object && AurexaRPObjects::assign(object, homeRoles[index].key, AurexaRPObjects::name(object), LLSD(), true)) homePage("home_guide");
+        });
+        click("home_room_" + std::to_string(index), [this, index]
+        {
+            mHomeRoom = static_cast<int>(index);
+            const auto& role = homeRoles[index];
+            if (AurexaRPZones::begin(role.key, role.room, false)) setFocus(false);
+        });
+    }
+    for (const auto* name : homeBonus)
+        getChild<LLCheckBoxCtrl>(name)->setCommitCallback([this](LLUICtrl*, const LLSD&) { fillHomeFood(true); });
+    for (const auto* name : {"home_food_size", "home_food_category"})
+        getChild<LLUICtrl>(name)->setCommitCallback([this](LLUICtrl*, const LLSD&) { fillHomeFood(true); });
+    getChild<LLComboBox>("home_difficulty")->setCommitCallback([this](LLUICtrl* control, const LLSD&)
+    {
+        if (!AurexaRP::active()) return;
+        AurexaRP::data()["options"]["preset"] = control->getValue();
+        getChild<LLComboBox>("rp_preset")->setValue(control->getValue());
+        AurexaRP::save();
+    });
+}
+
+bool LLFloaterAeloHomeActions::postBuild()
+{
+    setBackgroundVisible(false);
+    for (S32 i = 0; i < 3; ++i)
+        getChild<LLButton>("act_" + std::to_string(i))->setClickedCallback([this, i](LLUICtrl*, const LLSD&) { run(i); });
+    getChild<LLButton>("home_object_relabel")->setClickedCallback([this](LLUICtrl*, const LLSD&)
+    {
+        const auto object = mObject;
+        closeFloater();
+        if (auto* label = dynamic_cast<LLFloaterAeloRPLabel*>(LLFloaterReg::showInstance("aelo_rp_label")))
+            label->showFor(object);
+    });
+    return true;
+}
+
+void LLFloaterAeloHomeActions::run(S32 index)
+{
+    const auto& kind = AeloRPLabels::byKey(mKind);
+    if (!AurexaRP::active() || mAccount != gAgent.getID() || index < 0 || size_t(index) >= kind.actionCount)
+    {
+        closeFloater();
+        return;
+    }
+    const std::string id = kind.actions[size_t(index)].id;
+    if (id == "outfit") LLFloaterReg::showInstance("appearance");
+    else if (id == "screen") LLFloaterReg::showInstance("aelo_watch_together");
+    else if (!AurexaRPObjects::enqueue(mAssignment, id == "use" ? -1 : index))
+        AurexaRP::setStatus("The object moved or is out of range.");
+    closeFloater();
+}
+
+void LLFloaterAeloHomeActions::showFor(const LLSD& assignment, S32 x, S32 y)
+{
+    mAssignment = assignment["id"].asUUID();
+    mAccount = gAgent.getID();
+    mObject = assignment["object"].asUUID();
+    const auto& kind = AeloRPLabels::kindOf(assignment["kind"].asString(), assignment["type"].asString());
+    mKind = kind.key;
+    mOpened = LLFrameTimer::getElapsedSeconds();
+    std::string heading = assignment["name"].asString();
+    LLStringUtil::toUpper(heading);
+    getChild<LLTextBox>("home_object_focus")->setText(heading);
+    // Back to full size first: rows keep their distance from the top.
+    constexpr S32 fullHeight = 208;
+    if (getRect().getHeight() != fullHeight) reshape(getRect().getWidth(), fullHeight);
+    // One row per action; while something runs, timed ones line up next.
+    S32 bottom = 0;
+    for (S32 i = 0; i < 3; ++i)
+    {
+        auto* button = getChild<LLButton>("act_" + std::to_string(i));
+        const bool shown = size_t(i) < kind.actionCount;
+        button->setVisible(shown);
+        if (!shown) continue;
+        const auto& action = kind.actions[size_t(i)];
+        const bool queues = AurexaRPObjects::busy() && action.seconds > 0;
+        button->setToolTip(std::string(queues ? "Do this next" : action.verb));
+        bottom = button->getRect().mBottom;
+    }
+    auto* relabel = getChild<LLButton>("home_object_relabel");
+    const S32 rowHeight = relabel->getRect().getHeight();
+    relabel->setShape(LLRect(8, bottom - 6, 212, bottom - 6 - rowHeight));
+    // Trim the unused space under the last row.
+    const S32 unused = relabel->getRect().mBottom - 6;
+    if (unused > 0) reshape(getRect().getWidth(), fullHeight - unused);
+    AurexaRPObjects::focus(mObject);
+    if (gFloaterView)
+    {
+        // Beside the object, on the side with room, like the mockup.
+        const auto rect = gFloaterView->getLocalRect();
+        const auto width = getRect().getWidth(), h = getRect().getHeight();
+        const S32 left = x - width - 24 >= 8 ? x - width - 24 : x + 24;
+        setOrigin(llclamp(left, 8, llmax(8, rect.getWidth() - width - 8)),
+            llclamp(y - h / 2, 8, llmax(8, rect.getHeight() - h - 8)));
+    }
+    getChild<LLButton>("act_0")->setFocus(true);
+}
+
+void LLFloaterAeloHomeActions::draw()
+{
+    // Walk away or lose the object and the menu goes with it.
+    auto* object = gObjectList.findObject(mObject);
+    if (!AurexaRP::active() || !object || object->isDead() ||
+        (object->getPositionGlobal() - gAgent.getPositionGlobal()).length() > 24.)
+    {
+        doOnIdleOneTime([] { if (auto* menu = LLFloaterReg::findInstance("aelo_rp_home_actions")) menu->closeFloater(); });
+        return;
+    }
+    const auto c = AeloRPDraw::colors();
+    const auto& kind = AeloRPLabels::byKey(mKind);
+    AeloRPDraw::card(getLocalRect(), false, 14.f);
+    for (S32 i = 0; i < 3; ++i)
+        AeloRPDraw::wash(this, getChild<LLButton>("act_" + std::to_string(i)), false, 10.f);
+    AeloRPDraw::wash(this, getChild<LLButton>("home_object_relabel"), false, 10.f);
+    LLFloater::draw();
+    for (S32 i = 0; i < 3; ++i)
+    {
+        auto* button = getChild<LLButton>("act_" + std::to_string(i));
+        if (!button->getVisible() || size_t(i) >= kind.actionCount) continue;
+        const auto& action = kind.actions[size_t(i)];
+        const auto& box = button->getRect();
+        const bool queues = AurexaRPObjects::busy() && action.seconds > 0;
+        const std::string verb = queues ? std::string("Next: ") + action.verb : std::string(action.verb);
+        const S32 gainWidth = *action.gain ? AeloRPDraw::textWidth(action.gain, true) + 8 : 0;
+        AeloRPDraw::text(verb, box.mLeft + 12, box.getCenterY(), c.text, false, box.getWidth() - 24 - gainWidth, 0, false);
+        if (gainWidth) AeloRPDraw::text(action.gain, box.mRight - 12, box.getCenterY(), c.good, true, gainWidth, 2);
+    }
+    const auto& relabel = getChild<LLButton>("home_object_relabel")->getRect();
+    AeloRPDraw::text("Rename or relabel", relabel.mLeft + 12, relabel.getCenterY(), c.muted, false,
+        relabel.getWidth() - 24, 0, false);
+}
+
 void LLFloaterAurexaRP::bindFood()
 {
     bindFoodLabeler();
@@ -1272,7 +1670,9 @@ void LLFloaterAurexaRP::bindZones()
             else AurexaRP::setStatus("Enable Roleplay and wait for your current parcel to load.");
         });
     getChild<LLButton>("zone_camera")->setClickedCallback([](LLUICtrl*,const LLSD&){
-        if(!AurexaRPZones::overhead()) AurexaRP::setStatus("Enable Roleplay outside mouselook to use the overhead camera.");
+        // The top view is now the build mode: roof off, floors and room tools.
+        if(AeloRPBuild::active()) AeloRPBuild::end();
+        else { AeloRPBuild::begin(); if(!AeloRPBuild::active()) AurexaRP::setStatus("Enable Roleplay outside mouselook to use the top view."); }
     });
     getChild<LLButton>("zone_world_edit")->setClickedCallback([this](LLUICtrl*,const LLSD&){
         const auto i=zoneIndex(selected(getChild<LLScrollListCtrl>("zone_list")));
@@ -1446,6 +1846,7 @@ void LLFloaterAurexaRP::draw()
     {
         mNext=now+1.;
         const bool active=AurexaRP::active();
+        if (getChild<LLPanel>("home_guide")->isInVisibleChain()) refreshHomeGuide();
         if(active&&getChild<LLPanel>("food_quick")->isInVisibleChain()) refreshQuickChoices(false);
         if(active&&getChild<LLScrollListCtrl>("food_history")->isInVisibleChain()
             && mFoodHistory!=AurexaRPFood::worldHistory()) refreshFoodHistory();
@@ -1547,17 +1948,25 @@ void LLFloaterAurexaRP::draw()
 bool LLFloaterAurexaRPHUD::postBuild()
 {
     setBackgroundVisible(false);
-    getChild<LLButton>(LLStringExplicit(std::string("hud_density")))->setClickedCallback([](LLUICtrl*,const LLSD&){
-        const bool compact=!gSavedPerAccountSettings.getBOOL("AurexaRPHUDCompact");
-        gSavedPerAccountSettings.setBOOL("AurexaRPHUDCompact",compact);
+    getChild<LLButton>(std::string("hud_dashboard"))->setClickedCallback([](LLUICtrl*,const LLSD&){
+        LLFloaterReg::toggleInstance("aelo_rp_dashboard");
     });
-    getChild<LLButton>(LLStringExplicit(std::string("hud_dashboard")))->setClickedCallback([](LLUICtrl*,const LLSD&){
-        LLFloaterReg::showInstance("aurexa_roleplay");
+    getChild<LLButton>(std::string("hud_label"))->setClickedCallback([](LLUICtrl*,const LLSD&){
+        LLFloaterAeloRPLabel::beginLabelMode();
     });
-    getChild<LLButton>(LLStringExplicit(std::string("hud_food_label")))->setClickedCallback([](LLUICtrl*,const LLSD&){
-        if(auto* rp=dynamic_cast<LLFloaterAurexaRP*>(LLFloaterReg::showInstance("aurexa_roleplay")))
-            rp->beginFoodPick();
+    getChild<LLButton>(std::string("hud_pause"))->setClickedCallback([](LLUICtrl*,const LLSD&){
+        if(!AurexaRP::active()) return;
+        AurexaRP::data()["options"]["paused"]=!AurexaRP::savedData()["options"]["paused"].asBoolean();
+        AurexaRP::save();
     });
+    // The NOW chip's cross stops what is running; the next action then starts.
+    getChild<LLButton>(std::string("hud_stop"))->setClickedCallback([](LLUICtrl*,const LLSD&){
+        AurexaRPObjects::cancelCurrent();
+    });
+    for(S32 i=0;i<3;++i)
+        getChild<LLButton>("q_next_"+std::to_string(i))->setClickedCallback([i](LLUICtrl*,const LLSD&){
+            AurexaRPObjects::dequeue(size_t(i));
+        });
     return true;
 }
 
@@ -1571,59 +1980,55 @@ void LLFloaterAurexaRPHUD::onOpen(const LLSD& key)
     mPlace=true;
 }
 
+// The life-sim HUD from the redesign: a character card with the mood in plain
+// words and labelled need bars, and above it what you are doing now, next and
+// then. Theme colours come from the current theme.
 void LLFloaterAurexaRPHUD::draw()
 {
     using namespace AurexaRPStats;
     if(!AurexaRP::active()||gAgentCamera.cameraMouselook()) return;
     const F64 now=LLFrameTimer::getElapsedSeconds();
-    AurexaRPHUDRenderer::Options o;
-    o.scale=llclamp(gSavedPerAccountSettings.getF32("AurexaRPHUDScale"),.5f,2.f);
-    o.opacity=llclamp(gSavedPerAccountSettings.getF32("AurexaRPHUDOpacity"),.2f,1.f);
-    o.horizontal=gSavedPerAccountSettings.getBOOL("AurexaRPHUDHorizontal");
-    o.compact=gSavedPerAccountSettings.getBOOL("AurexaRPHUDCompact");
-    o.reduced=gSavedSettings.getBOOL("AurexaReducedMotion");
-    o.frame=gSavedPerAccountSettings.getString("AurexaRPHUDFrame");
-    o.fill=gSavedPerAccountSettings.getString("AurexaRPHUDFill");
-    o.energy=AurexaRP::energyEnabled();
-    o.split=AurexaRP::splitDrink();
-    o.paused=AurexaRP::paused();
-    o.collapsed=AurexaRP::collapsed();
-    if(!o.paused)
+    const bool reduced=gSavedSettings.getBOOL("AurexaReducedMotion");
+    const auto c=AeloRPDraw::colors();
+
+    // Which needs this resident tracks, in the mockup's order.
+    std::vector<AeloRPLabels::Need> needs;
+    std::array<bool,AeloRPLabels::NeedCount> tracked{};
+    for(const auto need:AeloRPLabels::shownOrder)
     {
-        o.progress=AurexaRPObjects::progress();
-        o.interaction=AurexaRPObjects::interaction();
+        if(need==AeloRPLabels::Drink&&!AurexaRP::splitDrink()) continue;
+        if(need==AeloRPLabels::Energy&&!AurexaRP::energyEnabled()) continue;
+        needs.push_back(need);
+        tracked[size_t(need)]=true;
+    }
+
+    // What is happening: an object action, a zone or a meal.
+    std::string doing;
+    double left=0.,progress=0.;
+    if(!AurexaRP::paused())
+    {
+        doing=AurexaRPObjects::interaction();
+        left=AurexaRPObjects::remaining();
+        progress=AurexaRPObjects::progress();
     }
     if(const auto food=AurexaRPFood::worldInteraction();!food.empty())
     {
-        o.progress=AurexaRPFood::worldProgress();
-        o.interaction=food;
+        doing=food;
+        left=0.;
+        progress=AurexaRPFood::worldProgress();
     }
-    const int count=4+int(o.split)+int(o.energy);
-    for(int i=0;i<4;++i)
+    const auto waiting=AurexaRPObjects::queued();
+    const bool queueRow=!doing.empty()||waiting.size()>0;
+
+    const S32 rows=(S32(needs.size())+1)/2;
+    const S32 width=430,cardHeight=14+48+14+rows*25+llmax(0,rows-1)*12+14,queueHeight=queueRow?48:0;
+    const S32 height=cardHeight+queueHeight;
+    if(width!=getRect().getWidth()||height!=getRect().getHeight())
     {
-        o.icons[i]=gSavedPerAccountSettings.getString("AurexaRPHUDIcon"+std::to_string(i));
-        const auto color=AurexaRP::savedData()["options"]["hud_colors"][keys[i]].asString();
-        unsigned rgb=0;
-        if(color.size()==6&&color.find_first_not_of("0123456789abcdefABCDEF")==std::string::npos)
-        {
-            rgb=std::stoul(color,nullptr,16);
-            o.fillOverrides[i]=LLColor4(F32(rgb>>16)/255.f,F32((rgb>>8)&255)/255.f,F32(rgb&255)/255.f,1);
-            o.custom[i]=true;
-        }
-    }
-    if(getParent())
-    {
-        const auto area=getParent()->getLocalRect();
-        if(o.horizontal) o.columns=std::clamp(int((area.getWidth()/o.scale-28)/166),1,count);
-        o.scale=F32(AurexaRPHUDPolicy::fit(o.scale,area.getWidth(),area.getHeight(),
-                    AurexaRPHUDPolicy::size(o.horizontal,o.compact,1.,o.columns,count)));
-    }
-    const auto size=AurexaRPHUDPolicy::size(o.horizontal,o.compact,o.scale,o.columns,count);
-    if(size.width!=getRect().getWidth()||size.height!=getRect().getHeight())
-    {
-        const int top=getRect().mTop;
-        reshape(size.width,size.height);
-        setOrigin(getRect().mLeft,top-size.height);
+        // The card stays put; the queue grows above it.
+        const S32 bottom=getRect().mBottom;
+        reshape(width,height);
+        setOrigin(getRect().mLeft,bottom);
     }
     if(getParent())
     {
@@ -1636,55 +2041,226 @@ void LLFloaterAurexaRPHUD::draw()
             if(pos.isArray()&&pos.size()==2)
                 setOrigin(ll_round(F32(std::clamp(pos[0].asReal(),0.,1.)*maxX)),
                           ll_round(F32(std::clamp(pos[1].asReal(),0.,1.)*maxY)));
-            else setOrigin(std::min(69,maxX),std::max(0,maxY-92));
+            else setOrigin(std::min(16,maxX),std::min(16,maxY)); // bottom left, as in the mockup
             mPlace=false;
         }
-        const int left=llclamp(getRect().mLeft,0,maxX),bottom=llclamp(getRect().mBottom,0,maxY);
-        if(left!=getRect().mLeft||bottom!=getRect().mBottom) setOrigin(left,bottom);
+        const int x=llclamp(getRect().mLeft,0,maxX),y=llclamp(getRect().mBottom,0,maxY);
+        if(x!=getRect().mLeft||y!=getRect().mBottom) setOrigin(x,y);
         if(now>=mSaved)
         {
             mSaved=now+1.;
-            const F64 x=F64(getRect().mLeft)/llmax(1,maxX);
-            const F64 y=F64(getRect().mBottom)/llmax(1,maxY);
+            const F64 px=F64(getRect().mLeft)/llmax(1,maxX);
+            const F64 py=F64(getRect().mBottom)/llmax(1,maxY);
             const auto before=AurexaRP::savedData()["hud_position"];
-            if(before.size()!=2||std::abs(before[0].asReal()-x)>.001||std::abs(before[1].asReal()-y)>.001)
+            if(before.size()!=2||std::abs(before[0].asReal()-px)>.001||std::abs(before[1].asReal()-py)>.001)
             {
                 LLSD pos=LLSD::emptyArray();
-                pos.append(x);
-                pos.append(y);
+                pos.append(px);
+                pos.append(py);
                 AurexaRP::data()["hud_position"]=pos;
             }
-            setToolTip(AurexaRP::healthBreakdown()+"\nHungry or Thirsty · Low Food or Drink drains Health.\nDirty · Critical Hygiene drains Health.\nStressed · Low Sanity speeds decay.\nExhausted · Energy is low.\nWell-fed or Rested · Relevant needs are high.");
+            setToolTip(AurexaRP::healthBreakdown());
         }
     }
-    o.opacity*=o.reduced?1.f:F32(std::clamp((now-mOpened)/.26,0.,1.));
+    const F32 fade=reduced?1.f:F32(std::clamp((now-mOpened)/.26,0.,1.));
     const auto& raw=AurexaRP::stats();
     for(int i=0;i<Count;++i)
     {
         if(std::abs(raw[i]-mLast[i])>=.25) mFlash[i]=raw[i]<mLast[i]?-now:now;
-        mShown[i]=AurexaRPHUDPolicy::tween(mShown[i],raw[i],now-mAt,o.reduced);
+        // Add up what a need gains while it rises; the total floats beside it.
+        if(raw[i]-mLast[i]>.01)
+        {
+            if(now-mGainAt[i]>1.6) mGain[i]=0.;
+            mGain[i]+=raw[i]-mLast[i];
+            mGainAt[i]=now;
+        }
+        mShown[i]=AurexaRPHUDPolicy::tween(mShown[i],raw[i],now-mAt,reduced);
         mLast[i]=raw[i];
     }
     mAt=now;
-    AurexaRPHUDRenderer::draw(mShown,raw,mFlash,now,AurexaRP::config()["warning"].asReal(),
-                              AurexaRP::config()["critical"].asReal(),o);
-    auto* density=getChild<LLButton>(LLStringExplicit(std::string("hud_density")));
-    auto* dashboard=getChild<LLButton>(LLStringExplicit(std::string("hud_dashboard")));
-    auto* food=getChild<LLButton>(LLStringExplicit(std::string("hud_food_label")));
-    const bool fullLabels=size.width>=300;
-    const bool showTools=size.width>=198&&o.scale>=.62f;
-    S32 right=size.width-15;
-    const auto placeButton=[&](LLButton* button,bool visible,S32 width){
-        button->setVisible(visible);
-        if(!visible) return;
-        const LLRect rect(right-width,size.height-8,right,size.height-30);
-        if(button->getRect()!=rect) button->setShape(rect);
-        right=rect.mLeft-6;
-    };
-    placeButton(density,showTools,fullLabels?77:26);
-    placeButton(dashboard,showTools,fullLabels?84:33);
-    placeButton(food,size.width>=140&&o.scale>=.45f,70);
-    density->setLabel(std::string(fullLabels?(o.compact?"Expand":"Compact"):(o.compact?"+":"−")));
-    dashboard->setLabel(std::string(fullLabels?"Dashboard":"RP"));
+    const auto rising=AurexaRPObjects::rising();
+
+    // ---- now / next / then
+    auto* stop=getChild<LLButton>(std::string("hud_stop"));
+    stop->setVisible(false);
+    for(S32 i=0;i<3;++i) getChild<LLButton>("q_next_"+std::to_string(i))->setVisible(false);
+    if(queueRow)
+    {
+        S32 x=0;
+        const S32 top=height,bottom=height-40;
+        const auto chip=[&](const char* tag,const std::string& label,const std::string& time,bool current,LLButton* cross)
+        {
+            const S32 tagWidth=AeloRPDraw::textWidth(tag,true);
+            const S32 labelWidth=llmin(170,AeloRPDraw::textWidth(label,current,false));
+            const S32 timeWidth=time.empty()?0:AeloRPDraw::textWidth(time,false)+8;
+            const S32 chipWidth=12+tagWidth+8+labelWidth+8+timeWidth+(cross?30:6);
+            if(x+chipWidth>width) return;
+            const LLRect box(x,top,x+chipWidth,bottom);
+            AeloRPDraw::card(box,current,12.f,fade);
+            S32 cursor=x+12;
+            AeloRPDraw::text(tag,cursor,box.getCenterY(),(current?c.accent:c.muted)%fade,true,tagWidth);
+            cursor+=tagWidth+8;
+            AeloRPDraw::text(label,cursor,box.getCenterY(),c.text%fade,current,labelWidth,0,false);
+            cursor+=labelWidth+8;
+            if(timeWidth) AeloRPDraw::text(time,cursor,box.getCenterY(),c.muted%fade,false,timeWidth);
+            if(current&&progress>0.)
+            {
+                // A thin progress line along the chip's foot.
+                const S32 fill=llclamp(S32(F64(chipWidth-24)*progress),0,chipWidth-24);
+                gl_rect_2d(x+12,bottom+3,x+12+fill,bottom+1,c.accent%fade);
+            }
+            if(cross)
+            {
+                cross->setShape(LLRect(box.mRight-34,box.getCenterY()+14,box.mRight-6,box.getCenterY()-14));
+                cross->setVisible(true);
+            }
+            x+=chipWidth+8;
+        };
+        if(!doing.empty())
+            chip("NOW",doing,left>0.?AeloRPLabels::clock(left):std::string(),true,
+                 AurexaRPObjects::busy()?stop:nullptr);
+        for(S32 i=0;i<waiting.size()&&i<3;++i)
+            chip(i==0?"NEXT":"THEN",waiting[i].asString(),i==0&&doing.empty()?std::string("Walk over to start"):std::string(),false,
+                 getChild<LLButton>("q_next_"+std::to_string(i)));
+    }
+
+    // ---- character card
+    const LLRect cardBox(0,cardHeight,width,0);
+    AeloRPDraw::card(cardBox,false,14.f,fade);
+    std::array<double,AeloRPLabels::NeedCount> values{};
+    for(int i=0;i<Count;++i) values[size_t(i)]=raw[i];
+    bool anyLow=false;
+    for(const auto need:needs) anyLow=anyLow||AeloRPLabels::low(raw[need]);
+    std::string mood=AeloRPLabels::mood(values,tracked);
+    if(AurexaRP::collapsed()) mood="Collapsed \xC2\xB7 rest in a bed to recover";
+    else if(AurexaRP::paused()) mood="Needs paused \xC2\xB7 nothing drains while paused";
+    LLAvatarName avatar;
+    std::string name=LLAvatarNameCache::get(gAgent.getID(),&avatar)?avatar.getDisplayName():std::string();
+    if(name.empty()) name="You";
+    const S32 headerY=cardHeight-14-24;
+    const LLRect portrait(14,headerY+24,62,headerY-24);
+    const LLColor4 ring=(anyLow||AurexaRP::collapsed()?c.warnFill:c.accent)%fade;
+    AurexaProfileDraw::ellipse(portrait,ring);
+    LLRect face(portrait);
+    face.stretch(-3);
+    AurexaProfileDraw::ellipse(face,AurexaProfileDraw::mix(c.surface,c.accent,.35f)%fade);
+    std::string initial=name.substr(0,1);
+    if(!name.empty()&&(unsigned char)name[0]>=0x80)
+    {
+        // Keep a whole UTF-8 character.
+        size_t length=1;
+        while(length<name.size()&&((unsigned char)name[length]&0xC0)==0x80) ++length;
+        initial=name.substr(0,length);
+    }
+    LLStringUtil::toUpper(initial);
+    AeloRPDraw::text(initial,portrait.getCenterX(),portrait.getCenterY(),c.text%fade,true,40,1,false);
+
+    // Header buttons: Label and Pause live in the top bar when it is shown.
+    auto* settings=getChild<LLButton>(std::string("hud_dashboard"));
+    settings->setShape(LLRect(width-14-32,headerY+16,width-14,headerY-16));
+    const bool inBar=RPTopBar::roleplayControlsInBar();
+    auto* label=getChild<LLButton>(std::string("hud_label"));
+    auto* pause=getChild<LLButton>(std::string("hud_pause"));
+    label->setVisible(!inBar);
+    pause->setVisible(!inBar);
+    S32 textRight=settings->getRect().mLeft-10;
+    if(!inBar)
+    {
+        pause->setShape(LLRect(textRight-66,headerY+14,textRight,headerY-14));
+        label->setShape(LLRect(textRight-66-6-58,headerY+14,textRight-66-6,headerY-14));
+        textRight=label->getRect().mLeft-10;
+    }
+    AeloRPDraw::text(name,74,headerY+10,c.text%fade,true,textRight-74,0,false);
+    AeloRPDraw::text(mood,74,headerY-10,(anyLow||AurexaRP::collapsed()?c.warn:c.muted)%fade,false,textRight-74);
+
+    // Need grid: two columns, each a title, a word and a bar.
+    const S32 columnWidth=(width-28-20)/2;
+    const S32 gridTop=cardHeight-14-48-14;
+    for(size_t i=0;i<needs.size();++i)
+    {
+        const auto need=needs[i];
+        const S32 x=14+S32(i%2)*(columnWidth+20);
+        const S32 top=gridTop-S32(i/2)*(25+12);
+        const double value=std::clamp(mShown[need],0.,100.);
+        const bool low=AeloRPLabels::low(raw[need]);
+        const bool critical=raw[need]<10.;
+        const LLColor4 tone=critical?c.bad:low?c.warn:c.text;
+        const std::string title=AeloRPLabels::needTitles[size_t(need)];
+        AeloRPDraw::text(title,x,top-7,tone%fade,true,columnWidth/2);
+        // Going up: an arrow after the name while something raises it, and
+        // the amount gained so far floating up and fading once it stops.
+        const bool up=rising[size_t(need)]>0.||now-mGainAt[need]<.5;
+        const S32 arrowX=x+AeloRPDraw::textWidth(title,true)+6;
+        if(up)
+        {
+            const F32 bob=reduced?0.f:F32(std::sin(now*6.))*1.5f;
+            const F32 ax=F32(arrowX),ay=F32(top-7)+bob;
+            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+            gGL.begin(LLRender::TRIANGLES);
+            gGL.color4fv((c.good%fade).mV);
+            gGL.vertex2f(ax,ay-3.f);
+            gGL.vertex2f(ax+8.f,ay-3.f);
+            gGL.vertex2f(ax+4.f,ay+3.f);
+            gGL.end();
+        }
+        const F64 since=now-mGainAt[need];
+        if(mGain[need]>=.5&&since<1.6)
+        {
+            const F32 lift=reduced?0.f:F32(llmax(0.,since-.4))*8.f;
+            const F32 alpha=fade*F32(since<1.?1.:1.-(since-1.)/.6);
+            AeloRPDraw::text("+"+std::to_string(S32(mGain[need]+.5)),arrowX+(up?12:0),top-7+S32(lift),
+                c.good%alpha,true,40);
+        }
+        AeloRPDraw::text(AeloRPLabels::word(raw[need]),x+columnWidth,top-7,(low?c.warn:c.muted)%fade,false,columnWidth/2,2);
+        const LLRect track(x,top-17,x+columnWidth,top-25);
+        AurexaProfileDraw::rounded(track,4.f,c.track%fade,c.track%fade);
+        const S32 fillRight=x+S32(F64(columnWidth)*value/100.);
+        if(fillRight>x+2)
+        {
+            LLColor4 bar=critical?c.bad:low?c.warnFill:c.bar;
+            // A change pulses the bar briefly: brighter when it rose.
+            const F64 since=now-std::abs(mFlash[need]);
+            if(!reduced&&mFlash[need]!=0.&&since<.6)
+                bar=AurexaProfileDraw::mix(bar,mFlash[need]>0.?LLColor4::white:c.bad,F32(.35*(1.-since/.6)));
+            AurexaProfileDraw::rounded(LLRect(x,top-17,fillRight,top-25),4.f,bar%fade,bar%fade);
+            if(rising[size_t(need)]>0.&&!reduced)
+            {
+                // A soft light runs along a bar that is filling.
+                const S32 span=fillRight-x,band=llmin(28,span/2);
+                const S32 at=x+S32(std::fmod(now*90.,F64(span+band)))-band;
+                const S32 from=llmax(x,at),to=llmin(fillRight,at+band);
+                if(to>from)
+                {
+                    const LLColor4 shine=LLColor4::white%(.35f*fade);
+                    AurexaProfileDraw::rounded(LLRect(from,top-17,to,top-25),4.f,shine,shine);
+                }
+            }
+        }
+        if(rising[size_t(need)]>0.&&fillRight<x+columnWidth)
+        {
+            // Where the bar is heading: a faint segment for what is still to come.
+            const S32 target=llmin(x+columnWidth,fillRight+S32(F64(columnWidth)*rising[size_t(need)]/100.*(1.-AurexaRPObjects::progress())));
+            if(target>fillRight+1)
+            {
+                const LLColor4 ghost=c.bar%(.30f*fade);
+                AurexaProfileDraw::rounded(LLRect(fillRight,top-17,target,top-25),4.f,ghost,ghost);
+            }
+        }
+    }
+
     LLFloater::draw();
+
+    // Icons and labels over the transparent buttons.
+    AeloRPDraw::wash(this,settings,false,8.f);
+    AeloRPDraw::icon("settings",LLRect(settings->getRect().getCenterX()-8,settings->getRect().getCenterY()+8,
+        settings->getRect().getCenterX()+8,settings->getRect().getCenterY()-8),c.text%fade);
+    if(label->getVisible()) AeloRPDraw::outlined(this,label,"Label");
+    if(pause->getVisible()) AeloRPDraw::outlined(this,pause,AurexaRP::savedData()["options"]["paused"].asBoolean()?"Resume":"Pause");
+    for(auto* cross:{stop,getChild<LLButton>(std::string("q_next_0")),getChild<LLButton>(std::string("q_next_1")),getChild<LLButton>(std::string("q_next_2"))})
+    {
+        if(!cross->getVisible()) continue;
+        if(AeloRPDraw::hovered(this,cross)) AeloRPDraw::wash(this,cross,false,7.f);
+        const auto& box=cross->getRect();
+        AeloRPDraw::icon("close",LLRect(box.getCenterX()-8,box.getCenterY()+8,box.getCenterX()+8,box.getCenterY()-8),c.muted%fade);
+    }
 }

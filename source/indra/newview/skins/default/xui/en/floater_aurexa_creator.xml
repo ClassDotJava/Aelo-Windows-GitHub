@@ -133,19 +133,15 @@
             <button name="action_3" left="486" top="336" width="450" height="32" layout="topleft" follows="left|top" label="Action" image_unselected="AurexaDashboardControl" image_selected="AurexaDashboardSelected" image_pressed="AurexaDashboardSelected" image_hover_unselected="AurexaDashboardHover" label_color="AurexaText" label_shadow="false" draw_focus_border="true" />
             <button name="upload_image" left="24" top="270" width="450" height="32" layout="topleft" follows="left|top" label="Image…" tool_tip="Open native upload preview; review the cost before confirming" label_shadow="false" draw_focus_border="true">
               <button.commit_callback function="File.UploadImage" parameter="" />
-              <button.enable_callback function="File.EnableUpload" />
             </button>
             <button name="upload_model" left="486" top="270" width="212" height="32" layout="topleft" follows="left|top" label="Single mesh…" tool_tip="Open native upload preview; review the cost before confirming" label_shadow="false" draw_focus_border="true">
               <button.commit_callback function="File.UploadModel" parameter="" />
-              <button.enable_callback function="File.EnableUploadModel" />
             </button>
             <button name="upload_sound" left="24" top="336" width="450" height="32" layout="topleft" follows="left|top" label="Sound…" tool_tip="Open native upload preview; review the cost before confirming" label_shadow="false" draw_focus_border="true">
               <button.commit_callback function="File.UploadSound" parameter="" />
-              <button.enable_callback function="File.EnableUpload" />
             </button>
             <button name="upload_animation" left="486" top="336" width="450" height="32" layout="topleft" follows="left|top" label="Animation…" tool_tip="Open native upload preview; review the cost before confirming" label_shadow="false" draw_focus_border="true">
               <button.commit_callback function="File.UploadAnim" parameter="" />
-              <button.enable_callback function="File.EnableUpload" />
             </button>
             <text name="selection_label" left="24" top="420" width="912" height="20" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">No inventory selected yet - follow step 1 above</text>
             <scroll_list name="items" left="24" top="444" width="912" height="96" layout="topleft" follows="left|top" draw_heading="true" multi_select="false">
@@ -170,7 +166,6 @@
             <text name="report_label" left="24" top="554" width="912" height="20" layout="topleft" font="SansSerifBold" text_color="AurexaText" font_shadow="none">RESULTS &amp; PREVIEWS</text>
             <button name="all_tools" left="760" top="36" width="176" height="30" label="← All creator tools" />
             <button name="upload_bulk_mesh" left="710" top="270" width="226" height="32" layout="topleft" label="Bulk mesh…" visible="false">
-              <button.enable_callback function="File.EnableUploadModel" />
             </button>
           </panel>
         </panel>

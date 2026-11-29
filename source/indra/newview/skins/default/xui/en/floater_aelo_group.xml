@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_group" title="" width="540" height="720" min_width="460" min_height="560" can_resize="true" can_close="true" can_minimize="true" single_instance="true" save_rect="true" header_height="52" legacy_header_height="52" background_visible="false" layout="topleft">
+  <line_editor name="member_filter" label="Search members" left="24" top="300" width="492" height="36" follows="left|right|top" text_pad_left="34" max_length_chars="64" visible="false" />
+</floater>

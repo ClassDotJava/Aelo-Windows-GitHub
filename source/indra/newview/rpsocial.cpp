@@ -40,6 +40,11 @@
 #include "llsdutil.h"
 #include "lluicolortable.h"
 #include "llui.h"
+#include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
+#include "llaurexaprofiledraw.h"
+#include "llaeloavatarportrait.h"
+#include "llrender.h"
+#include "llrender2dutils.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -1018,8 +1023,168 @@ LLColor4 RPSocial::badgeInk(const LLSD& badge, const LLColor4& text)
     return ink;
 }
 
+std::string RPSocial::manualStatus()
+{
+    loadActivity();
+    if (!localStatus.loaded) return std::string();
+    return localActivityFields(LLSD())["draft"]["manual"].asString();
+}
+
+bool RPSocial::setManualStatus(const std::string& text)
+{
+    loadActivity();
+    if (!localStatus.loaded || localStatus.syncing) return false;
+    const auto settings = localActivityFields(LLSD());
+    const LLSD& preferences = settings["preferences"];
+    const LLSD& draft = settings["draft"];
+    LLSD body;
+    body["presence"] = draft.has("presence") ? draft["presence"].asString() : std::string("available");
+    body["manual"] = utf8str_truncate(text, 384);
+    body["subtitle"] = draft["subtitle"].asString();
+    body["game"] = draft["game"].asString();
+    const bool consent = preferences["consent"].asBoolean();
+    // Shared only when you already share; otherwise it is saved privately.
+    const bool shared = consent && publisher == gAgent.getID();
+    body["consent"] = consent;
+    body["published"] = shared;
+    const int revision = preferences["revision"].asInteger();
+    body["revision"] = revision;
+    body["audience"] = preferences.has("audience") ? preferences["audience"].asString() : std::string("nobody");
+    body["manual_enabled"] = preferences["manual_enabled"].asBoolean();
+    body["manual_audience"] = preferences.has("manual_audience") ? preferences["manual_audience"].asString() : std::string("nobody");
+    body["clears"] = draft["clears"].asInteger() > std::time(nullptr) ? draft["clears"].asInteger() : 0;
+    body["viewer"] = preferences["viewer"].asBoolean();
+    body["watch_enabled"] = preferences.has("watch_enabled") ? preferences["watch_enabled"].asBoolean() :
+        gSavedPerAccountSettings.getBOOL("AeloActivityShareWatch");
+    body["watch_hide_room"] = preferences["watch_hide_room"].asBoolean();
+    auto mutation = LLUUID::generateNewID().asString();
+    mutation.erase(std::remove(mutation.begin(), mutation.end(), '-'), mutation.end());
+    body["mutation"] = mutation;
+    if (!localStatus.data["preferences"].isMap()) localStatus.data["preferences"]["revision"] = revision;
+    localStatus.data["version"] = 1;
+    localStatus.data["avatar"] = gAgent.getID();
+    localStatus.data["pending"] = body;
+    localStatus.data.erase("unsynced");
+    localStatus.next = LLFrameTimer::getElapsedSeconds() + .5;
+    statusNotice("Saving activity on this device\xE2\x80\xA6");
+    persistActivity();
+    return true;
+}
+
+namespace
+{
+struct Choice { const char* value; const char* title; };
+constexpr Choice presenceChoices[] = {{"available", "Available"}, {"away", "Away"}, {"creating", "Creating"},
+    {"busy", "Do not disturb"}, {"playing", "Playing a game"}, {"invisible", "Invisible"}};
+constexpr Choice clearChoices[] = {{"never", "Never"}, {"30", "30 min"}, {"60", "1 hour"}, {"today", "End of today"}};
+constexpr Choice audienceChoices[] = {{"nobody", "Nobody"}, {"close", "Close"}, {"friends", "Friends"}, {"everyone", "Everyone"}};
+constexpr Choice positionChoices[] = {{"above", "Above About"}, {"below", "Below About"}, {"bottom", "At the bottom"}};
+constexpr Choice backgroundChoices[] = {{"plain", "Plain"}, {"profile", "My profile look"}, {"collection", "My shop theme"}};
+constexpr Choice pinChoices[] = {{"auto", "Automatic"}, {"manual", "My status"}, {"viewer", "Viewer activity"},
+    {"watch", "Watch Together"}, {"spotify", "Spotify"}};
+// Switch -> the checkbox it drives.
+constexpr std::pair<const char*, const char*> switches[] = {
+    {"sw_card_enabled", "activity_card_enabled"}, {"sw_manual", "activity_manual_enabled"}, {"sw_viewer", "activity_viewer"},
+    {"sw_consent", "activity_consent"}, {"sw_spotify_sharing", "activity_spotify_sharing"},
+    {"sw_local_spotify", "activity_local_spotify"}, {"sw_share_watch", "activity_share_watch"},
+    {"sw_watch_requests", "activity_watch_requests"}, {"sw_watch_hide_room", "activity_watch_hide_room"},
+    {"sw_card_show", "activity_card_show"}, {"sw_card_icon", "activity_card_icon"},
+    {"sw_card_subtitle", "activity_card_subtitle"}, {"sw_card_elapsed", "activity_card_elapsed"}};
+const char* const activityTabs[] = {"status", "sources", "card", "people"};
+const char* const activityTabTitles[] = {"Status", "Sources", "Card", "People"};
+
+// Which tab a control belongs to; empty for controls on every tab.
+std::string tabOf(const std::string& name)
+{
+    const auto starts = [&](const char* prefix) { return name.rfind(prefix, 0) == 0; };
+    if (starts("pres_") || starts("clear_") || starts("aud_") || name == "sw_manual" || name == "sw_viewer" ||
+        name == "sw_consent" || name == "activity_manual" || name == "activity_subtitle" || name == "activity_game")
+        return "status";
+    if (starts("activity_spotify_") || name == "sw_spotify_sharing" || name == "sw_local_spotify" || starts("sw_watch_") ||
+        name == "sw_share_watch")
+        return name == "activity_spotify_open" || name == "activity_spotify_panel" ? "never" : "sources";
+    if (starts("sw_card_") && name != "sw_card_enabled") return "card";
+    if (starts("bg_") || starts("pin_") || name == "activity_card_save") return "card";
+    if (name == "activity_contacts" || name == "activity_contact_open") return "people";
+    if (name == "activity_hide" || name == "activity_delete" || name == "activity_draft_save" || name == "activity_publish")
+        return "footer";
+    return "";
+}
+}
+
+void LLFloaterRPSocial::toggle(const std::string& name)
+{
+    auto* box = findChild<LLCheckBoxCtrl>(name);
+    if (!box || !box->getEnabled()) return;
+    const bool value = !box->getValue().asBoolean();
+    box->setValue(value);
+    if (auto* control = box->getControlVariable()) control->setValue(LLSD(value));
+    static_cast<LLUICtrl*>(box)->onCommit();
+}
+
+void LLFloaterRPSocial::pick(const std::string& name, const std::string& value)
+{
+    auto* combo = findChild<LLComboBox>(name);
+    if (!combo) return;
+    combo->setValue(value);
+    static_cast<LLUICtrl*>(combo)->onCommit();
+}
+
+void LLFloaterRPSocial::showTab(const std::string& tab)
+{
+    mTab = tab;
+    if (tab == "sources" && mSubject == mAccount && !mSpotifyBusy) spotifySettings("state", LLSD::emptyMap(), true);
+    layoutControls();
+}
+
+void LLFloaterRPSocial::layoutControls()
+{
+    const bool own = mSubject == mAccount && mAccount == gAgent.getID();
+    const bool playing = getChild<LLComboBox>("activity_presence")->getValue().asString() == "playing";
+    for (auto* child : *getChildList())
+    {
+        const auto& name = child->getName();
+        if (name.rfind("llfloater_", 0) == 0) continue;
+        const auto tab = tabOf(name);
+        bool show = child->getVisible();
+        if (name.rfind("tab_", 0) == 0 || name == "sw_card_enabled" || name.rfind("pos_", 0) == 0) show = own;
+        else if (name == "activity_spotify_open" || tab == "never") show = false;
+        else if (tab == "footer") show = own && (mTab == "status" || mTab == "sources");
+        else if (!tab.empty())
+        {
+            show = own && mTab == tab && (name != "activity_game" || playing);
+            // Connect or Disconnect, never both.
+            if (name == "activity_spotify_connect") show = show && !mSpotifyConnected;
+            if (name == "activity_spotify_disconnect") show = show && mSpotifyConnected;
+        }
+        else if (name == "activity_peer") show = !own && mAccount == gAgent.getID();
+        else continue;
+        if (child->getVisible() != show) child->setVisible(show);
+    }
+}
+
 bool LLFloaterRPSocial::postBuild()
 {
+    setBackgroundVisible(false);
+    for (size_t i = 0; i < std::size(activityTabs); ++i)
+        getChild<LLButton>(std::string("tab_") + activityTabs[i])->setClickedCallback([this, i](LLUICtrl*, const LLSD&)
+        { showTab(activityTabs[i]); });
+    for (const auto& [control, box] : switches)
+        getChild<LLButton>(control)->setClickedCallback([this, box = std::string(box)](LLUICtrl*, const LLSD&) { toggle(box); });
+    const auto chips = [this](const char* prefix, const char* combo, const Choice* choices, size_t count)
+    {
+        for (size_t i = 0; i < count; ++i)
+            getChild<LLButton>(prefix + std::to_string(i))->setClickedCallback(
+                [this, combo = std::string(combo), value = std::string(choices[i].value)](LLUICtrl*, const LLSD&) { pick(combo, value); });
+    };
+    chips("pres_", "activity_presence", presenceChoices, std::size(presenceChoices));
+    chips("clear_", "activity_clear_after", clearChoices, std::size(clearChoices));
+    chips("aud_m_", "activity_manual_audience", audienceChoices, std::size(audienceChoices));
+    chips("aud_v_", "activity_audience", audienceChoices, std::size(audienceChoices));
+    chips("pos_", "activity_card_position", positionChoices, std::size(positionChoices));
+    chips("bg_", "activity_card_background", backgroundChoices, std::size(backgroundChoices));
+    chips("pin_", "activity_card_pin", pinChoices, std::size(pinChoices));
+
     getChild<LLButton>("activity_spotify_open")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
         const bool open = !getChild<LLPanel>("activity_spotify_panel")->getVisible();
         childSetVisible("activity_spotify_panel", open);
@@ -1140,6 +1305,9 @@ void LLFloaterRPSocial::onOpen(const LLSD& key)
     render(true);
     if (mSubject == mAccount && !localStatus.message.empty()) status(localStatus.message);
     request("state");
+    if (mSubject == mAccount) spotifySettings("state", LLSD::emptyMap(), true);
+    mSpotifyWaitUntil = 0.;
+    layoutControls();
 }
 
 void LLFloaterRPSocial::status(const std::string& message)
@@ -1156,15 +1324,15 @@ void LLFloaterRPSocial::spotifyAccess(const LLUUID& peer, bool allowed)
     spotifySettings("allow", body);
 }
 
-void LLFloaterRPSocial::spotifySettings(const std::string& action, LLSD body)
+void LLFloaterRPSocial::spotifySettings(const std::string& action, LLSD body, bool quiet)
 {
     if (mSubject != mAccount || mAccount != gAgent.getID() || mSpotifyBusy) return;
     mSpotifyBusy = true;
-    status("Updating Spotify settings…");
+    if (!quiet) status(action == "connect" ? "Opening Spotify\xE2\x80\xA6" : "Updating Spotify\xE2\x80\xA6");
     const auto handle = getHandle();
     const auto account = mAccount;
     const auto ticket = ++mSpotifyRequest;
-    spotifyRequest(action, body, [handle, account, action, ticket](const LLSD& result) {
+    spotifyRequest(action, body, [handle, account, action, ticket, quiet](const LLSD& result) {
         auto* self = dynamic_cast<LLFloaterRPSocial*>(handle.get());
         if (!self || self->mAccount != account || self->mSubject != account || self->mSpotifyRequest != ticket) return;
         self->mSpotifyBusy = false;
@@ -1173,11 +1341,16 @@ void LLFloaterRPSocial::spotifySettings(const std::string& action, LLSD body)
         {
             self->getChild<LLCheckBoxCtrl>("activity_spotify_sharing")->setValue(self->mSpotifySharing);
             const auto message = result["error"].asString();
-            self->status(message.empty() ? "Spotify settings could not be verified." : message);
+            if (!quiet) self->status(message.empty() ? "Spotify could not be reached. Try Refresh in a moment." : message);
             return;
         }
         const bool available = result["available"].asBoolean();
         const bool connected = result["connected"].asBoolean();
+        const bool justConnected = connected && self->mSpotifyKnown && !self->mSpotifyConnected;
+        self->mSpotifyKnown = true;
+        self->mSpotifyConnected = connected;
+        self->mSpotifyAvailable = available;
+        if (connected) self->mSpotifyWaitUntil = 0.;
         gSavedPerAccountSettings.setBOOL("AeloActivitySpotifyConnected", connected);
         if (connected) nextSpotifyPoll = 0.;
         self->mSpotifySharing = result["sharing"].asBoolean();
@@ -1196,9 +1369,13 @@ void LLFloaterRPSocial::spotifySettings(const std::string& action, LLSD body)
             url.size() <= 2048 && url.find_first_of("\r\n") == std::string::npos)
         {
             LLWeb::loadURLExternal(url);
-            self->status("Finish in Spotify, then return here and click Refresh Spotify.");
+            // Check back by itself while you sign in to Spotify.
+            self->mSpotifyWaitUntil = LLFrameTimer::getElapsedSeconds() + 180.;
+            self->mSpotifyNextPoll = LLFrameTimer::getElapsedSeconds() + 4.;
+            self->status("Finish signing in to Spotify in your browser. This window updates by itself.");
         }
-        else self->status(result["testing_limited"].asBoolean() ? "Spotify access is limited during testing. Ask the Aelo operator to add your Spotify account." :
+        else if (justConnected) self->status("Spotify connected. Turn on sharing and add the people who can see your music.");
+        else if (!quiet) self->status(result["testing_limited"].asBoolean() ? "Spotify access is limited during testing. Ask the Aelo operator to add your Spotify account." :
                           !available ? "Your allow list is available. Aelo’s Spotify app still needs setup." :
                           connected ? "Spotify connected. Sharing uses your allow list." :
                           "Connect Spotify to show current music and album art.");
@@ -1364,6 +1541,7 @@ void LLFloaterRPSocial::setContactActions()
 void LLFloaterRPSocial::render(bool editFields)
 {
     const bool own = mSubject == mAccount;
+    if (!own) mTab = "status";
     LLAvatarName name;
     getChild<LLTextBox>("activity_title")->setText(own ? "My Aelo activity" :
         LLAvatarNameCache::get(mSubject, &name) ? name.getDisplayName() + " · Aelo activity" : "Aelo profile activity");
@@ -1490,7 +1668,289 @@ void LLFloaterRPSocial::draw()
         badgeBox->setReadOnlyColor(ink);
     }
     badgeBox->setToolTip(tooltip);
+    (void)appearance;
+
+    // Spotify: after Connect, check back every few seconds until it says yes.
+    if (own && mSpotifyWaitUntil > now && now >= mSpotifyNextPoll && !mSpotifyBusy)
+    {
+        mSpotifyNextPoll = now + 4.;
+        spotifySettings("state", LLSD::emptyMap(), true);
+    }
+    layoutControls();
+
+    const auto c = AeloRPDraw::colors();
+    const S32 W = getRect().getWidth(), H = getRect().getHeight();
+    if (auto* close = findChild<LLButton>("llfloater_close_btn"))
+    {
+        const LLRect box(W - 44, H - 10, W - 12, H - 42);
+        if (close->getRect() != box) close->setShape(box);
+    }
+    {
+        LLColor4 face = c.surface, rim = c.rim;
+        face.mV[VALPHA] = rim.mV[VALPHA] = 1.f;
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+        AurexaProfileDraw::rounded(getLocalRect(), 14.f, rim, rim);
+        LLRect inner = getLocalRect();
+        inner.stretch(-1);
+        AurexaProfileDraw::rounded(inner, 13.f, face, face);
+    }
+    gl_rect_2d(400, H - 52, 401, 0, c.text % .08f);
     LLFloater::draw();
-    RPSocial::drawNameBadge(appearance,badgeBox->getRect(),
-        badgeBox->getTextPixelWidth()+badgeBox->getHPad(),getDrawContext().mAlpha);
+
+    const auto button = [this](const std::string& name) { return getChild<LLButton>(name); };
+    const auto chip = [&](const std::string& name, const std::string& label, bool on)
+    {
+        auto* control = button(name);
+        if (!control->getVisible()) return;
+        AeloRPDraw::wash(this, control, on, F32(control->getRect().getHeight()) * .5f);
+        const auto& b = control->getRect();
+        AeloRPDraw::text(label, b.getCenterX(), b.getCenterY(), on ? c.text : c.muted, on, b.getWidth() - 8, 1);
+    };
+    const auto chips = [&](const char* prefix, const char* combo, const Choice* choices, size_t count)
+    {
+        const auto value = getChild<LLComboBox>(combo)->getValue().asString();
+        for (size_t i = 0; i < count; ++i) chip(prefix + std::to_string(i), choices[i].title, value == choices[i].value);
+    };
+    const auto toggleSwitch = [&](const std::string& control, const std::string& boxName, const std::string& label,
+                                  const std::string& hint)
+    {
+        auto* sw = button(control);
+        if (!sw->getVisible()) return;
+        auto* box = getChild<LLCheckBoxCtrl>(boxName);
+        const bool on = box->getValue().asBoolean(), enabled = box->getEnabled();
+        const auto& b = sw->getRect();
+        const LLColor4 fill = (on ? c.accent : c.track) % (enabled ? 1.f : .45f);
+        AurexaProfileDraw::rounded(b, 12.f, fill, fill);
+        const S32 knob = on ? b.mRight - 12 : b.mLeft + 12;
+        AurexaProfileDraw::ellipse(LLRect(knob - 8, b.getCenterY() + 8, knob + 8, b.getCenterY() - 8), LLColor4::white % (enabled ? 1.f : .6f));
+        AeloRPDraw::text(label, b.mRight + 14, b.getCenterY() + (hint.empty() ? 0 : 8), enabled ? c.text : c.muted, false, 320);
+        if (!hint.empty()) AeloRPDraw::text(hint, b.mRight + 14, b.getCenterY() - 9, c.muted, false, 320);
+    };
+    const auto heading = [&](const std::string& text, S32 top) { AeloRPDraw::text(text, 420, H - top, c.muted, true, 400); };
+
+    // Header
+    AeloRPDraw::text("Activity", 20, H - 26, c.text, true, 200, 0, false);
+    LLAvatarName who;
+    const std::string sub = own ? "What you are up to, and who gets to see it" :
+        (LLAvatarNameCache::get(mSubject, &who) ? who.getDisplayName() + "\xE2\x80\x99s activity" : std::string("Aelo activity"));
+    AeloRPDraw::text(sub, 20 + AeloRPDraw::textWidth("Activity", true, false) + 14, H - 26, c.muted, false, 520);
+    if (own)
+    {
+        const bool sharing = publisher == mAccount;
+        const std::string label = sharing ? "Sharing" : "Not sharing";
+        const S32 w = AeloRPDraw::textWidth(label, true) + 30;
+        const LLRect pill(W - 56 - w, H - 15, W - 56, H - 37);
+        const LLColor4 tone = sharing ? c.good : c.muted;
+        AurexaProfileDraw::rounded(pill, 11.f, tone % .16f, tone % .16f);
+        AurexaProfileDraw::ellipse(LLRect(pill.mLeft + 10, pill.getCenterY() + 4, pill.mLeft + 18, pill.getCenterY() - 4), tone);
+        AeloRPDraw::text(label, pill.mLeft + 24, pill.getCenterY(), tone, true, w);
+    }
+    gl_rect_2d(0, H - 52, W, H - 53, c.text % .08f);
+
+    // Left: the card as others see it
+    AeloRPDraw::text(own ? "YOUR CARD \xC2\xB7 HOW FRIENDS SEE IT" : "THEIR CARD", 20, H - 76, c.muted, true, 360);
+    drawCard(LLRect(20, H - 92, 380, H - 352));
+    if (own)
+    {
+        toggleSwitch("sw_card_enabled", "activity_card_enabled", "", "");
+        const auto& sw = button("sw_card_enabled")->getRect();
+        AeloRPDraw::text("Show this card on other profiles", 20, sw.getCenterY(), c.text, false, 300);
+        AeloRPDraw::text("WHERE ON YOUR PROFILE", 20, button("pos_0")->getRect().mTop + 14, c.muted, true, 300);
+        chips("pos_", "activity_card_position", positionChoices, std::size(positionChoices));
+    }
+    AeloRPDraw::outlined(this, button("activity_refresh"), "Refresh");
+    AeloRPDraw::primary(this, button("activity_connect"), "Connect Decoration Shop");
+
+    if (own)
+    {
+        // Tabs
+        for (size_t i = 0; i < std::size(activityTabs); ++i)
+        {
+            auto* tab = button(std::string("tab_") + activityTabs[i]);
+            const bool on = mTab == activityTabs[i];
+            const auto& b = tab->getRect();
+            AeloRPDraw::text(activityTabTitles[i], b.getCenterX(), b.getCenterY(), on ? c.text : c.muted, on, b.getWidth(), 1, false);
+            if (on) gl_rect_2d(b.mLeft + 12, b.mBottom + 2, b.mRight - 12, b.mBottom, c.accent);
+            else if (AeloRPDraw::hovered(this, tab)) gl_rect_2d(b.mLeft + 12, b.mBottom + 1, b.mRight - 12, b.mBottom, c.text % .25f);
+        }
+        gl_rect_2d(401, button("tab_status")->getRect().mBottom, W, button("tab_status")->getRect().mBottom - 1, c.text % .08f);
+    }
+
+    if (own && mTab == "status")
+    {
+        heading("RIGHT NOW I\xE2\x80\x99M", 112);
+        chips("pres_", "activity_presence", presenceChoices, std::size(presenceChoices));
+        heading("WHAT YOU\xE2\x80\x99RE DOING", 214);
+        const auto manual = getChild<LLLineEditor>("activity_manual")->getText();
+        AeloRPDraw::text(std::to_string(utf8str_to_wstring(manual).size()) + " / 96", 860, H - 214, c.muted, false, 100, 2);
+        AeloRPDraw::text("A LITTLE MORE (OPTIONAL)", 872, H - 214, c.muted, true, 268);
+        heading("CLEAR IT AFTER", 288);
+        chips("clear_", "activity_clear_after", clearChoices, std::size(clearChoices));
+        if (getChild<LLComboBox>("activity_clear_after")->getValue().asString() == "keep")
+            AeloRPDraw::text("Keeping your current timer", 876, button("clear_0")->getRect().getCenterY(), c.muted, false, 260);
+        heading("WHO SEES WHAT", 360);
+        const auto row = [&](const char* sw, const char* box, const char* title, const char* hint, const char* prefix, const char* combo)
+        {
+            const auto& b = button(sw)->getRect();
+            const LLRect frame(420, b.getCenterY() + 28, W - 20, b.getCenterY() - 28);
+            AurexaProfileDraw::rounded(frame, 12.f, c.text % .06f, c.text % .03f);
+            toggleSwitch(sw, box, title, hint);
+            chips(prefix, combo, audienceChoices, std::size(audienceChoices));
+        };
+        row("sw_manual", "activity_manual_enabled", "Your status", "What you are doing, from above", "aud_m_", "activity_manual_audience");
+        row("sw_viewer", "activity_viewer", "Viewer activity", "Posing, building and Snapshot Studio", "aud_v_", "activity_audience");
+        toggleSwitch("sw_consent", "activity_consent", "Share what I picked with the people I picked",
+            "Needed to share. Aelo blocks always apply.");
+    }
+    else if (own && mTab == "sources")
+    {
+        heading("SPOTIFY", 112);
+        const std::string state = !mSpotifyKnown ? "Checking\xE2\x80\xA6" :
+            mSpotifyConnected ? "Connected" : mSpotifyWaitUntil > now ? "Waiting for you to sign in\xE2\x80\xA6" :
+            mSpotifyAvailable ? "Not connected" : "Not set up on this server yet";
+        const LLColor4 tone = mSpotifyConnected ? c.good : mSpotifyWaitUntil > now ? c.warn : c.muted;
+        AurexaProfileDraw::ellipse(LLRect(490, H - 108, 498, H - 116), tone);
+        AeloRPDraw::text(state, 504, H - 112, tone, true, 400);
+        auto* connect = button("activity_spotify_connect");
+        auto* disconnect = button("activity_spotify_disconnect");
+        connect->setEnabled(!mSpotifyBusy && !mSpotifyConnected && mSpotifyAvailable);
+        disconnect->setEnabled(!mSpotifyBusy && mSpotifyConnected);
+        button("activity_spotify_state")->setEnabled(!mSpotifyBusy);
+        if (mSpotifyConnected) AeloRPDraw::outlined(this, disconnect, "Disconnect");
+        else AeloRPDraw::primary(this, connect, "Connect Spotify");
+        AeloRPDraw::outlined(this, button("activity_spotify_state"), mSpotifyBusy ? "Checking\xE2\x80\xA6" : "Refresh");
+        toggleSwitch("sw_spotify_sharing", "activity_spotify_sharing", "Share my music with my allow list",
+            "Track, artist and album art. Private sessions and pauses stay hidden.");
+        AeloRPDraw::text("PEOPLE WHO CAN SEE YOUR MUSIC", 420, getChild<LLView>("activity_spotify_allow")->getRect().mTop + 14,
+            c.muted, true, 400);
+        auto* remove = button("activity_spotify_remove");
+        remove->setEnabled(getChild<LLNameListCtrl>("activity_spotify_allow")->getFirstSelected() != nullptr);
+        AeloRPDraw::outlined(this, button("activity_spotify_add"), "Add a person");
+        AeloRPDraw::outlined(this, remove, "Remove");
+        toggleSwitch("sw_local_spotify", "activity_local_spotify", "Show my music on my own card",
+            "Only on this computer, even when sharing is off");
+        heading("WATCH TOGETHER", 466);
+        toggleSwitch("sw_share_watch", "activity_share_watch", "Show Watch Together on my card", "");
+        toggleSwitch("sw_watch_requests", "activity_watch_requests", "Let friends ask to join", "");
+        toggleSwitch("sw_watch_hide_room", "activity_watch_hide_room", "Hide the room name", "");
+    }
+    else if (own && mTab == "card")
+    {
+        heading("ON YOUR CARD", 112);
+        toggleSwitch("sw_card_show", "activity_card_show", "Show the card", "");
+        toggleSwitch("sw_card_icon", "activity_card_icon", "Picture or icon", "");
+        toggleSwitch("sw_card_subtitle", "activity_card_subtitle", "The little-more line", "");
+        toggleSwitch("sw_card_elapsed", "activity_card_elapsed", "How long it has been going", "");
+        heading("BACKGROUND", 300);
+        chips("bg_", "activity_card_background", backgroundChoices, std::size(backgroundChoices));
+        heading("WHEN SEVERAL THINGS ARE GOING ON, SHOW", 372);
+        chips("pin_", "activity_card_pin", pinChoices, std::size(pinChoices));
+        AeloRPDraw::text("Card choices save with Save card.", 420, H - 722, c.muted, false, 500);
+        AeloRPDraw::primary(this, button("activity_card_save"), "Save card");
+    }
+    else if (own && mTab == "people")
+    {
+        heading("AELO FRIENDS, REQUESTS AND BLOCKS", 112);
+        auto* open = button("activity_contact_open");
+        open->setEnabled(getChild<LLNameListCtrl>("activity_contacts")->getFirstSelected() != nullptr);
+        AeloRPDraw::outlined(this, open, "Open");
+        AeloRPDraw::text("Aelo friends are separate from Second Life friends. Open someone to change how you are connected.",
+            420, H - 530, c.muted, false, W - 440);
+    }
+    else if (!own)
+    {
+        const auto& peer = getChild<LLView>("activity_peer")->getRect();
+        for (const auto& [name, label] : std::initializer_list<std::pair<const char*, const char*>>{
+                 {"contact_request", "Ask to be Aelo friends"}, {"contact_accept", "Accept request"}, {"contact_remove", "Remove"},
+                 {"contact_close", "Add to close friends"}, {"contact_unclose", "Remove close friend"},
+                 {"contact_block", "Block on Aelo"}, {"contact_unblock", "Unblock"}, {"activity_back", "My activity"}})
+        {
+            auto* control = getChild<LLButton>(name);
+            if (!control->getVisible()) continue;
+            LLUI::pushMatrix();
+            LLUI::translate(F32(peer.mLeft), F32(peer.mBottom));
+            AeloRPDraw::outlined(getChild<LLView>("activity_peer"), control, label);
+            LLUI::popMatrix();
+        }
+    }
+
+    if (own && (mTab == "status" || mTab == "sources"))
+    {
+        gl_rect_2d(401, 76, W, 75, c.text % .08f);
+        AeloRPDraw::outlined(this, button("activity_hide"), "Stop sharing");
+        AeloRPDraw::outlined(this, button("activity_delete"), "Clear my data");
+        AeloRPDraw::outlined(this, button("activity_draft_save"), "Save privately");
+        AeloRPDraw::primary(this, button("activity_publish"), "Share activity");
+    }
+
+    if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && close->getVisible())
+    {
+        const auto& b = close->getRect();
+        if (AeloRPDraw::hovered(this, close)) AurexaProfileDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
+        AeloRPDraw::icon("close", LLRect(b.getCenterX() - 9, b.getCenterY() + 9, b.getCenterX() + 9, b.getCenterY() - 9), c.text, 2.f);
+    }
+}
+
+void LLFloaterRPSocial::drawCard(const LLRect& box)
+{
+    const auto c = AeloRPDraw::colors();
+    AurexaProfileDraw::rounded(box, 14.f, c.text % .12f, AurexaProfileDraw::mix(c.surface, c.text, .05f));
+    LLAvatarName name;
+    const std::string display = LLAvatarNameCache::get(mSubject, &name) ? name.getDisplayName() : std::string("Loading\xE2\x80\xA6");
+    const LLRect picture(box.mLeft + 16, box.mTop - 16, box.mLeft + 60, box.mTop - 60);
+    AeloAvatarPortrait::draw(mSubject, display, picture);
+    AeloAvatarPortrait::name(mSubject, display, picture.mRight + 12, picture.getCenterY() + 9, box.getWidth() - 100, c.text);
+    const auto activity = RPSocial::profileActivity(mSubject);
+    if (!activity)
+    {
+        AeloRPDraw::text(mSubject == mAccount ? "Nothing to show yet." : "Nothing shared right now.", box.mLeft + 16,
+            box.mTop - 96, c.text, true, box.getWidth() - 32);
+        if (mSubject == mAccount)
+            AeloRPDraw::text("Pick a status, type what you are doing or start some music.", box.mLeft + 16, box.mTop - 118, c.muted,
+                false, box.getWidth() - 32);
+        return;
+    }
+    AeloRPDraw::text(activity.category, picture.mRight + 12, picture.getCenterY() - 9, c.good, false, box.getWidth() - 100);
+    S32 y = box.mTop - 92;
+    AeloRPDraw::text(activity.title, box.mLeft + 16, y, c.text, true, box.getWidth() - 32, 0, false);
+    y -= 22;
+    if (!activity.subtitle.empty())
+    {
+        AeloRPDraw::text(activity.subtitle, box.mLeft + 16, y, c.muted, false, box.getWidth() - 32);
+        y -= 20;
+    }
+    if (!activity.elapsed.empty())
+    {
+        AeloRPDraw::text(activity.elapsed, box.mLeft + 16, y, c.muted, false, box.getWidth() - 32);
+        y -= 20;
+    }
+    if (!activity.spotifyTrack.empty() || activity.spotifyProgress >= 0.f)
+    {
+        const LLRect music(box.mLeft + 12, y - 4, box.mRight - 12, y - 68);
+        AurexaProfileDraw::rounded(music, 10.f, c.text % .06f, c.text % .06f);
+        const LLRect art(music.mLeft + 10, music.mTop - 10, music.mLeft + 54, music.mTop - 54);
+        if (auto cover = RPSocial::spotifyArtwork(activity.spotifyCover))
+            AurexaProfileDraw::rounded(art, 6.f, LLColor4::white, LLColor4::white, cover->getImage(), cover->getClipRegion());
+        else AurexaProfileDraw::rounded(art, 6.f, c.accent % .25f, c.accent % .25f);
+        AeloRPDraw::text(activity.spotifyTrack.empty() ? std::string("Spotify") : activity.spotifyTrack, art.mRight + 10,
+            art.getCenterY() + 9, c.text, true, music.mRight - art.mRight - 20);
+        AeloRPDraw::text("Listening on Spotify", art.mRight + 10, art.getCenterY() - 9, c.muted, false, music.mRight - art.mRight - 20);
+        if (activity.spotifyProgress >= 0.f)
+        {
+            const S32 left = art.mRight + 10, right = music.mRight - 10;
+            gl_rect_2d(left, music.mBottom + 10, right, music.mBottom + 7, c.track);
+            gl_rect_2d(left, music.mBottom + 10, left + S32(F32(right - left) * llclamp(activity.spotifyProgress, 0.f, 1.f)),
+                music.mBottom + 7, c.good);
+        }
+        y -= 76;
+    }
+    else if (!activity.icon.empty())
+    {
+        const LLRect art(box.mRight - 60, box.mTop - 16, box.mRight - 16, box.mTop - 60);
+        AurexaProfileDraw::rounded(art, 10.f, c.accent % .18f, c.accent % .18f);
+        AeloRPDraw::text(activity.icon, art.getCenterX(), art.getCenterY(), c.text, true, 40, 1, false);
+    }
+    if (activity.watchRequest || activity.watchJoin)
+        AeloRPDraw::text(activity.watchJoin ? "Watching together \xC2\xB7 friends can join" : "Watching together \xC2\xB7 friends can ask to join",
+            box.mLeft + 16, llmax(box.mBottom + 16, y), c.accent, false, box.getWidth() - 32);
 }

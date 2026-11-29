@@ -1,0 +1,101 @@
+/** Extract the generated pointer art, not a substitute vector. LGPL-2.1-only. */
+#pragma once
+#include "llaelonativepixels.h"
+#include "llaelocursors.h"
+#include <limits>
+
+namespace AeloNativePixels
+{
+struct Tip { const char* theme;double x,y; };
+inline constexpr std::array cursorTips{
+    Tip{"mecha_pulse",.21,.13},Tip{"crimson_court",.50,.08},Tip{"deep_current",.23,.15},
+    Tip{"velvet_hour",.50,.20},Tip{"glasshouse",.50,.13},Tip{"gothic_eclipse",.28,.14},
+    Tip{"lofi_afterhours",.20,.20},Tip{"sakura_daydream",.26,.20},Tip{"velvet_senpai",.29,.00},
+    Tip{"static_hearts",.25,.17},Tip{"seaside_reverie",.50,.24},Tip{"cozy_breeze",.27,.15},
+    Tip{"dreem",.30,.17},Tip{"moonveil",.23,.14},Tip{"contact_sheet",.28,.14},
+    Tip{"arcade_cabinet",.20,.17},Tip{"paper_district",.70,.42},Tip{"sample_room",.26,.18},
+    Tip{"night_service",.50,.755},Tip{"kitty_hotline",.23,.18},Tip{"chromaforge",.26,.16},
+    Tip{"lumen_grove",.24,.13},Tip{"sunstone_relay",.30,.19}};
+
+inline void fingerprint(AeloCursors::PixelCursor& cursor)
+{
+    std::uint64_t hash=14695981039346656037ull;
+    for(const auto value:{cursor.side,cursor.hotX,cursor.hotY}){hash^=std::uint64_t(value);hash*=1099511628211ull;}
+    for(const auto value:cursor.rgba){hash^=value;hash*=1099511628211ull;}
+    cursor.fingerprint=hash;
+}
+inline AeloCursors::GeneratedArtwork cursors(const Image& source,const std::string& theme)
+{
+    AeloCursors::GeneratedArtwork result;
+    const Tip* tip=nullptr;
+    for(const auto& candidate:cursorTips)if(theme==candidate.theme){tip=&candidate;break;}
+    if(!tip||source.rgba.empty())return result;
+    const int wantedX=int(std::lround(tip->x*source.width)),wantedY=source.height-1-int(std::lround(tip->y*source.height));
+    int seed=-1;double distance=std::numeric_limits<double>::max();
+    for(int y=0;y<source.height;++y)for(int x=0;x<source.width;++x)
+    {
+        const int index=y*source.width+x;
+        if(source.rgba[size_t(index)*4+3]<96)continue;
+        const double dx=double(x-wantedX),dy=double(y-wantedY),value=dx*dx+dy*dy;
+        if(value<distance){distance=value;seed=index;}
+    }
+    if(seed<0)return result;
+    // Follow the actual pointer component. This excludes an adjacent sprite's
+    // fringe, and the hotspot snaps to its visible tip instead of empty space.
+    std::vector<unsigned char> visited(size_t(source.width)*size_t(source.height));
+    std::vector<int> queue{seed};visited[size_t(seed)]=1;
+    int left=seed%source.width,right=left,bottom=seed/source.width,top=bottom;
+    for(size_t next=0;next<queue.size();++next)
+    {
+        const int x=queue[next]%source.width,y=queue[next]/source.width;
+        left=std::min(left,x);right=std::max(right,x);bottom=std::min(bottom,y);top=std::max(top,y);
+        for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx)
+        {
+            const int xx=x+dx,yy=y+dy;
+            if(xx<0||yy<0||xx>=source.width||yy>=source.height)continue;
+            const size_t index=size_t(yy)*size_t(source.width)+size_t(xx);
+            if(!visited[index]&&source.rgba[index*4+3]>=96){visited[index]=1;queue.push_back(int(index));}
+        }
+    }
+    left=std::max(0,left-6);right=std::min(source.width-1,right+6);
+    bottom=std::max(0,bottom-6);top=std::min(source.height-1,top+6);
+    Image crop{right-left+1,top-bottom+1,{}};
+    crop.rgba.resize(size_t(crop.width)*size_t(crop.height)*4);
+    for(int y=0;y<crop.height;++y)for(int x=0;x<crop.width;++x)for(size_t channel=0;channel<4;++channel)
+        crop.rgba[(size_t(y)*size_t(crop.width)+size_t(x))*4+channel]=source.rgba[(size_t(y+bottom)*size_t(source.width)+size_t(x+left))*4+channel];
+    result.theme=theme;
+    for(size_t size=0;size<AeloCursors::sizes.size();++size)
+    {
+        const int side=AeloCursors::sizes[size],padding=side/16;
+        const double scale=double(side-padding*2)/std::max(crop.width,crop.height);
+        const int width=std::max(1,int(std::lround(crop.width*scale))),height=std::max(1,int(std::lround(crop.height*scale)));
+        const auto art=resize(crop,width,height,true);
+        auto& cursor=result.pointer[size];cursor.side=side;
+        cursor.rgba.resize(size_t(side)*size_t(side)*4);
+        const int offsetX=(side-width)/2,offsetY=(side-height)/2;
+        for(int y=0;y<height;++y)for(int x=0;x<width;++x)for(size_t channel=0;channel<4;++channel)
+            cursor.rgba[(size_t(side-1-offsetY-y)*size_t(side)+size_t(offsetX+x))*4+channel]=art.rgba[(size_t(y)*size_t(width)+size_t(x))*4+channel];
+        cursor.hotX=std::clamp(offsetX+int(std::lround((seed%source.width-left+.5)*scale-.5)),0,side-1);
+        cursor.hotY=std::clamp(side-1-offsetY-int(std::lround((seed/source.width-bottom+.5)*scale-.5)),0,side-1);
+        fingerprint(cursor);
+        auto& link=result.link[size];link=cursor;
+        // A small semantic hand badge retains the same generated pointer and
+        // its exact hotspot while making clickable targets distinguishable.
+        constexpr std::array<unsigned char,8> hand{0x18,0x18,0x18,0x7e,0xfe,0x7e,0x3c,0x38};
+        const int unit=side/32,badge=8*unit,bx=side-badge-unit,by=side-badge-unit;
+        const auto paint=[&](int x,int y,unsigned char value){
+            if(x<0||y<0||x>=side||y>=side)return;
+            const size_t pixel=(size_t(y)*size_t(side)+size_t(x))*4;
+            for(size_t channel=0;channel<3;++channel)link.rgba[pixel+channel]=value;
+            link.rgba[pixel+3]=255;
+        };
+        for(int y=0;y<badge;++y)for(int x=0;x<badge;++x)
+            if(hand[size_t(y/unit)]&(0x80u>>unsigned(x/unit)))
+                for(int dy=-unit;dy<=unit;++dy)for(int dx=-unit;dx<=unit;++dx)paint(bx+x+dx,by+y+dy,24);
+        for(int y=0;y<badge;++y)for(int x=0;x<badge;++x)
+            if(hand[size_t(y/unit)]&(0x80u>>unsigned(x/unit)))paint(bx+x,by+y,250);
+        fingerprint(link);
+    }
+    return result;
+}
+}

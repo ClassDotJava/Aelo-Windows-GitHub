@@ -48,12 +48,32 @@
 #include "llemojidictionary.h"
 #include "llemojihelper.h"
 #include "llfloaterreg.h"
+#include <set>
 #include "llfloateremojipicker.h"
 #include "llfloaterimsession.h"
 #include "llfloaterimcontainer.h" // to replace separate IM Floaters with multifloater container
 #include "llfloaterimnearbychat.h"
 #include "llgroupiconctrl.h"
 #include "lllayoutstack.h"
+#include "llaelospacing.h"
+#include "lltextbox.h"
+#include "llworld.h"
+#include "llavatarnamecache.h"
+#include "llcharacter.h"
+#include "llvoavatar.h"
+#include <algorithm>
+#include <vector>
+
+namespace
+{
+// One choice for every conversation tab, so the header does not jump when
+// switching between chats.
+bool sAeloHeaderMore = false;
+std::string sAeloTyping;
+// The list stays open only if the resident opened it during this session.
+bool sAeloListWanted = false;
+U32 sAeloContainerFrame = 0;
+}
 #include "llnotificationsutil.h"
 #include "llpanelemojicomplete.h"
 #include "lltoolbarview.h"
@@ -332,6 +352,41 @@ bool LLFloaterIMSessionTab::postBuild()
         LLAvatarActions::offerTeleport(ids);
     });
     if(auto* hub=findChild<LLButton>("aurexa_hub"))hub->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_experience",LLSD("conversations"));});
+    // "6 people nearby" opens the People window on Nearby, beside the chat, with
+    // Message, Profile, volume and mute for the person you choose.
+    if (auto* count = findChild<LLTextBox>("aelo_people_count"))
+        count->setClickedCallback([this](void*)
+        {
+            // Inside the chat card when the chat is in its window; otherwise
+            // the People window opens beside it.
+            if (auto* host = dynamic_cast<LLFloaterIMContainer*>(getHost()))
+            {
+                host->showAeloOverlay(host->aeloOverlay() == "people" ? std::string() : std::string("people"));
+                return;
+            }
+            if (auto* people = LLFloaterReg::showInstance("aelo_people", LLSD("nearby")))
+            {
+                const auto anchor = calcScreenRect();
+                LLRect local;
+                if (gFloaterView)
+                {
+                    gFloaterView->screenRectToLocal(LLRect(anchor.mRight + 8, anchor.mTop, anchor.mRight + 8 + people->getRect().getWidth(),
+                        anchor.mTop - people->getRect().getHeight()), &local);
+                    people->setShape(local);
+                    gFloaterView->adjustToFitScreen(people, false);
+                }
+            }
+        });
+    // One header row. Everything else in the toolbar sits behind More.
+    if (auto* more = findChild<LLButton>("aelo_more"))
+        more->setClickedCallback([](LLUICtrl*, const LLSD&) { sAeloHeaderMore = !sAeloHeaderMore; });
+    if (auto* list = findChild<LLButton>("aelo_conversations"))
+        list->setClickedCallback([this](LLUICtrl*, const LLSD&)
+        {
+            // The conversation list opens inside the chat card, in the redesign's style.
+            if (auto* host = dynamic_cast<LLFloaterIMContainer*>(getHost()))
+                host->showAeloOverlay(host->aeloOverlay() == "conversations" ? std::string() : std::string("conversations"));
+        });
     mInputEditor = getChild<LLChatEntry>("chat_editor");
     if (gSavedSettings.getBOOL("AeloConversationLayout"))
     {
@@ -355,6 +410,26 @@ bool LLFloaterIMSessionTab::postBuild()
         LLRect field = mInputEditor->getRect();
         field.mRight -= 54;
         mInputEditor->setShape(field);
+    }
+    // Typing row in the order people read it: emoji, GIF, the text, Send.
+    {
+        auto* gif = findChild<LLButton>("aelo_gif_picker");
+        auto* emoji = findChild<LLButton>("emoji_recent_panel_toggle_btn");
+        auto* send = findChild<LLButton>("aelo_send");
+        if (gif && emoji && mInputEditor->getParent())
+        {
+            const S32 panelWidth = mInputEditor->getParent()->getRect().getWidth();
+            const S32 bottom = emoji->getRect().mBottom;
+            emoji->setFollows(FOLLOWS_LEFT | FOLLOWS_BOTTOM);
+            emoji->setShape(LLRect(4, bottom + 25, 29, bottom));
+            gif->setFollows(FOLLOWS_LEFT | FOLLOWS_BOTTOM);
+            gif->setShape(LLRect(33, bottom + 25, 71, bottom));
+            LLRect field = mInputEditor->getRect();
+            field.mLeft = 76;
+            field.mRight = panelWidth - (send && send->getVisible() ? 42 : 4);
+            mInputEditor->setShape(field);
+        }
+        if (send) send->setAeloAppearanceRole("primary");
     }
     if (auto* gif = findChild<LLButton>("aelo_gif_picker"))
         gif->setClickedCallback([this](LLUICtrl*, const LLSD&)
@@ -441,9 +516,188 @@ LLParticipantList* LLFloaterIMSessionTab::getParticipantList()
     return dynamic_cast<LLParticipantList*>(LLFloaterIMContainer::getInstance()->getSessionModel(mSessionID));
 }
 
+// The header shows who you are talking to, the conversation list toggle, how
+// many people can read you, and More. The old two extra rows of small buttons
+// open under it only when More is on.
 // virtual
 void LLFloaterIMSessionTab::draw()
 {
+    // Kept local: the class header belongs to the upstream viewer.
+    const auto layoutAeloHeader = [this]
+    {
+    auto* more = findChild<LLButton>("aelo_more");
+    if (!more || !mToolbarPanel) return;
+    const bool hosted = getHost() != nullptr;
+    const S32 wanted = sAeloHeaderMore ? 96 : 34;
+    if (mToolbarPanel->getTargetDim() != wanted) mToolbarPanel->setTargetDim(wanted);
+    const S32 width = mToolbarPanel->getRect().getWidth(), height = mToolbarPanel->getRect().getHeight();
+    const auto place = [height](LLView* view, S32 x, S32 top, S32 w, S32 h, bool visible)
+    {
+        if (!view) return;
+        if (view->getVisible() != visible) view->setVisible(visible);
+        if (!visible) return;
+        const LLRect rect(x, height - top, x + llmax(1, w), height - top - h);
+        if (view->getRect() != rect) view->setShape(rect);
+    };
+    const S32 gap = AeloSpacing::sm;
+
+    // Row one.
+    auto* title = findChild<LLTextBox>("aelo_session_title");
+    if (title && mIsNearbyChat && title->getText() != "Nearby") title->setText(std::string("Nearby"));
+    // The current chat is the selected tab beside Conversations.
+    auto* tab = findChild<LLButton>("aelo_title_tab");
+    S32 x = gap;
+    if (title && tab)
+    {
+        const std::string name = title->getText();
+        if (tab->getLabelUnselected() != name) tab->setLabel(name);
+        auto* host = dynamic_cast<LLFloaterIMContainer*>(getHost());
+        tab->setToggleState(!host || host->aeloOverlay().empty());
+        // Bind once per button (the session header is laid out every frame).
+        static std::set<const LLButton*> bound;
+        if (bound.insert(tab).second)
+        {
+            tab->setClickedCallback([this](LLUICtrl*, const LLSD&)
+            {
+                if (auto* container = dynamic_cast<LLFloaterIMContainer*>(getHost())) container->showAeloOverlay(std::string());
+            });
+        }
+        if (title->getVisible()) title->setVisible(false);
+        const S32 tabWidth = llclamp(title->getTextPixelWidth() + 28, 64, llmax(64, width / 3));
+        place(tab, x, 4, tabWidth, 26, true);
+        x += tabWidth + 4;
+    }
+        auto* list = findChild<LLButton>("aelo_conversations");
+        // With the chat list always on the left, a second list button is not needed.
+        const bool showList = hosted && width >= 300 && !LLFloaterIMContainer::aeloRail();
+        auto* container = dynamic_cast<LLFloaterIMContainer*>(getHost());
+        if (list && container)
+        {
+            // Other open chats, not counting Nearby itself.
+            const S32 others = llmax(0, container->getConversationListItemSize() - 1);
+            const std::string label = others > 0 ? "Conversations · " + std::to_string(others) : std::string("Conversations");
+            if (list->getLabelUnselected() != label) list->setLabel(label);
+            list->setToggleState(container->aeloOverlay() == "conversations");
+            // The redesign opens as one pane; the list is one click away. A gap
+            // in drawn frames means the window was just shown again.
+            const U32 frame = LLFrameTimer::getFrameCount();
+            const bool justShown = frame - sAeloContainerFrame > 2;
+            sAeloContainerFrame = frame;
+            if (justShown)
+            {
+                auto* pane = container->findChild<LLView>("conversations_layout_panel");
+                auto* toggle = pane ? pane->findChild<LLButton>("expand_collapse_btn") : nullptr;
+                // Not with the chat list on the left: closing it here made it fold
+                // and spring back every time you switched chats.
+                if (toggle && !sAeloListWanted && !LLFloaterIMContainer::aeloRail() && !container->isConversationsPaneCollapsed())
+                    toggle->onCommit();
+                if (!gSavedSettings.getBOOL("AeloChatPanelPlacement") && gFloaterView)
+                {
+                    // The redesign's spot: a compact panel beside the left rail, above the dock.
+                    gSavedSettings.setBOOL("AeloChatPanelPlacement", true);
+                    const S32 w = llmax(440, container->getMinWidth()), h = llmax(470, container->getMinHeight());
+                    LLRect local;
+                    gFloaterView->screenRectToLocal(LLRect(84, 96 + h, 84 + w, 96), &local);
+                    container->setShape(local);
+                    gFloaterView->adjustToFitScreen(container, false);
+                }
+            }
+        }
+        // The typing row starts with emoji; the old session icons are not shown.
+        for (const auto& name : {ICN_AVATAR, ICN_GROUP, ICN_NEARBY})
+            if (auto* icon = findChild<LLView>(name); icon && icon->getVisible()) icon->setVisible(false);
+    place(list, x, 4, 112, 26, showList);
+    if (showList) x += 112 + gap;
+    S32 right = width - 4;
+    place(mTearOffBtn, right - 25, 4, 25, 25, true);
+    right -= 27;
+    const bool closable = hosted && !mIsNearbyChat;
+    place(mCloseBtn, right - 25, 4, 25, 25, closable);
+    if (closable) right -= 27;
+    place(more, right - 30, 4, 30, 26, true);
+    more->setToggleState(sAeloHeaderMore);
+    right -= 30 + gap;
+    auto* count = findChild<LLTextBox>("aelo_people_count");
+    if (count)
+    {
+        static F64 nextCount = 0.;
+        static std::string nearbyText;
+        std::string text;
+        if (mIsNearbyChat)
+        {
+            if (const F64 now = LLFrameTimer::getElapsedSeconds(); now >= nextCount)
+            {
+                // Normal chat carries 20 metres: this is who can read a message.
+                nextCount = now + .5;
+                uuid_vec_t nearby;
+                LLWorld::getInstance()->getAvatars(&nearby, nullptr, gAgent.getPositionGlobal(), 20.f);
+                const auto others = std::count_if(nearby.begin(), nearby.end(), [](const LLUUID& id) { return id != gAgentID; });
+                nearbyText = others == 0 ? std::string("No one nearby") :
+                    others == 1 ? std::string("1 person nearby") : std::to_string(others) + " people nearby";
+                // Someone typing matters more than the head count while it lasts.
+                std::vector<std::string> typing;
+                for (auto* character : LLCharacter::sInstances)
+                {
+                    auto* avatar = static_cast<LLVOAvatar*>(character);
+                    if (avatar->isDead() || avatar->isSelf() || !avatar->isTyping()) continue;
+                    LLAvatarName name;
+                    typing.push_back(LLAvatarNameCache::get(avatar->getID(), &name) ? name.getDisplayName() : avatar->getFullname());
+                }
+                sAeloTyping = typing.empty() ? std::string() : typing.size() == 1 ? typing[0] + " is typing…" :
+                    typing.size() == 2 ? typing[0] + " and " + typing[1] + " are typing…" :
+                    std::to_string(typing.size()) + " people are typing…";
+            }
+            text = nearbyText;
+        }
+        else if (!mIsP2PChat && mConversationsWidgets.size() > 1)
+            text = std::to_string(mConversationsWidgets.size()) + " people";
+        if (count->getText() != text) count->setText(text);
+        place(count, x, 10, right - x, 16, right - x >= 90 && !text.empty());
+    }
+
+    // Who is typing, on its own line under the last message.
+    if (auto* line = findChild<LLTextBox>("aelo_typing_line"); line && mChatHistory && mChatHistory->getParent())
+    {
+        const LLRect area = mChatHistory->getParent()->getLocalRect();
+        const S32 strip = mIsNearbyChat ? 20 : 0;
+        const LLRect history(area.mLeft, area.mTop, area.mRight, area.mBottom + strip);
+        if (mChatHistory->getRect() != history) mChatHistory->setShape(history);
+        if (line->getText() != sAeloTyping) line->setText(sAeloTyping);
+        const LLRect lineRect(area.mLeft + 12, area.mBottom + strip, area.mRight - 8, area.mBottom + 2);
+        if (line->getRect() != lineRect) line->setShape(lineRect);
+        const bool shown = strip > 0 && !sAeloTyping.empty();
+        if (line->getVisible() != shown) line->setVisible(shown);
+    }
+
+    // Rows two and three: the previous toolbar, shown by More.
+    const bool open = sAeloHeaderMore;
+    S32 left = 6;
+    for (auto* button : {findChild<LLView>("view_options_btn"), static_cast<LLView*>(mGearBtn), static_cast<LLView*>(mAddBtn),
+             static_cast<LLView*>(mVoiceButton), static_cast<LLView*>(mExpandCollapseBtn)})
+    {
+        place(button, left, 36, 25, 25, open);
+        left += 27;
+    }
+    const S32 latestWidth = 64, findWidth = 44;
+    place(findChild<LLView>("aurexa_latest"), width - 6 - latestWidth, 36, latestWidth, 25, open);
+    place(findChild<LLView>("aurexa_find"), width - 6 - latestWidth - 4 - findWidth, 36, findWidth, 25, open);
+    place(findChild<LLView>("aurexa_search"), left + 4, 36, width - 6 - latestWidth - 4 - findWidth - 4 - left - 4, 25,
+        open && width - left - latestWidth - findWidth >= 110);
+    left = 6;
+    const auto next = [&](const char* name, S32 w, bool wantedHere)
+    {
+        const bool fits = wantedHere && left + w <= width - 6;
+        place(findChild<LLView>(name), left, 66, w, 24, open && fits);
+        if (fits) left += w + 4;
+    };
+    next("aurexa_pin", 44, true);
+    next("aurexa_hub", 96, true);
+    next("aurexa_new_group", 124, mIsNearbyChat);
+    next("aurexa_pick_tp", 124, mIsNearbyChat);
+    next("aurexa_group_tp", 170, !mIsNearbyChat);
+    next("aelo_session_profile", 90, mSession && (mSession->isGroupSessionType() || mSession->isP2PSessionType()));
+    };
+    layoutAeloHeader();
     if (auto* send = findChild<LLButton>("aelo_send"); send && send->getVisible())
         send->setEnabled(mInputEditor->getEnabled() && !mInputEditor->getWText().empty());
     if(auto* pin=findChild<LLButton>("aurexa_pin")){pin->setToggleState(gSavedPerAccountSettings.getLLSD("AurexaPinnedConversations").has(mSessionID.asString()));pin->setEnabled(mSessionID.notNull());}
@@ -986,7 +1240,7 @@ void LLFloaterIMSessionTab::hideOrShowTitle()
 
 void LLFloaterIMSessionTab::updateSessionName(const std::string& name)
 {
-    mInputEditor->setLabel(name);
+    mInputEditor->setLabel(mIsNearbyChat ? std::string("Say something to people nearby") : name);
     if (gSavedSettings.getBOOL("AeloConversationLayout"))
     {
         auto* header = getChild<LLTextBox>("aelo_session_title");

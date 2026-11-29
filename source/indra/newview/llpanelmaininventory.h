@@ -102,6 +102,8 @@ public:
     void setSelectCallback(const LLFolderView::signal_t::slot_type& cb);
 
     void onFilterEdit(const std::string& search_string );
+    // Opens the New menu under another control, such as the Aelo inventory header.
+    void showAddMenu(LLView* anchor);
 
     void setFocusOnFilterEditor();
 
@@ -170,6 +172,7 @@ protected:
     void saveTexture(const LLSD& userdata);
     bool isSaveTextureEnabled(const LLSD& userdata);
     void updateItemcountText();
+    void ensureSearchFetch();
 
     void updatePanelVisibility();
     void updateCombinationVisibility();
@@ -206,6 +209,9 @@ private:
     std::string                 mFilterSubString;
     S32                         mItemCount = 0;
     std::string                 mLastFilterText;
+    std::string                 mLastSearchStatus;
+    std::string                 mLastSearchScope;
+    F64                         mNextSearchRetry = 0.;
     std::string                 mItemCountString;
     S32                         mCategoryCount = 0;
     std::string                 mCategoryCountString;

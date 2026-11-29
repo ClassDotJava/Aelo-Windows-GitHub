@@ -21,6 +21,11 @@ struct ActivityCard
     explicit operator bool() const { return !title.empty(); }
 };
 ActivityCard profileActivity(const LLUUID& subject);
+// Your status line ("What you are doing"), as the Activity window saves it.
+// Setting it keeps every other activity choice; it is shared only when you
+// already share your activity. False while your activity is still loading.
+std::string manualStatus();
+bool setManualStatus(const std::string& text);
 bool watchInPeople(const LLUUID& subject);
 enum class BadgeMark
 {
@@ -63,8 +68,14 @@ private:
     void render(bool editFields);
     void setContactActions();
     void status(const std::string& message);
-    void spotifySettings(const std::string& action, LLSD body = LLSD::emptyMap());
+    void spotifySettings(const std::string& action, LLSD body = LLSD::emptyMap(), bool quiet = false);
     void spotifyAccess(const LLUUID& peer, bool allowed);
+    // The redesign: tabs, chips and switches over the same controls.
+    void showTab(const std::string& tab);
+    void layoutControls();
+    void toggle(const std::string& box);
+    void pick(const std::string& combo, const std::string& value);
+    void drawCard(const LLRect& box);
 
     LLUUID mSubject, mAccount;
     LLSD mData;
@@ -75,4 +86,8 @@ private:
     U64 mStatusNotice = 0;
     U64 mSpotifyRequest = 0;
     bool mSpotifyBusy = false, mSpotifySharing = false;
+    std::string mTab = "status";
+    // Spotify, as last heard: after Connect the window checks back by itself.
+    bool mSpotifyKnown = false, mSpotifyConnected = false, mSpotifyAvailable = false;
+    F64 mSpotifyWaitUntil = 0., mSpotifyNextPoll = 0.;
 };

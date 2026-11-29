@@ -16,6 +16,10 @@ BUILD_FILES = (
     'source-lock.json', 'build_aurexa.py', 'aelo_theme_update.py', 'package_aurexa.py',
     'BUILD_AELO.cmd', 'BUILD_AELO_INCREMENTAL.cmd', 'BUILD_AUREXA.cmd', 'BUILD_INSTALLER.cmd',
     'DISTRIBUTE_AUREXA_0_25.txt', 'LICENSE', '.gitignore', '.gitattributes',
+    # export_source() includes these instructions in every matching source ZIP.
+    'LOGIN_ASSETS_FIX_0_26.txt', 'BEGINNER_HELP_0_27.txt', 'INSTALLER_UI_FIX_0_28.txt',
+    'UI_SPACING_FIX_0_29.txt', 'LIFE_AND_DESKTOP_0_30.txt', 'RADIAL_TOOLS_0_32.txt',
+    'CAMERA_AND_SPARKLES_0_33.txt',
     'CHANGELOG.md', 'AELO_FEATURE_HISTORY.md', 'AELO_VIEWER_DIRECTORY.md',
     'tests/test_build_guard.py',
 )

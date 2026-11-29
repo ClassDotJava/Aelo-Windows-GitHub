@@ -383,8 +383,8 @@ S32 LLFontGL::render(const LLWString &wstr, S32 begin_offset, F32 x, F32 y, cons
                                                             : emoji_color;
         {
             // Color emoji retain their artwork. Only monochrome glyphs carry ink.
-            auto glyph_effect=AurexaTextFX::settings();
-            glyph_effect.phase=cur_x-start_x+F32(i)*.37f;
+            const auto glyph_effect=AurexaTextFX::glyphSettings(AurexaTextFX::settings(),S32(wch),
+                mFontFreetype->getAscenderHeight()+mFontFreetype->getDescenderHeight());
             AurexaTextFX::Scope position_scope(glyph_effect);
             AurexaTextFX::GlyphScope glyph_scope(AurexaTextFX::glyphs() && bitmap_entry.first == EFontGlyphType::Grayscale);
             U8 glyph_style=style_to_add;
@@ -393,7 +393,7 @@ S32 LLFontGL::render(const LLWString &wstr, S32 begin_offset, F32 x, F32 y, cons
                       col, glyph_style, shadow, drop_shadow_strength);
             if(AurexaTextFX::active()) AurexaTextFX::appendAura(text_aura,glyph_effect,
                 screen_rect.mLeft,screen_rect.mTop,screen_rect.mRight,screen_rect.mBottom,
-                F32(col.mV[VALPHA])/255.f,i-begin_offset);
+                F32(col.mV[VALPHA])/255.f,S32(wch));
         }
 
         chars_drawn++;
@@ -1361,7 +1361,7 @@ void LLFontGL::drawGlyph(S32& glyph_count, LLVector4a* vertex_out, LLVector2* uv
         if (face.getWidth()<=0.f || face.getHeight()<=0.f) return;
         LLColor4U ink_grid[(AurexaTextFX::Columns+1)*(AurexaTextFX::Rows+1)];
         for (S32 row=0;row<=rows;++row) for (S32 column=0;column<=columns;++column) {
-            const auto rgb=AurexaTextFX::ink(effect,effect.phase+F32(column)*face.getWidth()/F32(columns),F32(row)*face.getHeight()/F32(rows));
+            const auto rgb=AurexaTextFX::glyphInk(effect,F32(column)*face.getWidth()/F32(columns),F32(row)*face.getHeight()/F32(rows));
             ink_grid[row*(columns+1)+column]=LLColor4U(LLColor4(rgb[0],rgb[1],rgb[2],F32(color.mV[VALPHA])/255.f));
         }
         for (S32 row=0; row<rows; ++row) for (S32 column=0; column<columns; ++column) {
@@ -1380,6 +1380,9 @@ void LLFontGL::drawGlyph(S32& glyph_count, LLVector4a* vertex_out, LLVector2* uv
         }
     };
 
+    // The paired ink palettes supply contrast. Keep animated letters crisp and
+    // stationary instead of adding the native shadow or four outline copies.
+    if (AurexaTextFX::active()) shadow=NO_SHADOW;
     //FIXME: bold and drop shadow are mutually exclusive only for convenience
     //Allow both when we need them.
     if (style & BOLD)

@@ -1,6 +1,7 @@
 /** Original procedural artwork: separately drawn frame, badge, icon, fill and gloss. */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarphudrenderer.h"
+#include "llaurexashoes.h"
 #include "llaurexarphudpolicy.h"
 #include "llaurexaprofiledraw.h"
 #include "llaurexaglass.h"
@@ -8,6 +9,8 @@
 #include "llaurexathemepalette.h"
 #include "llrender2dutils.h"
 #include "llfontgl.h"
+#include <vector>
+#include <utility>
 namespace {
 F32 luminance(const LLColor4& color)
 {
@@ -22,6 +25,12 @@ bool readable(const LLColor4& ink,const LLColor4& background)
 {
     const auto text=luminance(ink),surface=luminance(background);
     return (std::max(text,surface)+.05f)/(std::min(text,surface)+.05f)>=4.5f;
+}
+
+// A word tells a new resident more than "37%" does.
+const char* level(double value,double warning,double critical)
+{
+    return value<=critical?"Urgent":value<=warning?"Low":value<65.?"Okay":value<85.?"Good":"Great";
 }
 
 void icon(const std::string& name,F32 x,F32 y,F32 scale,const LLColor4& color)
@@ -120,9 +129,9 @@ void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRP
         box(x+3,iconY-11,22,22,frame=="block"?3.f:8.f,mix(tone,base,.69f),bed);
         icon(iconName,F32(x+14)*o.scale,F32(iconY)*o.scale,.54f*o.scale,mix(color,ink,.32f)%alpha);
         const int textY=y+(o.compact?13:21);
-        label(combined?"Food & Drink":labels[need],barLeft,textY,ink,barWidth-43);
+        label(combined?"Food & Drink":need==Sanity?"Fun":labels[need],barLeft,textY,ink,barWidth-43);
         const auto pulse=F32(AurexaRPHUDPolicy::pulse(real,warning,now,o.reduced));
-        label(llformat("%.0f%%",real),barLeft+barWidth,textY,real<=critical?mix(color,ink,.45f):muted,
+        label(o.words?std::string(level(real,warning,critical)):llformat("%.0f%%",real),barLeft+barWidth,textY,real<=critical?mix(color,ink,.45f):muted,
               45,LLFontGL::RIGHT,LLFontGL::BOLD);
         const int thickness=o.compact?5:8;
         box(barLeft,barY,barWidth,thickness,4,bed,bed);
@@ -159,23 +168,31 @@ void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRP
         }
     }
 
+    // One plain sentence: how you feel and, when there is a single problem,
+    // what fixes it.
     std::string effects;
-    const auto chip=[&](const char* name){
-        if(!effects.empty()) effects+="  ·  ";
-        effects+=name;
-    };
-    if(o.collapsed) chip("Collapsed");
-    else if(o.paused) chip("Paused");
+    if(o.collapsed) effects="Collapsed · rest to recover";
+    else if(o.paused) effects="Needs paused";
     else
     {
-        if(raw[Food]<=warning) chip("Hungry");
-        if(raw[Drink]<=warning) chip("Thirsty");
-        if(raw[Hygiene]<=warning) chip("Dirty");
-        if(raw[Sanity]<=warning) chip("Stressed");
-        if(o.energy&&raw[Energy]<=warning) chip("Exhausted");
-        if(effects.empty()&&std::min(raw[Food],raw[Drink])>=85) chip("Well-fed");
-        if(o.energy&&raw[Energy]>=85) chip("Rested");
-        if(effects.empty()) chip("Steady");
+        std::vector<std::pair<const char*,const char*>> problems;
+        if(raw[Food]<=warning) problems.push_back({"hungry","eating will fix it"});
+        if(raw[Drink]<=warning) problems.push_back({"thirsty","have a drink"});
+        if(raw[Hygiene]<=warning) problems.push_back({"grubby","a wash will fix it"});
+        if(raw[Sanity]<=warning) problems.push_back({"bored","do something fun"});
+        if(o.energy&&raw[Energy]<=warning) problems.push_back({"tired","get some sleep"});
+        if(problems.empty())
+            effects=std::min({raw[Food],raw[Drink],raw[Hygiene],raw[Sanity]})>=85?"Feeling great":"Feeling fine";
+        else
+        {
+            effects="Feeling ";
+            for(size_t i=0;i<problems.size();++i)
+            {
+                if(i) effects+=i+1==problems.size()?" and ":", ";
+                effects+=problems[i].first;
+            }
+            if(problems.size()==1){effects+=" · ";effects+=problems[0].second;}
+        }
     }
     box(14,25,size.width-28,20,radius*.6f,bed,base);
     label(effects,22,31,ink,size.width-44);
@@ -197,8 +214,11 @@ void AurexaRPHUDRenderer::draw(const AurexaRPStats::Values& shown,const AurexaRP
             gGL.vertex2f((22+5*x)*o.scale,(14+5*y)*o.scale);
         }
         gGL.end();
-        label(o.interaction,35,9,muted,size.width-54);
+        label("Now: "+o.interaction+(o.next.empty()?std::string():"  ·  Next: "+o.next),35,9,muted,size.width-54);
     }
+    else if(!o.next.empty()) label("Next: "+o.next+" · walk over to start",19,9,muted,size.width-38);
+    else if (const auto& footwear = AurexaShoes::footwearSummary(); !footwear.empty())
+        label(footwear, 19, 9, muted, size.width-38);
     else label(llformat("Food %.0f%%  ·  Drink %.0f%%",raw[Food],raw[Drink]),
                19,9,muted,size.width-38);
 }

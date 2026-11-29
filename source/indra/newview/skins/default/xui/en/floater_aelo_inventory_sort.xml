@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_inventory_sort" title="" width="720" height="640" min_width="640" min_height="520"
+         header_height="60" legacy_header_height="60" background_visible="false"
+         can_resize="true" can_minimize="true" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft">
+  <!-- Drawn in code: the header, filter chips, the list rows, the rules card and the buttons' faces.
+       These controls are placed by LLFloaterAeloInventorySort::layout(). -->
+  <line_editor name="rule_match" left="28" top="420" width="300" height="28" layout="topleft" max_length_bytes="200"
+               commit_on_focus_lost="false" label="Words or tags in the name, e.g. doux, stealthic or [AV]"
+               tool_tip="Separate with commas. Plain words match whole words; tags with symbols match anywhere in the name." />
+  <line_editor name="rule_folder" left="360" top="420" width="220" height="28" layout="topleft" max_length_bytes="120"
+               commit_on_focus_lost="false" label="Goes to folder, e.g. Hair"
+               tool_tip="Your folder with this name, wherever it is in My Inventory. If you have none, a new one is made inside Sorted." />
+  <button name="rule_add" left="600" top="420" width="92" height="28" label="" layout="topleft"
+          image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent"
+          image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" tool_tip="Save this rule" />
+  <check_box name="auto_file" left="16" top="596" width="300" height="24" layout="topleft"
+             control_name="AeloInventoryAutoFile" label="File new deliveries automatically"
+             tool_tip="Only things it is sure about are filed; things you make yourself stay where you put them." />
+  <button name="undo" left="344" top="590" width="84" height="34" label="" layout="topleft"
+          image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent"
+          image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" tool_tip="Put the last sort back" />
+  <button name="rescan" left="436" top="590" width="108" height="34" label="" layout="topleft"
+          image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent"
+          image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" tool_tip="Look again" />
+  <button name="apply" left="544" top="590" width="160" height="34" label="" layout="topleft"
+          image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent"
+          image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" tool_tip="Move the ticked things" />
+</floater>

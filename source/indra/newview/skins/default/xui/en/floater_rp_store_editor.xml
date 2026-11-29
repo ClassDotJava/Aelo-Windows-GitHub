@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="rp_store_editor" title="Creator Store Studio" width="1120" height="780" min_width="780" min_height="560" can_resize="true" save_rect="true" layout="topleft">
+ <button name="save" left="20" top="42" width="112" height="30" label="Save draft" layout="topleft"/>
+ <button name="preview" left="144" top="42" width="132" height="30" label="Preview in viewer" layout="topleft"/>
+ <button name="check" left="288" top="42" width="132" height="30" label="Check my store" layout="topleft"/>
+ <button name="web" left="432" top="42" width="132" height="30" label="Web editor" layout="topleft"/>
+ <button name="connect" left="576" top="42" width="160" height="30" label="Connect account" layout="topleft"/>
+ <combo_box name="stores" left="20" top="88" width="240" height="30" label="Choose your store" layout="topleft"/>
+ <scroll_list name="blocks" left="20" top="134" width="240" height="466" follows="left|top|bottom" draw_heading="false" multi_select="false" layout="topleft"/>
+ <button name="up" left="20" top="616" width="74" height="30" follows="left|bottom" label="Up" layout="topleft"/>
+ <button name="down" left="102" top="616" width="74" height="30" follows="left|bottom" label="Down" layout="topleft"/>
+ <button name="duplicate" left="184" top="616" width="76" height="30" follows="left|bottom" label="Duplicate" layout="topleft"/>
+ <button name="undo" left="20" top="660" width="114" height="30" follows="left|bottom" label="Undo" layout="topleft"/>
+ <button name="redo" left="146" top="660" width="114" height="30" follows="left|bottom" label="Redo" layout="topleft"/>
+ <combo_box name="section" left="280" top="88" width="250" height="30" layout="topleft">
+  <combo_box.item label="Guided setup / Store design" value="design"/><combo_box.item label="Selected block" value="block"/><combo_box.item label="Artwork and crops" value="assets"/><combo_box.item label="Collections" value="collections"/><combo_box.item label="Stickers" value="stickers"/><combo_box.item label="History and publishing" value="publish"/><combo_box.item label="Team and schedules" value="team"/>
+ </combo_box>
+ <combo_box name="add_block" left="544" top="88" width="210" height="30" label="Add a block" layout="topleft"/>
+ <scroll_container name="fields_scroll" left="276" top="132" width="824" height="568" follows="all" opaque="false" layout="topleft"><panel name="fields" left="0" top="0" width="800" height="800" background_visible="false" layout="topleft"/></scroll_container>
+ <text name="status" left="20" top="720" width="1080" height="42" follows="left|right|bottom" word_wrap="true" text_color="AurexaMuted" layout="topleft"/>
+</floater>

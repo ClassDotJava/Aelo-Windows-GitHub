@@ -40,9 +40,12 @@ private:
  std::vector<Row> mRows;LLUUID mAccount,mRegion,mSession,mDestination;S32 mWorking=-1,mSending=-1;
  std::set<LLUUID> mSendIDs;std::shared_ptr<LLWholeModelUploadObserver> mUploadObserver;
  bool mPreparing=false,mPaused=true,mAuthorized=false,mConfirming=false,mReading=false,mChecking=false;
+ // Upload pressed while some quotes were missing or stale: refresh them, then
+ // show the confirmation by itself. 0 off, 1 selected files, 2 all files.
+ S32 mConfirmAfterPrepare=0;bool mQuoteRefreshUsed=false,mAutoConfirming=false,mConfirmAll=false;
  LLAeloMeshCards* mCards=nullptr;
  S64 mApproved=0,mSpent=0;U64 mGeneration=0,mFileTicket=0;F64 mStarted=0.,mNextRefresh=0.;
- void addFiles();void refresh() override;void refreshActions();void syncRegion();void prepare(S32 index,bool automatic);void nextPrepare();void confirm();void nextUpload();void status(const std::string&);
+ void addFiles();void refresh() override;void refreshActions();void syncRegion();void prepare(S32 index,bool automatic);void nextPrepare();void confirm(bool all);void nextUpload();void status(const std::string&);
  void clearReview();bool sameSession() const;bool unchanged(const Row&) const;LLSD commonOptions() const;S32 selected() const;
  void exportReport();void confirmChecked();void nextUploadChecked();void prepareChecked(S32,bool,const LLSD&);
  void checkFiles(const std::vector<std::string>&,std::function<void(const LLSD&)>,const std::vector<std::string>& textures={});

@@ -309,7 +309,8 @@
             "enum": [
               "near",
               "sit",
-              "either"
+              "either",
+              "manual"
             ]
           },
           "effects": {
@@ -321,6 +322,11 @@
               "minimum": -100,
               "maximum": 100
             }
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Life-sim object kind from llaelorplabels.h (bed, sofa, fridge, ...). Older entries without it use the kind for their type."
           }
         },
         "additionalProperties": false
@@ -407,6 +413,10 @@
         }
       },
       "additionalProperties": false
+    },
+    "life_started": {
+      "type": "number",
+      "description": "When this account started its Roleplay life; the top bar counts days from it."
     }
   },
   "additionalProperties": false

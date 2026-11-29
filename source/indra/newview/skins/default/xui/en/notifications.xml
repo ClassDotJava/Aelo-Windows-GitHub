@@ -3498,6 +3498,12 @@ You must have payment information on file to visit this area.  Do you want to go
 The string [STRING_NAME] is missing from strings.xml
   <tag>fail</tag>
   </notification>
+  <notification icon="notifytip.tga" name="AeloLookingAtYou" type="notifytip" log_to_chat="false">
+[NAME] is looking at you.
+  </notification>
+  <notification icon="notifytip.tga" name="AeloRoleplayNotice" type="notifytip" log_to_chat="false">
+[MESSAGE]
+  </notification>
   <notification icon="notifytip.tga" name="SystemMessageTip" type="notifytip">
 [MESSAGE]
   </notification>
@@ -3986,8 +3992,7 @@ Your object named &lt;nolink&gt;[OBJECTFROMNAME]&lt;/nolink&gt; has given you th
     </form>
   </notification>
   <notification icon="notify.tga" name="UserGiveItem" log_to_im="true" type="offer" sound="UISndNewIncomingIMSession">
-[NAME_SLURL] has given you this [OBJECTTYPE]:
-[ITEM_SLURL]
+[NAME_SLURL] gave you [ITEM_SLURL]
     <form name="form">
       <button index="3" name="Show" text="Show" />
       <button index="1" name="Discard" text="Discard" />
@@ -4009,7 +4014,7 @@ Your object named &lt;nolink&gt;[OBJECTFROMNAME]&lt;/nolink&gt; has given you th
     </form>
   </notification>
   <notification icon="notify.tga" name="TeleportOffered" log_to_im="true" log_to_chat="false" fade_toast="false" type="offer" sound="UISndNewIncomingIMSession">
-[NAME_SLURL] has offered to teleport you to their location:
+[NAME_SLURL] invited you to join them:
 
 "[MESSAGE]”
 &lt;icon&gt;[MATURITY_ICON]&lt;/icon&gt; - [MATURITY_STR]
@@ -4066,11 +4071,9 @@ Offer a teleport?
   <notification icon="notify.tga" name="OfferFriendship" log_to_im="true" type="offer">
     <tag>friendship</tag>
     <tag>confirm</tag>
-[NAME_SLURL] is offering friendship.
+[NAME_SLURL] wants to be your friend.
 
 [MESSAGE]
-
-(By default, you will be able to see each other's online status.)
     <form name="form">
       <button index="0" name="Accept" text="Accept" />
       <button index="1" name="Decline" text="Decline" />
@@ -4082,9 +4085,7 @@ Offer a teleport?
   </notification>
   <notification icon="notify.tga" name="OfferFriendshipNoMessage" persist="true" type="notify">
     <tag>friendship</tag>
-[NAME_SLURL] is offering friendship.
-
-(By default, you will be able to see each other's online status.)
+[NAME_SLURL] wants to be your friend.
     <form name="form">
       <button index="0" name="Accept" text="Accept" />
       <button index="1" name="Decline" text="Decline" />
@@ -6353,12 +6354,23 @@ Current balance: L$[CURRENT]. Estimated after upload: L$[AFTER].
       <button index="1" name="Cancel" text="Cancel" />
     </form>
   </notification>
-  <notification name="AurexaShopVerifyWebsite" type="alertmodal">Authorize a shop website session for your current avatar?
-Website: [HOST]
+  <notification name="AurexaShopVerifyWebsite" type="alertmodal">Connect your current avatar to Aelo?
+Account service: [HOST]
 Code: [CODE]
-Approve only if you just requested this exact code on that website. This sends a verification IM; no password or payment is sent.<form>
+Approve only if you just requested this exact code in Aelo or on this account service. This sends one verification message from your avatar. No password or payment is sent.<form>
       <button index="0" name="Approve" text="Approve" />
       <button index="1" name="Cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AeloOutfitSubmitCatalog" type="alertmodal">
+Submit “[TITLE]” to the public Outfit Catalog?
+
+After approval, anyone can browse its thumbnail and signed-in viewers can open its selected photo, spin and outfit-piece details. Your existing outfit code stays the same.
+
+Your card stays out of public discovery while it awaits review.
+    <form name="form">
+      <button index="0" name="Submit" text="Submit for review" />
+      <button default="true" index="1" name="Cancel" text="Keep current visibility" />
     </form>
   </notification>
   <notification name="AurexaRPFoodEat" type="alertmodal">
@@ -6466,16 +6478,16 @@ Publish [FOOD] with automatic pickup to Trash when its shared uses run out? This
   <notification name="AeloRLVEnable" type="alertmodal">
     Enable experimental RLV? Objects you own can ask to restrict nearby chat, movement, or teleporting. Use Ctrl+Shift+F12 or your safeword to release restrictions at any time.
     <form name="form">
-      <button index="0" name="enable" text="Enable RLV"/>
-      <button default="true" index="1" name="cancel" text="Cancel"/>
+      <button index="0" name="enable" text="Enable RLV" />
+      <button default="true" index="1" name="cancel" text="Cancel" />
     </form>
   </notification>
   <notification name="AeloRLVObjectApproval" type="alertmodal">
     [OBJECT] is requesting RLV control. You can manage saved decisions in RLV Controls.
     <form name="form">
-      <button index="0" name="allow_session" text="Allow this session"/>
-      <button index="1" name="always_allow" text="Always allow"/>
-      <button default="true" index="2" name="block" text="Block"/>
+      <button index="0" name="allow_session" text="Allow this session" />
+      <button index="1" name="always_allow" text="Always allow" />
+      <button default="true" index="2" name="block" text="Block" />
     </form>
   </notification>
   <notification name="AeloConfirmAccountSwitch" type="alertmodal">
@@ -6490,6 +6502,15 @@ Publish [FOOD] with automatic pickup to Trash when its shared uses run out? This
     <form name="form">
       <button index="0" name="continue" text="Continue to sign-in" />
       <button default="true" index="1" name="cancel" text="Cancel" />
+    </form>
+  </notification>
+  <notification name="AeloPhotoSessionInvite" type="alertmodal">
+    Join [HOST]’s private Aelo photo session?
+
+    Camera and group poses are optional controls. A shared countdown can create a local photo preview when Snapshot Studio is open; it never uploads or saves a picture automatically. You can leave at any time.
+    <form name="form">
+      <button index="0" name="join" text="Join session" />
+      <button index="1" name="cancel" text="Cancel" default="true" />
     </form>
   </notification>
 </notifications>

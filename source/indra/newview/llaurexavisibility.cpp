@@ -27,6 +27,11 @@ public:explicit Visibility(const LLSD& value):LLFloater(value){}
 };
 }
 std::set<LLUUID>& AurexaVisibility::keptSubjects(){return keepStore();}std::set<LLUUID>& AurexaVisibility::excludedSubjects(){return excludeStore();}
+AurexaVisibility::Snapshot AurexaVisibility::snapshot(){return {enabled,attachments,mask,keep,excluded,selection};}
+void AurexaVisibility::restore(const Snapshot& before){
+ enabled=before.enabled;attachments=before.attachments;mask=before.mask;keep=before.keep;excluded=before.excluded;selection=before.selection;
+ gSavedSettings.setBOOL("AurexaTransparencyActive",enabled);invalidate();
+}
 bool AurexaVisibility::active(){return enabled;}bool AurexaVisibility::category(Category c){return mask[c];}
 void AurexaVisibility::enable(bool on,bool clear){if(on&&!enabled&&clear){mask.fill(false);keep.clear();excluded.clear();selection.clear();}if(enabled==on&&!clear)return;enabled=on;gSavedSettings.setBOOL("AurexaTransparencyActive",enabled);invalidate();}
 void AurexaVisibility::toggle(){enable(!enabled);if(enabled)LLFloaterReg::showInstance("aurexa_visibility");}

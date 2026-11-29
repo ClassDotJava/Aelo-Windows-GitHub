@@ -1,6 +1,7 @@
 /** Nonmodal, skippable first-run setup. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexaonboarding.h"
+#include "llaelotour.h"
 #include "llaurexatheme.h"
 #include "llaurexarp.h"
 #include "llaurexashopaccount.h"
@@ -22,6 +23,9 @@
 namespace {LLUUID offered;}
 void AurexaOnboarding::open(bool replay){LLSD key;key["replay"]=replay;LLFloaterReg::showInstance("aurexa_onboarding",key);}
 void AurexaOnboarding::update(){
+ // The beginner tour goes first on a new account (and starts from Help); the welcome waits for it.
+ if(LLStartUp::getStartupState()==STATE_STARTED&&!gAgentID.isNull()&&isAgentAvatarValid()&&gViewerWindow&&
+    !(gViewerWindow->getProgressView()&&gViewerWindow->getProgressView()->getVisible())&&(AeloTour::firstRun()||AeloTour::active()))return;
  if(LLStartUp::getStartupState()!=STATE_STARTED||gAgentID.isNull()||!isAgentAvatarValid()||!gViewerWindow||!gSavedSettings.getBOOL("AurexaOnboardingEnabled"))return;
  if(offered==gAgentID)return;
  if(gViewerWindow->getProgressView()&&gViewerWindow->getProgressView()->getVisible())return;

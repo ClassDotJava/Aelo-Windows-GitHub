@@ -74,19 +74,6 @@
         </panel>
       </scroll_container>
     </panel>
-    <panel name="shoes" label="Shoe contact" width="650" height="560" layout="topleft">
-      <scroll_container name="shoes_scroll" left="0" top="0" width="650" height="560" layout="topleft" follows="all" opaque="false">
-        <panel name="shoes_content" left="0" top="0" width="650" height="560" layout="topleft" background_visible="false">
-          <text name="shoe_intro" left="20" top="20" width="600" height="36" word_wrap="true" text_color="AurexaText">Automatic mesh shoe height</text>
-          <check_box name="auto_shoes" label="Detect the bottom of loaded shoes automatically" left="20" top="70" width="590" height="26" control_name="AurexaAutoShoeHeight" />
-          <text name="shoe_hint" left="20" top="116" width="600" height="84" word_wrap="true" text_color="AurexaText">No face selection or material changes. Detection holds while moving, sitting, flying or posing, and when mesh or floor contact is uncertain. A manual hover-height change pauses automation.</text>
-          <slider name="bias" label="Sole clearance" left="20" top="220" width="590" height="28" label_width="112" min_val="-0.05" max_val="0.1" initial_value="0" increment=".01" decimal_digits="2" show_text="true" control_name="AurexaShoeBias" />
-          <slider name="maximum" label="Maximum lift" left="20" top="270" width="590" height="28" label_width="112" min_val="0.05" max_val="0.5" initial_value="0.45" increment=".01" decimal_digits="2" show_text="true" control_name="AurexaShoeMaxOffset" />
-          <slider name="smooth" label="Smoothing" left="20" top="320" width="590" height="28" label_width="112" min_val="0.1" max_val="2" initial_value="0.35" increment=".01" decimal_digits="2" show_text="true" control_name="AurexaShoeSmoothing" />
-          <text name="shoe_status" left="20" top="390" width="600" height="90" word_wrap="true" text_color="AurexaText">Automatic shoe height is off.</text>
-        </panel>
-      </scroll_container>
-    </panel>
     <panel name="conversations" label="Chat hub" width="650" height="560" layout="topleft">
       <scroll_container name="conversations_scroll" left="0" top="0" width="650" height="560" layout="topleft" follows="all" opaque="false">
         <panel name="conversations_content" left="0" top="0" width="650" height="575" layout="topleft" background_visible="false">

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_rp_label_banner" title="" width="1000" height="56" single_instance="true" is_chrome="true" header_height="0" legacy_header_height="0" can_resize="false" can_minimize="false" can_close="false" can_tear_off="false" background_visible="false" save_rect="false" save_visibility="false" auto_tile="false" layout="topleft">
+  <text name="banner_title" left="20" top="10" width="400" height="18" font="SansSerifBold" text_color="AurexaText" follows="left|top">Label mode</text>
+  <text name="banner_help" left="20" top="30" width="640" height="16" font="SansSerifSmall" text_color="AurexaMuted" use_ellipses="true" follows="left|right|top">Click anything in your home and tell Aelo what it is. Labelled things get a name tag and actions.</text>
+  <text name="banner_count" left="672" top="20" width="220" height="16" font="SansSerifSmall" text_color="AurexaMuted" halign="right" follows="right|top" />
+  <button name="banner_done" label="" left="904" top="11" width="84" height="34" tool_tip="Leave label mode" follows="right|top" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+</floater>

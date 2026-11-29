@@ -19,7 +19,12 @@
   <floater.string name="expcol_button_tearoff_and_collapsed_tooltip" value="Expand participant list" />
   <view follows="all" layout="topleft" name="contents_view" top="0" left="0" right="-1" bottom="-1">
     <layout_stack animate="false" bottom="-1" default_tab_group="2" follows="all" left="3" layout="topleft" name="main_stack" right="-3" orientation="vertical" tab_group="1" top="0">
-      <layout_panel auto_resize="false" name="toolbar_panel" height="90">
+      <layout_panel auto_resize="false" name="toolbar_panel" height="34">
+        <!-- LLFloaterIMSessionTab::layoutAeloHeader() places every control in this panel. -->
+        <button name="aelo_conversations" label="Conversations" left="60" top="4" width="112" height="26" layout="topleft" tool_tip="Show or hide your list of chats, friends and groups" />
+        <text name="aelo_people_count" left="180" top="10" width="120" height="16" layout="topleft" halign="right" use_ellipses="true" font="SansSerifSmall" text_color="AurexaMuted" mouse_opaque="true" tool_tip="See who is nearby, turn people down or mute them" />
+        <button name="aelo_title_tab" label="Nearby" is_toggle="true" left="4" top="4" width="72" height="26" layout="topleft" tool_tip="This conversation" />
+        <button name="aelo_more" label="" image_overlay="Command_Preferences_Icon" is_toggle="true" left="300" top="4" width="30" height="26" layout="topleft" tool_tip="Chat options: search, pin, voice call and more" />
         <text name="aelo_session_title" left="146" right="-107" top="4" height="21" layout="topleft"
               follows="left|right|top" font="SansSerifSmallBold" use_ellipses="true" visible="false" mouse_opaque="false" />
         <menu_button menu_filename="menu_im_session_showmodes.xml" follows="top|left" height="25" image_hover_unselected="Toolbar_Middle_Over" image_overlay="Conv_toolbar_sort" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" layout="topleft" left="5" name="view_options_btn" tool_tip="View/sort options" top="1" width="31" label_shadow="false" draw_focus_border="true" />
@@ -32,7 +37,7 @@
         <button name="aurexa_pin" label="Pin" left="5" top="32" width="40" height="25" layout="topleft" tool_tip="Pin this conversation in the private Chat hub" />
         <button name="aurexa_find" label="Find" left="181" top="32" width="44" height="25" layout="topleft" tool_tip="Find next match, including copied message text" />
         <button name="aurexa_latest" label="Latest ↓" left="229" top="32" width="64" height="25" layout="topleft" tool_tip="Jump to new messages" />
-        <button name="aurexa_hub" label="Hub" left="297" top="32" width="43" height="25" layout="topleft" tool_tip="Open chat hub and appearance controls" />
+        <button name="aurexa_hub" label="Chat settings" left="297" top="32" width="43" height="25" layout="topleft" tool_tip="Open chat hub and appearance controls" />
         <button name="aelo_session_profile" label="Profile" left="219" top="62" width="84" height="24" layout="topleft"
                 tool_tip="Open the resident's profile or the group's information" visible="false" />
         <line_editor name="aurexa_search" label="Find in this chat…" left="49" top="32" width="128" height="25" layout="topleft" />
@@ -47,6 +52,7 @@
             <layout_stack animate="true" follows="all" orientation="vertical" name="translate_and_chat_stack" tab_group="1" top="0" left="1" right="-1" bottom="-1">
               <layout_panel name="chat_holder">
                 <chat_history font="SansSerifSmall" follows="all" name="chat_history" parse_highlights="true" parse_urls="true" right="-1" left="0" top="0" bottom="-1" />
+                <text name="aelo_typing_line" follows="left|right|bottom" left="12" right="-8" bottom="-2" height="18" layout="topleft" font="SansSerifSmall" font.style="ITALIC" text_color="AurexaMuted" use_ellipses="true" visible="false" mouse_opaque="false" />
                 <panel background_visible="true" bg_alpha_color="DkGray2" name="chat_service_loading" follows="top|right" height="24" right="-8" top="8" visible="false" width="105">
                   <loading_indicator height="20" left="0" name="chat_service_loading_wheel" top="2" width="20" />
                   <text height="20" left_pad="4" name="chat_service_loading_text" top="2" value="Loading..." width="80" font_shadow="none" />
@@ -65,7 +71,7 @@
             <chat_editor layout="topleft" expand_lines_count="5" follows="left|right|bottom" font="SansSerifSmall" height="24" is_expandable="true" text_tentative_color="TextFgTentativeColor" bg_writeable_color="ScriptBackground" name="chat_editor" max_length="1023" spellcheck="true" tab_group="3" bottom="-3" left_pad="5" right="-70" wrap="true" />
             <button name="aelo_gif_picker" label="GIF" tool_tip="Find and send a GIF" follows="right|bottom" layout="topleft" bottom="-2" right="-28" height="25" width="38" />
             <button name="emoji_recent_panel_toggle_btn" tool_tip="Shows/hides recent emojis" follows="right|bottom" font="EmojiLarge" image_hover_unselected="Toolbar_Middle_Over" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" image_overlay="Emoji_Picker_Icon" bottom="-2" right="-1" height="25" width="25" label_shadow="false" draw_focus_border="true" />
-            <button name="aelo_send" label="Send" bottom="-2" right="-1" height="25" width="50" follows="right|bottom"
+            <button name="aelo_send" label="" image_overlay="AeloSendIcon" appearance_role="primary" bottom="-2" right="-1" height="30" width="34" follows="right|bottom"
                     layout="topleft" tool_tip="Send the message" visible="false" />
           </layout_panel>
           <layout_panel auto_resize="false" name="input_button_layout_panel" width="32">

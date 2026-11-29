@@ -1,61 +1,197 @@
 <?xml version='1.0' encoding='utf-8'?>
 <llsd>
   <map>
+    <key>AeloTourProgress</key>
+    <map>
+      <key>Comment</key>
+      <string>Beginner tour: the lesson reached and whether it was finished or skipped.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloHideOnlineStatus</key>
+    <map>
+      <key>Comment</key>
+      <string>Only friends and groups can see when you are online (set from Settings).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloFavoriteOutfits</key><map><key>Comment</key><string>Outfits marked as favourites in Outfits &amp; Appearance (folder ids).</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array /></map>
+    <key>AeloPinnedChats</key><map><key>Comment</key><string>Chats pinned to the top of the conversation list (session ids).</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array /></map>
+    <key>AeloInventorySortRules</key><map><key>Comment</key><string>Sort inventory: your rules, an array of {match, folder}. Names containing a match go to that folder.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array /></map>
+    <key>AeloStoreOverrides</key><map><key>Comment</key><string>Per-store custom/plain presentation overrides for this resident.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map /></map>
+
+    <key>AeloNativeThemeMigrated</key>
+    <map>
+      <key>Comment</key>
+      <string>Whether this account selected a native theme or restored a former uploaded theme.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloNativeThemeSelection</key>
+    <map>
+      <key>Comment</key>
+      <string>Built-in theme selected using an original verified shop purchase. Local per account.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>AeloCreatorModeData</key>
+    <map>
+      <key>Comment</key>
+      <string>Private local Creator Mode interests, workspace layouts and project notes. Never synced.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloReplayDeniedPlaces</key>
+    <map>
+      <key>Comment</key>
+      <string>Local parcels where Instant Replay is disabled.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloPackagingUndo</key>
+    <map>
+      <key>Comment</key>
+      <string>Local undo record for the last confirmed Product Packaging move batch.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <array />
+    </map>
+    <key>AeloRigPreviewRecent</key>
+    <map>
+      <key>Comment</key>
+      <string>Files recently opened in Rig Preview, newest first (local paths).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <array />
+    </map>
+    <key>AeloRigPreviewBodyParts</key>
+    <map>
+      <key>Comment</key>
+      <string>Locally remembered preview body part selections for saved outfits.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
     <key>AeloPictureNoticeSources</key>
     <map>
-      <key>Comment</key><string>Private picture notification overrides for contacts and groups.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>LLSD</string>
-      <key>Value</key><map />
+      <key>Comment</key>
+      <string>Private picture notification overrides for contacts and groups.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
     </map>
     <key>AeloDownloadedHudPacks</key>
     <map>
-      <key>Comment</key><string>Local list of shop HUD themes successfully downloaded by this account.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>LLSD</string>
-      <key>Value</key><map />
+      <key>Comment</key>
+      <string>Local list of shop HUD themes successfully downloaded by this account.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
     </map>
     <key>AeloRLVConsent</key>
     <map>
-      <key>Comment</key><string>This account accepted the experimental RLV consent prompt.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><integer>0</integer>
+      <key>Comment</key>
+      <string>This account accepted the experimental RLV consent prompt.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloRLVTrustedObjects</key>
     <map>
-      <key>Comment</key><string>Local allow and block decisions for owned RLV objects.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>LLSD</string>
-      <key>Value</key><map />
+      <key>Comment</key>
+      <string>Local allow and block decisions for owned RLV objects.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
     </map>
     <key>AeloGoToBookmarks</key>
     <map>
-      <key>Comment</key><string>Local destination bookmarks saved through Go to.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>LLSD</string>
-      <key>Value</key><array />
+      <key>Comment</key>
+      <string>Local destination bookmarks saved through Go to.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <array />
     </map>
     <key>RPOrbitToolLayouts</key>
     <map>
-      <key>Comment</key><string>Tool placements and dock sizes for each Orbit layout profile.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>LLSD</string>
-      <key>Value</key><map />
+      <key>Comment</key>
+      <string>Tool placements and dock sizes for each Orbit layout profile.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
     </map>
     <key>RPOrbitToolProfile</key>
     <map>
-      <key>Comment</key><string>Selected Orbit layout profile.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>String</string>
-      <key>Value</key><string>Everyday</string>
+      <key>Comment</key>
+      <string>Selected Orbit layout profile.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>Everyday</string>
     </map>
     <key>AurexaWindowViews</key>
     <map>
-      <key>Comment</key><string>Orbit window scale, size and position by monitor and DPI.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>LLSD</string>
-      <key>Value</key><map />
+      <key>Comment</key>
+      <string>Orbit window scale, size and position by monitor and DPI.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
     </map>
     <key>AurexaWardrobeVaultTidyState</key>
     <map>
@@ -103,13 +239,25 @@
     </map>
     <key>AeloFavoriteChatGifs</key>
     <map>
-      <key>Comment</key><string>GIF links saved from the chat transcript.</string>
-      <key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array />
+      <key>Comment</key>
+      <string>GIF links saved from the chat transcript.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <array />
     </map>
     <key>AeloHiddenMediaSenders</key>
     <map>
-      <key>Comment</key><string>Senders whose media previews are hidden locally.</string>
-      <key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map />
+      <key>Comment</key>
+      <string>Senders whose media previews are hidden locally.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
     </map>
     <key>AurexaPinnedConversations</key>
     <map>
@@ -814,31 +962,47 @@
     </map>
     <key>AeloActivitySpotifyConnected</key>
     <map>
-      <key>Comment</key><string>Resume a connected Spotify Activity Card session while this viewer is active.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><boolean>0</boolean>
+      <key>Comment</key>
+      <string>Resume a connected Spotify Activity Card session while this viewer is active.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
     </map>
     <key>AeloActivityLocalSpotify</key>
     <map>
-      <key>Comment</key><string>Show local Spotify metadata on my Activity Card.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><boolean>0</boolean>
+      <key>Comment</key>
+      <string>Show local Spotify metadata on my Activity Card.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
     </map>
     <key>AeloActivityShareWatch</key>
     <map>
-      <key>Comment</key><string>Include a generic Watch Together status in opted-in viewer activity sharing.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><boolean>0</boolean>
+      <key>Comment</key>
+      <string>Include a generic Watch Together status in opted-in viewer activity sharing.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
     </map>
     <key>AeloActivityWatchAsked</key>
     <map>
-      <key>Comment</key><string>Whether the viewer has shown the first-use Watch Together sharing notice.</string>
-      <key>Persist</key><integer>1</integer>
-      <key>Type</key><string>Boolean</string>
-      <key>Value</key><boolean>0</boolean>
+      <key>Comment</key>
+      <string>Whether the viewer has shown the first-use Watch Together sharing notice.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
     </map>
     <key>AeloShareSpotify</key>
     <map>
@@ -1060,31 +1224,182 @@
       <key>Value</key>
       <integer>0</integer>
     </map>
-      <key>AurexaRPHUDOpacity</key>
-    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>
+    <key>AurexaRPHUDOpacity</key>
+    <map>
+      <key>Comment</key>
+      <string>Theme-adaptive RP HUD preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
+    </map>
     <key>AurexaRPHUDHorizontal</key>
-    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>false</boolean></map>
+    <map>
+      <key>Comment</key>
+      <string>Theme-adaptive RP HUD preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>false</boolean>
+    </map>
     <key>AurexaRPHUDCompact</key>
-    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>false</boolean></map>
+    <map>
+      <key>Comment</key>
+      <string>Theme-adaptive RP HUD preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>false</boolean>
+    </map>
     <key>AurexaRPHUDFrame</key>
-    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>auto</string></map>
+    <map>
+      <key>Comment</key>
+      <string>Theme-adaptive RP HUD preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>auto</string>
+    </map>
     <key>AurexaRPHUDFill</key>
-    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>auto</string></map>
+    <map>
+      <key>Comment</key>
+      <string>Theme-adaptive RP HUD preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>auto</string>
+    </map>
     <key>AurexaRPHUDIcon0</key>
-    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>heart</string></map>
+    <map>
+      <key>Comment</key>
+      <string>Theme-adaptive RP HUD preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>heart</string>
+    </map>
     <key>AurexaRPHUDIcon1</key>
-    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>food</string></map>
+    <map>
+      <key>Comment</key>
+      <string>Theme-adaptive RP HUD preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>food</string>
+    </map>
     <key>AurexaRPHUDIcon2</key>
-    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>drop</string></map>
+    <map>
+      <key>Comment</key>
+      <string>Theme-adaptive RP HUD preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>drop</string>
+    </map>
     <key>AurexaRPHUDIcon3</key>
-    <map><key>Comment</key><string>Theme-adaptive RP HUD preference</string><key>Persist</key><integer>1</integer><key>Type</key><string>String</string><key>Value</key><string>shield</string></map>
-<key>AurexaStickerFavorites</key><map><key>Comment</key><string>Profile sticker library preferences</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array/></map>
-<key>AeloHiddenProfileStickers</key><map><key>Comment</key><string>Profiles whose stickers this account hides locally</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array/></map>
-<key>AurexaStickerRecent</key><map><key>Comment</key><string>Profile sticker library preferences</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><array/></map>
-<key>AurexaVoiceSelfScale</key><map><key>Comment</key><string>Local overhead voice indicator presentation</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>
-<key>AurexaVoiceOthersScale</key><map><key>Comment</key><string>Local overhead voice indicator presentation</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>
-<key>AurexaVoiceShowMutedIndicator</key><map><key>Comment</key><string>Local overhead voice indicator presentation</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><boolean>true</boolean></map>
-<key>AurexaOnboardingProgress</key><map><key>Comment</key><string>Versioned optional setup checklist, completed and skipped steps.</string><key>Persist</key><integer>1</integer><key>Type</key><string>LLSD</string><key>Value</key><map /></map>
+    <map>
+      <key>Comment</key>
+      <string>Theme-adaptive RP HUD preference</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>shield</string>
+    </map>
+    <key>AurexaStickerFavorites</key>
+    <map>
+      <key>Comment</key>
+      <string>Profile sticker library preferences</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <array />
+    </map>
+    <key>AeloHiddenProfileStickers</key>
+    <map>
+      <key>Comment</key>
+      <string>Profiles whose stickers this account hides locally</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <array />
+    </map>
+    <key>AurexaStickerRecent</key>
+    <map>
+      <key>Comment</key>
+      <string>Profile sticker library preferences</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <array />
+    </map>
+    <key>AurexaVoiceSelfScale</key>
+    <map>
+      <key>Comment</key>
+      <string>Local overhead voice indicator presentation</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
+    </map>
+    <key>AurexaVoiceOthersScale</key>
+    <map>
+      <key>Comment</key>
+      <string>Local overhead voice indicator presentation</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
+    </map>
+    <key>AurexaVoiceShowMutedIndicator</key>
+    <map>
+      <key>Comment</key>
+      <string>Local overhead voice indicator presentation</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>true</boolean>
+    </map>
+    <key>AurexaOnboardingProgress</key>
+    <map>
+      <key>Comment</key>
+      <string>Versioned optional setup checklist, completed and skipped steps.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
     <key>RPOrbitTravelNames</key>
     <map>
       <key>Comment</key>
@@ -1118,5 +1433,16 @@
       <key>Value</key>
       <map />
     </map>
-</map>
+    <key>AeloWeatherPresets</key>
+    <map>
+      <key>Comment</key>
+      <string>Named local Weather Studio presets.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+  </map>
 </llsd>

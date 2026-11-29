@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="aelo_packaging" label="Packaging" width="936" height="700" layout="topleft" background_visible="false">
+  <text name="pack_title" left="16" top="10" width="600" height="26" layout="topleft" font="SansSerifLarge" text_color="AurexaText">Product Packaging</text>
+  <tab_container name="pack_views" left="12" right="-12" top="49" bottom="-94" layout="topleft" tab_position="top" follows="all">
+    <panel name="pack_builder" label="Builder" width="898" height="520" layout="topleft">
+      <panel name="pack_inventory_frame" left="12" top="14" width="416" bottom="-14" layout="topleft" follows="left|top|bottom" background_visible="true" bg_alpha_color="AurexaControl">
+      <scroll_container name="pack_inventory_area" left="0" top="0" width="416" height="490" layout="topleft" follows="all" opaque="false">
+      <panel name="pack_inventory_surface" width="396" height="350" layout="topleft" background_visible="false">
+        <text name="pack_template_label" left="15" top="15" width="310" height="22" layout="topleft" text_color="AurexaText">Delivery template</text>
+        <combo_box name="pack_template" left="15" right="-15" top="40" height="32" layout="topleft" tool_tip="Choose the checks for this delivery">
+          <combo_box.item label="Fatpack with sizes" value="fatpack" /><combo_box.item label="Single item" value="single" />
+          <combo_box.item label="Body-fit variants" value="body" /><combo_box.item label="HUD + items" value="hud" />
+          <combo_box.item label="Decor set" value="decor" /><combo_box.item label="Demo" value="demo" />
+        </combo_box>
+        <text name="pack_inventory_title" left="15" top="100" width="240" height="26" layout="topleft" font="SansSerifLarge" text_color="AurexaText">Inventory</text>
+        <button name="pack_inventory" left="15" top="138" width="177" height="31" layout="topleft" label="Open Inventory" />
+        <button name="pack_selected" left="15" top="182" width="186" height="31" layout="topleft" label="Use selected folder" />
+        <button name="pack_add" left="15" top="226" width="186" height="31" layout="topleft" label="Add selected item" />
+        <text name="pack_drop_help" left="15" right="-15" top="270" height="70" layout="topleft" text_color="AurexaMuted" word_wrap="true">Drop a folder to start a delivery draft. Drop items such as fit instructions into the draft or choose Add.</text>
+      </panel>
+      </scroll_container>
+      </panel>
+      <panel name="pack_draft_surface" left="443" right="-12" top="14" bottom="-14" layout="topleft" follows="all" background_visible="true" bg_alpha_color="AurexaControl">
+        <text name="pack_draft_title" left="15" top="15" width="265" height="23" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="AurexaText">Delivery draft</text>
+        <text name="pack_folder" left="15" right="-15" top="45" height="26" layout="topleft" follows="left|right|top" text_color="AurexaMuted" use_ellipses="true">Choose a delivery folder</text>
+        <scroll_list name="pack_draft_rows" left="15" right="-15" top="78" bottom="-60" layout="topleft" follows="all" draw_heading="false" multi_select="false">
+          <column name="item" dynamic_width="true" /><column name="detail" width="115" />
+        </scroll_list>
+        <button name="pack_scan" left="15" bottom="-14" width="128" height="32" layout="topleft" follows="left|bottom" label="Run checks" />
+      </panel>
+    </panel>
+    <panel name="pack_checks" label="Checks" width="898" height="520" layout="topleft">
+      <text name="pack_check_title" left="15" top="16" width="350" height="26" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="AurexaText">Review before uploading</text>
+      <text name="pack_check_count" right="-15" top="18" width="249" height="24" layout="topleft" follows="right|top" halign="right" text_color="AurexaMuted" />
+      <scroll_list name="pack_check_rows" left="15" right="-15" top="55" bottom="-65" layout="topleft" follows="all" draw_heading="true" multi_select="false">
+        <column name="item" label="Check or change" width="285" /><column name="detail" label="Details" dynamic_width="true" />
+      </scroll_list>
+      <button name="pack_find" left="15" bottom="-16" width="121" height="31" layout="topleft" follows="left|bottom" label="Find item" />
+      <button name="pack_review" right="-15" bottom="-16" width="145" height="31" layout="topleft" follows="right|bottom" label="Preview fixes" />
+      <button name="pack_back" left="15" bottom="-16" width="130" height="31" layout="topleft" follows="left|bottom" label="Back to checks" visible="false" />
+      <button name="pack_apply" right="-15" bottom="-16" width="175" height="31" layout="topleft" follows="right|bottom" label="Confirm changes" visible="false" />
+    </panel>
+    <panel name="pack_buyer" label="Buyer preview" width="898" height="520" layout="topleft">
+      <text name="pack_buyer_title" left="15" top="17" width="410" height="28" layout="topleft" follows="left|top" font="SansSerifLarge" text_color="AurexaText">What the buyer receives</text>
+      <panel name="pack_buyer_box" left="15" top="64" width="292" height="172" layout="topleft" follows="left|top" background_visible="true" bg_alpha_color="AurexaControl">
+        <text name="pack_buyer_name" left="18" right="-18" top="43" height="47" layout="topleft" halign="center" font="SansSerifLarge" word_wrap="true" use_ellipses="true" text_color="AurexaText" />
+        <text name="pack_buyer_template" left="18" right="-18" top="101" height="25" layout="topleft" halign="center" text_color="AurexaMuted" />
+      </panel>
+      <scroll_list name="pack_buyer_rows" left="327" right="-15" top="64" bottom="-15" layout="topleft" follows="all" draw_heading="true" multi_select="false">
+        <column name="item" label="Contents" dynamic_width="true" /><column name="detail" label="Buyer permissions" width="230" />
+      </scroll_list>
+    </panel>
+  </tab_container>
+  <button name="pack_undo" left="15" bottom="-52" width="109" height="29" layout="topleft" follows="left|bottom" label="Undo moves" />
+  <button name="pack_export" left="134" bottom="-52" width="125" height="29" layout="topleft" follows="left|bottom" label="Save checklist" />
+  <button name="pack_prev" right="-111" bottom="-52" width="92" height="29" layout="topleft" follows="right|bottom" label="Previous" />
+  <button name="pack_next" right="-15" bottom="-52" width="86" height="29" layout="topleft" follows="right|bottom" label="Next" />
+  <text name="pack_status" left="15" right="-15" bottom="-9" height="36" layout="topleft" follows="left|right|bottom" text_color="AurexaMuted" word_wrap="true">Choose a delivery folder to get started.</text>
+</panel>

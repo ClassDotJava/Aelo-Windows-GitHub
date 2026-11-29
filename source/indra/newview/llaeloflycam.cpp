@@ -182,6 +182,25 @@ F32 AeloFlycam::fieldOfView(F32 defaultFov,F32 nativeZoom){
  return (running&&studioLens>0.f?studioLens:defaultFov)/nativeZoom;
 }
 F32 AeloFlycam::focalDistance(){return focusDistance;}
+AeloFlycam::CameraFrame AeloFlycam::sampleFrame(){
+ CameraFrame out;out.position=running?positionGlobal:gAgentCamera.getCameraPositionGlobal();
+ const auto direction=LLViewerCamera::instance().getAtAxis();
+ out.yaw=running?yaw:std::atan2(direction.mV[1],direction.mV[0]);
+ out.pitch=running?pitch:std::asin(llclamp(direction.mV[2],-1.f,1.f));
+ out.roll=running?roll:gAgentCamera.getAurexaRoll()*DEG_TO_RAD;
+ out.fov=running?fieldOfView(LLViewerCamera::instance().getDefaultFOV(),1.f):LLViewerCamera::instance().getView();
+ out.focusDistance=running?focusDistance:llclamp(F32((gAgentCamera.getFocusGlobal()-out.position).length()),.1f,256.f);return out;
+}
+bool AeloFlycam::applyFrame(const CameraFrame& frame){
+ if(!running||!gAgent.getRegion()||region!=gAgent.getRegion()->getRegionID()||
+    gAgent.getTeleportState()!=LLAgent::TELEPORT_NONE||LLViewerJoystick::instance().getOverrideCamera()||
+    !frame.position.isFinite()||(frame.position-gAgent.getPositionGlobal()).length()>256.)return false;
+ for(F32 value:{frame.yaw,frame.pitch,frame.roll,frame.fov,frame.focusDistance})if(!std::isfinite(value))return false;
+ if(std::abs(frame.pitch)>1.5f||frame.fov<.1f||frame.fov>2.5f||frame.focusDistance<.1f||frame.focusDistance>256.f)return false;
+ positionGlobal=frame.position;velocity.clear();axes.clear();turn=tilt=0.f;
+ yaw=targetYaw=frame.yaw;pitch=targetPitch=frame.pitch;roll=targetRoll=frame.roll;fov=frame.fov;focusDistance=frame.focusDistance;
+ publishNative();return true;
+}
 LLSD AeloFlycam::capture(){
  LLSD s;s["region"]=gAgent.getRegion()?gAgent.getRegion()->getRegionID():LLUUID::null;
  s["position"]=ll_sd_from_vector3d(running?positionGlobal:gAgentCamera.getCameraPositionGlobal());
@@ -219,6 +238,16 @@ void AeloFlycam::update(LLVector3& position,LLVector3& focus,LLVector3& up){
  if(!gFocusMgr.getAppHasFocus()){setMouseLook(false);axes.clear();velocity.clear();turn=tilt=0.f;targetYaw=yaw;targetPitch=pitch;targetRoll=roll;AeloPhoto::pause();}
  else if(LLFrameTimer::getElapsedSeconds()>inputUntil){axes.clear();turn=tilt=0.f;}
  F32 rollInput=0.f;LLVector3 frameAxes=axes;F32 frameTurn=turn,frameTilt=tilt;
+ // With the interface hidden (Photo Studio's clean view, or the viewer's hide-UI)
+ // the camera is all that is left to drive: moving, looking and rolling turn on
+ // by themselves, and hand back when the interface shows again.
+ {
+  static bool autoNavigation=false;
+  const bool hidden=(gViewerWindow&&!gViewerWindow->getUIVisibility())||AeloPhoto::cleanView();
+  if(hidden&&!navigation){navigation=true;autoNavigation=true;targetYaw=yaw;targetPitch=pitch;targetRoll=roll;}
+  else if(!hidden&&autoNavigation){autoNavigation=false;setNavigation(false);}
+  else if(!navigation)autoNavigation=false;
+ }
  // Global camera input: independent of the floater draw/focus cycle.
  const auto sources=AeloFlycamPolicy::inputSources(navigating(),acceptsCameraInput(),gSavedSettings.getString("AeloFlycamInputDevice"));
  const bool accept=sources.keyboard||sources.controller,controller=sources.controller;

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<panel name="aelo_conversations_panel" width="420" height="360" layout="topleft" background_visible="false" follows="all">
+  <line_editor name="conv_filter" left="16" top="10" width="388" height="34" follows="left|right|top" text_pad_left="32" max_length_chars="64" />
+</panel>

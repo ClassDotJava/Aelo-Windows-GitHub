@@ -65,6 +65,7 @@
 #include "llnearbyvoicemoderation.h"
 #include "llrptopbar.h"
 #include "llaeloframepolicy.h"
+#include "llfloateraelopeople.h"
 #include "lllineeditor.h"
 #include "llscrolllistctrl.h"
 
@@ -223,6 +224,12 @@ void LLFloaterIMContainer::onCurrentChannelChanged(const LLUUID& session_id)
     }
 }
 
+// The redesign keeps your chats in a list on the left, as in the mockup.
+bool LLFloaterIMContainer::aeloRail()
+{
+    return gSavedSettings.getBOOL("AeloConversationLayout") && gSavedSettings.getBOOL("AeloChatRail");
+}
+
 void LLFloaterIMContainer::showAurexaDirectory(const std::string& section)
 {
     const bool chats=section=="chats";
@@ -379,8 +386,23 @@ bool LLFloaterIMContainer::postBuild()
     childSetAction("add_btn", boost::bind(&LLFloaterIMContainer::onAddButtonClicked, this));
 
     collapseMessagesPane(gSavedPerAccountSettings.getBOOL("ConversationsMessagePaneCollapsed"));
-    collapseConversationsPane(gSavedPerAccountSettings.getBOOL("ConversationsListPaneCollapsed"), false);
+    // The redesign is a single chat pane; the list opens from the Conversations button.
+    collapseConversationsPane(aeloRail() ? false : gSavedSettings.getBOOL("AeloConversationLayout") ||
+        gSavedPerAccountSettings.getBOOL("ConversationsListPaneCollapsed"), false);
     refreshAeloConversationSearch();
+    if (gSavedSettings.getBOOL("AeloConversationLayout"))
+    {
+        // People and the conversation list, shown inside the chat card.
+        if ((mAeloPeople = LLPanelAeloPeople::create(true))) { addChild(mAeloPeople); mAeloPeople->setVisible(false); }
+        if ((mAeloConversations = LLPanelAeloConversations::create())) { addChild(mAeloConversations); mAeloConversations->setVisible(false); }
+        if (aeloRail() && (mAeloRail = LLPanelAeloConversations::create(true)))
+        {
+            // It covers the stock list pane and takes its place and width.
+            mConversationsPane->addChild(mAeloRail);
+            mAeloRail->setFollowsAll();
+            mAeloRail->setShape(mConversationsPane->getLocalRect());
+        }
+    }
     LLAvatarNameCache::getInstance()->addUseDisplayNamesCallback(boost::bind(&LLFloaterIMSessionTab::processChatHistoryStyleUpdate, false));
     mMicroChangedSignal = LLVoiceClient::getInstance()->MicroChangedCallback(boost::bind(&LLFloaterIMContainer::updateSpeakBtnState, this));
 
@@ -431,6 +453,8 @@ bool LLFloaterIMContainer::postBuild()
 void LLFloaterIMContainer::onOpen(const LLSD& key)
 {
     LLMultiFloater::onOpen(key);
+    // Every open starts as the redesign's single pane.
+    if (gSavedSettings.getBOOL("AeloConversationLayout")) collapseConversationsPane(!aeloRail(), false);
     reSelectConversation();
     assignResizeLimits();
 
@@ -840,7 +864,46 @@ void LLFloaterIMContainer::handleConversationModelEvent(const LLSD& event)
 
 void LLFloaterIMContainer::draw()
 {
+    if (mAeloRail && mConversationsPane && mAeloRail->getRect() != mConversationsPane->getLocalRect())
+        mAeloRail->setShape(mConversationsPane->getLocalRect());
+    placeAeloOverlay();
     LLFloater::draw();
+}
+
+void LLFloaterIMContainer::showAeloOverlay(const std::string& which)
+{
+    mAeloOverlay = which;
+    if (mAeloPeople)
+    {
+        mAeloPeople->setVisible(which == "people");
+        if (which == "people") mAeloPeople->showTab("nearby");
+    }
+    if (mAeloConversations) mAeloConversations->setVisible(which == "conversations");
+    placeAeloOverlay();
+}
+
+// Over the messages, below the chat's own header row and above nothing else.
+void LLFloaterIMContainer::placeAeloOverlay()
+{
+    if (mAeloOverlay.empty() || !mMessagesPane) return;
+    LLRect area;
+    mMessagesPane->localRectToOtherView(mMessagesPane->getLocalRect(), &area, this);
+    // Start right under the open chat's own header row (Nearby, Conversations,
+    // the people count), so no strip of chat shows above the overlay.
+    S32 top = area.mTop - 46;
+    if (auto* current = mTabContainer ? mTabContainer->getCurrentPanel() : nullptr)
+        if (auto* header = current->findChildView("toolbar_panel", true); header && header->isInVisibleChain())
+        {
+            LLRect row;
+            header->localRectToOtherView(header->getLocalRect(), &row, this);
+            top = row.mBottom;
+        }
+    area.mTop = llmin(area.mTop, top);
+    area.mLeft += 2;
+    area.mRight -= 2;
+    area.mBottom += 2;
+    for (LLView* panel : {static_cast<LLView*>(mAeloPeople), static_cast<LLView*>(mAeloConversations)})
+        if (panel && panel->getVisible() && panel->getRect() != area) panel->setShape(area);
 }
 
 void LLFloaterIMContainer::tabClose()
@@ -1066,6 +1129,7 @@ void LLFloaterIMContainer::collapseMessagesPane(bool collapse)
 
 void LLFloaterIMContainer::collapseConversationsPane(bool collapse, bool save_is_allowed /*=true*/)
 {
+    if (gSavedSettings.getBOOL("AeloConversationLayout")) collapse = !aeloRail();
     getChild<LLView>("aurexa_social_nav")->setVisible(!collapse);
     const bool chats=getChild<LLButton>("aurexa_chats")->getToggleState();
     getChild<LLView>("aurexa_directory")->setVisible(!collapse&&!chats);
@@ -1074,6 +1138,7 @@ void LLFloaterIMContainer::collapseConversationsPane(bool collapse, bool save_is
     getChild<LLView>("aelo_conversation_results")->setVisible(false);
     getChild<LLView>("aurexa_find")->setVisible(collapse || !chats || !gSavedSettings.getBOOL("AeloConversationLayout"));
     getChild<LLView>("aurexa_offer_tp")->setVisible(collapse || !chats || !gSavedSettings.getBOOL("AeloConversationLayout"));
+    if (gSavedSettings.getBOOL("AeloConversationLayout")) mConversationsPane->setVisible(!collapse);
     if (mConversationsPane->isCollapsed() == collapse)
     {
         return;
@@ -1096,6 +1161,8 @@ void LLFloaterIMContainer::collapseConversationsPane(bool collapse, bool save_is
     }
 
     mConversationsStack->collapsePanel(mConversationsPane, collapse);
+    // No leftover strip: a collapsed list takes no space at all in the redesign.
+    if (gSavedSettings.getBOOL("AeloConversationLayout")) mConversationsPane->setVisible(!collapse);
     if (!collapse)
     {
         // Make sure layout is updated before resizing conversation pane.

@@ -7,5 +7,6 @@
 
 namespace RPRigPreview
 {
-ImportedModel importGlb(const std::string& path, const Rig& standard, const std::atomic_bool& cancelled);
+ImportedModel importGlb(const std::string& path, const Rig& standard, const std::atomic_bool& cancelled,
+                        std::string* sourceBytes = nullptr);
 }

@@ -7,6 +7,9 @@ namespace AurexaRPHUDRenderer {
 struct Options {
     bool horizontal=false,compact=false,reduced=false,split=false,energy=false;
     bool paused=false,collapsed=false;
+    // Life-sim presentation: need levels in words, and the next queued action.
+    bool words=true;
+    std::string next;
     int columns=1;
     F32 scale=1,opacity=1;
     F64 progress=0;

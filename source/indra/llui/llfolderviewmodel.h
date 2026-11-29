@@ -165,6 +165,11 @@ public:
 
     virtual bool isFavorite() const = 0;
     virtual bool isItemWearable() const { return false; }
+    // Aelo inventory columns: a short type name, how many things a folder
+    // holds (-1 when not known yet), and whether the item is worn.
+    virtual std::string getAeloTypeLabel() const { return std::string(); }
+    virtual S32 getAeloItemCount() const { return -1; }
+    virtual bool isAeloWorn() const { return false; }
 
     virtual bool isItemRenameable() const = 0;
     virtual bool renameItem(const std::string& new_name) = 0;

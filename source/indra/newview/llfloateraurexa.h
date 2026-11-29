@@ -2,6 +2,7 @@
 #ifndef LL_LLFLOATERAUREXA_H
 #define LL_LLFLOATERAUREXA_H
 #include "llfloatersidepanelcontainer.h"
+#include <string>
 #include <vector>
 class LLSidepanelInventory;
 class LLFloaterAurexa final : public LLFloaterSidePanelContainer
@@ -16,12 +17,13 @@ public:
     std::vector<LLUUID> creatorSelection() const;
 private:
     LLSidepanelInventory* mInventory = nullptr;
-    bool mCompactLayouts = false;
-    bool mIsCompact = false;
-    bool mShowGuide = true;
-    bool mShowCompactGuide = false;
-    void layoutInventory();
+    void layoutRedesign();
+    void paintRedesign();
     void showFolder(const LLUUID& id);
+    std::string mView = "view_all", mSelectedName;
+    S32 mChip = 0, mSelectedCount = 0, mFoldersHeadingY = 0, mListHeadingY = 0;
+    LLUUID mSelectedItem;
+    bool mSelectedWearable = false;
     LLSD mPendingOpen;
     void applyOpenRequest();
     bool mAwaitingInventory=true,mPendingInbox=false;F64 mNextReady=0.;

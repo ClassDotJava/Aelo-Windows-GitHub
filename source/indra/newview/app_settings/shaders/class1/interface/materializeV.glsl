@@ -31,8 +31,10 @@ void main()
             gl_Position = vec4(2, 2, 2, 1);
             return;
         }
-        point += materialize_right * ((uv.x - 0.5) * subject.w * 0.64);
-        point.z += uv.y * subject.w;
+        // Wider and taller than the figure itself (0.64 x 1.0 of the height),
+        // leaving room for its glow, scan ring and rising motes.
+        point += materialize_right * ((uv.x - 0.5) * subject.w * 0.9);
+        point.z += uv.y * subject.w * 1.1;
     }
     gl_Position = modelview_projection_matrix * vec4(point, 1.0);
 }

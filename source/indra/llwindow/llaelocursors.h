@@ -5,6 +5,9 @@
 #include <array>
 #include <string>
 #include <string_view>
+#include <vector>
+#include <cstdint>
+#include <utility>
 
 namespace AeloCursors
 {
@@ -36,13 +39,14 @@ inline constexpr std::array designs{
 inline Style style = Style::Viewer;
 inline constexpr std::array<int, 3> sizes{32, 64, 128};
 inline constexpr std::size_t themedDesigns = 9;
-inline constexpr std::array<std::string_view, 36> themePacks{
+inline constexpr std::array<std::string_view, 39> themePacks{
     "dashboard", "white_matte", "modern", "glass", "kitty", "kuromi", "y2k",
     "chrome_hearts", "sims", "macos", "lofi", "windows11", "pupcore", "cutecore",
     "night_drive", "porcelain", "crimson_court", "gothic_eclipse", "lofi_afterhours",
     "sakura_daydream", "velvet_senpai", "static_hearts", "seaside_reverie", "mecha_pulse",
     "cozy_breeze", "dreem", "moonveil", "contact_sheet", "glasshouse", "deep_current", "velvet_hour", "arcade_cabinet",
     "paper_district", "sample_room", "night_service", "kitty_hotline",
+    "chromaforge", "lumen_grove", "sunstone_relay",
 };
 inline constexpr std::size_t designCount = designs.size() + themePacks.size() * themedDesigns;
 inline constexpr std::size_t firstThemeStyle = std::size_t(Style::Rose) + 1;
@@ -55,9 +59,52 @@ inline Style select(int preference, std::string_view theme)
     return Style::Aelo;
 }
 
+struct PixelCursor
+{
+    int side=0,hotX=0,hotY=0;
+    // Premultiplied RGBA, top row first, suitable for native alpha cursors.
+    std::vector<unsigned char> rgba;
+    std::uint64_t fingerprint=0;
+};
+struct GeneratedArtwork
+{
+    std::string theme;
+    std::array<PixelCursor,sizes.size()> pointer,link;
+};
+inline GeneratedArtwork generatedArtwork;
+inline std::string pendingGeneratedTheme;
+inline std::uint64_t generatedRevision=0;
+inline void clearGenerated()
+{
+    if(generatedArtwork.theme.empty()&&pendingGeneratedTheme.empty())return;
+    generatedArtwork={};pendingGeneratedTheme.clear();++generatedRevision;
+}
+inline void beginGenerated(const std::string& theme)
+{
+    generatedArtwork={};pendingGeneratedTheme=theme;++generatedRevision;
+}
+inline bool waitingForGenerated(Style selected)
+{
+    return !pendingGeneratedTheme.empty()&&selected==select(0,pendingGeneratedTheme);
+}
+inline void publishGenerated(GeneratedArtwork value)
+{
+    generatedArtwork=std::move(value);pendingGeneratedTheme.clear();++generatedRevision;
+}
+inline const PixelCursor* generatedFor(ECursorType cursor,Style selected,size_t size)
+{
+    if(generatedArtwork.theme.empty()||selected!=select(0,generatedArtwork.theme)||size>=sizes.size())return nullptr;
+    const auto* frame=cursor==UI_CURSOR_HAND?&generatedArtwork.link[size]:
+        cursor==UI_CURSOR_ARROW||cursor==UI_CURSOR_WORKING?&generatedArtwork.pointer[size]:nullptr;
+    return frame&&!frame->rgba.empty()?frame:nullptr;
+}
+
 inline size_t designFor(ECursorType cursor, Style selected)
 {
     if (selected == Style::Viewer) return designCount;
+    // Inventory/media work often keeps the arrow in its working state. That
+    // state must retain the chosen theme instead of reverting to the OS arrow.
+    if(cursor==UI_CURSOR_WORKING)cursor=UI_CURSOR_ARROW;
     if (selected == Style::Frosted || selected == Style::Rose)
     {
         const size_t offset = selected == Style::Frosted ? 9 : 11;

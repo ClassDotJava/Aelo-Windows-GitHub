@@ -3,6 +3,7 @@
 #ifndef LL_AUREXA_OVERHEAD_H
 #define LL_AUREXA_OVERHEAD_H
 #include <algorithm>
+#include <array>
 namespace AurexaChat
 {
 // Keep camera zoom from turning outlined labels into dark silhouettes.
@@ -26,14 +27,33 @@ struct OverheadLayout
     float speech_width=0, speech_height=0, speech_bottom=0;
     float width=0, height=0;
 };
+// One compact portrait/text layout for both sizing and billboard drawing.
+inline constexpr int namePortraitPixels=32, namePortraitBorder=3, namePortraitGap=8;
+inline constexpr int namePortraitAdvance=namePortraitPixels+2*namePortraitBorder+namePortraitGap;
+struct NameTagContent
+{
+    float left,bottom,right,top,text_center,portrait_left,portrait_bottom;
+};
+inline NameTagContent nameTagContent(float left,float bottom,float width,float height,
+                                    const std::array<int,4>& padding,bool portrait)
+{
+    NameTagContent r{};
+    r.left=left+padding[0];r.right=left+width-padding[2];
+    r.bottom=bottom+padding[3];r.top=bottom+height-padding[1];
+    r.text_center=(r.left+r.right+(portrait?float(namePortraitAdvance):0.f))*.5f;
+    r.portrait_left=r.left+namePortraitBorder;
+    r.portrait_bottom=(r.bottom+r.top-float(namePortraitPixels))*.5f;
+    return r;
+}
 inline OverheadLayout overheadLayout(float name_width, float name_height,
-                                    float speech_width, float speech_height, float gap)
+                                    float speech_width, float speech_height, float gap,
+                                    const std::array<int,4>& padding={12,8,12,8})
 {
     OverheadLayout r;
     if (name_height>0)
     {
-        r.name_width=std::max(80.f,name_width+24.f);
-        r.name_height=name_height+16.f;
+        r.name_width=std::max(80.f,name_width+padding[0]+padding[2]);
+        r.name_height=name_height+padding[1]+padding[3];
     }
     if (speech_height>0)
     {

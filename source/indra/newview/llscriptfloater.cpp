@@ -120,9 +120,18 @@ LLScriptFloater* LLScriptFloater::show(const LLUUID& notification_id)
         //LLDialog(LLGiveInventory and LLLoadURL) should no longer steal focus (see EXT-5445)
         floater->setAutoFocus(false);
 
-        if (LLScriptFloaterManager::OBJ_SCRIPT == LLScriptFloaterManager::getObjectType(notification_id))
+        const auto object_type = LLScriptFloaterManager::getObjectType(notification_id);
+        const bool inventory_offer = object_type == LLScriptFloaterManager::OBJ_GIVE_INVENTORY;
+        if (LLScriptFloaterManager::OBJ_SCRIPT == object_type)
         {
             floater->setSavePosition(true);
+        }
+        else if (inventory_offer)
+        {
+            // Delivery prompts are interactive windows, not corner toasts.
+            // Undock before showing, without saving the old chiclet position.
+            floater->setSavePosition(false);
+            floater->setDocked(false, false);
         }
         else
         {
@@ -131,7 +140,12 @@ LLScriptFloater* LLScriptFloater::show(const LLUUID& notification_id)
 
         //LLDialog(LLGiveInventory and LLLoadURL) should no longer steal focus (see EXT-5445)
         LLFloaterReg::showTypedInstance<LLScriptFloater>("script_floater", notification_id, false);
-        if (floater->getSavePosition()) floater->restorePosition();
+        if (inventory_offer)
+        {
+            floater->restorePosition();
+            floater->setSavePosition(true);
+        }
+        else if (floater->getSavePosition()) floater->restorePosition();
     }
     return floater;
 }
@@ -264,7 +278,9 @@ void LLScriptFloater::restorePosition()
 {
     LLScriptFloaterManager::FloaterPositionInfo fpi;
     const bool saved = LLScriptFloaterManager::getInstance()->getFloaterPosition(mObjectId, fpi);
-    if (gAgentCamera.cameraMouselook() || (saved && fpi.mDockState && !RPTopBar::enabled()))
+    const bool inventory_offer = LLScriptFloaterManager::getObjectType(getNotificationId()) ==
+        LLScriptFloaterManager::OBJ_GIVE_INVENTORY;
+    if (gAgentCamera.cameraMouselook() || (saved && fpi.mDockState && !RPTopBar::enabled() && !inventory_offer))
     {
         dockToChiclet(true);
         return;
@@ -287,7 +303,9 @@ void LLScriptFloater::restorePosition()
 
     LLCoordGL screen;
     bool anchored = false;
-    if (auto* object = gObjectList.findObject(mObjectId))
+    // Offers may carry an inventory ID rather than the unpacker's world ID.
+    // Use a stable central fallback, never a stale world/HUD click, for them.
+    if (auto* object = gObjectList.findObject(mObjectId); object && !inventory_offer)
     {
         const auto& pick = gViewerWindow->getLastPick();
         const auto picked = pick.getObject();
@@ -692,6 +710,7 @@ LLScriptFloaterManager::object_type_map LLScriptFloaterManager::initObjectTypeMa
     type_map["ScriptDialogGroup"] = OBJ_SCRIPT;
     type_map["LoadWebPage"] = OBJ_LOAD_URL;
     type_map["ObjectGiveItem"] = OBJ_GIVE_INVENTORY;
+    type_map["OwnObjectGiveItem"] = OBJ_GIVE_INVENTORY;
     return type_map;
 }
 

@@ -1,5 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <strings>
+  <string name="Command_AeloCreatorMode_Label">Creator Mode</string>
+  <string name="Command_AeloCreatorMode_Tooltip">Switch to your creator workspace and restore the previous layout when finished</string>
   <string name="SECOND_LIFE">Second Life</string>
   <string name="APP_NAME">Aelo Viewer</string>
   <string name="CAPITALIZED_APP_NAME">AELO VIEWER</string>

@@ -1,12 +1,23 @@
 /** Aelo everyday workspace. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexaloginbackground.h"
+#include "llaurexaloginanimation.h"
 #include "lluictrlfactory.h"
 #include "lliconctrl.h"
 #include "llaurexaworkspace.h"
+#include "llaelospacing.h"
+#include "llworld.h"
+#include "llavataractions.h"
+#include "llscrolllistctrl.h"
+#include "llscrolllistitem.h"
+#include "llsliderctrl.h"
+#include "llvoiceclient.h"
+#include "llavatarnamecache.h"
+#include "llcharacter.h"
 #include "llaelobulkmesh.h"
 #include "llaelohudpack.h"
 #include "rprigpreview/llpanelrprigpreview.h"
+#include "llaelopackaging.h"
 #include "lltabcontainer.h"
 #include "llaurexaconversation.h"
 #include "llcheckboxctrl.h"
@@ -16,6 +27,11 @@
 #include "llaurexaglass.h"
 #include "llagent.h"
 #include "llbutton.h"
+#include "llfloateraelographics.h"
+#include "llfloateraurexarp.h"
+#include "llrender2dutils.h"
+#include <array>
+#include <tuple>
 #include "llchatentry.h"
 #include "llcombobox.h"
 #include "llenvironment.h"
@@ -70,26 +86,28 @@ bool LLFloaterAurexaNearby::postBuild()
     range->add("Whisper", LLSD("whisper"));
     range->add("Shout", LLSD("shout"));
     range->setValue("say");
-    mCompactLayouts = gSavedSettings.getBOOL("AurexaCompactWindows");
-    if (mCompactLayouts)
+    getChild<LLButton>("options")->setClickedCallback([this](LLUICtrl*, const LLSD&)
     {
-        setResizeLimits(380, 360);
-        reshape(500, 480);
-    }
+        mOptionsOpen = !mOptionsOpen;
+        // A filter nobody can see would make messages seem to go missing.
+        if (!mOptionsOpen) getChild<LLLineEditor>("search")->setText(std::string());
+        layout();
+    });
+    mReady = true;
+    layout();
     return true;
 }
 void LLFloaterAurexaNearby::reshape(S32 width, S32 height, bool called_from_parent)
 {
     LLFloater::reshape(width, height, called_from_parent);
-    if (!mCompactLayouts) return;
-
-    const bool narrow = width < 500;
-    const S32 inset = narrow ? 12 : 24;
-    const S32 action_width = narrow ? 86 : 106;
-    const S32 action_left = width - inset - action_width;
-    const S32 timeline_top = 140;
-    const S32 composer_top = height - 104;
-    const S32 footer_top = height - 39;
+    if (mReady) layout();
+}
+// One header row, the messages, one composer row. Everything else sits
+// behind More so a new resident sees only what they need to chat.
+void LLFloaterAurexaNearby::layout()
+{
+    const S32 width = getRect().getWidth(), height = getRect().getHeight();
+    const S32 inset = AeloSpacing::md, gap = AeloSpacing::sm;
     auto place = [this, height](const char* name, S32 x, S32 y, S32 w, S32 h)
     {
         LLRect rect;
@@ -97,26 +115,153 @@ void LLFloaterAurexaNearby::reshape(S32 width, S32 height, bool called_from_pare
         getChild<LLView>(name)->setShape(rect);
     };
 
-    place("aurexa_pack_text_title", inset, 37, action_left - action_width - inset - 16, 30);
-    place("people", action_left - action_width - 8, 36, action_width, 28);
-    place("appearance", action_left, 36, action_width, 28);
-    place("new_group", inset, 71, 142, 25);
-    place("offer_tp", inset + 150, 71, 138, 25);
-    const S32 font_width = narrow ? 125 : 158;
-    place("font_size", width - inset - font_width, 103, font_width, 28);
-    place("search", inset, 103, width - 2 * inset - font_width - 8, 28);
-    place("timeline", inset, timeline_top, width - 2 * inset, composer_top - timeline_top - 8);
-    place("aurexa_pack_text_empty", inset + 12, timeline_top + 12, width - 2 * inset - 24, 48);
-    place("latest", action_left - 28, composer_top - 39, 114, 27);
-    place("message", inset, composer_top, action_left - inset - 8, 56);
-    place("range", action_left, composer_top, action_width, 26);
-    place("send", action_left, composer_top + 30, action_width, 26);
-    place("history", inset, footer_top, 122, 28);
-    place("reduced_motion", inset + 130, footer_top + 2, 120, 24);
-    place("emoji", action_left, footer_top, action_width, 28);
-    getChild<LLTextBox>("aurexa_pack_text_keys")->setVisible(width >= 545);
-    place("aurexa_pack_text_keys", action_left - 103, footer_top + 5, 95, 20);
+    S32 y = AeloSpacing::headerHeight + gap;
+    constexpr S32 titleWidth = 60, historyWidth = 118, moreWidth = 56;
+    place("aurexa_pack_text_title", inset, y + 4, titleWidth, 22);
+    place("history", inset + titleWidth + AeloSpacing::xs, y, historyWidth, 28);
+    place("options", width - inset - moreWidth, y, moreWidth, 28);
+    const S32 countLeft = inset + titleWidth + AeloSpacing::xs + historyWidth + gap;
+    const S32 countWidth = width - inset - moreWidth - gap - countLeft;
+    getChild<LLView>("aurexa_pack_text_hint")->setVisible(countWidth >= 90);
+    place("aurexa_pack_text_hint", countLeft, y + 6, countWidth, 18);
+    y += 28 + gap;
+
+    for (const auto* name : {"search", "font_size", "people", "appearance", "new_group", "offer_tp", "reduced_motion"})
+        getChild<LLView>(name)->setVisible(mOptionsOpen);
+    getChild<LLView>("aurexa_pack_text_keys")->setVisible(mOptionsOpen && width >= 400);
+    getChild<LLButton>("options")->setToggleState(mOptionsOpen);
+    if (mOptionsOpen)
+    {
+        const S32 fontWidth = width < 420 ? 112 : 132;
+        place("search", inset, y, width - 2 * inset - fontWidth - gap, 28);
+        place("font_size", width - inset - fontWidth, y, fontWidth, 28);
+        y += 28 + gap;
+        const S32 cell = (width - 2 * inset - 3 * AeloSpacing::xs) / 4;
+        S32 x = inset;
+        for (const auto* name : {"people", "appearance", "new_group", "offer_tp"})
+        {
+            place(name, x, y, cell, 26);
+            x += cell + AeloSpacing::xs;
+        }
+        y += 26 + gap;
+        place("reduced_motion", inset, y, 140, 24);
+        place("aurexa_pack_text_keys", inset + 148, y + 3, width - 2 * inset - 148, 18);
+        y += 24 + gap;
+    }
+
+    constexpr S32 composerHeight = 44, sendWidth = 56, emojiSize = 32;
+    const S32 composerTop = height - inset - composerHeight;
+    // The typing line always has its strip, so messages never shift when
+    // someone starts or stops typing.
+    constexpr S32 typingHeight = 16;
+    const S32 typingTop = composerTop - AeloSpacing::xs - typingHeight;
+    place("timeline", gap, y, width - 2 * gap, typingTop - AeloSpacing::xs - y);
+    place("aurexa_pack_text_empty", inset + 12, y + 12, width - 2 * inset - 24, 48);
+    place("aurexa_pack_text_typing", inset + AeloSpacing::xs, typingTop, width - 2 * inset - 2 * AeloSpacing::xs, typingHeight);
+    place("latest", (width - 120) / 2, typingTop - AeloSpacing::xs - 26, 120, 26);
+
+    // Whisper and shout keep their keys when the picker has no room.
+    const S32 rangeWidth = width < 420 ? 0 : 84;
+    getChild<LLView>("range")->setVisible(rangeWidth > 0);
+    S32 x = inset;
+    place("emoji", x, composerTop + 6, emojiSize, emojiSize);
+    x += emojiSize + AeloSpacing::xs;
+    if (rangeWidth > 0)
+    {
+        place("range", x, composerTop + 8, rangeWidth, 28);
+        x += rangeWidth + gap;
+    }
+    place("message", x, composerTop, width - inset - sendWidth - gap - x, composerHeight);
+    place("send", width - inset - sendWidth, composerTop + 6, sendWidth, emojiSize);
 }
+bool LLFloaterAeloNearbyPeople::postBuild()
+{
+    getChild<LLScrollListCtrl>("people")->setCommitCallback([this](LLUICtrl*, const LLSD&)
+    {
+        auto* item = getChild<LLScrollListCtrl>("people")->getFirstSelected();
+        mSelected = item ? item->getUUID() : LLUUID::null;
+        refreshSelection();
+    });
+    getChild<LLSliderCtrl>("volume")->setCommitCallback([this](LLUICtrl* control, const LLSD&)
+    {
+        if (mSelected.notNull() && LLVoiceClient::instanceExists())
+            LLVoiceClient::getInstance()->setUserVolume(mSelected, F32(control->getValue().asReal()));
+    });
+    getChild<LLButton>("mute_voice")->setClickedCallback([this](LLUICtrl*, const LLSD&)
+    {
+        if (mSelected.notNull()) LLAvatarActions::toggleMuteVoice(mSelected);
+        refreshSelection();
+    });
+    getChild<LLButton>("profile")->setClickedCallback([this](LLUICtrl*, const LLSD&)
+    {
+        if (mSelected.notNull()) LLAvatarActions::showProfile(mSelected);
+    });
+    getChild<LLButton>("message")->setClickedCallback([this](LLUICtrl*, const LLSD&)
+    {
+        if (mSelected.notNull()) LLAvatarActions::startIM(mSelected);
+    });
+    refreshList();
+    refreshSelection();
+    return true;
+}
+
+void LLFloaterAeloNearbyPeople::draw()
+{
+    if (!mRefreshTimer.getStarted() || mRefreshTimer.hasExpired())
+    {
+        refreshList();
+        mRefreshTimer.setTimerExpirySec(1.f);
+    }
+    LLFloater::draw();
+}
+
+void LLFloaterAeloNearbyPeople::refreshList()
+{
+    auto* list = getChild<LLScrollListCtrl>("people");
+    uuid_vec_t ids;
+    std::vector<LLVector3d> positions;
+    LLWorld::getInstance()->getAvatars(&ids, &positions, gAgent.getPositionGlobal(), 96.f);
+    std::vector<std::pair<F64, LLUUID>> people;
+    for (size_t i = 0; i < ids.size() && i < positions.size(); ++i)
+        if (ids[i] != gAgentID) people.emplace_back((positions[i] - gAgent.getPositionGlobal()).length(), ids[i]);
+    std::sort(people.begin(), people.end());
+    const S32 scroll = list->getScrollPos();
+    list->deleteAllItems();
+    S32 inRange = 0;
+    for (const auto& [distance, id] : people)
+    {
+        if (distance <= 20.) ++inRange;
+        LLAvatarName name;
+        const std::string label = LLAvatarNameCache::get(id, &name) ? name.getDisplayName() : std::string("Loading…");
+        LLSD row;
+        row["id"] = id;
+        row["columns"][0]["column"] = "name";
+        row["columns"][0]["value"] = label + (LLAvatarActions::isVoiceMuted(id) ? "  (muted)" : "");
+        row["columns"][1]["column"] = "distance";
+        row["columns"][1]["value"] = std::to_string(S32(distance + .5)) + " m";
+        list->addElement(row);
+    }
+    list->setScrollPos(scroll);
+    if (mSelected.notNull()) list->selectByID(mSelected);
+    getChild<LLTextBox>("nearby_summary")->setText(people.empty() ? std::string("No one nearby") :
+        std::to_string(people.size()) + (people.size() == 1 ? " person" : " people") + " around you · " +
+        std::to_string(inRange) + " in chat range");
+}
+
+void LLFloaterAeloNearbyPeople::refreshSelection()
+{
+    const bool chosen = mSelected.notNull();
+    LLAvatarName name;
+    getChild<LLTextBox>("selected_name")->setText(!chosen ? std::string("Choose someone to adjust") :
+        LLAvatarNameCache::get(mSelected, &name) ? name.getDisplayName() : std::string("Loading…"));
+    for (const auto* control : {"volume", "mute_voice", "profile", "message"})
+        getChildView(control)->setEnabled(chosen);
+    if (!chosen) return;
+    if (LLVoiceClient::instanceExists())
+        getChild<LLSliderCtrl>("volume")->setValue(LLVoiceClient::getInstance()->getUserVolume(mSelected));
+    getChild<LLButton>("mute_voice")->setLabel(std::string(LLAvatarActions::isVoiceMuted(mSelected) ? "Unmute voice" : "Mute voice"));
+}
+
 void LLFloaterAurexaNearby::onClose(bool app_quitting)
 {
     gAgent.stopTyping();
@@ -124,12 +269,34 @@ void LLFloaterAurexaNearby::onClose(bool app_quitting)
 }
 void LLFloaterAurexaNearby::draw()
 {
-    for(const auto* name:{"aurexa_pack_text_title","aurexa_pack_text_hint","aurexa_pack_text_empty","aurexa_pack_text_keys"})
+    for(const auto* name:{"aurexa_pack_text_title","aurexa_pack_text_hint","aurexa_pack_text_empty","aurexa_pack_text_keys","aurexa_pack_text_typing"})
     {
         const LLColor4 ink=AurexaShop::chatStyled()?AurexaShop::chatInk():LLUIColorTable::instance().getColor("AurexaText").get();
         auto* label=getChild<LLTextBox>(name);label->setColor(ink);label->setReadOnlyColor(ink);
     }
     refreshConversation();
+    if (!mCountTimer.getStarted() || mCountTimer.hasExpired())
+    {
+        // Normal chat carries 20 metres, so this is who can read a message.
+        uuid_vec_t nearby;
+        LLWorld::getInstance()->getAvatars(&nearby, nullptr, gAgent.getPositionGlobal(), 20.f);
+        const auto count = std::count_if(nearby.begin(), nearby.end(), [](const LLUUID& id) { return id != gAgentID; });
+        getChild<LLTextBox>("aurexa_pack_text_hint")->setText(count == 0 ? std::string("No one in chat range") :
+            count == 1 ? std::string("1 person in chat range") : std::to_string(count) + " people in chat range");
+        std::vector<std::string> typing;
+        for (auto* character : LLCharacter::sInstances)
+        {
+            auto* avatar = static_cast<LLVOAvatar*>(character);
+            if (avatar->isDead() || avatar->isSelf() || !avatar->isTyping()) continue;
+            LLAvatarName name;
+            typing.push_back(LLAvatarNameCache::get(avatar->getID(), &name) ? name.getDisplayName() : avatar->getFullname());
+        }
+        getChild<LLTextBox>("aurexa_pack_text_typing")->setText(typing.empty() ? std::string() :
+            typing.size() == 1 ? typing[0] + " is typing…" :
+            typing.size() == 2 ? typing[0] + " and " + typing[1] + " are typing…" :
+            std::to_string(typing.size()) + " people are typing…");
+        mCountTimer.setTimerExpirySec(.5f);
+    }
     getChild<LLButton>("send")->setEnabled(gAgent.getRegion() &&
         !getChild<LLChatEntry>("message")->getText().empty());
     LLFloater::draw();
@@ -416,6 +583,19 @@ public:
             return;
         }
         if (AeloHudPack::wallpaper(getLocalRect(), alpha, scrim)) return;
+        if(AeloNativePremium::find(AurexaGlass::premiumStyle()))
+        {
+            if(auto poster=AurexaGlass::loginImage("Backdrop"))
+            {
+                const LLRect box=getLocalRect();
+                const LLLocalClipRect clip(box);
+                AeloNativePremium::backdrop(AurexaGlass::premiumStyle(),poster->getImage(),poster->getClipRegion(),
+                    F32(poster->getWidth())/F32(llmax(1,poster->getHeight())),box,alpha,AeloNativePremium::artwork.motion);
+                gl_rect_2d(box,AeloAppearance::tokens.surface%(alpha*.38f));
+                AurexaLoginAnimation::drawMotif(box);
+                return;
+            }
+        }
         if (AurexaGlass::cuteCollection())
         {
             if (auto poster = AurexaGlass::loginImage("Backdrop"))
@@ -484,7 +664,7 @@ bool LLFloaterAurexaHome::postBuild()
          {"open_outfits", "appearance"}, {"open_ao", "aurexa_ao"},
          {"open_chat", "im_container"}, {"open_people", "people"},
          {"open_map", "world_map"}, {"open_theme", "aurexa_theme"},
-         {"open_settings", "preferences"}, {"open_creator", "aurexa_creator"}, {"quick_nearby", "aurexa_nearby"},
+         {"open_settings", "aelo_settings"}, {"open_creator", "aurexa_creator"}, {"quick_nearby", "aurexa_nearby"},
          {"quick_sky", "aurexa_environment"}, {"quick_collection", "aurexa_inventory"},
          {"quick_outfits", "appearance"}, {"quick_ao", "aurexa_ao"},
          {"quick_chat", "im_container"}, {"quick_graphics", "aurexa_graphics"}})
@@ -594,6 +774,19 @@ void LLFloaterAurexaGraphics::capture()
 }
 bool LLFloaterAurexaGraphics::postBuild()
 {
+    // Graphics Studio sits on top of this page as its own tab.
+    {
+        auto* studio = new LLPanelAeloGraphicsStudio();
+        studio->buildFromFile("panel_aelo_graphics_studio.xml");
+        addChild(studio);
+        mStudio = studio;
+        for (const auto* name : {"tab_studio", "tab_cinematic"})
+        {
+            const bool studioTab = std::string(name) == "tab_studio";
+            getChild<LLButton>(name)->setClickedCallback([this, studioTab](LLUICtrl*, const LLSD&) { showTab(studioTab); });
+        }
+        showTab(true);
+    }
     getChild<LLButton>("effects")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_experience",LLSD("graphics"));});
     auto* looks = getChild<LLComboBox>("look");
     looks->add("Cinematic · gentle contrast, cooler balance", LLSD("cinematic"));
@@ -655,7 +848,46 @@ bool LLFloaterAurexaGraphics::postBuild()
     return true;
 }
 void LLFloaterAurexaGraphics::onOpen(const LLSD& key)
-{ LLFloater::onOpen(key); refresh(); }
+{
+    LLFloater::onOpen(key);
+    if (key.asString() == "studio") showTab(true);
+    else if (key.asString() == "cinematic") showTab(false);
+    refresh();
+}
+void LLFloaterAurexaGraphics::showTab(bool studio)
+{
+    mStudioTab = studio;
+    if (mStudio)
+    {
+        mStudio->setVisible(studio);
+        if (studio) sendChildToFront(mStudio);
+    }
+}
+void LLFloaterAurexaGraphics::drawTabs()
+{
+    const auto c = AeloRPDraw::colors();
+    const S32 W = getRect().getWidth(), H = getRect().getHeight();
+    const S32 top = H - 25 - 8;
+    S32 x = 24;
+    for (const auto& [name, label, on] : std::array<std::tuple<const char*, const char*, bool>, 2>{{
+             {"tab_studio", "Graphics Studio", mStudioTab}, {"tab_cinematic", "Cinematic", !mStudioTab}}})
+    {
+        auto* tab = getChild<LLButton>(name);
+        const S32 w = AeloRPDraw::textWidth(label, true, false) + 32;
+        const LLRect box(x, top, x + w, top - 32);
+        if (tab->getRect() != box) tab->setShape(box);
+        sendChildToFront(tab);
+        AeloRPDraw::wash(this, tab, on, 9.f);
+        AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), on ? c.text : c.muted, on, w, 1, false);
+        x += w + 6;
+    }
+    gl_rect_2d(16, top - 40, W - 16, top - 41, c.text % .08f);
+    if (mStudio)
+    {
+        const LLRect page(8, top - 44, 8 + 704, 0);
+        if (mStudio->getRect() != page) mStudio->setShape(page);
+    }
+}
 void LLFloaterAurexaGraphics::onClose(bool appQuitting)
 {
     gSavedSettings.setS32("AeloLightingPreview", 0);
@@ -824,6 +1056,7 @@ void LLFloaterAurexaGraphics::draw()
         if (reporting->getText() != output) reporting->setText(output);
     }
     LLFloater::draw();
+    drawTabs();
 }
 
 
@@ -997,6 +1230,7 @@ std::string creatorName(LLFloater* f) {
 bool LLFloaterAurexaCreator::postBuild()
 {
  LLPanelRPRigPreview::addTab(*getChild<LLTabContainer>("creator_tabs"));
+ AeloPackaging::Panel::addTab(*getChild<LLTabContainer>("creator_tabs"));
  getChild<LLTabContainer>("creator_tabs")->setCommitCallback([this](LLUICtrl*,const LLSD&){if(getChild<LLTabContainer>("creator_tabs")->getCurrentPanelIndex()==1)AeloBulkMesh::mount(getChild<LLPanel>("creator_mesh_host"));});
  getChild<LLButton>("upload_bulk_mesh")->setClickedCallback([](LLUICtrl*,const LLSD&){AeloBulkMesh::open();});
 
@@ -1023,6 +1257,8 @@ void LLFloaterAurexaCreator::onOpen(const LLSD& key)
  if(gViewerWindow)reshape(llmin(980,llmax(600,gViewerWindow->getWindowWidthScaled()-24)),llmin(780,llmax(420,gViewerWindow->getWindowHeightScaled()-48)));
  if(gFloaterView) gFloaterView->adjustToFitScreen(this,false);
  gallery();if(key.asString()=="mesh"){getChild<LLTabContainer>("creator_tabs")->selectTab(1);AeloBulkMesh::mount(getChild<LLPanel>("creator_mesh_host"));}
+ if(key.asString()=="packaging" && gSavedSettings.getBOOL("AeloPackagingAssistant")) getChild<LLTabContainer>("creator_tabs")->selectTabByName("aelo_packaging");
+ if(key.asString()=="rig_preview" && gSavedSettings.getBOOL("AeloRigPreviewEnabled")) getChild<LLTabContainer>("creator_tabs")->selectTabByName("rprigpreview");
 }
 void LLFloaterAurexaCreator::report(const std::string& text) { getChild<LLTextEditor>("report")->setText(text); }
 void LLFloaterAurexaCreator::gallery(){

@@ -51,6 +51,17 @@ inline constexpr ActionRow fitActions(int width, const ButtonSizes& sizes, int c
     return row;
 }
 
+// When a dock holds more tools than fit, its buttons shrink (not below
+// `minimum`) until they all fit or the minimum is reached. Returns the scale
+// applied, 1 when everything already fits.
+inline float shrinkToFit(int available, int total, int count, int gap, float minimumScale)
+{
+    if (count <= 0 || available <= 0 || total <= available) return 1.f;
+    const int gaps = gap * std::max(0, count - 1);
+    const float scale = float(available - gaps) / float(std::max(1, total - gaps));
+    return std::max(minimumScale, std::min(1.f, scale));
+}
+
 struct Bounds
 {
     int left, bottom, right, top;
@@ -80,6 +91,30 @@ struct Layout
     Bounds screen, actions, walk, tooltip, chiclets, chat, toasts;
     int actionSize, actionGap;
 };
+
+struct CreatorLayout
+{
+    Bounds header, dock, inspector, status;
+    int button, columns;
+};
+// Logical UI units; monitor and per-window DPI stay owned by native views.
+inline constexpr CreatorLayout creatorWorkspace(int width, int height, bool compact, int preferredWidth = 0, int toolCount = 13)
+{
+    const int inset = 12, gap = 8;
+    const int top = std::max(inset, height - inset);
+    const int headerHeight = width < 1160 ? 88 : 48;
+    const int button = compact ? 32 : 40;
+    const int room = std::max(button + 16, top - headerHeight - 100);
+    const int rows = std::max(1, (room - gap) / (button + gap));
+    const int columns = std::clamp((std::max(1,toolCount) + rows - 1) / rows, 1, 4);
+    const int dockWidth = columns * (button + gap) + gap;
+    const int inspectorWidth = std::clamp(preferredWidth > 0 ? preferredWidth : width / 3, 430, 560);
+    const int right = std::max(inset, width - inset);
+    return {{inset, top - headerHeight, right, top},
+        {inset, 100, inset + dockWidth, top - headerHeight - gap},
+        {std::max(inset + dockWidth + gap, right - inspectorWidth), 100, right, top - headerHeight - gap},
+        {inset, inset, right, 88}, button, columns};
+}
 
 template<std::size_t N>
 constexpr Bounds noticeBubble(Bounds safe, Bounds target, int width, int height,
@@ -143,19 +178,19 @@ inline constexpr int actionCapacity(int width, int buttonSize, int maximumSlots)
 }
 
 inline constexpr Layout arrangeRow(int width, int height, ActionRow row, int leftRailRight,
-    int alignment = 0, int inset = 8, int arc = 0, int gap = actionGap)
+    int alignment = 0, int inset = 8, int arc = 0, int gap = actionGap, int endArt = 0)
 {
     if (!row.span || height < 172)
         return {{0, 0, width, height}, {}, {}, {}, {}, {}, {}, 0, gap};
     const int span = row.span;
     const int left = alignment < 0 ? inset : alignment > 0 ? width - inset - span : (width - span) / 2;
     const Bounds actions{left, inset, left + span, inset + row.height + arc};
-    const int walkBottom = left < 157 ? actions.top + 8 : 8;
+    const int walkBottom = left - endArt < 157 ? actions.top + 8 : 8;
     const int right = std::max(8, width - 8);
-    const bool narrow = right - actions.right < 104;
+    const bool narrow = right - actions.right - endArt < 104;
     const int chicletBottom = narrow ? std::min(walkBottom + 124, height - 32) : 8;
     const Bounds walk{8, walkBottom, std::min(141, width), std::min(walkBottom + 116, height)};
-    const Bounds chiclets{narrow ? std::max(8, right - 250) : std::max(actions.right + 12, right - 320),
+    const Bounds chiclets{narrow ? std::max(8, right - 250) : std::max(actions.right + endArt + 12, right - 320),
         chicletBottom, right, chicletBottom + 30};
     const int toastRight = std::max(8, width - 80);
     const int toastLeft = std::max(8, toastRight - 340);

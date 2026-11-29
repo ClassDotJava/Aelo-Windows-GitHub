@@ -43,7 +43,8 @@
   <button name="overhead_settings" label="Name tags &amp; speech" left="564" top="581" width="391" height="30" layout="topleft" image_unselected="AurexaChromeNeutral" image_selected="AurexaGlassSelected" image_pressed="AurexaGlassPressed" image_color="AurexaControl" label_color="AurexaText" label_color_selected="AurexaSelectedInk" selected_image_color="AurexaSelected" hover_glow_amount="0.16" draw_focus_border="true" label_shadow="false" follows="left|top" />
   <text name="chat_frame_label" left="564" top="630" width="175" height="24" layout="topleft" text_color="AurexaText" follows="left|top">Chat message style</text>
   <combo_box name="chat_frame_style" control_name="AeloChatFrameStyle" left="748" top="626" width="207" height="30" layout="topleft" follows="left|top">
-    <item label="Grouped" value="grouped" />
+    <item label="Plain" value="plain" />
+    <item label="Grouped (shows chat decorations)" value="grouped" />
     <item label="Framed" value="framed" />
     <item label="Compact" value="compact" />
     <item label="Legacy" value="legacy" />
@@ -79,7 +80,7 @@
   <check_box name="window_motion_origin" label="Use Origin animations" control_name="AeloOriginAnimation" left="24" top="833" width="250" height="28" layout="topleft" tool_tip="Switch off to use Legacy transitions." />
   <text name="window_motion_status" left="281" top="837" width="221" height="21" layout="topleft" text_color="AurexaMuted" />
   <check_box name="window_motion_follow_system" label="Follow system motion" control_name="AeloWindowMotionFollowSystem" left="24" top="865" width="250" height="28" layout="topleft" tool_tip="Follow your system's animation setting. Turning this off changes window motion only in Aelo." />
-  <check_box name="premium_theme_motion" label="Animate premium themes" control_name="AurexaPremiumMotion" left="564" top="792" width="185" height="28" layout="topleft" follows="left|top" />
+  <check_box name="premium_theme_motion" label="Animate artwork" tool_tip="Play premium theme artwork, name-tag scenes, chat-pack interiors and decorations. Reduce interface motion pauses playback." control_name="AurexaPremiumMotion" left="564" top="792" width="185" height="28" layout="topleft" follows="left|top" />
   <check_box name="theme_dock_motion_override" label="Always animate docks" control_name="AeloDockMotionOverride" left="760" top="792" width="195" height="28" layout="topleft" follows="left|top" tool_tip="Animate docks when system effects are off. Reduce interface motion still takes priority." />
   <text name="profile_settings_heading" left="564" top="833" width="391" height="22" layout="topleft" follows="left|top" font="SansSerifBold" text_color="AurexaText">Profile</text>
   <check_box name="profile_show_decorations" label="Show profile decorations" control_name="AurexaProfileDecorations" left="564" top="858" width="195" height="26" layout="topleft" follows="left|top" tool_tip="Show equipped profile artwork and stickers across Aelo." />

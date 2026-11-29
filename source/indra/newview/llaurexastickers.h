@@ -9,7 +9,7 @@ class LLAurexaStickerGrid;
 namespace AurexaStickers {
 inline constexpr size_t placementLimit = 12;
 inline constexpr size_t freePlacementLimit = 30;
-enum class Layer { Legacy, Behind, Top };
+enum class Layer { Legacy, Behind, Top, Foreground };
 bool freePlacement();
 std::array<LLRect,placementLimit> bannerZones(const LLRect& banner);
 void clearEditorTarget(LLView*);

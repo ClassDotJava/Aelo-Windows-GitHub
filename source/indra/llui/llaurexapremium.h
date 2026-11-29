@@ -1,6 +1,7 @@
 /** Aelo premium ornaments. Native, bounded UI effects. LGPL-2.1-only. */
 #pragma once
 #include "llui.h"
+#include "llaeloappearance.h"
 #include "llaurexaatelier.h"
 #include "lllocalcliprect.h"
 #include "lluiimage.h"
@@ -10,6 +11,8 @@
 namespace AurexaPremium {
 inline bool light(const std::string& s){return s=="contact_sheet" || AeloCoastal::supported(s) || s=="sakura_daydream" || s=="seaside_reverie" || s=="macos";}
 inline LLColor4 accent(const std::string& s){
+ if(const auto* theme=AeloAppearance::findTheme(AeloAppearance::collectionThemes,s))
+  return AeloAppearance::rgb(light(s)?theme->lightAccent:theme->darkAccent);
  if(s=="roleplay_survival")return AurexaRPStyle::accentColor;
  if(s=="glasshouse")return AeloGlasshouse::brass();
  if(const auto style=AeloPremiumScenes::style(s); style!=AeloPremiumScenes::Style::None)return AeloPremiumScenes::materials(style).accent;
@@ -27,6 +30,8 @@ inline LLColor4 accent(const std::string& s){
  return LLColor4(.75f,.70f,.94f,1.f);
 }
 inline LLColor4 ink(const std::string& s){
+ if(const auto* theme=AeloAppearance::findTheme(AeloAppearance::collectionThemes,s))
+  return AeloAppearance::rgb(light(s)?theme->lightInk:theme->darkInk);
  if(s=="roleplay_survival")return AurexaRPStyle::inkColor;
  if(s=="glasshouse")return AeloGlasshouse::ink();
  if(const auto style=AeloPremiumScenes::style(s); style!=AeloPremiumScenes::Style::None)return AeloPremiumScenes::materials(style).ink;
@@ -82,6 +87,10 @@ inline void ornament(const std::string& s,const LLRect& rect,F32 age,F32 intensi
 // 0.73 native theme identities. Fixed buffers; no off-screen blur passes.
 inline F32 cycle(F32 t){return t-std::floor(t);}
 inline LLColor4 surface(const std::string& s,bool raised=false){
+ if(const auto* theme=AeloAppearance::findTheme(AeloAppearance::collectionThemes,s)){
+  const auto base=AeloAppearance::rgb(light(s)?theme->light:theme->dark);
+  return raised?AurexaProfileDraw::mix(base,ink(s),.045f):base;
+ }
  if(s=="roleplay_survival")return raised?AurexaRPStyle::raisedColor:AurexaRPStyle::surfaceColor;
  if(s=="glasshouse")return AeloGlasshouse::surface(raised);
  if(const auto style=AeloPremiumScenes::style(s); style!=AeloPremiumScenes::Style::None){
@@ -254,7 +263,7 @@ inline void bubble(const std::string& s,const LLRect& box,F32 age,bool own,bool 
  LLRect frameBox=box;
  if(!topCap)frameBox.mTop+=capOutset;
  if(!bottomCap)frameBox.mBottom-=capOutset;
- const LLLocalClipRect clip(box,!topCap || !bottomCap);
+ const LLLocalClipRect clip(box);
  if(const auto scene=AeloPremiumScenes::style(s);scene!=AeloPremiumScenes::Style::None){
   AeloPremiumScenes::chatBubble(box,frameBox,scene,age,own,motion,intensity,alpha);return;
  }
@@ -263,9 +272,13 @@ inline void bubble(const std::string& s,const LLRect& box,F32 age,bool own,bool 
   ornament(s,box,age,own?intensity:.55f,motion,alpha);
   return;
  }
+ // Chat is a short reading surface, never a squashed window/profile frame.
+ // Keep the pack's material and native detail in a reserved edge gutter.
  panel(s,frameBox,alpha,true);
- AurexaAtelier::draw(s,"Frame",frameBox,alpha*.60f);
  frame(s,box,age,own&&motion,alpha*.5f,true,false);
- ornament(s,box,age,own?intensity:.35f,own&&motion,alpha);
+ if(box.getWidth()>40){
+  const LLLocalClipRect gutter(LLRect(box.mRight-14,box.mTop,box.mRight,box.mBottom));
+  ornament(s,box,age,own?intensity:.35f,own&&motion,alpha);
+ }
 }
 }

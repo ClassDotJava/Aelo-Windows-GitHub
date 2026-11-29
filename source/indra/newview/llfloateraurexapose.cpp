@@ -463,6 +463,8 @@ bool LLFloaterAurexaPose::postBuild(){
   });
  }
  getChild<LLCheckBoxCtrl>("handles")->setCommitCallback([this](LLUICtrl*,const LLSD&){AurexaPose::session().handles=getChild<LLCheckBoxCtrl>("handles")->getValue().asBoolean();});
+ // One click hides the dots and rings for a clean picture; H does the same.
+ getChild<LLButton>("hide_controls")->setClickedCallback([](LLUICtrl*,const LLSD&){auto& s=AurexaPose::session();s.handles=!s.handles;});
  for(const char* id:{"x","y","z"})getChild<LLSliderCtrl>(id)->setCommitCallback([this](LLUICtrl*,const LLSD&){
   if(!mSliderTransaction)AurexaPose::checkpoint();mSliderTransaction=gFocusMgr.getMouseCapture()!=nullptr;
   AurexaPose::edit(LLVector3(static_cast<F32>(getChild<LLSliderCtrl>("x")->getValue().asReal()),static_cast<F32>(getChild<LLSliderCtrl>("y")->getValue().asReal()),static_cast<F32>(getChild<LLSliderCtrl>("z")->getValue().asReal())));
@@ -476,13 +478,29 @@ bool LLFloaterAurexaPose::postBuild(){
  });
  getChild<LLButton>("load")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(AurexaPose::session().bones.empty()){AurexaPose::session().message="Start posing an avatar first.";return;}AurexaPose::load(gSavedSettings.getLLSD("AurexaSavedPoses")[getChild<LLComboBox>("saved")->getValue().asString()]);});
  getChild<LLButton>("delete")->setClickedCallback([this](LLUICtrl*,const LLSD&){LLSD library=gSavedSettings.getLLSD("AurexaSavedPoses");library.erase(getChild<LLComboBox>("saved")->getValue().asString());gSavedSettings.setLLSD("AurexaSavedPoses",library);gSavedSettings.saveToFile(gSavedSettings.getString("ClientSettingsFile"),true);saved();});
- getChild<LLButton>("import")->setClickedCallback([this](LLUICtrl*,const LLSD&){file(true);});getChild<LLButton>("export")->setClickedCallback([this](LLUICtrl*,const LLSD&){file(false);});return true;
+ getChild<LLButton>("import")->setClickedCallback([this](LLUICtrl*,const LLSD&){file(true);});getChild<LLButton>("export")->setClickedCallback([this](LLUICtrl*,const LLSD&){file(false);});
+ // Whole-pose tools.
+ getChild<LLButton>("mirror_pose")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaPose::mirrorPose();controls();});
+ getChild<LLButton>("look_camera")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(!AurexaPose::lookAtCamera())AurexaPose::session().message="Look at camera needs a posed avatar with a head joint.";controls();});
+ getChild<LLButton>("ground_pose")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaPose::checkpoint();AurexaPose::session().message=AurexaPose::groundPose()?"The pose now rests on the floor.":"No floor found under the pose.";controls();});
+ getChild<LLComboBox>("hand_side")->setValue("-1");
+ getChild<LLComboBox>("hand_preset")->setCommitCallback([this](LLUICtrl* ctrl,const LLSD&){
+  AurexaPose::handPreset(ctrl->getValue().asString(),getChild<LLComboBox>("hand_side")->getValue().asInteger());controls();});
+ getChild<LLCheckBoxCtrl>("symmetric")->setCommitCallback([](LLUICtrl* ctrl,const LLSD&){AurexaPose::session().symmetric=ctrl->getValue().asBoolean();});
+ return true;
 }
 void LLFloaterAurexaPose::onOpen(const LLSD&){
  if(!mPositioned){const LLRect bounds=gViewerWindow->getRootView()->getLocalRect();setOrigin(llmax(0,bounds.getWidth()-getRect().getWidth()-12),llmax(0,bounds.getHeight()-getRect().getHeight()-40));mPositioned=true;}
  targets();saved();getChild<LLComboBox>("group")->setValue(AurexaPose::session().group);controls();if(gFloaterView)gFloaterView->adjustToFitScreen(this,false);if(mOverlay.isDead()){
   auto* root=gViewerWindow->getRootView();PoseCanvas::Params p;p.name="aurexa_pose_handles";p.rect=root->getLocalRect();p.follows.flags=FOLLOWS_ALL;p.mouse_opaque=false;auto* overlay=new PoseCanvas(p,true);root->addChildInBack(overlay);mOverlay=overlay->getHandle();
  }
+}
+bool LLFloaterAurexaPose::handleKeyHere(KEY key, MASK mask){
+ // H toggles the markers, except while typing in a field.
+ if(key=='H'&&mask==MASK_NONE&&!dynamic_cast<LLLineEditor*>(gFocusMgr.getKeyboardFocus())){
+  auto& s=AurexaPose::session();s.handles=!s.handles;return true;
+ }
+ return LLFloater::handleKeyHere(key,mask);
 }
 void LLFloaterAurexaPose::draw(){
  auto& s=AurexaPose::session();if(s.target.notNull() && !AurexaPose::avatar()){AurexaPose::stop();s.message="Avatar left view. Pose session ended.";}
@@ -500,10 +518,18 @@ void LLFloaterAurexaPose::draw(){
  bool active=!s.bones.empty();
  getChild<LLCheckBoxCtrl>("fine")->setValue(s.fine);
  getChild<LLCheckBoxCtrl>("handles")->setValue(s.handles);
+ {
+  auto* hide=getChild<LLButton>("hide_controls");
+  const std::string label=s.handles?"Hide markers":"Show markers";
+  if(hide->getLabelUnselected()!=label){hide->setLabel(label);hide->setLabelSelected(label);}
+  hide->setToggleState(!s.handles);
+ }
  getChild<LLButton>("end")->setEnabled(active);
  for(const char* id:{"x_less","x_more","y_less","y_more","z_less","z_more"})getChild<LLButton>(id)->setEnabled(active && !s.selected.empty());
  for(const char* id:{"undo","redo","reset_all","save","load","export","import"})getChild<LLUICtrl>(id)->setEnabled(active);
  for(const char* id:{"x","y","z","reset_bone","mirror"})getChild<LLUICtrl>(id)->setEnabled(active && !s.selected.empty());
+ for(const char* id:{"mirror_pose","look_camera","ground_pose","hand_preset","hand_side","symmetric","keep_grounded"})getChild<LLUICtrl>(id)->setEnabled(active);
+ getChild<LLCheckBoxCtrl>("symmetric")->setValue(s.symmetric);
  LLFloater::draw();
 }
 void LLFloaterAurexaPose::file(bool importing){

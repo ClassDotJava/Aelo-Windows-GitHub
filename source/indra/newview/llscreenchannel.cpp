@@ -603,6 +603,29 @@ void LLScreenChannel::redrawToasts()
         {
             auto* toast = it->getToast();
             if (!toast || toast->isDead()) continue;
+            // A script asking for permission (to animate you, take controls,
+            // attach...) needs an answer before it gives up: always show it,
+            // whatever the notice settings, limit or space, at the top.
+            if (const auto& notification = toast->getNotification();
+                notification && notification->getName().rfind("ScriptQuestion", 0) == 0)
+            {
+                const S32 height = toast->getRect().getHeight();
+                const S32 width = toast->getRect().getWidth();
+                // Without the top bar's lane, use the top right of the window.
+                LLRect lane = area;
+                if (lane.getWidth() < width || lane.getHeight() <= 0)
+                {
+                    const LLRect whole = gFloaterView->getLocalRect();
+                    lane.set(whole.mLeft + 8, (lane.getHeight() > 0 ? lane.mTop : whole.mTop - 60), whole.mRight - 12, whole.mBottom + 8);
+                    if (top > lane.mTop || top <= lane.mBottom) top = lane.mTop;
+                }
+                const S32 placeTop = llmin(lane.mTop, llmax(top, lane.mBottom + height + 8));
+                toast->setOrigin(llmax(lane.mLeft, lane.mRight - width), placeTop - height);
+                toast->setVisible(true);
+                top = placeTop - height - 8;
+                ++visible;
+                continue;
+            }
             if (const auto& notification = toast->getNotification();
                 notification && (RPTopBar::nativeToastPreference(notification->getName()) >= 2 ||
                     RPTopBar::isNoticeRead(notification->getID()) ||

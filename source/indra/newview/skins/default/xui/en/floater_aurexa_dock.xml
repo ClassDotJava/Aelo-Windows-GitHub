@@ -17,8 +17,10 @@
     <spinner name="orbit_button_size" label="Button size (px)" label_width="125" left="0" top="198" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />
     <button name="orbit_button_reset" label="Use dock size" left="212" top="196" width="200" height="28" follows="left|top" />
   </panel>
-  <check_box name="orbit_idle" label="Compact Orbit when idle" control_name="RPOrbitIdle" left="24" top="468" width="199" height="24" follows="left|top" visible="false" />
-  <check_box name="orbit_sounds" label="Play Orbit click sounds" control_name="RPOrbitSounds" left="236" top="468" width="200" height="24" follows="left|top" visible="false" />
+  <check_box name="orbit_idle" label="Compact Orbit when idle" control_name="RPOrbitIdle" left="24" top="460" width="199" height="24" follows="left|top" visible="false" />
+  <check_box name="orbit_sounds" label="Play Orbit click sounds" control_name="RPOrbitSounds" left="236" top="460" width="200" height="24" follows="left|top" visible="false" />
+  <check_box name="orbit_topbar" label="Slim top bar" control_name="AeloTopBar" left="236" top="484" width="200" height="22" tool_tip="Location, balance, time, notifications and your profile in one bar across the top" follows="left|top" visible="false" />
+  <check_box name="orbit_labels" label="Names under action bar" control_name="AeloDockLabels" left="24" top="484" width="204" height="22" tool_tip="Standard themes only. Illustrated premium docks keep their artwork and show names on hover." follows="left|top" visible="false" />
   <check_box name="dock_auto_hide" label="Automatically hide edge docks" control_name="AurexaDockAutoHide" left="24" top="378" width="412" height="24" follows="left|top">
     <check_box.label_text text_color="AurexaText" />
   </check_box>

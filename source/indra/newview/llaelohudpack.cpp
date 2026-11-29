@@ -653,6 +653,7 @@ bool prepare(const Entry& candidate, const Loaded& result, Artwork& target)
 // download library or change shop ownership, theme IDs, or the user's selection.
 void updateBundledArtwork()
 {
+    if (!onlinePacksEnabled()) return;
     auto id = AurexaThemePalette::key();
     if (!refreshedTheme(id) || (previewing ? trial.ready : installed.ready)) id.clear();
     if (id == bundledSelection) return;
@@ -727,6 +728,7 @@ std::string folder()
 
 void scan()
 {
+    if (!onlinePacksEnabled()) return;
     auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
     if (scanning || !main || !worker) return;
     if (!scanned && !gSavedSettings.getString(setting).empty())
@@ -874,6 +876,7 @@ void select(const std::string& id)
 
 void updateShop()
 {
+    if (!onlinePacksEnabled()) return;
     const auto origin = AurexaShopAPI::endpoint();
     const auto agent = gAgent.getID(), session = gAgent.getSessionID();
     if (shopAgent == agent && shopSession == session && shopOrigin == origin) return;
@@ -957,6 +960,7 @@ void finishShopInstall(const std::string& id, const std::string& token)
 
 void refreshShop()
 {
+    if (!onlinePacksEnabled()) return;
     updateShop();
     if (catalogBusy || shopOrigin.empty() || shopAgent.isNull()) return;
     const auto origin = shopOrigin;
@@ -1030,6 +1034,7 @@ namespace
 {
 void requestShopArtwork(const std::string& id, bool forPreview)
 {
+    if (!onlinePacksEnabled()) return;
     updateShop();
     if (!shopID(id) || (!forPreview && shopBusy) || shopOrigin.empty() || shopAgent.isNull()) return;
     if (!forPreview) restoreShop = false;
@@ -1131,11 +1136,13 @@ void requestShopArtwork(const std::string& id, bool forPreview)
 
 void download(const std::string& id)
 {
+    if (!onlinePacksEnabled()) return;
     requestShopArtwork(id, false);
 }
 
 bool preview(const std::string& id)
 {
+    if (!onlinePacksEnabled()) return id.empty();
     endPreview();
     if (id.empty())
     {
@@ -1192,6 +1199,7 @@ const std::string& previewStatus() { return trialStatus; }
 
 bool applyPreview()
 {
+    if (!onlinePacksEnabled()) return false;
     updateShop();
     if (!previewReady || !trial.ready) return false;
     const bool shop = trialSelection.starts_with(shopPrefix);
@@ -1219,6 +1227,26 @@ bool applyPreview()
 
 unsigned revision()
 {
+    if (!onlinePacksEnabled())
+    {
+        // Keep old ZIPs and product IDs in place. Archive only the selection;
+        // the shop maps its original purchase ID to the native theme.
+        const auto previous = gSavedSettings.getString(setting);
+        if (!previous.empty())
+        {
+            gSavedSettings.setString("AeloArchivedHudPack", previous);
+            gSavedSettings.setString(setting, "");
+        }
+        if (installed.ready || trial.ready || bundled.ready || !requested.empty())
+        {
+            ++request; ++shopRequest; ++previewRequest; ++bundledRequest;
+            installed = {}; trial = {}; bundled = {};
+            requested.clear(); applied.clear();
+            busy = shopBusy = previewing = previewReady = false;
+            artworkChanged();
+        }
+        return serial;
+    }
     updateBundledArtwork();
     if (const F64 now = LLFrameTimer::getElapsedSeconds(); now >= nextShopCheck)
     {
@@ -1265,11 +1293,13 @@ unsigned revision()
 }
 const Design* active()
 {
+    if (!onlinePacksEnabled()) return nullptr;
     const auto& view = visibleArtwork();
     return view.ready ? &view.entry.design : nullptr;
 }
 unsigned artworkRevision()
 {
+    if (!onlinePacksEnabled()) return revision();
     updateBundledArtwork();
     return serial;
 }
@@ -1287,6 +1317,9 @@ const char* posterImage(std::string_view id)
     if (id == "sample_room") return "AeloSampleRoomLoginBackdrop";
     if (id == "night_service") return "AeloNightServiceLoginBackdrop";
     if (id == "kitty_hotline") return "AeloKittyHotlineLoginBackdrop";
+    if (id == "chromaforge") return "AeloNative_chromaforge_Backdrop";
+    if (id == "lumen_grove") return "AeloNative_lumen_grove_Backdrop";
+    if (id == "sunstone_relay") return "AeloNative_sunstone_relay_Backdrop";
     if (id == "deep_current") return "AeloDeepCurrentRefreshThumbnail";
     if (id == "velvet_hour") return "AeloVelvetHourRefreshThumbnail";
     if (id == "crimson_court") return "AeloCrimsonCourtRefreshThumbnail";

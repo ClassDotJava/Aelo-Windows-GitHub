@@ -55,7 +55,7 @@
       </panel>
       <panel name="tab_posing" label="Pose" width="500" height="530" layout="topleft">
         <scroll_container name="posing_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
-          <panel name="posing_content" left="0" top="0" width="484" height="554" layout="topleft" background_visible="false">
+          <panel name="posing_content" left="0" top="0" width="484" height="694" layout="topleft" background_visible="false">
             <text name="pose_help" left="16" top="16" width="452" height="68" layout="topleft" value="Pose your own avatar inside Camera Mode. Changes are local. Sessions already open in Pose Studio remain yours when this camera window closes." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
             <button name="pose_start" left="16" top="100" width="216" height="30" layout="topleft" label="Pose my avatar" label_shadow="false" />
             <button name="pose_stop" left="252" top="100" width="216" height="30" layout="topleft" label="End camera pose" label_shadow="false" />
@@ -67,8 +67,21 @@
             <slider name="pose_z" left="16" top="330" width="452" height="28" layout="topleft" label="Rotate Z · degrees" label_width="180" min_val="-180" max_val="180" increment=".5" decimal_digits="1" show_text="true" />
             <button name="pose_undo" left="16" top="382" width="216" height="30" layout="topleft" label="Undo pose change" label_shadow="false" />
             <button name="pose_reset" left="252" top="382" width="216" height="30" layout="topleft" label="Reset selected joint" label_shadow="false" />
-            <check_box name="freeze_avatars" left="16" top="432" width="452" height="28" layout="topleft" label="Freeze avatar animations locally" />
-            <button name="advanced_pose" left="16" top="482" width="452" height="30" layout="topleft" label="Advanced posing / pose library…" label_shadow="false" />
+            <button name="pose_mirror_all" left="16" top="428" width="146" height="30" layout="topleft" label="Mirror pose" label_shadow="false" tool_tip="Swap left and right across the whole body" />
+            <button name="pose_look" left="169" top="428" width="146" height="30" layout="topleft" label="Look at camera" label_shadow="false" tool_tip="Turn your head toward the camera" />
+            <button name="pose_ground" left="322" top="428" width="146" height="30" layout="topleft" label="Rest on ground" label_shadow="false" tool_tip="Lower or raise the body onto the floor" />
+            <combo_box name="pose_hands" left="16" top="470" width="452" height="30" layout="topleft" label="Hand pose: relaxed, fist, point, peace…">
+              <combo_box.item value="relaxed" label="Relaxed hands" />
+              <combo_box.item value="open" label="Open hands" />
+              <combo_box.item value="grip" label="Soft grip" />
+              <combo_box.item value="fist" label="Fists" />
+              <combo_box.item value="point" label="Point" />
+              <combo_box.item value="peace" label="Peace sign" />
+            </combo_box>
+            <check_box name="pose_symmetric" left="16" top="512" width="452" height="28" layout="topleft" label="Symmetric editing: mirror changes to the other side" />
+            <check_box name="pose_keep_ground" left="16" top="544" width="452" height="28" layout="topleft" label="Keep my pose on the ground" control_name="AeloPoseKeepGrounded" />
+            <check_box name="freeze_avatars" left="16" top="576" width="452" height="28" layout="topleft" label="Freeze avatar animations locally" />
+            <button name="advanced_pose" left="16" top="622" width="452" height="30" layout="topleft" label="Advanced posing / pose library…" label_shadow="false" />
           </panel>
         </scroll_container>
       </panel>
@@ -85,6 +98,7 @@
             </combo_box>
             <slider name="guide_opacity" left="16" top="198" width="452" height="28" layout="topleft" label="Guide opacity" label_width="180" initial_value=".65" min_val=".1" max_val="1" increment=".05" show_text="true" />
             <combo_box name="aspect" left="16" top="250" width="452" height="30" layout="topleft" label="">
+              <combo_box.item value="screen" label="Full screen · matches your window" />
               <combo_box.item value="square" label="Square · 1:1" />
               <combo_box.item value="portrait" label="Portrait · 4:5" />
               <combo_box.item value="tall" label="Portrait · 3:4" />
@@ -100,7 +114,7 @@
       </panel>
       <panel name="tab_lighting" label="Light" width="500" height="530" layout="topleft">
         <scroll_container name="lighting_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
-          <panel name="lighting_content" left="0" top="0" width="484" height="400" layout="topleft" background_visible="false">
+          <panel name="lighting_content" left="0" top="0" width="484" height="404" layout="topleft" background_visible="false">
             <text name="light_help" left="16" top="16" width="452" height="68" layout="topleft" value="Lighting changes are personal to your viewer. Camera Mode restores your previous environment when you exit unless you choose to keep the look." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
             <button name="light_day" left="16" top="100" width="216" height="30" layout="topleft" label="Daylight" label_shadow="false" />
             <button name="light_sunset" left="252" top="100" width="216" height="30" layout="topleft" label="Golden hour" label_shadow="false" />
@@ -109,6 +123,7 @@
             <slider name="RenderExposure" left="16" top="204" width="452" height="28" layout="topleft" label="Exposure" label_width="180" min_val=".5" max_val="4" increment=".01" show_text="true" control_name="RenderExposure" />
             <button name="lighting" left="16" top="256" width="452" height="30" layout="topleft" label="All sky / water presets…" label_shadow="false" />
             <check_box name="keep_look" left="16" top="312" width="452" height="28" layout="topleft" label="Keep my lighting and effects when exiting" />
+            <button name="weather_studio" left="16" top="356" width="452" height="32" label="Weather Studio…" layout="topleft" />
           </panel>
         </scroll_container>
       </panel>
@@ -144,7 +159,7 @@
       </panel>
       <panel name="tab_scenes" label="Scenes" width="500" height="530" layout="topleft">
         <scroll_container name="scenes_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
-          <panel name="scenes_content" left="0" top="0" width="484" height="824" layout="topleft" background_visible="false">
+          <panel name="scenes_content" left="0" top="0" width="484" height="868" layout="topleft" background_visible="false">
             <text name="scene_help" left="16" top="16" width="452" height="64" layout="topleft" value="Enter free camera to compose a scene angle. WASD moves, Q/E rolls and R/F changes height. Tab releases the cursor so you can save the viewpoint." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
             <line_editor name="scene_name" left="16" top="144" width="452" height="30" layout="topleft" max_length_bytes="96" label="Name a new scene" />
             <combo_box name="scenes" left="16" top="186" width="452" height="30" layout="topleft" label="Choose a saved scene" />
@@ -167,6 +182,7 @@
             <button name="export" left="252" top="718" width="216" height="30" layout="topleft" label="Export scene…" label_shadow="false" />
             <button name="legacy_bookmarks" left="16" top="774" width="452" height="30" layout="topleft" label="Previous camera bookmarks…" label_shadow="false" />
             <button name="scene_setup" left="16" top="100" width="452" height="30" layout="topleft" label="Frame a viewpoint · free camera" />
+            <button name="shared_photo" left="16" top="820" width="452" height="32" label="Shared Photo Sessions…" layout="topleft" />
           </panel>
         </scroll_container>
       </panel>

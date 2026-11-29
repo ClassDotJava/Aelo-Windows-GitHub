@@ -37,6 +37,12 @@ uniform int aelo_stable_shadow_filter;
 uniform vec4 aelo_light_projection; // UV scale and center of the deferred projection
 uniform float aelo_contact_strength;
 uniform int aelo_ao_slices;
+uniform float aelo_ao_strength; // strength + 1 (0 when unset: full strength)
+
+float aeloAoStrength()
+{
+    return aelo_ao_strength > 0.0 ? aelo_ao_strength - 1.0 : 1.0;
+}
 
 vec2 getScreenCoordinateAo(vec2 screenpos)
 {
@@ -105,6 +111,7 @@ float stableAmbientOcclusion(vec3 position, vec3 normal, vec2 uv)
     mat2 rotateSlice = slices == 3 ? mat2(0.5, 0.8660254, -0.8660254, 0.5) :
         slices == 4 ? mat2(0.7071068, 0.7071068, -0.7071068, 0.7071068) : mat2(0.0, 1.0, -1.0, 0.0);
     float obscurance = 0.0;
+    vec2 halfTexel = 0.5 * texel;
     for (int i = 0; i < slices; ++i)
     {
         // Keep the strongest occluder on each side of a slice. A single edge
@@ -112,15 +119,28 @@ float stableAmbientOcclusion(vec3 position, vec3 normal, vec2 uv)
         vec2 axis = direction * extent;
         vec2 nearTap = axis * mix(0.16, 0.35, phase);
         vec2 farTap = axis * mix(0.55, 0.93, phase);
-        vec2 halfTexel = 0.5 * texel;
         obscurance += max(contactOcclusionSample(position, normal, uv + nearTap, halfTexel, inverseRadiusSquared),
                           contactOcclusionSample(position, normal, uv + farTap, halfTexel, inverseRadiusSquared));
         obscurance += max(contactOcclusionSample(position, normal, uv - nearTap, halfTexel, inverseRadiusSquared),
                           contactOcclusionSample(position, normal, uv - farTap, halfTexel, inverseRadiusSquared));
         direction = rotateSlice * direction;
     }
-    float strength = clamp(ssao_factor * 4.5, 0.0, 1.7) * aelo_contact_strength;
-    return 1.0 - clamp(obscurance * strength / (2.0 * float(slices)), 0.0, 0.68);
+    // A wider, softer pass: room corners and the space under furniture darken
+    // gently, not only tight creases.
+    float wide = 0.0;
+    vec2 wideExtent = min(extent * 2.6, texel * reach * 2.0);
+    vec2 wideDirection = vec2(cos(angle + 0.52), sin(angle + 0.52));
+    for (int i = 0; i < slices; ++i)
+    {
+        vec2 tap = wideDirection * wideExtent * mix(0.45, 0.9, phase);
+        wide += contactOcclusionSample(position, normal, uv + tap, halfTexel, inverseRadiusSquared * 0.16);
+        wide += contactOcclusionSample(position, normal, uv - tap, halfTexel, inverseRadiusSquared * 0.16);
+        wideDirection = rotateSlice * wideDirection;
+    }
+    obscurance += wide * 0.45;
+    float aoStrength = aeloAoStrength();
+    float strength = clamp(ssao_factor * 4.5, 0.0, 1.7) * aelo_contact_strength * aoStrength;
+    return 1.0 - clamp(obscurance * strength / (2.0 * float(slices)), 0.0, clamp(0.68 * sqrt(max(aoStrength, 0.0)), 0.0, 0.86));
 }
 
 //calculate decreases in ambient lighting when crowded out (SSAO)
@@ -161,7 +181,7 @@ float calcAmbientOcclusion(vec4 pos, vec3 norm, vec2 pos_screen)
         points = points + diffz_val;
     }
 
-    angle_hidden = min(ssao_factor*angle_hidden/points, 1.0);
+    angle_hidden = min(ssao_factor*angle_hidden/points*aeloAoStrength(), 1.0);
 
     float points_val = (points > 0.0) ? 1.0 : 0.0;
     ret = (1.0 - (points_val * angle_hidden));

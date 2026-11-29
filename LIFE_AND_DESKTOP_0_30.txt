@@ -1,0 +1,60 @@
+AUREXA 0.30 - LIFE AND DESKTOP WORKSPACES
+
+INSTALL
+Close Aurexa. Merge the complete update kit into your existing kit folder.
+Keep build-work, run BUILD_INSTALLER.cmd, then install the new Setup.exe from
+dist. The command builds the viewer before packaging it. This update contains
+native C++ changes: copying assets or running an old Setup is not enough.
+The first build may clean compiled UI objects for header compatibility.
+
+CHOOSE A THEME
+Open Aurexa Studio (Personalize) > Surface style:
+- Sims-inspired / Life workspace
+- macOS-inspired / Desktop workspace
+These are additional themes. All earlier theme choices remain available.
+
+LIFE WORKSPACE
+Light blue-white rounded surfaces, green accents, round dock tiles and an
+original faceted green marker. Avatar/profile/appearance/AO tools sit at the
+lower left, daily actions along the lower right, utility tools at upper right.
+Home becomes a compact Life Controls deck with search, inventory, outfits,
+AO, conversations, people, map, theme, settings, nearby chat and lighting.
+The controls run the existing viewer actions. There are no simulated needs,
+time controls, or other pretend game functions.
+
+DESKTOP WORKSPACE
+Frosted-looking pale surfaces, blue accents, rounded square dock tiles,
+centered app dock, hover magnification and edge reveal. Home keeps its
+sidebar workspace; Collection retains its existing folder/list/grid controls.
+Frosting uses lightweight translucent artwork, not a costly live world blur.
+
+SHARED COVERAGE
+Windows, buttons, fields, lists, menus, tooltips, Collection and legacy inventory
+use the shared theme renderer. The native login card and animated backdrop also
+follow these two themes. The original login functionality remains intact.
+Theme-specific high-resolution artwork is bundled; no external downloads.
+Custom HUD colors still tint selected controls and dock tiles.
+
+YOUR ARRANGEMENT IS PRESERVED
+Standard themes, Life and Desktop each retain their toolbar customization in
+separate per-account toolbar files. Switching away saves the arrangement;
+switching back restores it. Size, artwork scale, auto-hide, hover magnification,
+zoom and hide delay are also remembered per workspace. The normal themes keep
+sharing their existing settings. Reduced motion and overall UI scale stay global.
+Dock & layout > Reset this workspace layout resets only the active arrangement.
+Life starts with visible 44px buttons; Desktop starts with 52px buttons and
+magnification/auto-hide. You can adjust these in Dock & layout.
+
+TUNING FOR DEVELOPERS
+app_settings/aurexa_theme.json: sims and macos sections hold surface/card/control/
+hover/dock colors, border color, accent and radius. Run
+indra/newview/tools/generate_aurexa_desktop.py with Pillow to regenerate artwork.
+Native palette defaults live in llaurexatheme.cpp. Runtime custom colors are in
+Studio. Native layout policy lives in llui/llaurexalayout.h; toolbar command
+layouts are app_settings/toolbars-aurexa-sims.xml and toolbars-aurexa-macos.xml.
+
+VALIDATION LIMIT
+Source/harness/packaging checks run on Linux. This kit has not been built or
+visually tested as a Windows viewer here. Check login, theme switching, Home,
+Collection, menus and docks at your preferred UI scale after building.
+All 0.29 overlap fixes and installer artwork checks remain included.

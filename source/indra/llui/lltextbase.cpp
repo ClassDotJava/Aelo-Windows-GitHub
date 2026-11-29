@@ -3709,6 +3709,7 @@ F32 LLNormalTextSegment::drawClippedSegment(S32 seg_start, S32 seg_end, S32 sele
         (AurexaTextFX::glyphs() || editor_name=="aurexa_pack_text_message" || editor_name=="aurexa_pack_text_body" || editor_name=="aurexa_pack_text_preview"));
     // Cached font vertices would freeze the animation on its first frame.
     bool use_font_buffers = useFontBuffers() && !AurexaTextFX::active();
+    AurexaTextFX::markUIAnimation();
 
     if( selection_start > seg_start )
     {

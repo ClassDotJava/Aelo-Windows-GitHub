@@ -1,115 +1,150 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
-<floater name="rp_activity" title="Aelo · Activity" width="526" height="762" min_width="526" min_height="762"
-         can_resize="false" single_instance="true" reuse_instance="true" positioning="centered" layout="topleft">
-  <text name="activity_title" left="18" top="36" width="202" height="25" layout="topleft" font="SansSerifLarge" use_ellipses="true" text_color="AurexaText" />
-  <button name="activity_spotify_open" left="230" top="32" width="124" height="28" layout="topleft" label="Spotify" visible="false" tool_tip="Manage who can see Spotify activity." />
-  <button name="activity_card_save" left="362" top="32" width="146" height="28" layout="topleft" label="Save card layout" />
-  <text name="activity_summary" left="18" top="66" width="490" height="56" layout="topleft" word_wrap="true" parse_urls="false" text_color="AurexaText" />
-  <text name="activity_badges" left="18" top="122" width="490" height="34" layout="topleft" font="SansSerifBold" use_ellipses="true" parse_urls="false" text_color="AurexaText" />
-  <panel name="activity_editor" left="18" top="158" width="490" height="514" layout="topleft">
-    <text name="manual_label" left="0" top="0" width="235" height="18" layout="topleft" value="Your custom status" text_color="AurexaMuted" />
-    <combo_box name="activity_game" left="245" top="0" width="245" height="21" layout="topleft" tool_tip="Pick a game for your Playing status." />
-    <line_editor name="activity_manual" left="0" top="23" width="490" height="27" layout="topleft" max_length_chars="96" max_length_bytes="384" label="Optional · up to 96 characters" />
-    <combo_box name="activity_presence" left="0" top="59" width="183" height="27" layout="topleft" tool_tip="Choose a manual status">
-      <combo_box.item label="Available" value="available" />
-      <combo_box.item label="Away" value="away" />
-      <combo_box.item label="Creating" value="creating" />
-      <combo_box.item label="Do Not Disturb" value="busy" />
-      <combo_box.item label="Invisible" value="invisible" />
-      <combo_box.item label="Playing a game" value="playing" />
-    </combo_box>
-    <combo_box name="activity_audience" left="193" top="59" width="297" height="27" layout="topleft" tool_tip="Choose who can see your activity">
-      <combo_box.item label="Viewer activity · Nobody" value="nobody" />
-      <combo_box.item label="Viewer activity · Aelo friends" value="friends" />
-      <combo_box.item label="Viewer activity · Aelo close friends" value="close" />
-      <combo_box.item label="Viewer activity · Everyone on Aelo" value="everyone" />
-    </combo_box>
-    <check_box name="activity_manual_enabled" left="0" top="93" width="183" height="23" layout="topleft" label="Share manual status" />
-    <combo_box name="activity_manual_audience" left="193" top="92" width="297" height="27" layout="topleft" tool_tip="Choose who can see your manual status and subtitle">
-      <combo_box.item label="Manual status · Nobody" value="nobody" />
-      <combo_box.item label="Manual status · Aelo friends" value="friends" />
-      <combo_box.item label="Manual status · Aelo close friends" value="close" />
-      <combo_box.item label="Manual status · Everyone on Aelo" value="everyone" />
-    </combo_box>
-    <check_box name="activity_viewer" left="0" top="124" width="490" height="22" layout="topleft" label="Share posing, building and Snapshot Studio activity" />
-    <line_editor name="activity_subtitle" left="0" top="153" width="330" height="27" layout="topleft" max_length_chars="100" max_length_bytes="400" label="Optional subtitle" />
-    <combo_box name="activity_clear_after" left="338" top="153" width="152" height="27" layout="topleft" tool_tip="Clear your custom status and subtitle after this time">
-      <combo_box.item label="Clear · Never" value="never" />
-      <combo_box.item label="Keep current timer" value="keep" />
-      <combo_box.item label="Clear · 30 min" value="30" />
-      <combo_box.item label="Clear · 1 hour" value="60" />
-      <combo_box.item label="Clear · Today" value="today" />
-    </combo_box>
-    <check_box name="activity_consent" left="0" top="186" width="490" height="22" layout="topleft" label="Share my selected sources with their chosen audiences" />
-    <text name="activity_privacy" left="0" top="211" width="490" height="34" layout="topleft" word_wrap="true" text_color="AurexaMuted"
-          value="Aelo blocks apply to sharing. Second Life blocks stay on this device. Shared status contains only your selected text and viewer activity." />
-    <button name="activity_draft_save" left="0" top="249" width="119" height="28" layout="topleft" label="Save privately" tool_tip="Save this status on your device and pause sharing." />
-    <button name="activity_publish" left="126" top="249" width="119" height="28" layout="topleft" label="Share activity" enabled="false" />
-    <button name="activity_hide" left="252" top="249" width="108" height="28" layout="topleft" label="Stop sharing" enabled="false" />
-    <button name="activity_delete" left="367" top="249" width="123" height="28" layout="topleft" label="Clear activity data" enabled="false" />
-    <check_box name="activity_card_enabled" left="0" top="285" width="215" height="22" layout="topleft" label="Show activity on other profiles" control_name="RPActivityCardEnabled" />
-    <combo_box name="activity_card_position" left="221" top="283" width="269" height="27" layout="topleft" tool_tip="Choose where your card appears on your profile">
-      <combo_box.item label="Position · Above About" value="above" />
-      <combo_box.item label="Position · Below About" value="below" />
-      <combo_box.item label="Position · Bottom of profile" value="bottom" />
-    </combo_box>
-    <check_box name="activity_card_show" left="0" top="317" width="90" height="22" layout="topleft" label="Show card" initial_value="true" />
-    <check_box name="activity_card_icon" left="94" top="317" width="65" height="22" layout="topleft" label="Icon" initial_value="true" />
-    <check_box name="activity_card_subtitle" left="163" top="317" width="84" height="22" layout="topleft" label="Subtitle" initial_value="true" />
-    <check_box name="activity_card_elapsed" left="251" top="317" width="86" height="22" layout="topleft" label="Timer" initial_value="true" />
-    <combo_box name="activity_card_background" left="0" top="349" width="241" height="27" layout="topleft" tool_tip="Use the equipped profile background or the artwork matching your equipped shop theme.">
-      <combo_box.item label="Background · Plain" value="plain" />
-      <combo_box.item label="Background · My profile decoration" value="profile" />
-      <combo_box.item label="Background · My shop theme collection" value="collection" />
-    </combo_box>
-    <combo_box name="activity_card_pin" left="249" top="349" width="241" height="27" layout="topleft" tool_tip="Choose which activity takes priority while it is active. Your card falls back to another activity when it ends.">
-      <combo_box.item label="Priority · Automatic" value="auto" />
-      <combo_box.item label="Pin · Manual status / game" value="manual" />
-      <combo_box.item label="Pin · Viewer activity" value="viewer" />
-      <combo_box.item label="Pin · Watch Together" value="watch" />
-      <combo_box.item label="Pin · Spotify" value="spotify" />
-    </combo_box>
-    <check_box name="activity_local_spotify" left="0" top="384" width="239" height="22" layout="topleft" label="Show Spotify on my card (private)" control_name="AeloActivityLocalSpotify" />
-    <check_box name="activity_share_watch" left="246" top="384" width="244" height="22" layout="topleft" label="Show Watch Together" tool_tip="Uses the selected viewer activity audience. Save with Share activity." />
-    <check_box name="activity_watch_requests" left="0" top="410" width="244" height="22" layout="topleft" label="Allow friend join requests" tool_tip="Save the card layout to apply." />
-    <check_box name="activity_watch_hide_room" left="246" top="410" width="244" height="22" layout="topleft" label="Hide the room name" />
-    <text name="contacts_label" left="0" top="438" width="490" height="19" layout="topleft" font="SansSerifBold" text_color="AurexaText" value="Aelo friends, requests and blocks" />
-    <name_list name="activity_contacts" left="0" top="462" width="360" height="48" layout="topleft" name_column_index="0" multi_select="false" no_items_msg="Send a request from someone’s profile Activity panel.">
-      <name_list.columns name="name" width="340" />
-    </name_list>
-    <button name="activity_contact_open" left="368" top="462" width="122" height="28" layout="topleft" label="Open contact" />
+<floater name="rp_activity" title="" width="1160" height="760" can_resize="false" can_close="true" can_minimize="true" single_instance="true" reuse_instance="true" save_rect="true" header_height="52" legacy_header_height="52" background_visible="false" layout="topleft">
+  <text name="activity_title" visible="false" left="0" top="0" width="10" height="10" />
+  <text name="activity_summary" visible="false" left="0" top="0" width="10" height="10" />
+  <text name="manual_label" visible="false" left="0" top="0" width="10" height="10" />
+  <text name="contacts_label" visible="false" left="0" top="0" width="10" height="10" />
+  <text name="activity_privacy" visible="false" left="0" top="0" width="10" height="10" />
+  <text name="activity_badges" visible="false" left="0" top="0" width="200" height="10" />
+  <panel name="activity_editor" visible="false" left="0" top="0" width="10" height="10" mouse_opaque="false" />
+  <panel name="activity_spotify_panel" visible="false" left="0" top="0" width="10" height="10" mouse_opaque="false" />
+  <button name="activity_spotify_open" visible="false" label="" left="0" top="0" width="10" height="10" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <combo_box name="activity_presence" visible="false" left="0" top="0" width="40" height="20">
+    <combo_box.item label="Available" value="available" />
+    <combo_box.item label="Away" value="away" />
+    <combo_box.item label="Creating" value="creating" />
+    <combo_box.item label="Do Not Disturb" value="busy" />
+    <combo_box.item label="Invisible" value="invisible" />
+    <combo_box.item label="Playing a game" value="playing" />
+  </combo_box>
+  <combo_box name="activity_audience" visible="false" left="0" top="0" width="40" height="20">
+    <combo_box.item label="Nobody" value="nobody" />
+    <combo_box.item label="Aelo friends" value="friends" />
+    <combo_box.item label="Close friends" value="close" />
+    <combo_box.item label="Everyone on Aelo" value="everyone" />
+  </combo_box>
+  <combo_box name="activity_manual_audience" visible="false" left="0" top="0" width="40" height="20">
+    <combo_box.item label="Nobody" value="nobody" />
+    <combo_box.item label="Aelo friends" value="friends" />
+    <combo_box.item label="Close friends" value="close" />
+    <combo_box.item label="Everyone on Aelo" value="everyone" />
+  </combo_box>
+  <combo_box name="activity_clear_after" visible="false" left="0" top="0" width="40" height="20">
+    <combo_box.item label="Never" value="never" />
+    <combo_box.item label="Keep current timer" value="keep" />
+    <combo_box.item label="30 min" value="30" />
+    <combo_box.item label="1 hour" value="60" />
+    <combo_box.item label="Today" value="today" />
+  </combo_box>
+  <combo_box name="activity_card_position" visible="false" left="0" top="0" width="40" height="20">
+    <combo_box.item label="Above About" value="above" />
+    <combo_box.item label="Below About" value="below" />
+    <combo_box.item label="Bottom of profile" value="bottom" />
+  </combo_box>
+  <combo_box name="activity_card_background" visible="false" left="0" top="0" width="40" height="20">
+    <combo_box.item label="Plain" value="plain" />
+    <combo_box.item label="My profile decoration" value="profile" />
+    <combo_box.item label="My shop theme collection" value="collection" />
+  </combo_box>
+  <combo_box name="activity_card_pin" visible="false" left="0" top="0" width="40" height="20">
+    <combo_box.item label="Automatic" value="auto" />
+    <combo_box.item label="Manual status / game" value="manual" />
+    <combo_box.item label="Viewer activity" value="viewer" />
+    <combo_box.item label="Watch Together" value="watch" />
+    <combo_box.item label="Spotify" value="spotify" />
+  </combo_box>
+  <check_box name="activity_manual_enabled" visible="false" left="0" top="0" width="20" height="20" label="" />
+  <check_box name="activity_viewer" visible="false" left="0" top="0" width="20" height="20" label="" />
+  <check_box name="activity_consent" visible="false" left="0" top="0" width="20" height="20" label="" />
+  <check_box name="activity_card_show" visible="false" left="0" top="0" width="20" height="20" label="" />
+  <check_box name="activity_card_icon" visible="false" left="0" top="0" width="20" height="20" label="" />
+  <check_box name="activity_card_subtitle" visible="false" left="0" top="0" width="20" height="20" label="" />
+  <check_box name="activity_card_elapsed" visible="false" left="0" top="0" width="20" height="20" label="" />
+  <check_box name="activity_share_watch" visible="false" left="0" top="0" width="20" height="20" label="" />
+  <check_box name="activity_watch_requests" visible="false" left="0" top="0" width="20" height="20" label="" />
+  <check_box name="activity_watch_hide_room" visible="false" left="0" top="0" width="20" height="20" label="" />
+  <check_box name="activity_spotify_sharing" visible="false" left="0" top="0" width="20" height="20" label="" />
+  <check_box name="activity_card_enabled" visible="false" left="0" top="0" width="20" height="20" label="" control_name="RPActivityCardEnabled" />
+  <check_box name="activity_local_spotify" visible="false" left="0" top="0" width="20" height="20" label="" control_name="AeloActivityLocalSpotify" />
+  <button name="sw_card_enabled" label="" left="336" top="388" width="44" height="24" tool_tip="Show your activity card on other profiles" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pos_0" label="" left="20" top="436" width="116" height="30" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pos_1" label="" left="142" top="436" width="116" height="30" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pos_2" label="" left="264" top="436" width="116" height="30" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <text name="activity_status" left="20" top="600" width="360" height="54" word_wrap="true" parse_urls="false" text_color="AurexaMuted" />
+  <button name="activity_refresh" label="" left="20" top="704" width="110" height="36" tool_tip="Load your activity again" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="activity_connect" visible="false" label="" left="140" top="704" width="240" height="36" tool_tip="Connect your Decoration Shop account" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="tab_status" label="" left="420" top="60" width="104" height="36" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="tab_sources" label="" left="530" top="60" width="104" height="36" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="tab_card" label="" left="640" top="60" width="104" height="36" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="tab_people" label="" left="750" top="60" width="104" height="36" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pres_0" label="" left="420" top="128" width="112" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pres_1" label="" left="538" top="128" width="112" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pres_2" label="" left="656" top="128" width="112" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pres_3" label="" left="774" top="128" width="112" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pres_4" label="" left="892" top="128" width="112" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pres_5" label="" left="1010" top="128" width="112" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <combo_box name="activity_game" visible="false" left="420" top="172" width="300" height="26" tool_tip="Pick a game for your Playing status." />
+  <line_editor name="activity_manual" left="420" top="232" width="440" height="36" max_length_chars="96" max_length_bytes="384" label="What you are doing" />
+  <line_editor name="activity_subtitle" left="872" top="232" width="268" height="36" max_length_chars="100" max_length_bytes="400" label="Optional" />
+  <button name="clear_0" label="" left="420" top="304" width="104" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="clear_1" label="" left="532" top="304" width="104" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="clear_2" label="" left="644" top="304" width="104" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="clear_3" label="" left="756" top="304" width="104" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_manual" label="" left="430" top="392" width="44" height="24" tool_tip="Share your status" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="aud_m_0" label="" left="800" top="390" width="80" height="28" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="aud_m_1" label="" left="886" top="390" width="80" height="28" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="aud_m_2" label="" left="972" top="390" width="80" height="28" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="aud_m_3" label="" left="1058" top="390" width="80" height="28" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_viewer" label="" left="430" top="452" width="44" height="24" tool_tip="Share posing, building and Snapshot Studio" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="aud_v_0" label="" left="800" top="450" width="80" height="28" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="aud_v_1" label="" left="886" top="450" width="80" height="28" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="aud_v_2" label="" left="972" top="450" width="80" height="28" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="aud_v_3" label="" left="1058" top="450" width="80" height="28" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_consent" label="" left="430" top="532" width="44" height="24" tool_tip="Share what you picked with the people you picked" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="activity_spotify_connect" visible="false" label="" left="420" top="150" width="150" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="activity_spotify_disconnect" visible="false" label="" left="578" top="150" width="150" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="activity_spotify_state" visible="false" label="" left="736" top="150" width="120" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_spotify_sharing" visible="false" label="" left="430" top="206" width="44" height="24" tool_tip="Share your music with your allow list" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <name_list name="activity_spotify_allow" visible="false" left="420" top="244" width="470" height="140" name_column_index="0" multi_select="false" no_items_msg="Nobody yet. Add the people who can see your music.">
+    <name_list.columns name="name" width="450" />
+  </name_list>
+  <button name="activity_spotify_add" visible="false" label="" left="900" top="244" width="160" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="activity_spotify_remove" visible="false" label="" left="900" top="284" width="160" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_local_spotify" visible="false" label="" left="430" top="404" width="44" height="24" tool_tip="Show your music on your own card on this computer" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_share_watch" visible="false" label="" left="430" top="486" width="44" height="24" tool_tip="Show Watch Together on your card" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_watch_requests" visible="false" label="" left="430" top="522" width="44" height="24" tool_tip="Let friends ask to join" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_watch_hide_room" visible="false" label="" left="430" top="558" width="44" height="24" tool_tip="Hide the room name" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_card_show" visible="false" label="" left="430" top="128" width="44" height="24" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_card_icon" visible="false" label="" left="430" top="168" width="44" height="24" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_card_subtitle" visible="false" label="" left="430" top="208" width="44" height="24" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="sw_card_elapsed" visible="false" label="" left="430" top="248" width="44" height="24" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="bg_0" visible="false" label="" left="420" top="316" width="172" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="bg_1" visible="false" label="" left="600" top="316" width="172" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="bg_2" visible="false" label="" left="780" top="316" width="172" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pin_0" visible="false" label="" left="420" top="388" width="136" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pin_1" visible="false" label="" left="562" top="388" width="136" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pin_2" visible="false" label="" left="704" top="388" width="136" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pin_3" visible="false" label="" left="846" top="388" width="136" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="pin_4" visible="false" label="" left="988" top="388" width="136" height="32" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="activity_card_save" visible="false" label="" left="1000" top="704" width="140" height="36" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <name_list name="activity_contacts" visible="false" left="420" top="128" width="560" height="380" name_column_index="0" multi_select="false" no_items_msg="No Aelo friends yet. Send a request from a profile.">
+    <name_list.columns name="name" width="540" />
+  </name_list>
+  <button name="activity_contact_open" visible="false" label="" left="992" top="128" width="148" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="activity_hide" label="" left="420" top="704" width="130" height="36" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="activity_delete" label="" left="560" top="704" width="150" height="36" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="activity_draft_save" label="" left="870" top="704" width="130" height="36" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <button name="activity_publish" label="" left="1010" top="704" width="130" height="36" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+  <panel name="activity_peer" visible="false" left="420" top="112" width="720" height="300" mouse_opaque="false">
+    <text name="activity_relation" left="0" top="0" width="720" height="22" font="SansSerifBold" text_color="AurexaText" />
+    <button name="contact_request" visible="false" label="" left="0" top="36" width="200" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+    <button name="contact_accept" visible="false" label="" left="0" top="36" width="200" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+    <button name="contact_remove" visible="false" label="" left="210" top="36" width="170" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+    <button name="contact_close" visible="false" label="" left="0" top="80" width="200" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+    <button name="contact_unclose" visible="false" label="" left="0" top="80" width="200" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+    <button name="contact_block" visible="false" label="" left="210" top="80" width="170" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+    <button name="contact_unblock" visible="false" label="" left="210" top="80" width="170" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
+    <text name="peer_info" left="0" top="130" width="700" height="44" word_wrap="true" text_color="AurexaMuted" value="Aelo friends are separate from Second Life friends. Blocking on Aelo removes the Aelo friendship and hides activity both ways." />
+    <button name="activity_back" label="" left="0" top="186" width="200" height="34" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />
   </panel>
-  <panel name="activity_spotify_panel" left="18" top="158" width="490" height="514" layout="topleft" visible="false">
-    <text name="spotify_title" left="0" top="0" width="490" height="24" layout="topleft" font="SansSerifLarge" text_color="AurexaText" value="Spotify activity" />
-    <text name="spotify_description" left="0" top="32" width="490" height="51" layout="topleft" word_wrap="true" text_color="AurexaMuted"
-          value="Choose exactly who can see your playing track, artist and album artwork. Private Sessions and paused playback are hidden." />
-    <button name="activity_spotify_connect" left="0" top="88" width="154" height="28" layout="topleft" label="Connect Spotify" enabled="false" />
-    <button name="activity_spotify_disconnect" left="162" top="88" width="154" height="28" layout="topleft" label="Disconnect Spotify" enabled="false" />
-    <button name="activity_spotify_state" left="324" top="88" width="166" height="28" layout="topleft" label="Refresh Spotify" />
-    <check_box name="activity_spotify_sharing" left="0" top="133" width="490" height="25" layout="topleft" label="Share Spotify with my allow list" />
-    <text name="spotify_allow_title" left="0" top="176" width="490" height="21" layout="topleft" font="SansSerifBold" text_color="AurexaText" value="People who can see your music" />
-    <name_list name="activity_spotify_allow" left="0" top="203" width="490" height="202" layout="topleft" name_column_index="0" multi_select="false" no_items_msg="Your allow list is empty.">
-      <name_list.columns name="name" width="460" />
-    </name_list>
-    <button name="activity_spotify_add" left="0" top="417" width="150" height="28" layout="topleft" label="Add person" />
-    <button name="activity_spotify_remove" left="158" top="417" width="150" height="28" layout="topleft" label="Remove selected" />
-    <text name="spotify_allow_info" left="0" top="460" width="490" height="44" layout="topleft" word_wrap="true" text_color="AurexaMuted"
-          value="Aelo blocks override the allow list. Turning on this setting replaces public Spotify name-tag sharing while it is active." />
-  </panel>
-  <panel name="activity_peer" left="18" top="158" width="490" height="328" layout="topleft" visible="false">
-    <text name="activity_relation" left="0" top="0" width="490" height="22" layout="topleft" font="SansSerifBold" text_color="AurexaText" />
-    <button name="contact_request" left="0" top="31" width="185" height="30" layout="topleft" label="Request Aelo friendship" visible="false" />
-    <button name="contact_accept" left="0" top="31" width="185" height="30" layout="topleft" label="Accept Aelo request" visible="false" />
-    <button name="contact_remove" left="195" top="31" width="149" height="30" layout="topleft" label="Remove contact" visible="false" />
-    <button name="contact_close" left="0" top="69" width="185" height="30" layout="topleft" label="Add to close friends" visible="false" />
-    <button name="contact_unclose" left="0" top="69" width="185" height="30" layout="topleft" label="Remove close friend" visible="false" />
-    <button name="contact_block" left="195" top="69" width="149" height="30" layout="topleft" label="Block on Aelo" visible="false" />
-    <button name="contact_unblock" left="195" top="69" width="149" height="30" layout="topleft" label="Unblock on Aelo" visible="false" />
-    <text name="peer_info" left="0" top="114" width="490" height="49" layout="topleft" word_wrap="true" text_color="AurexaMuted"
-          value="Aelo friends are separate from Second Life friends. Blocking on Aelo removes the Aelo friendship and hides activity in both directions." />
-    <button name="activity_back" left="0" top="175" width="145" height="30" layout="topleft" label="My activity settings" />
-  </panel>
-  <text name="activity_status" left="18" top="680" width="490" height="28" layout="topleft" word_wrap="true" parse_urls="false" text_color="AurexaMuted" />
-  <button name="activity_refresh" left="18" top="716" width="122" height="30" layout="topleft" label="Refresh" />
-  <button name="activity_connect" left="150" top="716" width="176" height="30" layout="topleft" label="Connect Decoration Shop" visible="false" />
 </floater>

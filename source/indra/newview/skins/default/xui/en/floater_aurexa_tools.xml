@@ -14,7 +14,7 @@
       <button name="conference" label="Start group chat" left="130" top="370" width="200" height="28" />
       <button name="teleport" label="Offer teleport…" left="342" top="370" width="200" height="28" />
     </panel>
-    <panel name="avatar" label="Avatar &amp; shoes" width="660" height="430" layout="topleft">
+    <panel name="avatar" label="Avatar joints" width="660" height="430" layout="topleft">
       <text name="joint_help" left="18" top="16" width="622" height="56" wrap="true" follows="left|top|right" value="Choose a joint group, enable the fix, then adjust its rotation. Local only. Lock replaces animation on those joints; offset adds to it. Pose Studio takes priority." />
       <combo_box name="joint_group" left="18" top="78" width="215" height="26">
         <combo_box.item label="Eyes" value="eyes" />
@@ -28,9 +28,6 @@
       <spinner name="joint_z" label="Z degrees" left="438" top="180" width="190" label_width="105" height="24" initial_value="0" min_val="-180" max_val="180" increment="1" decimal_digits="2" />
       <button name="joint_reset" label="Reset this fix" left="18" top="220" width="180" height="28" />
       <button name="reset_skeleton" label="Reset avatar skeleton" left="218" top="220" width="230" height="28" />
-      <check_box name="auto_shoes" label="Automatically adjust height from loaded shoe geometry" left="18" top="266" width="610" height="24" control_name="AurexaAutoShoeHeight" />
-      <button name="snap_ground" label="Snap feet to ground once" left="18" top="300" width="250" height="28" />
-      <text name="shoe_status" left="18" top="342" width="622" height="66" wrap="true" follows="left|top|right" value="Waiting for avatar geometry." />
     </panel>
     <panel name="decorate" label="Decorate" width="660" height="430" layout="topleft">
       <text name="decor_help" left="18" top="16" width="622" height="72" wrap="true" follows="left|top|right" value="Draw a private box over your floor. Move objects with the normal arrows: their selection center snaps to this grid. Hold Shift while dragging to bypass. Other people cannot see the grid." />

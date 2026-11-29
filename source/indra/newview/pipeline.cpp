@@ -26,6 +26,9 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
+#include "llaelolook.h"
+#include "llaeloweather.h"
+#include "llaelosurfaceplacement.h"
 #include "llaelomaterialize.h"
 #include "llaurexarp.h"
 #include "llaeloflycam.h"
@@ -33,6 +36,7 @@
 #include "llaurexacameramotion.h"
 #include "llaurexagraphics.h"
 #include "llaelorealism.h"
+#include "rpflow/llrpflow.h"
 #include "lltimer.h"
 
 #include "pipeline.h"
@@ -714,7 +718,9 @@ void drain(double now, bool adaptive, unsigned target, unsigned effects)
             if (end >= begin) latest.gpuMs[i] = float(double(end - begin) / 1000000.);
         }
         latest.cpuMs = entry.cpuMs;
-        latest.qualityStep = adaptive ? governor.update(now, latest.gpuMs[0], latest.cpuMs, target, effects) : 0;
+        latest.sampledAt = LLTimer::getElapsedSeconds();
+        latest.qualityStep = adaptive ? governor.update(now, latest.gpuMs[0], latest.cpuMs, target, effects,
+            RPFlow::enabled() && !RPFlow::effectsAllowed()) : 0;
     }
 }
 }
@@ -725,8 +731,9 @@ Frame::Frame(bool eligible)
     static LLCachedControl<bool> meter(gSavedSettings, "AeloRealismTimings", false);
     static LLCachedControl<bool> enabled(gSavedSettings, "AeloRealismGovernor", false);
     static LLCachedControl<U32> target(gSavedSettings, "AeloRealismTargetFPS", 60);
-    const bool adaptive = enabled();
-    const bool requested = adaptive || meter();
+    const bool adaptive = enabled() || RPFlow::enabled();
+    const bool requested = adaptive || meter() || RPFlow::observing();
+    const unsigned effectiveTarget = RPFlow::enabled() ? RPFlow::targetFPS() : target();
     if (!requested && !latest.available && !previousAdaptive && !previousEligible) return;
     const unsigned effects = !LLPipeline::sRenderDeferred ? 0u :
         (LLPipeline::RenderScreenSpaceReflections &&
@@ -735,7 +742,7 @@ Frame::Frame(bool eligible)
         (LLPipeline::RenderShadowDetail > 0 ? shadows : 0u) |
         (LLPipeline::RenderDeferredSSAO ? occlusion : 0u);
     const double now = LLFrameTimer::getElapsedSeconds();
-    if (adaptive != previousAdaptive || target() != previousTarget || effects != previousEffects)
+    if (adaptive != previousAdaptive || effectiveTarget != previousTarget || effects != previousEffects)
     {
         governor.reset(now);
         latest.qualityStep = 0;
@@ -747,12 +754,13 @@ Frame::Frame(bool eligible)
         ++epoch;
     }
     previousAdaptive = adaptive;
+    previousTarget = effectiveTarget;
     previousEffects = effects;
     previousEligible = eligible && requested;
     latest.paused = requested && !eligible;
     latest.available = requested && (eligible ? initialize() : supported);
     if (!eligible || !latest.available) return;
-    drain(now, adaptive, target(), effects);
+    drain(now, adaptive, effectiveTarget, effects);
     shaping = adaptive;
     mOwner = true;
     for (auto& entry : queue)
@@ -798,6 +806,9 @@ Scope::~Scope()
 }
 
 Timings currentTimings() { return latest; }
+Pressure pressure() { return governor.pressure(); }
+void observeFrame(double, float wallMs, unsigned target) { governor.observeFrame(wallMs, target); }
+void resetPressure() { governor.resetPressure(); }
 int activeStep() { return shaping && !gSnapshot ? latest.qualityStep : 0; }
 
 void releaseGL()
@@ -808,6 +819,7 @@ void releaseGL()
     recording = nullptr;
     checked = supported = shaping = previousEligible = previousAdaptive = false;
     latest = {};
+    governor.resetPressure();
 }
 }
 
@@ -4461,6 +4473,7 @@ void LLPipeline::renderGeomPostDeferred(LLCamera& camera)
         renderDebug();
         AurexaLivePreview::render();
         AurexaTools::renderGrid();
+        if(!gSnapshot)AeloSurfacePlacement::render();
     }
 
     if (gUseWireframe)
@@ -7573,10 +7586,28 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
             shader->uniform2f(lut_params, lut_channel >= 0 ? requested_blend : 0.f, grain_seed);
         }
         shader->uniform1f(tonemap_mix, grade ? bounded(aurexa_tonemix, 0.f, 1.f, .95f) : psky->getTonemapMix(should_auto_adjust()));
+        const bool scenePass=!gSnapshotNoPost&&!gCubeSnapshot&&!sReflectionRender&&!sShadowRender&&!AeloPhoto::isolatingSubjects()&&!cutout_grade;
+        // Realism first: weather then refines the shared sky and camera inputs.
+        const bool look=AeloLook::bind(*shader,scenePass);
+        const bool weather=AeloWeather::bind(*shader,scenePass);
+        const S32 weatherDepth=weather||look?shader->bindTexture(LLShaderMgr::DEFERRED_DEPTH,&mRT->deferredScreen,true,LLTexUnit::TFO_POINT):-1;
+        // Ray-traced lighting reads the surface directions from the G-buffer.
+        S32 rayNormals=-1;
+        if(look&&gSavedSettings.getBOOL("AeloRayTracing"))
+        {
+            rayNormals=shader->enableTexture(LLShaderMgr::NORMAL_MAP,mRT->deferredScreen.getUsage());
+            if(rayNormals>-1)
+            {
+                mRT->deferredScreen.bindTexture(2,rayNormals,LLTexUnit::TFO_POINT);
+                gGL.getTexUnit(rayNormals)->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
+            }
+        }
 
         mScreenTriangleVB->setBuffer();
         mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
 
+        if(weatherDepth>=0)gGL.getTexUnit(weatherDepth)->unbind(mRT->deferredScreen.getUsage());
+        if(rayNormals>=0)gGL.getTexUnit(rayNormals)->unbind(mRT->deferredScreen.getUsage());
         if(lut_channel>=0)gGL.getTexUnit(lut_channel)->unbind(LLTexUnit::TT_TEXTURE);
         gGL.getTexUnit(channel)->unbind(src->getUsage());
         shader->unbind();
@@ -8100,8 +8131,17 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
     static LLCachedControl<F32> threshold(gSavedSettings, "AurexaSparkleThreshold");
     static LLCachedControl<F32> size(gSavedSettings, "AurexaSparkleSize");
     static LLCachedControl<bool> diamond(gSavedSettings, "AurexaDiamondGlints");
-    static LLCachedControl<F32> fire(gSavedSettings, "AurexaDiamondFire");
+    static LLCachedControl<F32> fire_legacy(gSavedSettings, "AurexaDiamondFire");
+    static LLCachedControl<F32> fire_colour(gSavedSettings, "AeloDiamondSparkleColour", .7f);
     static LLCachedControl<S32> debugSetting(gSavedSettings, "AurexaSparkleDebug");
+    // Diamond sparkle: coloured fire on pave and iced jewellery.
+    static LLCachedControl<bool> fireOn(gSavedSettings, "AeloDiamondSparkle", false);
+    static LLCachedControl<F32> fireStrength(gSavedSettings, "AeloDiamondSparkleStrength", .8f);
+    static LLCachedControl<F32> fireDensity(gSavedSettings, "AeloDiamondSparkleDensity", .45f);
+    static LLCachedControl<F32> fireStones(gSavedSettings, "AeloDiamondSparkleStones", 220.f);
+    static LLCachedControl<F32> fireSharp(gSavedSettings, "AeloDiamondSparkleSharpness", 90.f);
+    static LLCachedControl<F32> fireTwinkle(gSavedSettings, "AeloDiamondSparkleTwinkle", .45f);
+    static LLCachedControl<F32> fireSize(gSavedSettings, "AeloDiamondSparkleSize", 3.f);
     const S32 debug = llclamp(S32(debugSetting()), 0, 4);
     static S32 lastDebug = -1;
     static bool lastEnabled = false;
@@ -8114,9 +8154,12 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
         lastDebug = debug;
         lastEnabled = enabled();
     }
-    const GLfloat strength = static_cast<GLfloat>(AurexaCameraMotion::bounded(intensity(), 0, 2, .4));
+    const bool fire = fireOn() && !gSnapshot;
+    const GLfloat highlightStrength = enabled() ? static_cast<GLfloat>(AurexaCameraMotion::bounded(intensity(), 0, 2, .4)) : 0.f;
+    const GLfloat strength = llmax(highlightStrength,
+        fire ? static_cast<GLfloat>(AurexaCameraMotion::bounded(fireStrength(), 0, 2, .8)) : 0.f);
     // Debug stripes never read the mask. The other diagnostics need it even at zero strength.
-    const bool needs_mask = debug > 1 || (debug == 0 && enabled() && strength > 0.f);
+    const bool needs_mask = debug > 1 || (debug == 0 && (enabled() || fire) && strength > 0.f);
     bool sparkle = needs_mask && !AurexaGem::legacyReflections() && !gCubeSnapshot &&
                    gAurexaSparkleExtractProgram.isComplete();
     if (sparkle && (mAurexaSparkleMap.getWidth() != src->getWidth() || mAurexaSparkleMap.getHeight() != src->getHeight()))
@@ -8143,6 +8186,26 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
         shader.uniform1f(LLStaticHashedString("aurexaThreshold"), static_cast<GLfloat>(AurexaCameraMotion::bounded(threshold(), .5, .98, .8)));
         shader.uniform1i(LLStaticHashedString("aurexaMaterialsOnly"), materials() ? 1 : 0);
         shader.uniform1i(LLStaticHashedString("aurexaSparkleDebug"), debug);
+        shader.uniform1i(LLStaticHashedString("aurexaFireEnabled"), fire ? 1 : 0);
+        if (fire)
+        {
+            const glm::mat4 invProj = glm::inverse(get_current_projection());
+            const glm::mat4 invView = glm::inverse(get_current_modelview());
+            shader.uniformMatrix4fv(LLStaticHashedString("aurexaInvProj"), 1, GL_FALSE, glm::value_ptr(invProj));
+            shader.uniformMatrix4fv(LLStaticHashedString("aurexaInvView"), 1, GL_FALSE, glm::value_ptr(invView));
+            const LLVector4& light = LLEnvironment::instance().getIsSunUp() ? mTransformedSunDir : mTransformedMoonDir;
+            shader.uniform3f(LLStaticHashedString("aurexaLightDir"), light.mV[0], light.mV[1], light.mV[2]);
+            shader.uniform4f(LLStaticHashedString("aurexaFireShape"),
+                static_cast<GLfloat>(AurexaCameraMotion::bounded(fireStones(), 40, 600, 220)),
+                static_cast<GLfloat>(AurexaCameraMotion::bounded(fireDensity(), .05, 1, .45)),
+                .35f,
+                static_cast<GLfloat>(AurexaCameraMotion::bounded(fireSharp(), 8, 400, 90)));
+            static LLCachedControl<bool> reducedMotion(gSavedSettings, "AurexaReducedMotion", false);
+            shader.uniform3f(LLStaticHashedString("aurexaFireLook"),
+                static_cast<GLfloat>(AurexaCameraMotion::bounded(fire_colour(), 0, 1, .7)),
+                reducedMotion() ? 0.f : static_cast<GLfloat>(AurexaCameraMotion::bounded(fireTwinkle(), 0, 1, .45)),
+                static_cast<GLfloat>(std::fmod(LLFrameTimer::getElapsedSeconds(), 3600.0)));
+        }
         mScreenTriangleVB->setBuffer();
         mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
         shader.unbind();
@@ -8157,11 +8220,14 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
     // Bind a valid texture even when disabled. No sparkle samples execute then.
     gGlowCombineProgram.bindTexture(LLShaderMgr::DIFFUSE_MAP, sparkle ? &mAurexaSparkleMap : &mGlow[1]);
     gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleStrength"), sparkle ? strength : 0.f);
-    gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleRadius"), static_cast<GLfloat>(AurexaCameraMotion::bounded(size(), 1, 12, 6)));
-    gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaDiamondGlints"), diamond() ? 1 : 0);
+    gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleRadius"), fire && !enabled()
+        ? static_cast<GLfloat>(AurexaCameraMotion::bounded(fireSize(), 1, 12, 3))
+        : static_cast<GLfloat>(AurexaCameraMotion::bounded(size(), 1, 12, 6)));
+    gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaDiamondGlints"), diamond() || fire ? 1 : 0);
     gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaSparkleDebug"), debug);
     gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaSparkleReady"), sparkle ? 1 : 0);
-    gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaDiamondFire"), static_cast<GLfloat>(AurexaCameraMotion::bounded(fire(), 0, 1, .35)));
+    gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaDiamondFire"),
+        static_cast<GLfloat>(AurexaCameraMotion::bounded(fire ? fire_colour() : fire_legacy(), 0, 1, .35)));
     mScreenTriangleVB->setBuffer();
     mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
     gGlowCombineProgram.unbind();
@@ -8924,6 +8990,9 @@ void LLPipeline::renderDeferredLighting()
                 static const LLStaticHashedString slices("aelo_ao_slices");
                 const S32 count = AeloRealism::activeStep() >= 3 && sceneLighting ? 2 : preciseAO() ? 4 : 3;
                 sun_shader.uniform1i(slices, count);
+                static LLCachedControl<F32> aoStrength(gSavedSettings, "AeloAOStrength", 1.f);
+                static const LLStaticHashedString aoStrengthUniform("aelo_ao_strength");
+                sun_shader.uniform1f(aoStrengthUniform, AurexaGraphics::bounded(aoStrength(), 0.f, 2.f, 1.f) + 1.f);
                 if (stableFilter)
                 {
                     const F32 sharpness = AurexaGraphics::bounded(shadowSharpness(), 0.f, 1.f, .5f);

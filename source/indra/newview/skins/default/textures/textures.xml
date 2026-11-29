@@ -1,5 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <textures version="101">
+  <texture name="AeloNative_sunstone_relay_Backdrop" file_name="aurexa/native-premium-v1/sunstone_relay-backdrop.png" preload="false" />
+  <texture name="AeloNative_lumen_grove_Backdrop" file_name="aurexa/native-premium-v1/lumen_grove-backdrop.png" preload="false" />
+  <texture name="AeloNative_chromaforge_Backdrop" file_name="aurexa/native-premium-v1/chromaforge-backdrop.png" preload="false" />
   <texture name="AeloArcadeLoginBackdrop" file_name="aurexa/arcade_cabinet/login.png" preload="false" />
   <texture name="AeloPaperDistrictLoginBackdrop" file_name="aurexa/paper_district/login.png" preload="false" />
   <texture name="AeloSampleRoomLoginBackdrop" file_name="aurexa/sample_room/login.png" preload="false" />
@@ -975,6 +978,11 @@
   <texture name="AurexaDashboardFocusOutline" file_name="aurexa/workspace40/DashboardFocusOutline.png" scale.left="24" scale.right="104" scale.bottom="24" scale.top="104" />
   <texture name="AurexaWhiteMatteFocusOutline" file_name="aurexa/workspace40/WhiteMatteFocusOutline.png" scale.left="24" scale.right="104" scale.bottom="24" scale.top="104" />
   <texture name="AurexaThemeCard_dashboard" file_name="aurexa/theme_cards41/dashboard.png" preload="true" />
+  <texture name="AeloSendIcon" file_name="aurexa/aelo_send.png" preload="true" />
+  <texture name="AurexaThemeCard_aelo_midnight" file_name="aurexa/theme_cards41/aelo_midnight.png" preload="true" />
+  <texture name="AurexaThemeCard_aelo_midnight_selected" file_name="aurexa/theme_cards41/aelo_midnight_selected.png" preload="true" />
+  <texture name="AurexaThemeCard_aelo_daylight" file_name="aurexa/theme_cards41/aelo_daylight.png" preload="true" />
+  <texture name="AurexaThemeCard_aelo_daylight_selected" file_name="aurexa/theme_cards41/aelo_daylight_selected.png" preload="true" />
   <texture name="AurexaThemeCard_dashboard_selected" file_name="aurexa/theme_cards41/dashboard_selected.png" preload="true" />
   <texture name="AurexaThemeCard_white_matte" file_name="aurexa/theme_cards41/white_matte.png" preload="true" />
   <texture name="AurexaThemeCard_white_matte_selected" file_name="aurexa/theme_cards41/white_matte_selected.png" preload="true" />
@@ -4264,6 +4272,14 @@
   <texture name="AurexaLogin70_velvet_hour_Surface" file_name="aurexa/velvet_hour/LoginPanel.png" preload="false" scale.left="32" scale.right="224" scale.bottom="32" scale.top="224" />
   <texture name="AurexaLogin70_velvet_hour_Card" file_name="aurexa/velvet_hour/Card.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
   <texture name="AurexaStudio70_velvet_hour" file_name="aurexa/velvet_hour/ThemeTile.png" preload="false" />
+  <texture name="AurexaStudio70_arcade_cabinet" file_name="aurexa/decoration-art-v2/arcade_cabinet_card-preview.png" preload="false" />
+  <texture name="AurexaStudio70_paper_district" file_name="aurexa/decoration-art-v2/paper_district_card-preview.png" preload="false" />
+  <texture name="AurexaStudio70_sample_room" file_name="aurexa/decoration-art-v2/sample_room_card-preview.png" preload="false" />
+  <texture name="AurexaStudio70_night_service" file_name="aurexa/decoration-art-v2/night_service_card-preview.png" preload="false" />
+  <texture name="AurexaStudio70_kitty_hotline" file_name="aurexa/decoration-art-v2/kitty_hotline_card-preview.png" preload="false" />
+  <texture name="AurexaStudio70_chromaforge" file_name="aurexa/native-premium-v1/chromaforge-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_lumen_grove" file_name="aurexa/native-premium-v1/lumen_grove-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_sunstone_relay" file_name="aurexa/native-premium-v1/sunstone_relay-backdrop.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_theme_0" file_name="aurexa/velvet_hour/ThemeTile.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_banner_0" file_name="aurexa/velvet_hour/banner_0.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_banner_1" file_name="aurexa/velvet_hour/banner_1.png" preload="false" />
@@ -4351,5 +4367,136 @@
   <texture name="AurexaDecor_velvet_hour_text_effect_9" file_name="aurexa/velvet_hour/text_effect_9.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_text_effect_10" file_name="aurexa/velvet_hour/text_effect_10.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_text_effect_11" file_name="aurexa/velvet_hour/text_effect_11.png" preload="false" />
-    <texture name="Dpad" file_name="bottomtray/Dpad.png" preload="false" />
+  <texture name="Dpad" file_name="bottomtray/Dpad.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_cathedral_frame" file_name="aurexa/decoration-art-v2/velvet_cathedral_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lunar_moth_frame" file_name="aurexa/decoration-art-v2/lunar_moth_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_crimson_reverie_frame" file_name="aurexa/decoration-art-v2/crimson_reverie_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_shrine_frame" file_name="aurexa/decoration-art-v2/sakura_shrine_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_kitsune_twilight_frame" file_name="aurexa/decoration-art-v2/kitsune_twilight_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_wisteria_dream_frame" file_name="aurexa/decoration-art-v2/wisteria_dream_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_rainy_day_records_frame" file_name="aurexa/decoration-art-v2/rainy_day_records_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_midnight_matcha_frame" file_name="aurexa/decoration-art-v2/midnight_matcha_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_gothic_eclipse_frame" file_name="aurexa/decoration-art-v2/gothic_eclipse_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_starlight_frame" file_name="aurexa/decoration-art-v2/sakura_starlight_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lofi_afterhours_frame" file_name="aurexa/decoration-art-v2/lofi_afterhours_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_crimson_court_frame" file_name="aurexa/decoration-art-v2/crimson_court_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_daydream_frame" file_name="aurexa/decoration-art-v2/sakura_daydream_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_senpai_frame" file_name="aurexa/decoration-art-v2/velvet_senpai_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_static_hearts_frame" file_name="aurexa/decoration-art-v2/static_hearts_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_seaside_reverie_frame" file_name="aurexa/decoration-art-v2/seaside_reverie_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_mecha_pulse_frame" file_name="aurexa/decoration-art-v2/mecha_pulse_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_moonveil_frame" file_name="aurexa/decoration-art-v2/moonveil_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_contact_sheet_frame" file_name="aurexa/decoration-art-v2/contact_sheet_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_arcade_cabinet_frame" file_name="aurexa/decoration-art-v2/arcade_cabinet_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_paper_district_frame" file_name="aurexa/decoration-art-v2/paper_district_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sample_room_frame" file_name="aurexa/decoration-art-v2/sample_room_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_night_service_frame" file_name="aurexa/decoration-art-v2/night_service_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_kitty_hotline_frame" file_name="aurexa/decoration-art-v2/kitty_hotline_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_crimson_court_chat" file_name="aurexa/decoration-art-v2/crimson_court_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_gothic_eclipse_chat" file_name="aurexa/decoration-art-v2/gothic_eclipse_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lofi_afterhours_chat" file_name="aurexa/decoration-art-v2/lofi_afterhours_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_daydream_chat" file_name="aurexa/decoration-art-v2/sakura_daydream_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_senpai_chat" file_name="aurexa/decoration-art-v2/velvet_senpai_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_static_hearts_chat" file_name="aurexa/decoration-art-v2/static_hearts_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_seaside_reverie_chat" file_name="aurexa/decoration-art-v2/seaside_reverie_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_mecha_pulse_chat" file_name="aurexa/decoration-art-v2/mecha_pulse_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_moonveil_chat" file_name="aurexa/decoration-art-v2/moonveil_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_contact_sheet_chat" file_name="aurexa/decoration-art-v2/contact_sheet_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_deep_current_chat" file_name="aurexa/decoration-art-v2/deep_current_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_hour_chat" file_name="aurexa/decoration-art-v2/velvet_hour_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_arcade_cabinet_chat" file_name="aurexa/decoration-art-v2/arcade_cabinet_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_paper_district_chat" file_name="aurexa/decoration-art-v2/paper_district_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sample_room_chat" file_name="aurexa/decoration-art-v2/sample_room_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_night_service_chat" file_name="aurexa/decoration-art-v2/night_service_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_kitty_hotline_chat" file_name="aurexa/decoration-art-v2/kitty_hotline_chat-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_puppy_cloud_border" file_name="aurexa/decoration-art-v2/puppy_cloud_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_ribbon_daydream_border" file_name="aurexa/decoration-art-v2/ribbon_daydream_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_love_letter_border" file_name="aurexa/decoration-art-v2/love_letter_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_peach_paws_border" file_name="aurexa/decoration-art-v2/peach_paws_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lilac_wishes_border" file_name="aurexa/decoration-art-v2/lilac_wishes_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sugar_bows_border" file_name="aurexa/decoration-art-v2/sugar_bows_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_gothic_eclipse_border" file_name="aurexa/decoration-art-v2/gothic_eclipse_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_starlight_border" file_name="aurexa/decoration-art-v2/sakura_starlight_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lofi_afterhours_border" file_name="aurexa/decoration-art-v2/lofi_afterhours_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_cathedral_border" file_name="aurexa/decoration-art-v2/velvet_cathedral_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lunar_moth_border" file_name="aurexa/decoration-art-v2/lunar_moth_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_crimson_reverie_border" file_name="aurexa/decoration-art-v2/crimson_reverie_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_shrine_border" file_name="aurexa/decoration-art-v2/sakura_shrine_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_kitsune_twilight_border" file_name="aurexa/decoration-art-v2/kitsune_twilight_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_wisteria_dream_border" file_name="aurexa/decoration-art-v2/wisteria_dream_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_rainy_day_records_border" file_name="aurexa/decoration-art-v2/rainy_day_records_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_midnight_matcha_border" file_name="aurexa/decoration-art-v2/midnight_matcha_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_crimson_court_border" file_name="aurexa/decoration-art-v2/crimson_court_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_daydream_border" file_name="aurexa/decoration-art-v2/sakura_daydream_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_senpai_border" file_name="aurexa/decoration-art-v2/velvet_senpai_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_static_hearts_border" file_name="aurexa/decoration-art-v2/static_hearts_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_seaside_reverie_border" file_name="aurexa/decoration-art-v2/seaside_reverie_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_mecha_pulse_border" file_name="aurexa/decoration-art-v2/mecha_pulse_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_moonveil_border" file_name="aurexa/decoration-art-v2/moonveil_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_contact_sheet_border" file_name="aurexa/decoration-art-v2/contact_sheet_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_glasshouse_border" file_name="aurexa/decoration-art-v2/glasshouse_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_deep_current_border" file_name="aurexa/decoration-art-v2/deep_current_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_hour_border" file_name="aurexa/decoration-art-v2/velvet_hour_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_arcade_cabinet_border" file_name="aurexa/decoration-art-v2/arcade_cabinet_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_paper_district_border" file_name="aurexa/decoration-art-v2/paper_district_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sample_room_border" file_name="aurexa/decoration-art-v2/sample_room_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_night_service_border" file_name="aurexa/decoration-art-v2/night_service_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_kitty_hotline_border" file_name="aurexa/decoration-art-v2/kitty_hotline_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_puppy_cloud_nametag" file_name="aurexa/decoration-art-v2/puppy_cloud_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_ribbon_daydream_nametag" file_name="aurexa/decoration-art-v2/ribbon_daydream_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_love_letter_nametag" file_name="aurexa/decoration-art-v2/love_letter_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_peach_paws_nametag" file_name="aurexa/decoration-art-v2/peach_paws_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lilac_wishes_nametag" file_name="aurexa/decoration-art-v2/lilac_wishes_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sugar_bows_nametag" file_name="aurexa/decoration-art-v2/sugar_bows_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_gothic_eclipse_nametag" file_name="aurexa/decoration-art-v2/gothic_eclipse_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_starlight_nametag" file_name="aurexa/decoration-art-v2/sakura_starlight_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lofi_afterhours_nametag" file_name="aurexa/decoration-art-v2/lofi_afterhours_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_cathedral_nametag" file_name="aurexa/decoration-art-v2/velvet_cathedral_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lunar_moth_nametag" file_name="aurexa/decoration-art-v2/lunar_moth_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_crimson_reverie_nametag" file_name="aurexa/decoration-art-v2/crimson_reverie_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_shrine_nametag" file_name="aurexa/decoration-art-v2/sakura_shrine_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_kitsune_twilight_nametag" file_name="aurexa/decoration-art-v2/kitsune_twilight_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_wisteria_dream_nametag" file_name="aurexa/decoration-art-v2/wisteria_dream_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_rainy_day_records_nametag" file_name="aurexa/decoration-art-v2/rainy_day_records_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_midnight_matcha_nametag" file_name="aurexa/decoration-art-v2/midnight_matcha_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_crimson_court_nametag" file_name="aurexa/decoration-art-v2/crimson_court_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_daydream_nametag" file_name="aurexa/decoration-art-v2/sakura_daydream_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_senpai_nametag" file_name="aurexa/decoration-art-v2/velvet_senpai_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_static_hearts_nametag" file_name="aurexa/decoration-art-v2/static_hearts_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_seaside_reverie_nametag" file_name="aurexa/decoration-art-v2/seaside_reverie_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_mecha_pulse_nametag" file_name="aurexa/decoration-art-v2/mecha_pulse_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_moonveil_nametag" file_name="aurexa/decoration-art-v2/moonveil_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_contact_sheet_nametag" file_name="aurexa/decoration-art-v2/contact_sheet_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_glasshouse_nametag" file_name="aurexa/decoration-art-v2/glasshouse_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_deep_current_nametag" file_name="aurexa/decoration-art-v2/deep_current_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_hour_nametag" file_name="aurexa/decoration-art-v2/velvet_hour_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_arcade_cabinet_nametag" file_name="aurexa/decoration-art-v2/arcade_cabinet_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_paper_district_nametag" file_name="aurexa/decoration-art-v2/paper_district_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sample_room_nametag" file_name="aurexa/decoration-art-v2/sample_room_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_night_service_nametag" file_name="aurexa/decoration-art-v2/night_service_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_kitty_hotline_nametag" file_name="aurexa/decoration-art-v2/kitty_hotline_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_cathedral_card" file_name="aurexa/decoration-art-v2/velvet_cathedral_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lunar_moth_card" file_name="aurexa/decoration-art-v2/lunar_moth_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_crimson_reverie_card" file_name="aurexa/decoration-art-v2/crimson_reverie_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_shrine_card" file_name="aurexa/decoration-art-v2/sakura_shrine_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_kitsune_twilight_card" file_name="aurexa/decoration-art-v2/kitsune_twilight_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_wisteria_dream_card" file_name="aurexa/decoration-art-v2/wisteria_dream_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_rainy_day_records_card" file_name="aurexa/decoration-art-v2/rainy_day_records_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_midnight_matcha_card" file_name="aurexa/decoration-art-v2/midnight_matcha_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_gothic_eclipse_card" file_name="aurexa/decoration-art-v2/gothic_eclipse_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_starlight_card" file_name="aurexa/decoration-art-v2/sakura_starlight_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lofi_afterhours_card" file_name="aurexa/decoration-art-v2/lofi_afterhours_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_crimson_court_card" file_name="aurexa/decoration-art-v2/crimson_court_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_daydream_card" file_name="aurexa/decoration-art-v2/sakura_daydream_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_senpai_card" file_name="aurexa/decoration-art-v2/velvet_senpai_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_static_hearts_card" file_name="aurexa/decoration-art-v2/static_hearts_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_seaside_reverie_card" file_name="aurexa/decoration-art-v2/seaside_reverie_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_mecha_pulse_card" file_name="aurexa/decoration-art-v2/mecha_pulse_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_moonveil_card" file_name="aurexa/decoration-art-v2/moonveil_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_contact_sheet_card" file_name="aurexa/decoration-art-v2/contact_sheet_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_arcade_cabinet_card" file_name="aurexa/decoration-art-v2/arcade_cabinet_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_paper_district_card" file_name="aurexa/decoration-art-v2/paper_district_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sample_room_card" file_name="aurexa/decoration-art-v2/sample_room_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_night_service_card" file_name="aurexa/decoration-art-v2/night_service_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_kitty_hotline_card" file_name="aurexa/decoration-art-v2/kitty_hotline_card-preview.png" preload="false" />
 </textures>

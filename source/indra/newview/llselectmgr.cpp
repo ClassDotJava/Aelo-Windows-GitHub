@@ -33,6 +33,7 @@
 // file include
 #define LLSELECTMGR_CPP
 #include "llselectmgr.h"
+#include "llfloateraeloareasearch.h"
 #include "llmaterialmgr.h"
 
 // library includes
@@ -6173,11 +6174,10 @@ void LLSelectMgr::processObjectPropertiesFamily(LLMessageSystem* msg, void** use
     // unpack name & desc
     std::string name;
     msg->getStringFast(_PREHASH_ObjectData, _PREHASH_Name, name);
-    AurexaRPObjects::properties(id,name,owner_id); // Local RP object metadata.
-
-
     std::string desc;
     msg->getStringFast(_PREHASH_ObjectData, _PREHASH_Description, desc);
+    AurexaRPObjects::properties(id,name,owner_id,desc); // Local RP object metadata and shared home labels.
+    AeloAreaSearch::properties(id, name, desc, owner_id, group_id, sale_info.isForSale(), sale_info.getSalePrice());
 
     // the reporter widget askes the server for info about picked objects
     if (request_flags & COMPLAINT_REPORT_REQUEST )

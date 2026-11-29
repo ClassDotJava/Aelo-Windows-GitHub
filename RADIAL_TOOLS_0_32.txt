@@ -1,0 +1,65 @@
+AUREXA 0.32 — RADIAL WHEEL AND TOOL PICKER
+
+BUILD THIS UPDATE BEFORE TESTING
+Close Aurexa, extract this complete update kit, and run BUILD_AUREXA.cmd.
+Changing the installer alone will not add the new C++ toolbar controls.
+The launcher detects changed shared UI headers and rebuilds matching objects.
+Do not mix the updated XML with an older executable.
+Mac build tools from 0.31 remain included; see MACOS_START_HERE.txt.
+
+TURN ON THE WHEEL
+Open Aurexa Studio > Dock settings. Choose:
+- Theme default: Sims uses the wheel; other themes use edge docks.
+- Radial tools wheel: use the wheel with ANY theme.
+- Edge docks: use the normal docks with ANY theme, including Sims.
+
+A Tools wheel / Close wheel button and Customize button appear at bottom left.
+Click Tools wheel to expand it. Hover an icon to see its name in the center and
+its normal tooltip. Click the icon to run the original viewer action.
+Eight tools fit on each page; use the center arrows for additional pages.
+Choose tools remains accessible even when the wheel has no tools.
+The wheel floats over the scene and does not reserve a large rectangular dock.
+
+CHOOSE YOUR TOOLS
+Click Customize or Choose tools in the wheel, or right-click a dock and choose
+Choose and arrange tools. Dock settings also has a Choose and arrange tools button.
+1. Select the tool list: wheel, bottom dock, left dock or right dock.
+2. Search the available tools on the left.
+3. Select a tool and click Add selected tool.
+4. Select an item in Your order, then Remove, Move up or Move down.
+
+Changes save through the viewer's normal per-account preferences. Close the
+viewer normally after testing so it finishes writing settings.
+The wheel has its own ordered list, shared across themes. Editing it does not
+remove tools from your edge docks. Each existing workspace keeps its dock layout.
+Adding a tool to a different edge dock moves it there; no duplicates are made.
+Drag/drop remains available, with corrected insertion coordinates and ordering.
+The old toolbar toolbox remains available through the viewer's existing menus.
+
+WHAT WAS FIXED
+- Added a real native radial tool layout; the previous Sims option only changed
+  the artwork and placement of ordinary vertical/horizontal toolbars.
+- Removed the translation that moved Sims buttons outside their parent clipping
+  panel. Edge docks now keep native centering and accurate input coordinates.
+- Removed long rectangular backgrounds behind the edge docks.
+- Kept edge docks visible while either tool picker is open or a tool is dragged.
+- Added an explicit picker to move tools already assigned elsewhere, instead of
+  relying on disabled toolbox icons and dragging hidden docks.
+- Rejects unrelated drag payloads before treating them as toolbar commands.
+- Corrected insertion when moving an existing tool forward in the same list.
+- Keeps native command callbacks, enabled/selected state, voice press/release,
+  tooltips and notification flashing. The collapsed wheel indicates alerts.
+
+SIZE AND MOTION
+Dock / wheel button size sets the preferred size; the wheel shrinks icons as
+needed to keep its center controls and neighboring targets separate.
+Edge-dock auto-hide and magnification still work. The wheel opens/closes with its
+launcher and has modern button hover feedback; it does not slide off-screen.
+Reduced-motion preferences continue to apply to button effects.
+
+VALIDATION LIMITS
+Native C++ syntax checks, geometry and production add/drop regression tests,
+XML spacing checks and source-upgrade checks were run on Linux.
+A full Windows/macOS build, in-world rendering and real pointer interactions
+could not be run here. After building, test at your 1920x1080 resolution and
+normal interface scale; also check 125%/150%, long tool lists, and relaunching.

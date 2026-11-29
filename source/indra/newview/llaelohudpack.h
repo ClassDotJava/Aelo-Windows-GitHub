@@ -13,6 +13,9 @@
 
 namespace AeloHudPack
 {
+// Archived pack support is retained for recovery, not offered as a release
+// workflow. Theme artwork now ships with the viewer, including paid themes.
+inline constexpr bool onlinePacksEnabled() { return false; }
 enum class Art { Dock, Button, Hover, Selected, Compass, Drawer, Status, Window, Wallpaper, MotionArt, SceneTrain, Chat, Count };
 enum class Motion { None, Glint, Embers, Ripple };
 struct Listing { std::string id, name; };

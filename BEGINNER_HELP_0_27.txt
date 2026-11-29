@@ -1,0 +1,38 @@
+AUREXA 0.27 - OPTIONAL BEGINNER HELP
+
+Close Aurexa. Merge this complete source kit into your existing kit folder,
+keep build-work, and run BUILD_AUREXA.cmd. To share a new installer instead,
+run BUILD_INSTALLER.cmd after updating. Copying these source files alone does
+not update an already compiled viewer. Existing custom soft-pop.wav is kept.
+
+HOW TO USE
+Open Help > Aurexa Beginner Guide, or Aurexa Studio > Beginner guide.
+Check "Enable Beginner Help hover tips" for extra explanations. It starts OFF.
+Hover over supported dock, Collection, Nearby Chat and Studio controls.
+Normal tooltips keep their existing preference when beginner help is off.
+
+The eight lessons cover the workspace, movement/camera, public/private chat,
+finding items, outfits, AO, lighting, and where to get back to the guide.
+Use Back/Next; your place is saved. Start over returns to the first lesson.
+Open tool opens the corresponding panel only after you log in. Reading a
+lesson never sends chat, teleports you, changes clothes or applies settings.
+Close the guide whenever you want; the hover-help checkbox is independent.
+
+THEME MATCHING
+The guide, tooltip surfaces and notification popup backgrounds use Aurexa's
+shared surface and text colors. Glass, Modern, dark/white matte, Kitty,
+Kuromi, Y2K and Gothic Chrome use their existing theme rendering.
+Notification buttons, warnings and timing retain their existing behavior.
+
+CUSTOMIZING
+- Extra hover text: source/indra/llui/llaurexahelptext.h
+- Lessons: source/indra/newview/llaurexaguidepolicy.h
+- Guide layout: source/indra/newview/skins/default/xui/en/floater_aurexa_help.xml
+- Tooltip max_width=340 and padding=10 in widgets/tool_tip.xml.
+- Shared colors: AurexaText, AurexaMuted, AurexaSurfaceTint.
+Use Studio to select the theme/accent and adjust Glass opacity.
+
+VALIDATION LIMIT
+C++ syntax, guide policies, bindings, XML, packaging and migration checks were
+run on Linux. A complete Windows build and live viewer tests remain required.
+This download is a SOURCE UPDATE, not a compiled installer.

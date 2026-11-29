@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_shoe_contact" title="" width="460" height="586" header_height="52" legacy_header_height="52"
+         background_visible="false" layout="topleft" single_instance="true" reuse_instance="true" can_resize="false" can_minimize="true">
+  <!-- Drawn in code: the header, the live contact diagram and the mode buttons' faces. -->
+  <check_box name="auto_shoes" left="18" top="275" width="280" height="24" layout="topleft"
+             label="Keep my soles on the floor automatically" control_name="AurexaAutoShoeHeight"
+             tool_tip="Adjust your hover height while you stand still with loaded shoes or feet" />
+  <button name="snap_ground" left="306" top="270" width="140" height="34" label="" layout="topleft"
+          image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent"
+          image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" tool_tip="Measure your shoes once and set the height" />
+  <slider name="bias" label="Sole clearance" left="18" top="336" width="424" height="26" label_width="124"
+          layout="topleft" min_val="-0.05" max_val="0.10" increment=".01" decimal_digits="2" show_text="true"
+          control_name="AurexaShoeBias" tool_tip="Extra gap under the sole, in metres" />
+  <slider name="maximum" label="Maximum lift" left="18" top="368" width="424" height="26" label_width="124"
+          layout="topleft" min_val="0.05" max_val="0.5" increment=".01" decimal_digits="2" show_text="true"
+          control_name="AurexaShoeMaxOffset" tool_tip="The most your height may rise for tall heels or platforms" />
+  <slider name="smooth" label="Smoothing" left="18" top="400" width="424" height="26" label_width="124"
+          layout="topleft" min_val="0.1" max_val="2" increment=".01" decimal_digits="2" show_text="true"
+          control_name="AurexaShoeSmoothing" tool_tip="How gently the height follows changes" />
+  <check_box name="pose_ground" left="18" top="448" width="424" height="24" layout="topleft"
+             label="Keep my pose on the ground in Pose Studio" control_name="AeloPoseKeepGrounded"
+             tool_tip="Kneeling, sitting on the floor and one-leg poses rest on the floor" />
+  <check_box name="footwear_detection" left="18" top="476" width="424" height="24" layout="topleft"
+             label="Detect footwear" tool_tip="Show footwear results on your profile, Roleplay HUD, and avatar hover tips."
+             control_name="AurexaFootwearDetection" />
+  <text name="shoe_status" left="18" top="226" width="424" height="36" layout="topleft"
+        word_wrap="true" text_color="AurexaText" />
+  <text name="footwear_details" left="18" top="508" width="424" height="68" layout="topleft"
+        word_wrap="true" text_color="AurexaMuted" visible="false" />
+</floater>

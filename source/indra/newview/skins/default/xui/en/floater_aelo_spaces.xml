@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<floater name="aelo_spaces" title="Aelo Spaces" width="1120" height="820" min_width="760" min_height="540" can_resize="true" can_minimize="false" can_close="true" header_height="0" legacy_header_height="0" background_visible="false" save_rect="false" save_visibility="false" auto_tile="false" layout="topleft">
+  <text name="heading" left="24" top="36" width="400" height="30" font="SansSerifLarge" font.style="BOLD" text_color="AurexaText">Spaces</text>
+  <text name="mode_hint" left="24" top="78" width="620" height="22" text_color="AurexaMuted">Mode unchanged · Theme inherited</text>
+  <line_editor name="find" left="650" top="38" width="310" height="30" label="Find a window…" max_length_chars="120" follows="right|top" />
+  <button name="return" left="972" top="38" width="124" height="30" label="Done" follows="right|top" />
+  <check_box name="enabled" left="24" top="4" width="230" height="24" label="Enable Spaces" control_name="RPSpacesEnabled" />
+  <check_box name="hot_corner" left="264" top="4" width="200" height="24" label="Mouse hot corner" control_name="RPSpacesHotCorner" />
+  <button name="flow" left="982" top="4" width="114" height="26" label="Flow settings" follows="right|top" />
+  <panel name="chips" left="24" top="110" width="1072" height="34" follows="left|right|top" background_visible="false" />
+  <button name="previous" left="24" top="730" width="80" height="28" label="Previous" follows="left|bottom" />
+  <button name="next" left="112" top="730" width="80" height="28" label="Next" follows="left|bottom" />
+  <button name="save" left="208" top="730" width="150" height="28" label="Save arrangement" follows="left|bottom" />
+  <button name="new" left="366" top="730" width="112" height="28" label="New space" follows="left|bottom" />
+  <button name="more" left="486" top="698" width="120" height="28" label="More options" follows="left|bottom" tool_tip="Edit, duplicate, delete, import, export and shortcuts" />
+  <button name="edit" left="486" top="730" width="112" height="28" label="Edit space" follows="left|bottom" />
+  <button name="duplicate" left="606" top="730" width="92" height="28" label="Duplicate" follows="left|bottom" />
+  <button name="delete" left="706" top="730" width="80" height="28" label="Delete" follows="left|bottom" />
+  <button name="export" left="794" top="730" width="92" height="28" label="Export" follows="left|bottom" />
+  <button name="import" left="894" top="730" width="92" height="28" label="Import" follows="left|bottom" />
+  <text name="status" left="24" top="770" width="1072" height="34" follows="left|right|bottom" word_wrap="true" text_color="AurexaMuted">Enable Spaces to arrange windows. Classic window behavior remains available when Spaces is off.</text>
+  <panel name="editor" left="320" top="230" width="480" height="352" visible="false" background_visible="true" mouse_opaque="true" layout="topleft">
+    <text name="edit_heading" left="20" top="16" width="440" height="24" font="SansSerifLarge" text_color="AurexaText">Edit space</text>
+    <line_editor name="space_name" left="20" top="56" width="440" height="30" label="Space name" max_length_chars="60" />
+    <combo_box name="space_icon" left="20" top="100" width="212" height="28"><combo_box.item label="Windows" value="windows"/><combo_box.item label="Social" value="chat"/><combo_box.item label="Shopping" value="bag"/><combo_box.item label="Creating" value="tools"/><combo_box.item label="Play" value="play"/><combo_box.item label="Favorite" value="star"/></combo_box>
+    <combo_box name="space_color" left="248" top="100" width="212" height="28"><combo_box.item label="Theme accent" value="accent"/><combo_box.item label="Blue" value="blue"/><combo_box.item label="Pink" value="pink"/><combo_box.item label="Green" value="green"/><combo_box.item label="Gold" value="gold"/></combo_box>
+    <combo_box name="space_mode" left="20" top="144" width="440" height="28"><combo_box.item label="Keep current mode" value="none"/><combo_box.item label="Enter Creator Mode" value="creator"/><combo_box.item label="Enter Roleplay Mode" value="roleplay"/></combo_box>
+    <check_box name="bind_theme" left="20" top="188" width="440" height="24" label="Use my current premium theme in this space" />
+    <text left="20" top="222" width="440" height="42" word_wrap="true" text_color="AurexaMuted">Mode and theme bindings are optional. Exports keep layout and tabs; private window targets stay on this account.</text>
+    <button name="space_left" left="20" top="278" width="90" height="28" label="Move left"/><button name="space_right" left="118" top="278" width="90" height="28" label="Move right"/>
+    <button name="edit_cancel" left="252" top="310" width="100" height="28" label="Cancel"/><button name="edit_apply" left="360" top="310" width="100" height="28" label="Save" appearance_role="primary"/>
+  </panel>
+  <panel name="member_editor" left="320" top="260" width="480" height="240" visible="false" background_visible="true" mouse_opaque="true" layout="topleft">
+    <text left="20" top="16" width="440" height="24" font="SansSerifLarge" text_color="AurexaText">Add or move window</text>
+    <combo_box name="member_space" left="20" top="58" width="440" height="28" />
+    <combo_box name="member_action" left="20" top="100" width="212" height="28"><combo_box.item label="Add to space" value="add"/><combo_box.item label="Move to space" value="move"/></combo_box>
+    <combo_box name="member_state" left="248" top="100" width="212" height="28"><combo_box.item label="Share live state" value="shared"/><combo_box.item label="Remember per space" value="per_space"/></combo_box>
+    <text left="20" top="144" width="440" height="36" word_wrap="true" text_color="AurexaMuted">Drafts stay in the same live window. Private targets are never included in exported layouts.</text>
+    <button name="member_cancel" left="244" top="196" width="100" height="28" label="Cancel"/><button name="member_apply" left="352" top="196" width="108" height="28" label="Apply" appearance_role="primary"/>
+  </panel>
+  <combo_box name="all_spaces" left="864" top="110" width="232" height="30" tool_tip="Choose from all saved spaces"/>
+  <button name="shortcuts" left="994" top="730" width="100" height="28" label="Shortcuts…" follows="left|bottom"/>
+  <panel name="shortcut_editor" left="320" top="230" width="480" height="352" visible="false" background_visible="true" mouse_opaque="true" layout="topleft">
+    <text left="20" top="16" width="440" height="24" font="SansSerifLarge" text_color="AurexaText">Spaces shortcuts</text>
+    <text left="20" top="54" width="440" height="40" word_wrap="true" text_color="AurexaMuted">Native shortcuts, gestures and text entry have priority. Choose another combination if one is already in use.</text>
+    <combo_box name="overview_key" left="20" top="108" width="212" height="28" control_name="RPSpacesOverviewKey"><combo_box.item label="Space" value="32"/><combo_box.item label="F6" value="166"/><combo_box.item label="F7" value="167"/></combo_box>
+    <combo_box name="overview_mask" left="248" top="108" width="212" height="28" control_name="RPSpacesOverviewMask"><combo_box.item label="Ctrl+Shift" value="5"/><combo_box.item label="Ctrl+Alt+Shift" value="7"/></combo_box>
+    <combo_box name="switch_keys" left="20" top="152" width="212" height="28" control_name="RPSpacesFirstKey"><combo_box.item label="Space keys: 1–9" value="49"/><combo_box.item label="Space keys: A–I" value="65"/></combo_box>
+    <combo_box name="switch_mask" left="248" top="152" width="212" height="28" control_name="RPSpacesSwitchMask"><combo_box.item label="Ctrl+Alt" value="3"/><combo_box.item label="Ctrl+Alt+Shift" value="7"/></combo_box>
+    <check_box left="20" top="202" width="440" height="26" label="Show Spaces beside the dock" control_name="RPSpacesSwitcher"/>
+    <check_box left="20" top="242" width="440" height="26" label="Restore my selected space after login" control_name="RPSpacesRestoreOnLogin"/>
+    <button name="shortcut_done" left="352" top="300" width="108" height="30" label="Done"/>
+  </panel>
+</floater>

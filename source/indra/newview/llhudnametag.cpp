@@ -400,6 +400,9 @@ void LLHUDNameTag::renderText()
         }
     }
     const bool portrait_name=mSourceObject && mSourceObject->isAvatar() && AurexaShop::nameTagPortraitEnabled();
+    const auto name_padding=name_avatar?AurexaShop::nameTagInsets(mSourceObject->getID()):std::array<S32,4>{12,8,12,8};
+    const auto name_rect=rect(layout.name_width,0,layout.name_height);
+    const auto name_content=AurexaChat::nameTagContent(F32(name_rect.mLeft),F32(name_rect.mBottom),F32(name_rect.getWidth()),F32(name_rect.getHeight()),name_padding,portrait_name);
     if (layout.speech_height > 0 && modern)
     {
         const F32 lift = AeloAppearance::tokens.reduceMotion ? 0.f : speech_lift;
@@ -428,7 +431,7 @@ void LLHUDNameTag::renderText()
         for(S32 i=begin;i<S32(mTextSegments.size());++i)text_height+=name_line_height(mTextSegments[i])+LINE_PADDING;
     }
     if(text_height>0.f)text_height-=LINE_PADDING;
-    F32 name_y=base+(layout.name_height+text_height)*.5f;
+    F32 name_y=(name_content.bottom+name_content.top+text_height)*.5f;
     F32 speech_y=base+layout.speech_bottom+layout.speech_height-12.f+speech_lift;
     auto draw_line=[&](LLHUDTextSegment& segment,bool speech,bool label=false) {
         const LLFontGL* font=segment.mFont;
@@ -439,14 +442,20 @@ void LLHUDNameTag::renderText()
         const F32 text_y=y+(row_height-font_height)*.5f;
         const bool marked=!speech && segment.mAccountName && mAccountBadge!=RPSocial::BadgeMark::None;
         const F32 line_width=segment.getWidth(font)+(marked?F32(mAccountBadgePixels+RPSocial::BADGE_GAP):0.f);
-        const F32 x=speech ? -layout.speech_width*.5f+14.f : -line_width*.5f+(portrait_name?26.f:0.f);
+        const F32 x=speech ? -layout.speech_width*.5f+14.f : name_content.text_center-line_width*.5f;
         LLColor4 ink=(AurexaGlass::lightSurface() || AurexaGlass::kitty()) ? AurexaGlass::ink(segment.mColor) : AurexaChat::floatingInk(segment.mColor);
         if(!speech && decorated_name)ink=LLColor4(1.f,.97f,1.f,ink.mV[VALPHA]);
         if(!speech && mSourceObject && mSourceObject->isAvatar())AurexaShop::nameEffect(mSourceObject->getID(),ink,!decorated_name && AurexaGlass::lightSurface());
         ink.mV[VALPHA]=label ? fade : ink.mV[VALPHA]*alpha_factor;
         if(speech)ink.mV[VALPHA]*=speech_alpha;
         const bool decorated_speech=speech && mSourceObject && mSourceObject->isAvatar();
-        AurexaTextFX::Scope speech_ink(AurexaShop::chatGlyphEffect(decorated_speech?mSourceObject->getID():LLUUID::null,!(AurexaGlass::lightSurface() || AurexaGlass::kitty())));
+        // The bubble is the theme's speech artwork multiplied by a pale tint,
+        // so the tint alone is always light. Choose the effect's light or dark
+        // variant from the bubble that is actually drawn.
+        AurexaTextFX::Scope speech_ink(modern ?
+            AurexaShop::chatGlyphEffect(decorated_speech?mSourceObject->getID():LLUUID::null,
+                AeloAppearance::materialTint(AeloAppearance::Material::Toast)) :
+            AurexaShop::chatGlyphEffect(decorated_speech?mSourceObject->getID():LLUUID::null,!AurexaGlass::lightSurface()));
         AurexaTextFX::GlyphScope speech_glyphs(decorated_speech);
         LLFontGL::ShadowType textShadow=(!decorated_name && (AurexaGlass::lightSurface() || AurexaGlass::kitty()))?LLFontGL::NO_SHADOW:LLFontGL::DROP_SHADOW_SOFT;
         if(!speech && mSourceObject && mSourceObject->isAvatar()){
@@ -832,10 +841,13 @@ void LLHUDNameTag::updateSize()
     if (name_height>0) name_height-=LINE_PADDING;
     if (speech_height>0) speech_height-=LINE_PADDING;
     static LLCachedControl<F32> gap(gSavedSettings,"AurexaSpeechGap",18.f);
-    if(name_height>0 && mSourceObject && mSourceObject->isAvatar() && AurexaShop::nameTagPortraitEnabled()) {
-        name_width+=52.f;name_height=llmax(name_height,36.f);
+    const bool name_avatar=name_height>0 && mSourceObject && mSourceObject->isAvatar();
+    const auto name_padding=name_avatar?AurexaShop::nameTagInsets(mSourceObject->getID()):std::array<S32,4>{12,8,12,8};
+    if(name_avatar && AurexaShop::nameTagPortraitEnabled()) {
+        name_width+=F32(AurexaChat::namePortraitAdvance);
+        name_height=llmax(name_height,F32(AurexaChat::namePortraitPixels+2*AurexaChat::namePortraitBorder));
     }
-    mOverheadLayout=AurexaChat::overheadLayout(name_width,name_height,speech_width,speech_height,F32(gap));
+    mOverheadLayout=AurexaChat::overheadLayout(name_width,name_height,speech_width,speech_height,F32(gap),name_padding);
     // Collision avoidance, viewport clamping and drawing use the same full bounds.
     mWidth=mOverheadLayout.width;
     mHeight=mOverheadLayout.height;

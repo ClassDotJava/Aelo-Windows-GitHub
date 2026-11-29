@@ -29,12 +29,21 @@
 #include "llvoavatarself.h"
 #include "llviewerjointattachment.h"
 #include "llviewerinventory.h"
+#include "llappearancemgr.h"
 #include "llviewerobjectlist.h"
 #include "llviewerobject.h"
 #include "llinventorymodel.h"
 #include "llanimationstates.h"
 #include "llframetimer.h"
 #include "message.h"
+#include "lldir.h"
+#include "llfile.h"
+#include "llpermissions.h"
+#include "llsaleinfo.h"
+#include "llviewerassetupload.h"
+#include "lltimer.h"
+#include "llvoinventorylistener.h"
+#include <sstream>
 #include <map>
 #include <set>
 #include <cmath>
@@ -188,8 +197,12 @@ void AurexaRPFood::message(const LLUUID& object,const LLUUID&,const std::string&
  if(AurexaRPFoodPolicy::signal(text.substr(0,1024),signals))messages[id]=LLFrameTimer::getElapsedSeconds()+std::clamp(AurexaRP::config()["food_signal_seconds"].asReal(),1.,30.);
 
 }
+void sharedInstallTick();
+void sharedInstallCancel();
+
 void AurexaRPFood::update(){
- if(account!=gAgent.getID()){account=gAgent.getID();reset();cooldown.clear();}
+ if(account!=gAgent.getID()){account=gAgent.getID();reset();cooldown.clear();sharedInstallCancel();}
+ sharedInstallTick();
  choices.clear();attachments=LLSD::emptyArray();if(!AurexaRP::active()||!isAgentAvatarValid())return;
  for(const auto& point:gAgentAvatarp->mAttachmentPoints)for(const auto& attached:point.second->mAttachedObjects){auto* o=attached.get();if(!o||o->isDead()||o->isHUDAttachment())continue;const auto item=o->getAttachmentItemID();auto* inventory=gInventory.getItem(item);const auto label=inventory?inventory->getName():temporaryNames.count(o->getID())?temporaryNames[o->getID()]:AurexaRPObjects::name(o);
   if(attachments.size()<64&&!label.empty()){
@@ -256,13 +269,14 @@ LLSD AurexaRPFood::clean(const LLSD& value)
     }
     out["cooldown"]=std::clamp(value["cooldown"].asReal(),15.,3600.);
     out["daily_cap"]=value["daily_cap"].isDefined()?std::clamp(value["daily_cap"].asInteger(),1,30):6;
+    // Servings: how many times it can be had before it is used up.
+    out["servings"] = value.has("servings") ? std::clamp(value["servings"].asInteger(), 1, 30) : 1;
+    out["servings_left"] = value.has("servings_left")
+        ? std::clamp(value["servings_left"].asInteger(), 0, out["servings"].asInteger())
+        : out["servings"].asInteger();
     if (const auto object = value["world_object"].asUUID(); object.notNull())
     {
         out["world_object"] = object.asString();
-        out["servings"] = value.has("servings") ? std::clamp(value["servings"].asInteger(), 1, 30) : 1;
-        out["servings_left"] = value.has("servings_left")
-            ? std::clamp(value["servings_left"].asInteger(), 0, out["servings"].asInteger())
-            : out["servings"].asInteger();
         out["eat_seconds"] = value.has("eat_seconds") ? std::clamp(value["eat_seconds"].asInteger(), 1, 30) : 3;
         const auto point = value["attach_to"].asString();
         out["attach_to"] = point == "none" || point == "mouth" ? point : "hand";
@@ -300,8 +314,91 @@ bool AurexaRPFood::eatLabel(const LLSD& rule)
         return false;
     }
     if(!applyRule(recipe,canonical(recipe))) return false;
+    S32 left=0;
+    auto& library=AurexaRP::data()["food"];
+    for(S32 i=0;i<library.size();++i)
+    {
+        if(library[i]["world_object"].asUUID().notNull()||LLUUID(library[i]["item"].asString())!=item) continue;
+        left=llmax(0,servingsLeft(library[i])-1);
+        library[i]["servings_left"]=left;
+        if(left==0) library.erase(i);
+        break;
+    }
     AurexaRP::save();
-    AurexaRP::notice("Consumed "+recipe["name"].asString()+".");
+    const auto name=recipe["name"].asString();
+    if(left>0)
+    {
+        AurexaRP::notice("You had "+name+" \xC2\xB7 "+std::to_string(left)+(left==1?" serving left.":" servings left."));
+        return true;
+    }
+    // Used up: take it off if you are holding or wearing it, then to the Trash.
+    if(isAgentAvatarValid()&&gAgentAvatarp->isWearingAttachment(item))
+        LLAppearanceMgr::instance().removeItemFromAvatar(item);
+    gInventory.removeItem(item);
+    AurexaRP::notice("You finished "+name+". It went to your Trash.");
+    return true;
+}
+
+S32 AurexaRPFood::servingsLeft(const LLSD& rule)
+{
+    const S32 servings=rule.has("servings")?std::clamp(rule["servings"].asInteger(),1,30):1;
+    return rule.has("servings_left")?std::clamp(rule["servings_left"].asInteger(),0,servings):servings;
+}
+
+bool AurexaRPFood::canEat(const LLSD& rule,std::string* why)
+{
+    const auto say=[why](const char* text){if(why)*why=text;return false;};
+    if(!AurexaRP::active()) return say("Roleplay is off");
+    if(servingsLeft(rule)<=0) return say("Used up");
+    if(rule["world_object"].asUUID().isNull())
+    {
+        const LLUUID item(rule["item"].asString());
+        if(item.isNull()||!gInventory.getItem(item)||!gInventory.isObjectDescendentOf(item,gInventory.getRootFolderID())||
+           gInventory.isObjectDescendentOf(item,gInventory.findCategoryUUIDForType(LLFolderType::FT_TRASH)))
+            return say("Not in your inventory");
+    }
+    const auto key=canonical(rule);
+    const auto now=LLDate::now().secondsSinceEpoch();
+    const auto previous=AurexaRP::savedData()["food_cooldowns"][key].asReal();
+    if(previous>0.&&now-previous<std::clamp(rule["cooldown"].asReal(),15.,3600.)) return say("Resting");
+    const auto& daily=AurexaRP::savedData()["food_daily"];
+    if(daily["day"].asInteger()==int(now/86400))
+    {
+        const int cap=rule["daily_cap"].isDefined()?std::clamp(rule["daily_cap"].asInteger(),1,30):6;
+        if(daily["items"][key].asInteger()>=cap||daily["total"].asInteger()>=30) return say("Done for today");
+    }
+    return true;
+}
+
+LLSD AurexaRPFood::ruleForItem(const LLUUID& id)
+{
+    const auto* item=gInventory.getLinkedItem(id);
+    if(!item) return LLSD();
+    for(const auto& rule:llsd::inArray(AurexaRP::savedData()["food"]))
+    {
+        if(rule["world_object"].asUUID().notNull()) continue;
+        if(LLUUID(rule["item"].asString())==item->getUUID()) return rule;
+    }
+    return LLSD();
+}
+
+bool AurexaRPFood::eatItem(const LLUUID& id)
+{
+    const auto rule=ruleForItem(id);
+    if(!rule.isMap()) return false;
+    std::string why;
+    if(!canEat(rule,&why))
+    {
+        AurexaRP::notice(why=="Resting"?rule["name"].asString()+" needs a short rest before you have it again.":
+            why=="Done for today"?"You have had enough "+rule["name"].asString()+" today.":why+".");
+        return false;
+    }
+    if(!eatLabel(rule))
+    {
+        const auto reason=AurexaRP::status();
+        AurexaRP::notice(reason.empty()?std::string("You can't eat that right now."):reason);
+        return false;
+    }
     return true;
 }
 
@@ -646,8 +743,9 @@ void acceptMeal()
     if (!AurexaRP::active() || meal.phase != MealPhase::Prompt) return;
     const auto disposal = meal.recipe["disposal"].asString();
     const auto& options = AurexaRP::savedData()["options"];
-    meal.trash = disposal == "trash" || (disposal == "default"
-        && (!options.has("food_trash_default") || options["food_trash_default"].asBoolean()));
+    // Your own finished food goes back to your inventory unless it was
+    // labelled to go to the Trash.
+    meal.trash = disposal == "trash";
     auto* object = worldObject(meal.object);
     const bool canTrash = personallyOwned(object) && object->getRootEdit() == object
         && meal.recipe["attach_to"].asString() != "none" && meal.recipe["servings_left"].asInteger() <= 1;
@@ -708,6 +806,143 @@ LLSD AurexaRPFood::worldRecipe(const LLUUID& id)
     return clean(recipe);
 }
 
+namespace
+{
+// Serve to others: the shared food script goes into your food by itself.
+// The viewer checks the food's contents, creates "Aelo shared food" if it
+// is missing, uploads the script and starts it, then publishes the label.
+constexpr const char* sharedScriptName = "Aelo shared food";
+class SharedFoodInstaller final : public LLVOInventoryListener
+{
+public:
+    enum class Phase { Idle, Looking, Uploading, Starting };
+    void begin(LLViewerObject* object, const LLSD& recipe)
+    {
+        cancel();
+        mObject = object->getID();
+        mRecipe = recipe;
+        mPhase = Phase::Looking;
+        mCreated = false;
+        mUntil = LLFrameTimer::getElapsedSeconds() + 25.;
+        mNextAsk = 0.;
+        registerVOInventoryListener(object, nullptr);
+        requestVOInventory();
+        AurexaRP::setStatus("Getting your food ready to share\xE2\x80\xA6");
+    }
+    void cancel()
+    {
+        if (mPhase != Phase::Idle) removeVOInventoryListener();
+        mPhase = Phase::Idle;
+    }
+    bool busy() const { return mPhase != Phase::Idle; }
+    void inventoryChanged(LLViewerObject* object, LLInventoryObject::object_list_t* inventory, S32, void*) override
+    {
+        if (mPhase != Phase::Looking || !object || object->getID() != mObject || !inventory) return;
+        for (const auto& entry : *inventory)
+            if (entry && entry->getType() == LLAssetType::AT_LSL_TEXT && entry->getName() == sharedScriptName)
+            {
+                upload(object, entry->getUUID());
+                return;
+            }
+        if (!mCreated)
+        {
+            // Same as Contents → New Script, with our own name.
+            LLPermissions perm;
+            perm.init(gAgent.getID(), gAgent.getID(), LLUUID::null, LLUUID::null);
+            perm.initMasks(PERM_ALL, PERM_ALL, PERM_NONE, PERM_NONE, PERM_MOVE | PERM_TRANSFER);
+            LLPointer<LLViewerInventoryItem> script = new LLViewerInventoryItem(LLUUID::null, LLUUID::null, perm, LLUUID::null,
+                LLAssetType::AT_LSL_TEXT, LLInventoryType::IT_LSL, sharedScriptName, "Aelo roleplay shared food",
+                LLSaleInfo::DEFAULT, LLInventoryItemFlags::II_FLAGS_NONE, time_corrected());
+            object->saveScript(script, true, true, LLUUID::null);
+            mCreated = true;
+            mNextAsk = LLFrameTimer::getElapsedSeconds() + 1.;
+        }
+    }
+    void tick()
+    {
+        if (mPhase == Phase::Idle) return;
+        const auto now = LLFrameTimer::getElapsedSeconds();
+        auto* object = gObjectList.findObject(mObject);
+        if (!object || object->isDead())
+        {
+            cancel();
+            AurexaRP::setStatus("The food is out of view. Stand near it and choose Serve to others again.");
+            return;
+        }
+        if (now > mUntil)
+        {
+            cancel();
+            AurexaRP::setStatus(object->getRegion() && object->getRegion()->getCapability("UpdateScriptTask").empty() ?
+                "This region doesn't allow adding scripts. Copy the script and add it by hand instead." :
+                "The food script didn't start. Scripts may be off on this land; try your home or a sandbox.");
+            return;
+        }
+        if (mPhase == Phase::Looking && now >= mNextAsk)
+        {
+            mNextAsk = now + 1.;
+            requestVOInventory();
+        }
+        if (mPhase == Phase::Starting && object->flagHandleTouch())
+        {
+            // Running: hand over to the usual publish.
+            const auto recipe = mRecipe;
+            cancel();
+            AurexaRPFood::publishShared(recipe);
+        }
+    }
+private:
+    void upload(LLViewerObject* object, const LLUUID& item)
+    {
+        llifstream file(gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "aurexa_shared_food.lsl"));
+        std::ostringstream source;
+        source << file.rdbuf();
+        const auto url = object->getRegion() ? object->getRegion()->getCapability("UpdateScriptTask") : std::string();
+        if (source.str().empty() || url.empty())
+        {
+            cancel();
+            AurexaRP::setStatus(source.str().empty() ? "The shared food script is missing from this installation." :
+                "This region doesn't allow adding scripts. Copy the script and add it by hand instead.");
+            return;
+        }
+        mPhase = Phase::Uploading;
+        mUntil = LLFrameTimer::getElapsedSeconds() + 30.;
+        const auto objectID = object->getID();
+        auto info = std::make_shared<LLScriptAssetUpload>(objectID, item, std::string("mono"), true, LLUUID::null, source.str(),
+            [this, objectID](LLUUID, LLUUID, LLUUID, LLSD response)
+            {
+                if (mObject != objectID || mPhase != Phase::Uploading) return;
+                if (response.has("compiled") && !response["compiled"].asBoolean())
+                {
+                    cancel();
+                    AurexaRP::setStatus("The food script couldn't be compiled here. Copy the script and add it by hand instead.");
+                    return;
+                }
+                mPhase = Phase::Starting;
+                mUntil = LLFrameTimer::getElapsedSeconds() + 15.;
+                AurexaRP::setStatus("Food script added. Starting it\xE2\x80\xA6");
+            },
+            [this, objectID](LLUUID, LLUUID, LLSD, std::string reason)
+            {
+                if (mObject != objectID) return true;
+                cancel();
+                AurexaRP::setStatus("The food script couldn't be added: " + reason);
+                return true;
+            });
+        LLViewerAssetUpload::EnqueueInventoryUpload(url, info);
+        AurexaRP::setStatus("Adding the food script\xE2\x80\xA6");
+    }
+    LLUUID mObject;
+    LLSD mRecipe;
+    Phase mPhase = Phase::Idle;
+    bool mCreated = false;
+    F64 mUntil = 0., mNextAsk = 0.;
+};
+// Lives for the whole session.
+SharedFoodInstaller& installer() { static auto* value = new SharedFoodInstaller; return *value; }
+}
+void sharedInstallTick() { installer().tick(); }
+void sharedInstallCancel() { installer().cancel(); }
+
 bool AurexaRPFood::publishShared(const LLSD& value)
 {
     auto recipe=clean(value);
@@ -727,8 +962,15 @@ bool AurexaRPFood::publishShared(const LLSD& value)
     }
     if(!object->flagHandleTouch())
     {
-        AurexaRP::setStatus("Install the shared food script in the root prim before publishing.");
-        return false;
+        // No script yet: add it, then publish once it runs.
+        if(!object->permModify())
+        {
+            AurexaRP::setStatus("You can't add scripts to this food (it isn't modifiable). Use food you made or can edit.");
+            return false;
+        }
+        if(installer().busy()) { AurexaRP::setStatus("Still getting your food ready to share…"); return false; }
+        installer().begin(object,recipe);
+        return true;
     }
     if(AurexaRP::savedData()["food"].size()>=2000&&!boundRecipe(id).isMap())
     {
@@ -822,31 +1064,10 @@ bool AurexaRPFood::sharedFoodMessage(const LLUUID& id,const LLUUID& owner,const 
     return true;
 }
 
-bool AurexaRPFood::worldClick(S32 x, S32 y, MASK mask)
+namespace
 {
-    const auto& options = AurexaRP::savedData()["options"];
-    if (!AurexaRP::active() || AurexaRP::paused() || AeloFlycam::active() || LLToolMgr::instance().inEdit()
-        || gAgentCamera.cameraMouselook() || (mask & (MASK_ALT | MASK_SHIFT))
-        || (options.has("food_eat_click") && !options["food_eat_click"].asBoolean())) return false;
-    const auto picked = AurexaRPObjectPicker::raycastWorld(x,y,mask).getObject();
-    if (!picked || picked->isAvatar() || picked->isAttachment()) return false;
-    auto* root = picked->getRootEdit();
-    if(isSharedFood(root))
-    {
-        const auto now=LLFrameTimer::getElapsedSeconds();
-        while(!sharedTouches.empty()&&(sharedTouches.front().until<=now||sharedTouches.size()>=8))
-            sharedTouches.pop_front();
-        sharedTouches.push_back({root->getID(),regionID(),now+5.});
-        return false; // Let Second Life deliver the normal touch to the script.
-    }
-    if(visibleLabels.empty()) return false;
-    auto recipe = boundRecipe(picked->getID());
-    if (!recipe.isMap() && root && root != picked.get()) recipe = boundRecipe(root->getID());
-    if (!recipe.isMap()) return false;
-    recipe = clean(recipe);
-    const bool scripted = picked->flagHandleTouch() || picked->getClickAction()
-        || (root && (root->flagHandleTouch() || root->getClickAction()));
-    if (!AurexaRPFoodPolicy::clickToEat(recipe["world_click"].asString(),scripted,mask & MASK_CONTROL)) return false;
+bool promptWorldMeal(const LLSD& recipe)
+{
     auto* object = worldObject(recipe["world_object"].asUUID());
     if (!object) return false;
     if (busyEating()) return true;
@@ -860,7 +1081,7 @@ bool AurexaRPFood::worldClick(S32 x, S32 y, MASK mask)
         AurexaRP::setStatus(llformat("Move within %.1f m to eat this food.", clickRange()));
         return true;
     }
-    if (!servingAllowed(recipe, canonical(recipe))) return true;
+    if (!servingAllowed(recipe, AurexaRPFood::canonical(recipe))) return true;
     meal.phase = MealPhase::Prompt;
     meal.object = object->getID();
     meal.region = regionID();
@@ -893,6 +1114,46 @@ bool AurexaRPFood::worldClick(S32 x, S32 y, MASK mask)
             return false;
         });
     return true;
+}
+}
+
+bool AurexaRPFood::worldClick(S32 x, S32 y, MASK mask)
+{
+    const auto& options = AurexaRP::savedData()["options"];
+    if (!AurexaRP::active() || AurexaRP::paused() || AeloFlycam::active() || LLToolMgr::instance().inEdit()
+        || gAgentCamera.cameraMouselook() || (mask & (MASK_ALT | MASK_SHIFT))
+        || (options.has("food_eat_click") && !options["food_eat_click"].asBoolean())) return false;
+    const auto picked = AurexaRPObjectPicker::raycastWorld(x,y,mask).getObject();
+    if (!picked || picked->isAvatar() || picked->isAttachment()) return false;
+    auto* root = picked->getRootEdit();
+    if(isSharedFood(root))
+    {
+        const auto now=LLFrameTimer::getElapsedSeconds();
+        while(!sharedTouches.empty()&&(sharedTouches.front().until<=now||sharedTouches.size()>=8)) sharedTouches.pop_front();
+        sharedTouches.push_back({root->getID(),regionID(),now+5.});
+        return false;
+    }
+    if(visibleLabels.empty()) return false;
+    auto recipe = boundRecipe(picked->getID());
+    if (!recipe.isMap() && root && root != picked.get()) recipe = boundRecipe(root->getID());
+    if (!recipe.isMap()) return false;
+    recipe = clean(recipe);
+    const bool scripted = picked->flagHandleTouch() || picked->getClickAction() || (root && (root->flagHandleTouch() || root->getClickAction()));
+    return AurexaRPFoodPolicy::clickToEat(recipe["world_click"].asString(),scripted,mask & MASK_CONTROL) && promptWorldMeal(recipe);
+}
+
+bool AurexaRPFood::eatWorldLabel(const LLUUID& id)
+{
+    if (!AurexaRP::active() || AurexaRP::paused() || AeloFlycam::active() || LLToolMgr::instance().inEdit()
+        || gAgentCamera.cameraMouselook()) return false;
+    auto* object = worldObject(id);
+    if (!object || isSharedFood(object->getRootEdit()))
+    {
+        AurexaRP::setStatus("Touch a shared food in-world to take a serving.");
+        return false;
+    }
+    const auto recipe = clean(boundRecipe(id));
+    return recipe.isMap() && promptWorldMeal(recipe);
 }
 
 bool AurexaRPFood::cancelWorldEat()
@@ -1020,12 +1281,25 @@ void AurexaRPFood::tickWorldEat()
     for (auto& row : llsd::inArray(AurexaRP::data()["food"]))
         if (row["world_object"].asUUID() == meal.object)
             row["servings_left"] = meal.recipe["servings_left"].asInteger() - 1;
+    const bool finished = meal.recipe["servings_left"].asInteger() - 1 <= 0;
     if (meal.item.notNull())
     {
         saveMealHistory("Returning to inventory.");
         detachMeal();
+        return;
     }
-    else recordMeal("Object left in world.");
+    // Still in the world: when the last serving is gone it leaves the world,
+    // back to your inventory if it is yours.
+    const LLUUID objectID = meal.object;
+    LLSD recipe = meal.recipe;
+    const std::string name = recipe["name"].asString();
+    recordMeal(finished ? "Finished." : "Object left in world.");
+    if (!finished) return;
+    recipe["disposal"] = recipe["disposal"].asString() == "trash" ? "trash" : "keep";
+    auto* world = worldObject(objectID);
+    if (world && personallyOwned(world) && pickUpEmptySharedFood(*world, recipe, LLFrameTimer::getElapsedSeconds()))
+        AurexaRP::notice(name + " is finished. It went back to your inventory.");
+    else AurexaRP::notice(name + " is all gone.");
 }
 
 double AurexaRPFood::worldProgress()

@@ -2,7 +2,11 @@
 #pragma once
 #include "llfloater.h"
 #include "v3math.h"
+#include "v3dmath.h"
 namespace AeloFlycam {
+struct CameraFrame {LLVector3d position;F32 yaw=0.f,pitch=0.f,roll=0.f,fov=1.f,focusDistance=4.f;};
+CameraFrame sampleFrame();
+bool applyFrame(const CameraFrame& frame);
 bool active();
 bool start(bool navigate=true, bool preserveAvatar=false);
 bool navigating();void setNavigation(bool enabled);

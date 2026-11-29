@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_chat_switcher" title="" width="560" height="460" header_height="0" legacy_header_height="0"
+         background_visible="false" can_resize="false" can_minimize="false" can_close="false" can_drag_on_left="false"
+         single_instance="true" reuse_instance="true" save_rect="false" layout="topleft">
+  <!-- Drawn in code: the card, search mark, results and the key hints. -->
+  <line_editor name="jump_query" left="46" top="12" width="444" height="36" layout="topleft" max_length_chars="64"
+               commit_on_focus_lost="false" text_pad_left="4" tool_tip="Type part of a name" />
+</floater>

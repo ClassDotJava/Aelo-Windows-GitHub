@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="rp_creator_stores" title="Creator Stores" width="1100" height="780" min_width="640" min_height="540" can_resize="true" save_rect="true" layout="topleft">
+ <button name="directory" left="20" top="42" width="130" height="30" label="Creator Stores" layout="topleft"/>
+ <button name="my_store" left="160" top="42" width="120" height="30" label="My store" layout="topleft"/>
+ <button name="connect" left="290" top="42" width="140" height="30" label="Connect account" layout="topleft"/>
+ <button name="legacy" left="440" top="42" width="160" height="30" label="Legacy shop" layout="topleft"/>
+ <line_editor name="search" left="20" top="86" width="260" height="30" label="Search creator stores" max_length_bytes="100" layout="topleft"/>
+ <combo_box name="sort" left="292" top="86" width="160" height="30" layout="topleft">
+  <combo_box.item label="New" value="new"/><combo_box.item label="Trending" value="trending"/><combo_box.item label="Following" value="following"/><combo_box.item label="Favorites" value="favorites"/><combo_box.item label="Alphabetical" value="alphabetical"/>
+ </combo_box>
+ <line_editor name="category" left="464" top="86" width="150" height="30" label="Category" max_length_bytes="32" layout="topleft"/>
+ <combo_box name="presentation" left="626" top="86" width="140" height="30" layout="topleft" control_name="AeloStorePresentation">
+  <combo_box.item label="Custom stores" value="custom"/><combo_box.item label="Subtle" value="subtle"/><combo_box.item label="Plain" value="plain"/>
+ </combo_box>
+ <scroll_container name="body" left="0" top="132" width="1100" height="578" follows="all" opaque="false" layout="topleft"><panel name="document" left="0" top="0" width="1076" height="600" background_visible="false" layout="topleft"/></scroll_container>
+ <text name="status" left="20" top="720" width="690" height="40" follows="left|right|bottom" word_wrap="true" text_color="AurexaMuted" layout="topleft"/>
+ <button name="previous" left="780" top="724" width="134" height="30" follows="right|bottom" label="Previous" layout="topleft"/>
+ <button name="next" left="926" top="724" width="134" height="30" follows="right|bottom" label="Next" layout="topleft"/>
+</floater>

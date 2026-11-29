@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_outfits" title="" width="1220" height="800" min_width="980" min_height="660"
+         header_height="64" legacy_header_height="64" background_visible="false"
+         can_resize="true" can_minimize="true" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft">
+  <!-- Drawn in code: you, your outfit, the tabs, outfit cards, what you are wearing and your body parts. -->
+  <line_editor name="search" left="250" top="14" width="460" height="36" layout="topleft" max_length_chars="80"
+               text_pad_left="10" tool_tip="Search your outfits and what you are wearing" />
+</floater>

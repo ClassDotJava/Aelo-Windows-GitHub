@@ -11,6 +11,7 @@ public:
  void onOpen(const LLSD&) override;
  void onClose(bool) override;
  void draw() override;
+ bool handleKeyHere(KEY key, MASK mask) override;
 private:
  void targets();void bones();void saved();void controls();void file(bool importing);void end();
  LLHandle<LLView> mOverlay;

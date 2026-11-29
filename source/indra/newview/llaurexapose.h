@@ -23,6 +23,12 @@ struct Session {
  F64 streamTime = 0.;
  std::map<std::string,LLQuaternion> streamRotations;
  bool move = false, handles = true, fine = false;
+ // Symmetric editing: the selected joint's change is mirrored to its other side.
+ bool symmetric = false;
+ // Keep the posed body on the ground (the lowest point rests on the floor).
+ bool grounded = false;
+ // Height of the feet above the floor when posing started, for grounding.
+ F32 footClearance = .06f;
 };
 Session& session();
 LLVOAvatar* avatar();
@@ -43,5 +49,16 @@ void mirror();
 LLSD snapshot();
 bool load(const LLSD& pose);
 bool stream(const LLSD& frame);
+// Whole-pose tools.
+void mirrorPose();                                  // swap and mirror every left/right joint
+bool handPreset(const std::string& preset, int side); // relaxed, fist, point, peace, open, grip; side -1 both, 0 left, 1 right
+bool lookAtCamera();                                // turn the head toward the camera
+bool groundPose();                                  // rest the lowest point of the pose on the floor
+// Shared poses (photo sessions): the compact form of my pose to send, and
+// other people's poses shown on their avatars here. Empty when not posing.
+LLSD shareable();
+void setShared(const LLUUID& avatar, const LLSD& pose); // undefined clears
+void clearShared();
+bool hasShared(const LLUUID& avatar);
 }
 #endif

@@ -8,10 +8,55 @@
 #include "llagentcamera.h"
 #include "llsdutil_math.h"
 #include "llframetimer.h"
+#include "llviewercamera.h"
+#include "llworld.h"
+#include <array>
 #include <cmath>
+#include <limits>
 #include <vector>
 namespace AurexaPose {
 static std::vector<LLSD> past, future;
+// Other people's poses from a photo session, shown on their avatars here. Like
+// the local pose, they are put on after animation and taken off before the next.
+struct Shared {
+ std::map<std::string,std::pair<LLQuaternion,LLVector3>> bones;
+ std::map<std::string,std::pair<LLVector3,LLQuaternion>> live;
+ bool applied = false;
+};
+static std::map<LLUUID,Shared> shared;
+static LLQuaternion mirrored(LLQuaternion q) { q.mQ[VX]=-q.mQ[VX]; q.mQ[VZ]=-q.mQ[VZ]; return q; }
+static std::string otherSide(const std::string& name) {
+ std::string other=name;
+ if(auto pos=other.find("Left");pos!=std::string::npos)other.replace(pos,4,"Right");
+ else if(auto pos2=other.find("Right");pos2!=std::string::npos)other.replace(pos2,5,"Left");
+ return other;
+}
+static void restoreShared(LLVOAvatar& av) {
+ auto it=shared.find(av.getID());if(it==shared.end())return;
+ if(it->second.applied){
+  for(const auto& [name,live]:it->second.live)if(auto* joint=av.getJoint(name)){joint->setPosition(live.first);joint->setRotation(live.second);}
+  it->second.applied=false;
+ }
+ if(it->second.bones.empty())shared.erase(it);
+}
+static bool applyShared(LLVOAvatar& av) {
+ auto it=shared.find(av.getID());if(it==shared.end()||it->second.bones.empty())return false;
+ for(const auto& [name,bone]:it->second.bones)if(auto* joint=av.getJoint(name)){
+  auto& live=it->second.live[name];live={joint->getPosition(),joint->getRotation()};
+  joint->setRotation(bone.first);
+  if(!bone.second.isExactlyZero())joint->setPosition(live.first+bone.second);
+ }
+ it->second.applied=true;return true;
+}
+// Height of the floor under a point, ignoring the avatar itself.
+static bool floorBelow(LLVOAvatar& av, const LLVector3& point, F32 above, F32& floor) {
+ const LLVector3d at=gAgent.getPosGlobalFromAgent(point);
+ const LLVector3d start=at+LLVector3d(0.,0.,above),end=at-LLVector3d(0.,0.,2.5);
+ LLVector3d ground;LLVector3 normal;
+ const F32 hit=LLWorld::instance().resolveStepHeightGlobal(&av,start,end,ground,normal,nullptr);
+ if(!std::isfinite(hit)||hit<=0.f||hit>=1.f||!ground.isFinite())return false;
+ floor=gAgent.getPosAgentFromGlobal(ground).mV[VZ];return true;
+}
 Session& session() { static Session s; return s; }
 LLVOAvatar* avatar() {
  auto* object=gObjectList.findObject(session().target);
@@ -47,12 +92,18 @@ bool start(const LLUUID& id) {
  }
  if(session().bones.empty()){stop();session().message="Skeleton has no editable joints.";return false;}
  session().selected=session().bones.count("mPelvis")?"mPelvis":session().bones.begin()->first;
+ session().footClearance=.06f;
+ if(auto* left=av->getJoint("mFootLeft"),*right=av->getJoint("mFootRight");left&&right){
+  const LLVector3 foot=left->getWorldPosition().mV[VZ]<right->getWorldPosition().mV[VZ]?left->getWorldPosition():right->getWorldPosition();
+  F32 floor=0.f;if(!av->isSitting()&&floorBelow(*av,foot,.4f,floor))session().footClearance=llclamp(foot.mV[VZ]-floor,0.f,.15f);
+ }
  gAgent.stopAutoPilot(true);
  gAgentCamera.clearGeneralKeys();
  gAgent.setControlFlags(AGENT_CONTROL_STOP);
  session().message="Movement locked. Pick a joint, then drag a ring. End posing unlocks movement.";return true;
 }
 void beforeUpdate(LLVOAvatar& av) {
+ restoreShared(av);
  if(!isTarget(av))return;
  if(av.getSkeletonSerialNum()!=session().serial) {
   session().target.setNull();session().bones.clear();past.clear();future.clear();session().message="Skeleton changed. Pose stopped; start a new session.";return;
@@ -60,11 +111,19 @@ void beforeUpdate(LLVOAvatar& av) {
  restore(av);
 }
 bool afterUpdate(LLVOAvatar& av) {
- if(!isTarget(av))return false;
+ if(!isTarget(av))return applyShared(av);
  if(av.getSkeletonSerialNum()!=session().serial){session().target.setNull();session().bones.clear();past.clear();future.clear();session().message="Skeleton changed during animation. Pose stopped.";return false;}
  if(session().streaming){
   const F64 now=LLFrameTimer::getTotalSeconds();const F32 blend=1.f-expf(-F32(llclamp(now-session().streamTime,0.,.2))/.06f);session().streamTime=now;
   for(const auto& target:session().streamRotations){auto found=session().bones.find(target.first);if(found!=session().bones.end())found->second.rotation=slerp(blend,found->second.rotation,target.second);}
+ }
+ if(session().symmetric){
+  const auto& name=session().selected;const auto other=otherSide(name);
+  auto from=session().bones.find(name),to=session().bones.find(other);
+  if(other!=name&&from!=session().bones.end()&&to!=session().bones.end()){
+   to->second.rotation=mirrored(from->second.rotation);
+   to->second.offset=from->second.offset;to->second.offset.mV[VY]=-to->second.offset.mV[VY];
+  }
  }
  for(auto& e:session().bones) if(auto* j=av.getJoint(e.first)) {
   Bone& b=e.second;b.livePosition=j->getPosition();b.liveRotation=j->getRotation();b.applied=true;
@@ -133,6 +192,108 @@ void edit(const LLVector3& values) {
  if(session().move)it->second.offset=v;else it->second.rotation.setEulerAngles(v.mV[0]*DEG_TO_RAD,v.mV[1]*DEG_TO_RAD,v.mV[2]*DEG_TO_RAD);
 }
 void reset(bool all) {checkpoint();for(auto& e:session().bones)if(all || e.first==session().selected){e.second.rotation=e.second.originalRotation;e.second.offset.clear();}}
+void mirrorPose() {
+ if(session().bones.empty())return;
+ checkpoint();const auto before=session().bones;
+ for(auto& [name,bone]:session().bones){
+  const auto source=before.find(otherSide(name));if(source==before.end())continue;
+  bone.rotation=mirrored(source->second.rotation);
+  bone.offset=source->second.offset;bone.offset.mV[VY]=-bone.offset.mV[VY];
+ }
+ session().message="Whole pose mirrored, left to right.";
+}
+bool handPreset(const std::string& preset, int side) {
+ // How far each finger curls, thumb to little finger.
+ static const std::map<std::string,std::array<F32,5>> curls{
+  {"open",{0.f,0.f,0.f,0.f,0.f}},{"relaxed",{.25f,.2f,.25f,.3f,.35f}},{"grip",{.45f,.55f,.6f,.65f,.7f}},
+  {"fist",{.75f,1.f,1.f,1.f,1.f}},{"point",{.7f,0.f,1.f,1.f,1.f}},{"peace",{.7f,0.f,0.f,1.f,1.f}}};
+ const auto found=curls.find(preset);if(found==curls.end()||session().bones.empty())return false;
+ static const std::array<const char*,5> digits{"Thumb","Index","Middle","Ring","Pinky"};
+ checkpoint();bool any=false;
+ for(int hand=0;hand<2;++hand){
+  if(side>=0&&side!=hand)continue;
+  const char* suffix=hand==0?"Left":"Right";const F32 mirror=hand==0?1.f:-1.f;
+  for(size_t digit=0;digit<digits.size();++digit)for(int segment=1;segment<=3;++segment){
+   auto bone=session().bones.find(std::string("mHand")+digits[digit]+std::to_string(segment)+suffix);
+   if(bone==session().bones.end())continue;
+   const F32 curl=found->second[digit];
+   const F32 angle=curl*(segment==1?38.f:58.f)*DEG_TO_RAD;
+   LLQuaternion rotation(-mirror*angle,LLVector3::x_axis);
+   if(segment==1)rotation=LLQuaternion(mirror*(2.f-F32(digit))*7.f*(1.f-curl)*DEG_TO_RAD,LLVector3::z_axis)*rotation;
+   bone->second.rotation=rotation;any=true;
+  }
+ }
+ session().message=any?"Hand pose applied.":"This skeleton has no finger joints.";
+ return any;
+}
+bool lookAtCamera() {
+ auto* av=avatar();auto head=session().bones.find("mHead");if(!av||head==session().bones.end())return false;
+ auto* headJoint=av->getJoint("mHead");auto* neck=av->getJoint("mNeck");if(!headJoint||!neck)return false;
+ LLVector3 direction=LLViewerCamera::getInstance()->getOrigin()-headJoint->getWorldPosition();
+ if(direction.normalize()<.05f)return false;
+ LLQuaternion world;world.shortestArc(LLVector3::x_axis,direction);
+ LLQuaternion local=world*~neck->getWorldRotation();local.normalize();
+ // A head turns about 75 degrees at most.
+ F32 angle=0.f;LLVector3 axis;local.getAngleAxis(&angle,axis);
+ if(angle>F_PI)angle=F_TWO_PI-angle;
+ const F32 limit=75.f*DEG_TO_RAD;
+ if(angle>limit)local=slerp(limit/angle,LLQuaternion::DEFAULT,local);
+ checkpoint();head->second.rotation=local;session().message="Looking at the camera.";return true;
+}
+bool groundPose() {
+ auto* av=avatar();auto pelvis=session().bones.find("mPelvis");if(!av||pelvis==session().bones.end()||av->isSitting())return false;
+ // Each part's distance from the floor when it rests on it.
+ struct Part{const char* name;F32 clearance;};
+ static const std::array<Part,13> parts{{{"mToeLeft",-1.f},{"mToeRight",-1.f},{"mFootLeft",-1.f},{"mFootRight",-1.f},
+  {"mKneeLeft",.06f},{"mKneeRight",.06f},{"mHandLeft",.03f},{"mHandRight",.03f},{"mElbowLeft",.05f},{"mElbowRight",.05f},
+  {"mPelvis",.1f},{"mChest",.12f},{"mHead",.1f}}};
+ F32 lowest=std::numeric_limits<F32>::max();LLVector3 at;
+ for(const auto& part:parts)if(auto* joint=av->getJoint(part.name)){
+  const LLVector3 position=joint->getWorldPosition();if(!position.isFinite())continue;
+  const F32 bottom=position.mV[VZ]-(part.clearance<0.f?session().footClearance:part.clearance);
+  if(bottom<lowest){lowest=bottom;at=position;}
+ }
+ if(lowest==std::numeric_limits<F32>::max())return false;
+ F32 floor=0.f;
+ if(!floorBelow(*av,at,llmax(.6f,av->getRenderPosition().mV[VZ]-at.mV[VZ]+.3f),floor))return false;
+ const F32 change=floor-lowest;
+ if(std::abs(change)<.004f)return true;
+ pelvis->second.offset.mV[VZ]=llclamp(pelvis->second.offset.mV[VZ]+change,-2.f,2.f);
+ return true;
+}
+LLSD shareable() {
+ if(session().bones.empty()||session().target!=gAgent.getID())return LLSD();
+ LLSD out;out["format"]="AeloSharedPose";out["version"]=1;LLSD bones=LLSD::emptyMap();
+ for(const auto& [name,bone]:session().bones){
+  LLQuaternion q=bone.rotation;q.normalize();if(q.mQ[VW]<0.f)for(F32& v:q.mQ)v=-v;
+  const bool turned=q.mQ[VW]<.99999f,moved=!bone.offset.isExactlyZero();
+  if(!turned&&!moved)continue;
+  LLSD value=LLSD::emptyArray();
+  for(int i=0;i<3;++i)value.append(S32(std::lround(q.mQ[i]*10000.f)));
+  if(moved)for(int i=0;i<3;++i)value.append(S32(std::lround(llclamp(bone.offset.mV[i],-2.f,2.f)*10000.f)));
+  bones[name]=value;
+  if(bones.size()>=200)break;
+ }
+ out["bones"]=bones;return out;
+}
+void setShared(const LLUUID& avatar, const LLSD& pose) {
+ if(avatar.isNull()||avatar==gAgent.getID())return;
+ auto& entry=shared[avatar];
+ entry.bones.clear(); // with no bones, the avatar is put back and dropped at its next update
+ if(pose["format"].asString()!="AeloSharedPose"||pose["version"].asInteger()!=1||!pose["bones"].isMap()||pose["bones"].size()>200)return;
+ for(auto it=pose["bones"].beginMap();it!=pose["bones"].endMap();++it){
+  const auto& value=it->second;if(it->first.size()>48||!value.isArray()||(value.size()!=3&&value.size()!=6))continue;
+  LLQuaternion q;F32 sum=0.f;
+  for(int i=0;i<3;++i){q.mQ[i]=F32(value[i].asInteger())/10000.f;sum+=q.mQ[i]*q.mQ[i];}
+  if(!std::isfinite(sum)||sum>1.0001f)continue;
+  q.mQ[VW]=std::sqrt(llmax(0.f,1.f-sum));q.normalize();
+  LLVector3 offset;
+  if(value.size()==6)for(int i=0;i<3;++i)offset.mV[i]=llclamp(F32(value[3+i].asInteger())/10000.f,-2.f,2.f);
+  entry.bones[it->first]={q,offset};
+ }
+}
+void clearShared() {for(auto& [id,entry]:shared)entry.bones.clear();}
+bool hasShared(const LLUUID& avatar) {auto it=shared.find(avatar);return it!=shared.end()&&!it->second.bones.empty();}
 void mirror() {
  auto name=session().selected;auto pos=name.find("Left");std::string from="Left",to="Right";
  if(pos==std::string::npos){pos=name.find("Right");from="Right";to="Left";}if(pos==std::string::npos)return;

@@ -46,6 +46,9 @@ PACKS = {
     "sample_room": ("f3e4c4", "28252b", "b7624b", "chalk", "stitch"),
     "night_service": ("ffc454", "202124", "396eac", "signal", "signal"),
     "kitty_hotline": ("ffdbed", "660c37", "e72d73", "soft", "paw"),
+    "chromaforge": ("edf2ff", "28223f", "ae8bff", "blade", "shine"),
+    "lumen_grove": ("e2ffc7", "183d31", "81d9a2", "sail", "leaf"),
+    "sunstone_relay": ("ffedc9", "593c26", "e6a24d", "signal", "dial"),
 }
 
 ARROWS = {

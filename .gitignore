@@ -1,4 +1,6 @@
 build-work*/
+.aelo-build.lock
+.aelo-launcher.lock
 dist/
 __pycache__/
 *.pyc

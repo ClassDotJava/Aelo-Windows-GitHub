@@ -1634,7 +1634,9 @@ void LLAgent::setAFK()
 
     if (!(mControlFlags & AGENT_CONTROL_AWAY))
     {
-        sendAnimationRequest(ANIM_AGENT_AWAY, ANIM_REQUEST_START);
+        // Aelo (Preferences > Poses): Away without the slumped pose.
+        if (gSavedSettings.getBOOL("AeloAwayPose"))
+            sendAnimationRequest(ANIM_AGENT_AWAY, ANIM_REQUEST_START);
         setControlFlags(AGENT_CONTROL_AWAY | AGENT_CONTROL_STOP);
         gAwayTimer.start();
     }

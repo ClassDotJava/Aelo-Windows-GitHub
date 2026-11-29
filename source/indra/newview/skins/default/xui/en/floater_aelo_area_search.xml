@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_area_search" title="" width="560" height="660" min_width="440" min_height="420" can_resize="true" can_close="true" can_minimize="true" single_instance="true" save_rect="true" header_height="52" legacy_header_height="52" background_visible="false" layout="topleft">
+  <line_editor name="area_filter" label="Find objects by name, owner or description" left="16" top="58" width="528" height="38" follows="left|right|top" text_pad_left="34" max_length_chars="96" />
+</floater>

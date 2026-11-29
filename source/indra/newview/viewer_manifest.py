@@ -36,6 +36,7 @@ import os.path
 import plistlib
 import random
 import re
+import runpy
 import secrets
 import shutil
 import subprocess
@@ -53,6 +54,13 @@ from indra.util.llmanifest import LLManifest, main, path_ancestors, CHANNEL_VEND
 import llsd
 
 class ViewerManifest(LLManifest):
+    def copy_replay_encoder(self, platform, destination):
+        helper = runpy.run_path(os.path.join(viewer_dir, 'replay_encoder.py'), run_name='aelo_replay_package')
+        folder = os.path.abspath(os.path.join(self.args['build'], 'aelo-replay'))
+        cache = os.path.abspath(os.path.join(self.args['build'], os.pardir, 'packages', 'aelo-replay-cache'))
+        helper['bundle'](folder, cache, platform)
+        self.path(src=folder, dst=destination)
+
     def configure_appearance_assets(self):
         root = self.get_src_prefix()
         with open(os.path.join(root, "app_settings", "aurexa_appearance_assets.json"), encoding="utf-8") as source:
@@ -566,6 +574,7 @@ class Windows_x86_64_Manifest(ViewerManifest):
         if self.is_packaging_viewer():
             # Find secondlife-bin.exe in the 'configuration' dir, then rename it to the result of final_exe.
             self.path(src='%s/secondlife-bin.exe' % self.args['configuration'], dst=self.final_exe())
+            self.copy_replay_encoder('windows-x86_64', 'aelo-replay')
 
             GITHUB_OUTPUT = os.getenv('GITHUB_OUTPUT')
             if GITHUB_OUTPUT:
@@ -1486,6 +1495,7 @@ class LinuxManifest(ViewerManifest):
         with self.prefix(dst="bin"):
             self.path("secondlife-bin","do-not-directly-run-secondlife-bin")
             self.path2basename("../llplugin/slplugin", "SLPlugin")
+            self.copy_replay_encoder('linux-aarch64' if self.args['arch'] in ('aarch64', 'arm64') else 'linux-x86_64', 'aelo-replay')
             #this copies over the python wrapper script, associated utilities and required libraries, see SL-321, SL-322 and SL-323
             #with self.prefix(src="../viewer_components/manager", dst=""):
             #    self.path("*.py")

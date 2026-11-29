@@ -300,6 +300,14 @@ public:
     bool            isMinimizeable() const{ return mCanMinimize; }
     bool            isCloseable() const{ return mCanClose; }
     bool            isDragOnLeft() const{ return mDragOnLeft; }
+    LLRect          aeloSampledScreenRect();
+    void            aeloAnimateFrom(const LLRect& screenRect);
+    void            aeloHideToLauncher();
+    bool            aeloWorkspaceHidden() const { return mAeloWorkspaceHidden; }
+    S32             aeloViewPercent() const { return mAurexaViewPercent; }
+    const LLRect&   aeloLayoutRect() const { return isMinimized()?mExpandedRect:getRect(); }
+    void            aeloSetLayoutRect(const LLRect& rect) { if(isMinimized())mExpandedRect=rect;else setShape(rect); }
+    bool            aeloSetViewPercent(S32 percent) { if(!supportsAurexaView())return false;setAurexaViewPercent(llclamp(percent,60,150));return true; }
     S32             getMinWidth() const{ return mMinWidth; }
     S32             getMinHeight() const{ return mMinHeight; }
     S32             getHeaderHeight() const { return mHeaderHeight; }
@@ -314,6 +322,9 @@ public:
     bool            handleAurexaViewKey(KEY key, MASK mask);
     bool            mapOriginPointer(S32& x, S32& y) const;
     bool            finishOriginOpening();
+    // True once the person has dragged or resized this window; automatic
+    // placement never moves it back after that.
+    bool            aeloUserPlaced() const { return mAeloUserPlaced; }
     F32             getAurexaViewScale() const { return mAurexaEffectiveScale; }
 
     virtual void    draw();
@@ -421,8 +432,12 @@ protected:
     void            destroy(); // Don't call this directly.  You probably want to call closeFloater()
 
     virtual void    onClickCloseBtn(bool app_quitting = false);
-    enum class CloseAction { Button, Direct, Hosted, Minimize };
+    enum class CloseAction { Button, Direct, Hosted, Minimize, Hide };
     bool            startCloseMotion(CloseAction action);
+    // Runs the action a close or minimize animation was started for. Called
+    // when its timer fires, or by drawing if the animation outlives its time.
+    void            finishCloseMotion();
+    CloseAction     mAeloCloseAction = CloseAction::Direct;
 
     virtual void    updateTitleButtons();
 
@@ -527,9 +542,12 @@ private:
     F32             mAeloCloseDuration = 0.f;
     S32             mAeloTitleLayout = -1;
     F64             mAeloCloseStart = -1.;
+    U32             mAeloCloseTicket = 0;
     F32             mAeloMotionFrom = 0.f;
     F32             mAeloMotionProgress = 0.f;
     bool            mAeloAttachedSheet = false;
+    bool            mAeloUserPlaced = false;
+    bool            mAeloWorkspaceHidden = false;
     F32             mAurexaEffectiveScale = 1.f;
     U32             mAurexaDisplayRevision = 0;
     std::string     mAurexaViewKey;
@@ -605,6 +623,7 @@ protected:
     void drawWindow(LLView* child);
 
 public:
+    void aeloDrawPreview(LLFloater* window) { drawChild(window,0,0,true); }
 
     /*virtual*/ void reshape(S32 width, S32 height, bool called_from_parent = true);
     /*virtual*/ void draw();

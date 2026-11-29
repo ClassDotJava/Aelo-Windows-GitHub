@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_spaces_switcher" title="" width="644" height="40" can_resize="false" can_minimize="false" can_close="false" header_height="0" legacy_header_height="0" is_chrome="true" background_visible="false" save_rect="false" save_visibility="false" auto_tile="false" layout="topleft">
+  <button name="overview" left="6" top="6" width="112" height="28" label="Spaces…" tool_tip="Open Overview (Ctrl+Shift+Space by default)"/>
+  <button name="space0" left="126" top="6" width="120" height="28" label="Space" is_toggle="true"/>
+  <button name="space1" left="254" top="6" width="120" height="28" label="Space" is_toggle="true"/>
+  <button name="space2" left="382" top="6" width="120" height="28" label="Space" is_toggle="true"/>
+  <button name="space3" left="510" top="6" width="120" height="28" label="Space" is_toggle="true"/>
+</floater>

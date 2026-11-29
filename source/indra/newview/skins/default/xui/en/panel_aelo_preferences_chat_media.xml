@@ -27,4 +27,8 @@
              left="18" top="354" width="530" height="22" layout="topleft" follows="left|top" />
   <check_box name="portrait_motion" label="Animate portrait panels and media windows" control_name="AeloPortraitSpring"
              left="18" top="385" width="530" height="22" layout="topleft" follows="left|top" />
+  <check_box name="text_effect_animation" label="Animate text effects in chat and speech bubbles" control_name="AeloChatTextAnimation"
+             left="18" top="416" width="550" height="22" layout="topleft" follows="left|top"
+             tool_tip="Applies to your typing preview and all visible equipped text effects. Reduced motion pauses playback." />
+  <text name="text_animation_hint" left="18" top="450" width="550" height="44" layout="topleft" word_wrap="true" text_color="AurexaMuted">Text animations have their own switch. Reduce interface motion pauses them; turning off theme artwork animation does not.</text>
 </panel>

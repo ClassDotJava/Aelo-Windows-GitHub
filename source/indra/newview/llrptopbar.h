@@ -42,8 +42,13 @@ void clearToolDrop();
 bool dropTool(const std::string& name, int screenX, int screenY);
 void update(LLView* root, LLView* status, LLView* mini_location, LLView* chiclets, bool ui_visible);
 LLView* notificationAnchor();
+// True while the top bar shows the Roleplay controls (Label objects, Pause needs).
+bool roleplayControlsInBar();
 LLView* voiceAnchor();
+// A top bar or rail control by id (see Orbit::anchor), or null when not shown.
+LLView* anchor(const std::string& id);
 int actionHeight();
+LLRect workspaceBounds(LLRect nativeArea);
 LLRect bottomLeftBounds();
 LLRect toastBounds();
 bool notificationCenter();

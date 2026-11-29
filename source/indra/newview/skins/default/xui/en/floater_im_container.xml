@@ -1,4 +1,4 @@
-<multi_floater can_close="true" can_minimize="true" can_resize="true" height="660" min_height="450" layout="topleft" name="floater_im_box" help_topic="floater_im_box" save_rect="true" save_visibility="true" single_instance="true" reuse_instance="true" title="Conversations / Friends / Groups" bottom="-50" left="5" width="1080" min_width="38">
+<multi_floater can_close="true" can_minimize="true" can_resize="true" height="660" min_height="450" layout="topleft" name="floater_im_box" help_topic="floater_im_box" save_rect="true" save_visibility="true" single_instance="true" reuse_instance="true" title="" bottom="-50" left="5" width="1080" min_width="38">
   <string name="collapse_icon" value="Conv_toolbar_collapse" />
   <string name="expand_icon" value="Conv_toolbar_expand" />
   <layout_stack animate="true" bottom="-5" drag_handle_gap="6" drag_handle_first_indent="27" drag_handle_second_indent="10" follows="all" layout="topleft" left="0" name="conversations_stack" orientation="horizontal" right="-1" show_drag_handle="true" top="0">

@@ -21,11 +21,13 @@ inline bool profileTrim(const LLRect& box, LLTexture* texture, const LLRectf& uv
 
     // Custom uploads may have art across the center. Keep it clear for profile content.
     constexpr F32 sourceBand = .22f;
-    const F32 band = llmin(28.f, F32(llmin(box.getWidth(), box.getHeight())) * .08f);
-    const std::array<F32, 4> x{F32(box.mLeft), box.mLeft + band, box.mRight - band, F32(box.mRight)};
-    // Leave room for the Bio actions below the content and in the banner.
-    const std::array<F32, 4> y{F32(box.mBottom), box.mBottom + llmin(9.f, band),
-                              box.mTop - llmin(24.f, band), F32(box.mTop)};
+    // Reserve a real illustrated border, including the lower ornaments. The old
+    // 9px lower strip and 28px side cap crushed every design into the same trim.
+    const F32 horizontal = llmin(72.f, F32(box.getWidth()) * sourceBand);
+    const F32 vertical = llmin(72.f, F32(box.getHeight()) * sourceBand);
+    const std::array<F32, 4> x{F32(box.mLeft), box.mLeft + horizontal, box.mRight - horizontal, F32(box.mRight)};
+    const std::array<F32, 4> y{F32(box.mBottom), box.mBottom + vertical,
+                              box.mTop - vertical, F32(box.mTop)};
     const std::array<F32, 4> stops{0.f, sourceBand, 1.f - sourceBand, 1.f};
     gGL.color4f(1.f, 1.f, 1.f, alpha);
     gGL.begin(LLRender::TRIANGLES);
@@ -83,8 +85,9 @@ inline bool frame(const LLRect& box, LLTexture* texture, const LLRectf& uv,
             return AeloFramePolicy::sliceAxis(last - first, first, last, size, a, b, axis);
         const F32 ratio = layout == FrameLayout::Standard ? scale / style.tier :
             llmin(compactScale, F32(last - first - 2) / F32(a + b));
-        const int leading = llmax(1, ll_round(a * ratio));
-        const int trailing = llmax(1, ll_round(b * ratio));
+        const F32 cap = profileBorder ? llmin(72.f*scale,F32(last-first)*.4f) : F32(last-first);
+        const int leading = llmax(1, ll_round(llmin(F32(a)*ratio,cap)));
+        const int trailing = llmax(1, ll_round(llmin(F32(b)*ratio,cap)));
         if (leading + trailing >= last - first) return false;
         axis = {{0, a, size - b, size}, {first, first + leading, last - trailing, last}};
         return true;

@@ -1312,7 +1312,7 @@ void LLRender::setSceneBlendType(eBlendType type)
     switch (type)
     {
         case BT_ALPHA:
-            if (AeloUIBlend::capturing)
+            if (AeloUIBlend::capturing || AeloUIBlend::layer)
                 blendFunc(BF_SOURCE_ALPHA, BF_ONE_MINUS_SOURCE_ALPHA, BF_ONE, BF_ONE_MINUS_SOURCE_ALPHA);
             else blendFunc(BF_SOURCE_ALPHA, BF_ONE_MINUS_SOURCE_ALPHA);
             break;
@@ -1344,6 +1344,11 @@ void LLRender::blendFunc(eBlendFactor sfactor, eBlendFactor dfactor)
 {
     llassert(sfactor < BF_UNDEF);
     llassert(dfactor < BF_UNDEF);
+    if (AeloUIBlend::layer && sfactor == BF_SOURCE_ALPHA && dfactor == BF_ONE_MINUS_SOURCE_ALPHA)
+    {
+        blendFunc(sfactor, dfactor, BF_ONE, BF_ONE_MINUS_SOURCE_ALPHA);
+        return;
+    }
     if (mCurrBlendColorSFactor != sfactor || mCurrBlendColorDFactor != dfactor ||
         mCurrBlendAlphaSFactor != sfactor || mCurrBlendAlphaDFactor != dfactor)
     {

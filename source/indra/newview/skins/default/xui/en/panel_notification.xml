@@ -22,7 +22,7 @@
   <panel
     border_visible="false"
     bevel_style="none"
-    background_visible="true"
+    background_visible="false"
     bg_alpha_image="AurexaGlassSurface"
     bg_alpha_image_overlay="AurexaSurfaceTint"
     bg_opaque_image="AurexaGlassSurface"

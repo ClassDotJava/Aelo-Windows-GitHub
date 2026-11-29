@@ -1,7 +1,12 @@
 #pragma once
+#include <functional>
+#include <vector>
 #include "llfloater.h"
 #include "lluuid.h"
 #include "llaurexarpstats.h"
+#include "v4color.h"
+#include <string>
+#include <vector>
 class LLFloaterAurexaRP final:public LLFloater {
 public:explicit LLFloaterAurexaRP(const LLSD& key):LLFloater(key){}bool postBuild() override;void onOpen(const LLSD&) override;void draw() override;
 bool handleMouseDown(S32 x,S32 y,MASK mask) override;
@@ -30,6 +35,19 @@ void beginServingPick(const std::string& recipe);
 void showFoodLabel();
 void previewFoodLabel();
 void commitFoodLabel(bool save,bool eat,bool share=false);
+void bindHomeTool();
+void homePage(const char* page);
+void refreshHomeGuide();
+void homeNearby(bool suggestions);
+void pickHomeObject(bool guide);
+void useHomeObject(const LLUUID& object, bool guide);
+void showHomeFood();
+void fillHomeFood(bool changed);
+void saveHomeFood(bool eat, bool advanced);
+LLUUID mHomeObject;
+LLSD mHomeSuggestions;
+int mHomeStep=0, mHomeRoom=0;
+bool mHomeSimpleFood=false, mHomeFoodAdjusted=false;
 std::vector<LLSD> mFoodLabels;
 LLSD mDeletedFood,mLastWorldFood,mFoodHistory;
 bool mBatchWorldFood=false;
@@ -38,7 +56,127 @@ LLUUID mFoodLabelAccount;
 F64 mFoodDropHighlight=0.,mFoodUndoUntil=0.;
 private:void refreshZones();void selectZone();void bindZones();void refreshObjects();void bindFood();void renderFoodCards();void refreshFood();void selectObject();void selectFood();F64 mNext=0.,mFoodSearchAt=0.;bool mOptionsLoaded=false;LLSD mZoneSnapshot,mTemplates;std::vector<int> mFoodResults;int mFoodPage=0,mFoodSelection=-1;bool mFoodGrid=true;int mDraggedRecipe=-1;LLUUID mDragAvatar;bool mOverServing=false;
 };
+class LLButton;
+
+// Shared drawing for the life-sim Roleplay windows: theme-coloured glass cards,
+// line icons and flat buttons that match the Aelo redesign.
+namespace AeloRPDraw
+{
+struct Colors
+{
+    LLColor4 surface, text, muted, accent, rim, good, warn, warnFill, bad, bar, track;
+    bool light = false;
+};
+Colors colors();
+void card(const LLRect& box, bool highlight, F32 radius = 14.f, F32 alpha = 1.f);
+void icon(const std::string& key, const LLRect& box, const LLColor4& color, F32 stroke = 1.75f);
+void text(const std::string& value, S32 x, S32 y, const LLColor4& color, bool bold, S32 maxWidth,
+    S32 align = 0, bool small = true); // align: 0 left, 1 centre, 2 right; y is the vertical centre
+S32 textWidth(const std::string& value, bool bold, bool small = true);
+bool hovered(const LLView* root, const LLView* child);
+// A flat row or key: soft wash on hover, accent wash when selected.
+void wash(const LLView* root, const LLButton* button, bool selected, F32 radius = 10.f);
+// Outlined and accent-filled buttons with their label.
+void outlined(const LLView* root, const LLButton* button, const std::string& label);
+void primary(const LLView* root, const LLButton* button, const std::string& label);
+}
+
 class LLFloaterAurexaRPHUD final:public LLFloater {
 public:explicit LLFloaterAurexaRPHUD(const LLSD& key):LLFloater(key){}bool postBuild() override;void onOpen(const LLSD&) override;void draw() override;
 private:AurexaRPStats::Values mShown=AurexaRPStats::fullNeeds,mLast=AurexaRPStats::fullNeeds,mFlash{};F64 mAt=0,mSaved=0,mOpened=0;bool mPlace=true;
+// "+N" beside a need while it rises, and when it last rose.
+AurexaRPStats::Values mGain{},mGainAt{};
+};
+
+// Label mode: a banner, the "In this home" list and this picker for the
+// clicked object. Labelled things get a name tag and their actions.
+class LLFloaterAeloRPLabel final : public LLFloater
+{
+public:
+    explicit LLFloaterAeloRPLabel(const LLSD& key) : LLFloater(key) {}
+    bool postBuild() override;
+    void draw() override;
+    void showFor(const LLUUID& object);
+    static void beginLabelMode();
+    static void endLabelMode();
+    static bool labelModeOn();
+    static void suggestAll();
+    static LLUUID labelling(); // the object the picker is open for, if any
+private:
+    void choose(S32 index, bool byHand);
+    void save();
+    void advance();
+    LLUUID mObject;
+    std::string mEditing; // assignment id when relabelling
+    S32 mKind = -1;
+    bool mChosen = false, mNamed = false;
+};
+
+class LLFloaterAeloRPLabelBanner final : public LLFloater
+{
+public:
+    explicit LLFloaterAeloRPLabelBanner(const LLSD& key) : LLFloater(key) {}
+    bool postBuild() override;
+    void draw() override;
+};
+
+class LLFloaterAeloRPLabelHome final : public LLFloater
+{
+public:
+    explicit LLFloaterAeloRPLabelHome(const LLSD& key) : LLFloater(key) {}
+    bool postBuild() override;
+    void draw() override;
+    bool handleMouseDown(S32 x, S32 y, MASK mask) override;
+private:
+    LLSD mRows = LLSD::emptyArray();
+    std::vector<LLRect> mRowRects;
+};
+
+// The Roleplay dashboard: Today, Home, Food and Settings in one simple window.
+class LLFloaterAeloRPDashboard final : public LLFloater
+{
+public:
+    explicit LLFloaterAeloRPDashboard(const LLSD& key) : LLFloater(key) {}
+    bool postBuild() override;
+    void onOpen(const LLSD& key) override;
+    void draw() override;
+    bool handleMouseDown(S32 x, S32 y, MASK mask) override;
+    bool handleScrollWheel(S32 x, S32 y, S32 clicks) override;
+    bool handleDragAndDrop(S32 x, S32 y, MASK mask, bool drop, EDragAndDropType type, void* cargo,
+        EAcceptance* accept, std::string& tooltip) override;
+    // today, home, zones, food, needs, speeds, hud, backup, debug
+    void showPage(const std::string& page);
+    void labelFood(const LLUUID& item); // null opens the food labeller empty
+private:
+    void showControls();
+    void chooseFoodItem(const LLUUID& item);
+    void saveFood(bool eat);
+    void eatFood(S32 index);
+    S32 zoneIndex() const;
+    void loadZone();
+    void editZone(const std::function<void(LLSD&)>& change);
+    std::string mPage = "today";
+    LLSD mHelpers = LLSD::emptyArray(), mHome = LLSD::emptyArray(), mWorn = LLSD::emptyArray();
+    LLUUID mFoodItem;
+    S32 mFoodKind = 0, mFoodPage = 0, mScroll = 0, mFoodServings = 1;
+    bool mFoodNamed = false, mFoodKindChosen = false, mStarterPreview = false;
+    LLRect mDropRect;
+    F64 mDropGlow = 0.;
+    std::string mZone;
+    std::vector<std::pair<LLRect, std::string>> mRowHits;
+};
+
+// Click a labelled object: what can I do here, and which need it helps.
+class LLFloaterAeloHomeActions final : public LLFloater
+{
+public:
+    explicit LLFloaterAeloHomeActions(const LLSD& key) : LLFloater(key) {}
+    bool postBuild() override;
+    void draw() override;
+    void showFor(const LLSD& assignment, S32 x, S32 y);
+private:
+    void run(S32 index);
+    LLUUID mAssignment, mAccount, mObject;
+    std::string mKind;
+    F64 mOpened = 0.;
 };

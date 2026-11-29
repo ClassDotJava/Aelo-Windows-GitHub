@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<floater name="aelo_spaces_card" title="" width="296" height="218" min_width="240" min_height="180" can_resize="false" can_minimize="false" can_close="false" header_height="0" legacy_header_height="0" background_visible="false" save_rect="false" save_visibility="false" auto_tile="false" layout="topleft">
+  <icon name="window_icon" left="12" top="10" width="18" height="18" image_name="Command_Preferences_Icon" mouse_opaque="false"/>
+  <text name="window_title" left="38" top="8" width="200" height="22" follows="left|right|top" font.style="BOLD" text_color="AurexaText" use_ellipses="true" mouse_opaque="false">Window</text>
+  <text name="window_hint" left="12" top="38" width="272" height="32" follows="left|right|top" text_color="AurexaMuted" use_ellipses="true" word_wrap="true" mouse_opaque="false">Layout only</text>
+  <text name="placeholder" left="16" top="90" width="264" height="60" follows="left|right|top" text_color="AurexaMuted" word_wrap="true" halign="center" mouse_opaque="false">Preparing cached preview</text>
+  <button name="pin" left="8" top="184" width="52" height="26" follows="left|bottom" label="Pin" tool_tip="Keep this window visible across spaces" />
+  <button name="minimize" left="64" top="184" width="60" height="26" follows="left|bottom" label="Minimize" />
+  <button name="membership" left="128" top="184" width="92" height="26" follows="left|bottom" label="Add / move" />
+  <button name="close_window" left="248" top="184" width="36" height="26" follows="right|bottom" label="×" tool_tip="Close through the window's normal unsaved-work checks" />
+</floater>

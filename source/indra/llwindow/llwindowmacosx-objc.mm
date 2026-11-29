@@ -28,6 +28,7 @@
 #include <AppKit/AppKit.h>
 #include <Cocoa/Cocoa.h>
 #include <errno.h>
+#include <cstring>
 #include "llopenglview-objc.h"
 #include "llwindowmacosx-objc.h"
 #include "llappdelegate-objc.h"
@@ -144,6 +145,26 @@ CursorRef createAeloImageCursor(const char* path, int hotspotX, int hotspotY)
         auto* cursor = [[NSCursor alloc] initWithImage:image hotSpot:NSMakePoint(hotspotX, hotspotY)];
         [image release];
         return (CursorRef)cursor;
+    }
+}
+
+CursorRef createAeloPixelCursor(const unsigned char* rgba,int side,int hotspotX,int hotspotY)
+{
+    if(!rgba||side<16||side>128)return nullptr;
+    @autoreleasepool
+    {
+        auto* pixels=[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nullptr pixelsWide:side pixelsHigh:side
+            bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
+            bitmapFormat:static_cast<NSBitmapFormat>(0) bytesPerRow:side*4 bitsPerPixel:32];
+        if(!pixels)return nullptr;
+        if(![pixels bitmapData]){[pixels release];return nullptr;}
+        std::memcpy([pixels bitmapData],rgba,size_t(side)*size_t(side)*4);
+        auto* image=[[NSImage alloc] initWithSize:NSMakeSize(32,32)];
+        if(!image){[pixels release];return nullptr;}
+        [image addRepresentation:pixels];
+        const CGFloat scale=32.0/side;
+        auto* cursor=[[NSCursor alloc] initWithImage:image hotSpot:NSMakePoint(hotspotX*scale,hotspotY*scale)];
+        [pixels release];[image release];return (CursorRef)cursor;
     }
 }
 

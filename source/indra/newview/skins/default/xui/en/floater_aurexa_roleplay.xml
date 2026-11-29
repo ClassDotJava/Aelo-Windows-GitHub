@@ -4,6 +4,90 @@
   <button name="toggle_hud" left="540" top="34" width="200" height="28" layout="topleft" label="Show needs HUD" />
   <text name="status" left="16" top="72" width="724" height="56" layout="topleft" word_wrap="true" text_color="AurexaText">Your stats are local to this avatar account.</text>
   <tab_container name="pages" left="12" top="136" width="736" height="524" layout="topleft" tab_position="top" follows="all">
+    <panel name="rp_home_tool" label="Home Tool" width="724" height="486" layout="topleft">
+      <scroll_container name="home_scroll" left="0" top="0" width="724" height="486" layout="topleft" follows="all" opaque="false">
+        <panel name="home_content" left="0" top="0" width="688" height="575" layout="topleft" background_visible="false">
+          <button name="home_pick" label="Pick" left="16" top="15" width="150" height="33" layout="topleft" />
+          <button name="home_room" label="Room" left="174" top="15" width="150" height="33" layout="topleft" />
+          <button name="home_label" label="Label" left="332" top="15" width="150" height="33" layout="topleft" />
+          <button name="home_edit" label="Edit" left="490" top="15" width="179" height="33" layout="topleft" />
+          <panel name="home_guide" left="16" top="64" width="653" height="480" layout="topleft" background_visible="false">
+            <text name="home_guide_step" left="0" top="0" width="640" height="28" layout="topleft" font="SansSerifLarge" text_color="AurexaText">Set up your home</text>
+            <progress_bar name="home_guide_progress" left="0" top="32" width="646" height="6" layout="topleft" color_bar="AurexaAccent" />
+            <text name="home_guide_hint" left="0" top="48" width="646" height="37" layout="topleft" text_color="AurexaMuted" word_wrap="true">Pick a piece of furniture to tell Roleplay how to use it.</text>
+            <button name="home_guide_pick" label="Pick in world" left="0" top="95" width="206" height="31" layout="topleft" />
+            <button name="home_guide_skip" label="Skip" left="215" top="95" width="114" height="31" layout="topleft" />
+            <button name="home_nearby_refresh" label="Find nearby" left="338" top="95" width="144" height="31" layout="topleft" />
+            <button name="home_starter" label="Starter home" left="490" top="95" width="156" height="31" layout="topleft" />
+            <scroll_list name="home_nearby" left="0" top="138" width="646" height="156" layout="topleft" draw_heading="false" multi_select="false">
+              <column name="name" label="Nearby object" width="624" />
+            </scroll_list>
+            <button name="home_nearby_choose" label="Choose selected object" left="0" top="305" width="217" height="31" layout="topleft" />
+            <button name="home_starter_apply" label="Accept suggested roles" left="226" top="305" width="220" height="31" layout="topleft" visible="false" />
+            <button name="home_restart" label="Resume guide" left="455" top="305" width="191" height="31" layout="topleft" />
+            <combo_box name="home_difficulty" left="0" top="351" width="188" height="31" layout="topleft" tool_tip="Change how quickly your needs decay.">
+              <combo_box.item label="Relaxed" value="casual" />
+              <combo_box.item label="Normal" value="standard" />
+              <combo_box.item label="Challenge" value="hardcore" />
+            </combo_box>
+            <button name="home_pause_lock" label="Pause closet lock" left="197" top="351" width="186" height="31" layout="topleft" />
+            <button name="home_screen" label="Watch Together" left="393" top="351" width="252" height="31" layout="topleft" />
+          </panel>
+          <panel name="home_assign" left="16" top="64" width="653" height="345" layout="topleft" background_visible="false" visible="false">
+            <text name="home_object_title" left="0" top="0" width="646" height="26" layout="topleft" font="SansSerifLarge" use_ellipses="true" text_color="AurexaText">Choose an action</text>
+            <text name="home_object_name" left="0" top="35" width="646" height="23" layout="topleft" use_ellipses="true" text_color="AurexaMuted" />
+            <button name="home_action_0" label="Sleep" left="0" top="72" width="208" height="41" layout="topleft" />
+            <button name="home_action_1" label="Wash up" left="218" top="72" width="208" height="41" layout="topleft" />
+            <button name="home_action_2" label="Get food" left="436" top="72" width="210" height="41" layout="topleft" />
+            <button name="home_action_3" label="Relax" left="0" top="122" width="208" height="41" layout="topleft" />
+            <button name="home_action_4" label="Change clothes" left="218" top="122" width="208" height="41" layout="topleft" />
+            <button name="home_action_5" label="Custom" left="436" top="122" width="210" height="41" layout="topleft" />
+            <button name="home_assign_back" label="Back to guide" left="0" top="182" width="208" height="32" layout="topleft" />
+          </panel>
+          <panel name="home_room_card" left="16" top="64" width="653" height="265" layout="topleft" background_visible="false" visible="false">
+            <text name="home_room_title" left="0" top="0" width="646" height="28" layout="topleft" font="SansSerifLarge" text_color="AurexaText">Make a room</text>
+            <button name="home_room_0" label="Bedroom" left="0" top="42" width="210" height="39" layout="topleft" />
+            <button name="home_room_1" label="Bathroom" left="218" top="42" width="210" height="39" layout="topleft" />
+            <button name="home_room_2" label="Kitchen" left="436" top="42" width="210" height="39" layout="topleft" />
+            <button name="home_room_3" label="Living room" left="0" top="90" width="210" height="39" layout="topleft" />
+            <button name="home_room_4" label="Closet" left="218" top="90" width="210" height="39" layout="topleft" />
+            <button name="home_room_5" label="Custom" left="436" top="90" width="210" height="39" layout="topleft" />
+            <text name="home_room_help" left="0" top="146" width="646" height="24" layout="topleft" text_color="AurexaMuted">Choose a room, then drag across its floor. The edges snap to the grid.</text>
+            <button name="home_room_here" label="Place room here" left="0" top="181" width="210" height="32" layout="topleft" tool_tip="Place a room at your current position without dragging." />
+            <button name="home_room_cancel" label="Back to guide" left="218" top="181" width="210" height="32" layout="topleft" />
+          </panel>
+          <panel name="home_food_card" left="16" top="64" width="653" height="435" layout="topleft" background_visible="false" visible="false">
+            <text name="home_food_title" left="0" top="0" width="646" height="26" layout="topleft" font="SansSerifLarge" text_color="AurexaText">Label this food</text>
+            <line_editor name="home_food_name" left="0" top="36" width="646" height="30" layout="topleft" label="Food name" max_length_chars="80" />
+            <combo_box name="home_food_category" left="0" top="78" width="215" height="29" layout="topleft" tool_tip="What is it?">
+              <combo_box.item label="Meal" value="meals" /><combo_box.item label="Snack" value="snacks" />
+              <combo_box.item label="Drink" value="drinks" /><combo_box.item label="Dessert" value="desserts" />
+              <combo_box.item label="Treat" value="custom" />
+            </combo_box>
+            <slider name="home_food_size" label="How filling?" label_width="100" left="232" top="80" width="305" height="26" layout="topleft" min_val="0" max_val="4" increment="1" initial_value="2" show_text="false" />
+            <text name="home_food_size_name" left="552" top="85" width="94" height="22" layout="topleft" text_color="AurexaText">Medium</text>
+            <check_box name="home_food_comfort" label="Comfort food" left="0" top="124" width="155" height="25" layout="topleft" />
+            <check_box name="home_food_healthy" label="Healthy" left="164" top="124" width="138" height="25" layout="topleft" />
+            <check_box name="home_food_fancy" label="Fancy" left="310" top="124" width="138" height="25" layout="topleft" />
+            <check_box name="home_food_spicy" label="Spicy" left="459" top="124" width="155" height="25" layout="topleft" />
+            <text name="home_food_food_text" left="0" top="166" width="110" height="20" layout="topleft" text_color="AurexaText">Food</text>
+            <progress_bar name="home_food_meter_food" left="118" top="171" width="528" height="7" layout="topleft" color_bar="AurexaAccent" />
+            <text name="home_food_drink_text" left="0" top="190" width="110" height="20" layout="topleft" text_color="AurexaText">Drink</text>
+            <progress_bar name="home_food_meter_drink" left="118" top="195" width="528" height="7" layout="topleft" color_bar="AurexaAccent" />
+            <text name="home_food_mood_text" left="0" top="214" width="110" height="20" layout="topleft" text_color="AurexaText">Mood</text>
+            <progress_bar name="home_food_meter_mood" left="118" top="219" width="528" height="7" layout="topleft" color_bar="AurexaAccent" />
+            <text name="home_food_notice" left="0" top="245" width="646" height="42" layout="topleft" word_wrap="true" text_color="AurexaMuted">Saving creates a local label. Shared servings and exhaustion actions are managed in More options.</text>
+            <button name="home_food_save" label="Save label" left="0" top="290" width="200" height="34" layout="topleft" />
+            <button name="home_food_more" label="More options" left="212" top="290" width="200" height="34" layout="topleft" />
+            <button name="home_food_back" label="Back to guide" left="424" top="290" width="222" height="34" layout="topleft" />
+            <button name="home_food_batch" label="Label several" left="0" top="336" width="200" height="31" layout="topleft" />
+            <button name="home_food_same" label="Same as last" left="212" top="336" width="200" height="31" layout="topleft" />
+            <button name="home_food_inventory" label="Add from inventory" left="424" top="336" width="222" height="31" layout="topleft" />
+            <button name="home_food_save_eat" label="Save and eat now" left="0" top="382" width="200" height="31" layout="topleft" />
+          </panel>
+        </panel>
+      </scroll_container>
+    </panel>
     <panel name="rp_dashboard" label="Overview" width="724" height="486" layout="topleft">
       <text name="overview_title" left="18" top="18" width="680" height="28" layout="topleft" text_color="AurexaText" font="SansSerifBold">YOUR NEEDS</text>
       <text name="overview_0" left="18" top="57" width="211" height="28" layout="topleft" text_color="AurexaText">Health</text>
@@ -41,8 +125,9 @@
           <slider name="zone_speed_tv" left="16" top="408" width="320" height="27" layout="topleft" label="TV / Entertainment" label_width="132" min_val=".25" max_val="4" increment=".25" initial_value="1" decimal_digits="2" show_text="true" />
           <slider name="object_speed_tv" left="354" top="408" width="320" height="27" layout="topleft" label="TV / Entertainment" label_width="132" min_val=".25" max_val="4" increment=".25" initial_value="1" decimal_digits="2" show_text="true" />
           <slider name="zone_speed_other" left="16" top="442" width="320" height="27" layout="topleft" label="Custom" label_width="132" min_val=".25" max_val="4" increment=".25" initial_value="1" decimal_digits="2" show_text="true" />
-          <slider name="object_speed_other" left="354" top="442" width="320" height="27" layout="topleft" label="Custom" label_width="132" min_val=".25" max_val="4" increment=".25" initial_value="1" decimal_digits="2" show_text="true" />
+          <slider name="object_speed_other" left="354" top="442" width="320" height="27" layout="topleft" label="Sofa, table, books" label_width="132" min_val=".25" max_val="4" increment=".25" initial_value="1" decimal_digits="2" show_text="true" tool_tip="Sofas, tables, bookshelves and anything labelled Something else" />
           <slider name="zone_speed_kitchen" left="16" top="476" width="320" height="27" layout="topleft" label="Kitchen / Dining" label_width="132" min_val=".25" max_val="4" increment=".25" initial_value="1" decimal_digits="2" show_text="true" />
+          <slider name="object_speed_kitchen" left="354" top="476" width="320" height="27" layout="topleft" label="Fridge / Stove" label_width="132" min_val=".25" max_val="4" increment=".25" initial_value="1" decimal_digits="2" show_text="true" />
           <text name="meal_speed_heading" left="16" top="515" width="660" height="22" layout="topleft" text_color="AurexaText" font="SansSerifBold">World meals</text>
           <slider name="meal_speed_food" left="16" top="540" width="320" height="27" layout="topleft" label="Eat food" label_width="132" min_val=".25" max_val="4" increment=".25" initial_value="1" decimal_digits="2" show_text="true" />
           <slider name="meal_speed_drink" left="354" top="540" width="320" height="27" layout="topleft" label="Drink" label_width="132" min_val=".25" max_val="4" increment=".25" initial_value="1" decimal_digits="2" show_text="true" />
@@ -104,6 +189,7 @@
             <combo_box.item label="Near or sitting on it" value="either" />
             <combo_box.item label="Within range" value="near" />
             <combo_box.item label="Sitting on this object" value="sit" />
+            <combo_box.item label="Choose a Home action" value="manual" />
           </combo_box>
           <button name="save_object" left="360" top="448" width="320" height="30" layout="topleft" label="Save label, role and interaction" />
           <text name="other_help" left="16" top="502" width="660" height="56" layout="topleft" word_wrap="true" text_color="AurexaText">Other: set changes per second below. Standard roles use their configured profiles. Moving away cancels progress. Objects must be loaded in the same region.</text>

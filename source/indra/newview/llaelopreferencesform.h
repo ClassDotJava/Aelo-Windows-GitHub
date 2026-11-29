@@ -9,6 +9,7 @@
 #include "lltabcontainer.h"
 #include "lltextbox.h"
 #include "llviewercontrol.h"
+#include "llaelospacing.h"
 #include <array>
 #include <set>
 
@@ -89,9 +90,9 @@ public:
     }
 
 private:
-    static constexpr S32 inset = 16;
-    static constexpr S32 gap = 8;
-    static constexpr S32 control_height = 24;
+    static constexpr S32 inset = AeloSpacing::lg;
+    static constexpr S32 gap = AeloSpacing::sm;
+    static constexpr S32 control_height = AeloSpacing::controlHeight;
     static constexpr std::array<const char*, 12> types{
         "clothing", "bodypart", "object", "outfit", "animation", "gesture",
         "landmark", "notecard", "texture", "sound", "script", "other"};

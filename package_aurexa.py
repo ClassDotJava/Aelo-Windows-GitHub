@@ -143,6 +143,7 @@ def build_installer(kit,source,work,python,environment,run,nsis):
     stage=Path(tempfile.mkdtemp(prefix='aurexa-package-',dir=work))
     run(manifest_command(python,source,stage,options),source/'build-vc170-64/newview',environment)
     for name in ('AeloViewer.exe','aurexa.ico','aurexa_setup.nsi','app_settings/settings.xml',
+                 'aelo-replay/ffmpeg.exe','aelo-replay/encoder.json','aelo-replay/GPL-3.0.txt','aelo-replay/THIRD_PARTY_NOTICES.txt',
                  'app_settings/aurexa_audio/soft-pop.wav','skins/default/textures/textures.xml','licenses.txt'):
         if not (stage/name).is_file():raise RuntimeError('Installer payload is missing '+name)
     validate_skin_payload(stage,source)

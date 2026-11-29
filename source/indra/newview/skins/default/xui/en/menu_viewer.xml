@@ -5,6 +5,14 @@
       <menu_item_check.on_click function="ToggleControl" parameter="RPTopBarEnabled" />
       <menu_item_check.on_check function="CheckControl" parameter="RPTopBarEnabled" />
     </menu_item_check>
+    <menu_item_check label="Left rail" name="AeloLeftRail">
+      <menu_item_check.on_click function="ToggleControl" parameter="RPOrbitShowRail" />
+      <menu_item_check.on_check function="CheckControl" parameter="RPOrbitShowRail" />
+    </menu_item_check>
+    <menu_item_check label="Holographic interface" name="AeloHoloInterface" shortcut="control|alt|H">
+      <menu_item_check.on_click function="ToggleControl" parameter="AeloHoloInterface" />
+      <menu_item_check.on_check function="CheckControl" parameter="AeloHoloInterface" />
+    </menu_item_check>
     <menu_item_call label="RLV (experimental)…" name="AurexaRLV">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_rlv" />
     </menu_item_call>
@@ -36,7 +44,7 @@
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_graphics" />
     </menu_item_call>
     <menu_item_call label="Decoration Grid…" name="AurexaDecorationGrid">
-      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_decorate" />
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_decor_grid" />
     </menu_item_call>
     <menu_item_call label="Creator Workspace…" name="AurexaCreator">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_creator" />
@@ -110,7 +118,10 @@
       <menu_item_call.on_visible function="Membership.UpdateLabel" />
     </menu_item_call>
     <menu_item_separator />
-    <menu_item_call label="Preferences..." name="Preferences" shortcut="control|P">
+    <menu_item_call label="Settings..." name="Preferences" shortcut="control|P">
+      <menu_item_call.on_click function="Floater.Toggle" parameter="aelo_settings" />
+    </menu_item_call>
+    <menu_item_call label="Classic preferences..." name="Classic Preferences">
       <menu_item_call.on_click function="Floater.Toggle" parameter="preferences" />
     </menu_item_call>
     <menu_item_call label="Toolbar buttons..." name="Toolbars">
@@ -142,6 +153,9 @@
     <menu_item_call label="My outfits..." name="ChangeOutfit">
       <menu_item_call.on_click function="CustomizeAvatar" />
       <menu_item_call.on_enable function="Edit.EnableCustomizeAvatar" />
+    </menu_item_call>
+    <menu_item_call label="Outfit Catalog" name="Aelo Outfit Catalog">
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_outfit_catalog" />
     </menu_item_call>
     <menu_item_call label="Hover height..." layout="topleft" shortcut="alt|control|H" name="Hover Height">
       <menu_item_call.on_click function="HoverHeight" />
@@ -270,6 +284,9 @@
       <menu_item_check.on_check function="Floater.IsOpen" parameter="im_container" />
       <menu_item_check.on_click function="Floater.ToggleOrBringToFront" parameter="im_container" />
     </menu_item_check>
+    <menu_item_call label="Jump to a chat..." name="Aelo Jump To Chat" shortcut="control|J">
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_chat_switcher" />
+    </menu_item_call>
     <menu_item_check label="Nearby Chat..." name="Nearby Chat" shortcut="control|H" use_mac_ctrl="true">
       <menu_item_check.on_check function="Floater.Visible" parameter="nearby_chat" />
       <menu_item_check.on_click function="Communicate.NearbyChat" />
@@ -291,20 +308,20 @@
     </menu_item_check>
     <menu_item_separator />
     <menu_item_check label="Friends" name="My Friends" shortcut="control|shift|F">
-      <menu_item_check.on_check function="SideTray.CheckPanelPeopleTab" parameter="friends_panel" />
-      <menu_item_check.on_click function="SideTray.PanelPeopleTab" parameter="friends_panel" />
+      <menu_item_check.on_check function="Floater.Visible" parameter="aelo_people" />
+      <menu_item_check.on_click function="AeloPeople.Show" parameter="friends" />
     </menu_item_check>
     <menu_item_check label="Groups" name="My Groups" shortcut="control|shift|G">
-      <menu_item_check.on_check function="SideTray.CheckPanelPeopleTab" parameter="groups_panel" />
-      <menu_item_check.on_click function="SideTray.PanelPeopleTab" parameter="groups_panel" />
+      <menu_item_check.on_check function="Floater.Visible" parameter="aelo_people" />
+      <menu_item_check.on_click function="AeloPeople.Show" parameter="groups" />
     </menu_item_check>
     <menu_item_check label="Nearby people" name="Active Speakers" shortcut="control|shift|A">
-      <menu_item_check.on_check function="SideTray.CheckPanelPeopleTab" parameter="nearby_panel" />
-      <menu_item_check.on_click function="SideTray.PanelPeopleTab" parameter="nearby_panel" />
+      <menu_item_check.on_check function="Floater.Visible" parameter="aelo_people" />
+      <menu_item_check.on_click function="AeloPeople.Show" parameter="nearby" />
     </menu_item_check>
     <menu_item_check label="Block List" name="Block List">
-      <menu_item_check.on_check function="SideTray.CheckPanelPeopleTab" parameter="blocked_panel" />
-      <menu_item_check.on_click function="SideTray.PanelPeopleTab" parameter="blocked_panel" />
+      <menu_item_check.on_check function="Floater.Visible" parameter="aelo_people" />
+      <menu_item_check.on_click function="AeloPeople.Show" parameter="blocked" />
     </menu_item_check>
     <menu_item_separator />
     <menu_item_check name="Do Not Disturb" label="Do Not Disturb">
@@ -338,6 +355,10 @@
     <menu_item_call label="Legacy Search..." name="LegacySearch">
       <menu_item_call.on_click function="Floater.Toggle" parameter="legacy_search" />
     </menu_item_call>
+    <menu_item_check label="Area search..." name="Aelo Area Search" shortcut="control|alt|F">
+      <menu_item_check.on_check function="Floater.Visible" parameter="aelo_area_search" />
+      <menu_item_check.on_click function="Floater.Toggle" parameter="aelo_area_search" />
+    </menu_item_check>
     <menu_item_separator />
     <menu_item_call label="Teleport home" name="Teleport Home" shortcut="control|shift|H">
       <menu_item_call.on_click function="World.TeleportHome" />
@@ -350,6 +371,9 @@
     <menu_item_separator />
     <menu_item_call label="Snapshot / Photo Studio…" name="Take Snapshot" shortcut="control|shift|S">
       <menu_item_call.on_click function="Floater.Show" parameter="aelo_photo_studio" />
+    </menu_item_call>
+    <menu_item_call label="Instant Replay" name="Aelo Instant Replay">
+      <menu_item_call.on_click function="Floater.Show" parameter="aelo_replay" />
     </menu_item_call>
     <menu_item_call label="360 snapshot" name="Capture 360">
       <menu_item_call.on_click function="Floater.Show" parameter="360capture" />
@@ -485,8 +509,8 @@
     <menu_item_call name="AeloWatchTogether" label="Watch Together…">
       <menu_item_call.on_click function="Floater.Show" parameter="aelo_watch_together" />
     </menu_item_call>
-    <menu_item_call name="AurexaRoleplaySettings" label="Roleplay settings…">
-      <menu_item_call.on_click function="Floater.Show" parameter="aurexa_roleplay" />
+    <menu_item_call name="AurexaRoleplaySettings" label="Roleplay dashboard…">
+      <menu_item_call.on_click function="Floater.Show" parameter="aelo_rp_dashboard" />
     </menu_item_call>
     <menu_item_check name="AurexaShowOnly" label="Transparency · Show only" shortcut="control|alt|Y" use_mac_ctrl="true">
       <menu_item_check.on_click function="AurexaVisibility.Toggle" />
@@ -499,6 +523,15 @@
       <menu_item_check.on_click function="Build.Toggle" />
       <menu_item_check.on_enable function="Build.EnabledOrActive" />
     </menu_item_check>
+    <menu_item_check name="AeloCreatorMode" label="Creator Mode">
+      <menu_item_check.on_click function="RPCreatorMode.Toggle" />
+      <menu_item_check.on_check function="RPCreatorMode.Active" />
+      <menu_item_check.on_enable function="RPCreatorMode.Available" />
+    </menu_item_check>
+    <menu_item_call name="AeloCreatorInspector" label="Creator inspector">
+      <menu_item_call.on_click function="RPCreatorMode.Action" parameter="creator_inspector" />
+      <menu_item_call.on_enable function="RPCreatorMode.Active" />
+    </menu_item_call>
     <menu_item_check label="Use Edit Studio (after restart)" name="Aelo Edit Studio">
       <menu_item_check.on_check function="CheckControl" parameter="AeloScrollableBuildTools" />
       <menu_item_check.on_click function="ToggleControl" parameter="AeloScrollableBuildTools" />
@@ -799,6 +832,9 @@
     </menu_item_call>
   </menu>
   <menu create_jump_keys="true" label="Help" name="Help" tear_off="true">
+    <menu_item_call label="Beginner tour with Aelo..." name="Aelo Beginner Tour" shortcut="control|alt|B">
+      <menu_item_call.on_click function="ToggleControl" parameter="AeloTourRun" />
+    </menu_item_call>
     <menu_item_call label="Aelo Beginner Guide..." name="Aelo Beginner Guide">
       <menu_item_call.on_click function="Floater.Show" parameter="aurexa_help" />
     </menu_item_call>

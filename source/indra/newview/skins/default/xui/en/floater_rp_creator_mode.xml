@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_creator_mode" title="" width="1200" height="800" layout="topleft"
+         single_instance="true" reuse_instance="true" can_resize="false" can_minimize="false"
+         can_close="false" can_drag_on_left="false" background_visible="false" mouse_opaque="false"
+         save_rect="false" save_visibility="false" auto_focus="false">
+  <rp_creator_surface name="top" left="12" top="12" width="1176" height="48" background_visible="true" background_opaque="true" bg_opaque_color="AurexaControl" layout="topleft">
+    <button name="mode" label="Creator" left="8" top="8" width="102" height="32" tool_tip="Return to your previous mode (Ctrl+Alt+E by default)" />
+    <combo_box name="preset" left="118" top="8" width="220" height="32" tool_tip="Creator workspace preset; your theme stays selected" />
+    <button name="find_command" label="Find a tool…" left="350" top="8" width="140" height="32" />
+    <button name="notes" label="Project notes" left="498" top="8" width="124" height="32" />
+    <button name="creator_inspector" label="Inspector" left="630" top="8" width="100" height="32" tool_tip="Return from Classic Edit to the creator inspector" />
+    <button name="notifications" label="Notifications" left="710" top="8" width="124" height="32" />
+    <button name="classic" label="Classic Edit" left="968" top="8" width="100" height="32" />
+    <button name="setup" label="Setup" left="1076" top="8" width="92" height="32" />
+  </rp_creator_surface>
+  <rp_creator_surface name="dock" left="12" top="72" width="56" height="620" background_visible="true" background_opaque="true" bg_opaque_color="AurexaControl" layout="topleft" />
+  <text name="selection" left="88" top="78" width="440" height="25" text_color="AurexaText" mouse_opaque="false" value="Select an object to inspect it" />
+  <rp_creator_surface name="bottom" left="12" top="712" width="1176" height="76" background_visible="true" background_opaque="true" bg_opaque_color="AurexaControl" layout="topleft">
+    <check_box name="snap" label="Snap" control_name="SnapEnabled" left="8" top="8" width="68" height="28" />
+    <button name="undo" label="Undo" left="80" top="8" width="64" height="28" />
+    <button name="redo" label="Redo" left="152" top="8" width="64" height="28" />
+    <check_box name="compact" label="Compact" left="224" top="8" width="100" height="28" />
+    <button name="save_layout" label="Save layout" left="1052" top="8" width="116" height="28" />
+    <text name="status" left="8" top="44" width="1160" height="24" text_color="AurexaText" value="Creator Mode" />
+  </rp_creator_surface>
+  <rp_creator_surface name="command_panel" left="390" top="120" width="420" height="370" visible="false" background_visible="true" background_opaque="true" bg_opaque_color="AurexaControl" layout="topleft">
+    <text name="command_title" left="16" top="16" width="330" height="24" font="SansSerifLarge" text_color="AurexaText" value="Find a tool or property" />
+    <button name="close_commands" label="×" left="372" top="12" width="32" height="28" follows="right|top" />
+    <line_editor name="command_query" label="Search creator commands…" left="16" top="52" width="388" height="30" follows="left|right|top" />
+    <scroll_list name="commands" left="16" top="94" width="388" height="222" follows="all" draw_heading="false" multi_select="false">
+      <scroll_list.columns name="label" label="Action" relative_width="1" />
+    </scroll_list>
+    <button name="run_command" label="Open selected" left="16" top="328" width="150" height="30" follows="left|bottom" />
+  </rp_creator_surface>
+  <rp_creator_surface name="notes_panel" left="100" top="130" width="380" height="264" visible="false" background_visible="true" background_opaque="true" bg_opaque_color="AurexaControl" layout="topleft">
+    <text name="notes_title" left="16" top="16" width="290" height="24" font="SansSerifLarge" text_color="AurexaText" value="Local project notes" />
+    <button name="close_notes" label="×" left="332" top="12" width="32" height="28" />
+    <text name="notes_hint" left="16" top="48" width="348" height="36" word_wrap="true" text_color="AurexaMuted" value="Private to this account. Saving keeps the note with its original selected object." />
+    <text_editor name="project_note" left="16" top="94" width="348" height="112" max_length="8192" word_wrap="true" />
+    <button name="save_note" label="Save note" left="16" top="220" width="140" height="30" />
+  </rp_creator_surface>
+</floater>

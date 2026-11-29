@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string_view>
 #include <vector>
 namespace AurexaShoeContact {
@@ -64,15 +65,48 @@ inline int sampleFoot(float leftDistanceSquared,float rightDistanceSquared,float
  if(leftDistanceSquared<=rightDistanceSquared)return left?0:-1;
  return right?1:-1;
 }
+// Where a mesh meets the floor: the lowest height that several of its vertices
+// share (within 8 mm). A stiletto tip or a thin outsole is a small cluster and
+// counts; one stray vertex below the shoe does not. Without any such cluster
+// (a sparse low-poly sole), the lowest percentile is used.
+inline float contactHeight(std::vector<float>& samples){
+ if(samples.size()<3)return std::numeric_limits<float>::infinity();
+ std::sort(samples.begin(),samples.end());
+ const std::size_t need=std::clamp<std::size_t>(samples.size()/400,3,6);
+ for(std::size_t i=0;i+need-1<samples.size();++i)
+  if(samples[i+need-1]-samples[i]<=.008f)return samples[i];
+ return samples[samples.size()/100];
+}
 // Estimate the sole per mesh so a dense body cannot drown out a separate
 // lower-density outsole.
 inline bool lowerSole(std::vector<float>& samples,float& sole){
- if(samples.size()<3)return false;
- auto low=samples.begin()+samples.size()/100;
- std::nth_element(samples.begin(),low,samples.end());
- if(*low>=sole)return false;
- sole=*low;
+ const float height=contactHeight(samples);
+ if(!(height<sole))return false;
+ sole=height;
  return true;
+}
+// Vertices to read from one face: in proportion to its share of the mesh, but
+// never so few that a small face (a heel tip, an outsole rim) is missed.
+inline int faceSamples(int faceVertices,int meshVertices,int meshBudget){
+ if(faceVertices<=0||meshVertices<=0)return 0;
+ const double share=double(meshBudget)*double(faceVertices)/double(meshVertices);
+ return std::min(faceVertices,std::max(48,int(share)));
+}
+// The height your shoes need, from several measurements taken while you stand:
+// the middle one, so a heel lift or sway in the standing animation never
+// moves you. Empty input gives NaN.
+inline float settledHeight(std::vector<float> samples){
+    if(samples.empty())return std::numeric_limits<float>::quiet_NaN();
+    std::sort(samples.begin(),samples.end());
+    const size_t middle=samples.size()/2;
+    return samples.size()%2?samples[middle]:(samples[middle-1]+samples[middle])*.5f;
+}
+// How many measurements make a settled height.
+inline constexpr size_t settleSamples=7;
+// One step of the glide to a new height; reaches it exactly when close.
+inline float glideTo(float current,float target){
+    const float gap=target-current;
+    return std::abs(gap)<.003f?target:current+gap*.35f;
 }
 inline float advance(float current,float correction,float clearance,float maximum,float smoothing){
  if(!std::isfinite(current)||!std::isfinite(correction)||!std::isfinite(clearance)||!std::isfinite(maximum)||!std::isfinite(smoothing))return std::isfinite(current)?current:0.f;

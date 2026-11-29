@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_flow" title="Aelo Flow" width="660" height="680" min_width="660" min_height="480" can_resize="true" single_instance="true" reuse_instance="true" layout="topleft">
+  <scroll_container name="flow_scroll" left="0" top="28" width="660" height="644" follows="all" opaque="false"><panel name="flow_content" width="660" height="1112" layout="topleft">
+  <text left="24" top="38" width="612" height="32" font="SansSerifLarge" text_color="AurexaText">Your world loads. You keep playing.</text>
+  <text left="24" top="80" width="612" height="46" word_wrap="true" text_color="AurexaMuted">Coordinate optional viewer work and crowd rendering. Flow cannot change your network, region performance or other people's content.</text>
+  <button name="off" left="24" top="138" width="192" height="34" label="Off / Legacy" is_toggle="true"/>
+  <button name="balanced" left="226" top="138" width="192" height="34" label="Balanced" is_toggle="true"/>
+  <button name="smooth" left="428" top="138" width="208" height="34" label="Smooth" is_toggle="true"/>
+  <text name="status" left="24" top="190" width="612" height="160" word_wrap="true" text_color="AurexaText">No native frame samples yet.</text>
+  <text left="24" top="374" width="612" height="22" font.style="BOLD" text_color="AurexaText">Advanced · effective settings, without changing your graphics preferences</text>
+  <spinner name="target" left="24" top="414" width="284" height="28" label="Target FPS" label_width="174" min_val="24" max_val="240" increment="1" decimal_digits="0" control_name="RPFlowTargetFPS"/>
+  <spinner name="cap" left="336" top="414" width="300" height="28" label="Work cap (ms)" label_width="180" min_val="0.25" max_val="8" increment="0.25" decimal_digits="2" control_name="RPFlowWorkCapMs"/>
+  <text left="24" top="452" width="612" height="30" word_wrap="true" text_color="AurexaMuted">Adaptive FPS or the Realism governor's target takes priority while enabled.</text>
+  <combo_box name="crowd" left="24" top="496" width="284" height="28" control_name="RPFlowCrowdStrength"><combo_box.item label="Crowd: no extra reduction" value="0"/><combo_box.item label="Crowd: gentle" value="1"/><combo_box.item label="Crowd: stronger" value="2"/></combo_box>
+  <check_box name="friends" left="336" top="496" width="300" height="28" label="Protect friends" control_name="RPFlowProtectFriends"/>
+  <check_box name="creator" left="24" top="534" width="284" height="28" label="Pause in Creator Mode" control_name="RPFlowExcludeCreator"/>
+  <check_box name="roleplay" left="336" top="534" width="300" height="28" label="Pause in Roleplay Mode" control_name="RPFlowExcludeRoleplay"/>
+  <line_editor name="regions" left="24" top="574" width="612" height="28" label="Excluded region names, separated by ;" max_length_chars="1024" control_name="RPFlowExcludedRegions"/>
+  <check_box name="status_chip" left="24" top="612" width="612" height="28" label="Show the quiet Flow status chip" control_name="RPFlowStatus"/>
+  <button name="learn" left="24" top="652" width="284" height="30" label="Learn this scene (5 seconds)"/>
+  <button name="reset" left="336" top="652" width="300" height="30" label="Reset starting budget"/>
+  <text left="24" top="692" width="612" height="20" text_color="AurexaMuted">Recent full-frame time · 0–100 ms · native samples only</text>
+  <panel class="aelo_flow_graph" name="graph" left="24" top="718" width="612" height="28" mouse_opaque="false"/>
+  <button name="trace" left="24" top="756" width="284" height="30" label="Record local trace"/>
+  <button name="close" left="536" top="756" width="100" height="30" label="Close"/>
+  <text left="24" top="798" width="612" height="26" text_color="AurexaMuted">Ctrl+Shift+F7 opens this panel. Traces stay local. Missing timings are marked unavailable.</text>
+  <text left="24" top="846" width="612" height="22" font.style="BOLD" text_color="AurexaText">Reproducible local camera runs</text>
+  <text left="24" top="880" width="612" height="44" word_wrap="true" text_color="AurexaMuted">Paths contain the region name and camera positions. Replay them in the same region for matched Off/On tests. Escape stops; native camera limits still apply.</text>
+  <button name="path_record" left="24" top="934" width="140" height="28" label="Record path"/>
+  <button name="path_stop" left="172" top="934" width="110" height="28" label="Stop"/>
+  <button name="path_save" left="290" top="934" width="140" height="28" label="Save path…"/>
+  <button name="path_play" left="438" top="934" width="198" height="28" label="Replay saved path…"/>
+  <button name="path_work" left="24" top="972" width="300" height="28" label="Replay with Inventory and Chat…"/>
+  <text name="path_status" left="24" top="1012" width="612" height="38" word_wrap="true" text_color="AurexaMuted"/>
+  <button name="spaces_demo" left="24" top="1068" width="300" height="28" label="Run native Spaces demo" tool_tip="Requires Spaces on, twelve actual open windows and Shopping without a mode or theme binding."/>
+  </panel></scroll_container>
+</floater>

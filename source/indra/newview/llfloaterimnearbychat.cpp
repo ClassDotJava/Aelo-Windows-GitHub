@@ -30,6 +30,7 @@
 #include "llaurexarlvpolicy.h"
 #include "llaurexaglass.h"
 #include "llaurexatextfx.h"
+#include "llaurexachatfont.h"
 #include "llaelophotostudio.h"
 
 #include "message.h"
@@ -347,7 +348,7 @@ bool LLFloaterIMNearbyChat::postBuild()
     mInputEditor->setFocusLostCallback(boost::bind(&LLFloaterIMNearbyChat::onChatBoxFocusLost, this));
     mInputEditor->setFocusReceivedCallback(boost::bind(&LLFloaterIMNearbyChat::onChatBoxFocusReceived, this));
     std::string nearbyChatTitle(LLTrans::getString("NearbyChatTitle"));
-    mInputEditor->setLabel(nearbyChatTitle);
+    mInputEditor->setLabel(std::string("Say something to people nearby"));
 
     // Title must be defined BEFORE call to addConversationListItem() because
     // it is used to show the item's name in the conversations list
@@ -559,7 +560,8 @@ void LLFloaterIMNearbyChat::onChatFontChange(LLFontGL* fontp)
     // Update things with the new font whohoo
     if (mInputEditor)
     {
-        mInputEditor->setFont(fontp);
+        const auto *conversationFont = AurexaChat::font();
+        mInputEditor->setFont(conversationFont ? conversationFont : fontp);
     }
 }
 

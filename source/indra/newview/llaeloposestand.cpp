@@ -17,6 +17,8 @@
 #include "lltextbox.h"
 #include "lltrans.h"
 #include "llviewercontrol.h"
+#include "llinventorymodel.h"
+#include "llviewerinventory.h"
 #include "llviewernetwork.h"
 #include "llvoavatarself.h"
 #include "message.h"
@@ -58,6 +60,7 @@ struct Playback
 };
 
 Playback playback;
+U32 playbackSerial=0;
 const char* status = "AeloPoseStandReady";
 
 auto findPreset(std::string_view key)
@@ -101,6 +104,7 @@ void play(const Preset& preset)
     if (playback.asset == asset && AeloPoseStand::active()) return;
 
     const auto previous = playback;
+    ++playbackSerial;
     playback = {asset, gAgent.getSessionID(), LLFrameTimer::getElapsedSeconds() + 12., false};
     if (LLAurexaAO::instanceExists()) LLAurexaAO::instance().tick();
     stopAnimation(previous);
@@ -127,9 +131,27 @@ void AeloPoseStand::stop()
     if (playback.asset.isNull()) return;
     if (movementLocked()) gAgent.clearControlFlags(AGENT_CONTROL_STOP);
     const auto previous = playback;
+    ++playbackSerial;
     playback = {};
     stopAnimation(previous);
     status = "AeloPoseStandReady";
+}
+
+U32 AeloPoseStand::playbackGeneration(){return playbackSerial;}
+bool AeloPoseStand::playPreset(const std::string& key)
+{
+    if(unavailableReason())return false;
+    const auto found=findPreset(key);if(found==presets.end())return false;
+    play(*found);return true;
+}
+bool AeloPoseStand::playInventoryAnimation(const LLUUID& id)
+{
+    if(unavailableReason())return false;
+    const auto* item=gInventory.getLinkedItem(id);
+    if(!item||!item->isFinished()||item->getActualType()!=LLAssetType::AT_ANIMATION||item->getAssetUUID().isNull()||
+       !gInventory.isObjectDescendentOf(id,gInventory.getRootFolderID()))return false;
+    const auto asset=item->getAssetUUID().asString();
+    play(Preset{"inventory","",asset.c_str()});return true;
 }
 
 void AeloPoseStand::update()

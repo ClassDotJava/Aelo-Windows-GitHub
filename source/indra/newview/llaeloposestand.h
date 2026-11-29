@@ -2,6 +2,7 @@
 #pragma once
 
 #include "llfloater.h"
+#include "lluuid.h"
 
 namespace AeloPoseStand
 {
@@ -9,6 +10,9 @@ bool active();
 bool movementLocked();
 void stop();
 void update();
+bool playPreset(const std::string& key);
+bool playInventoryAnimation(const LLUUID& item);
+U32 playbackGeneration();
 }
 
 class LLFloaterAeloPoseStand final : public LLFloater

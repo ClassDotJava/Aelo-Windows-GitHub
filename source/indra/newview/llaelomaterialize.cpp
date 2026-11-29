@@ -31,7 +31,7 @@ constexpr int MAX_INSTANCES = 48; // matches materializeV.glsl
 constexpr int MAX_SILHOUETTES = 6;
 constexpr float MAX_DISTANCE = 36.f;
 constexpr float SILHOUETTE_DISTANCE = 20.f;
-constexpr double REVEAL_TIME = .34;
+constexpr double REVEAL_TIME = .8; // the upward dissolve and the pad's ring of light
 constexpr double SEEN_WINDOW = .18;
 
 LLGLSLShader program;

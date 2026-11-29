@@ -23,6 +23,14 @@ struct Timings
     int qualityStep = 0;
     bool available = false;
     bool paused = false;
+    double sampledAt = -1.;
+};
+
+struct Pressure
+{
+    float frameMs = 0.f;
+    unsigned samples = 0;
+    bool overloaded = false;
 };
 
 class Governor
@@ -41,7 +49,17 @@ public:
         until = now + 2.;
     }
 
-    int update(double now, float gpu, float cpu, unsigned target, unsigned effects = allEffects)
+    void observeFrame(float wallMs, unsigned target)
+    {
+        if (!std::isfinite(wallMs) || wallMs <= 0.f || wallMs > 2000.f) return;
+        frame.frameMs = frame.samples ? frame.frameMs * .9f + wallMs * .1f : wallMs;
+        frame.samples = std::min(frame.samples + 1, 1000u);
+        frame.overloaded = frame.samples >= 8 && frame.frameMs > 1080.f / std::clamp(target, 24u, 240u);
+    }
+    Pressure pressure() const { return frame; }
+    void resetPressure() { frame = {}; }
+
+    int update(double now, float gpu, float cpu, unsigned target, unsigned effects = allEffects, bool deferIncrease = false)
     {
         if (!std::isfinite(gpu) || !std::isfinite(cpu) || gpu <= 0.f || cpu < 0.f) return step;
         const float budget = 1000.f / std::clamp(target, 24u, 240u);
@@ -59,7 +77,7 @@ public:
             overBudget = gpu90 > budget * 1.04f && cpu90 < gpu90 * .9f ? overBudget + 1 : 0;
             underBudget = gpu90 < budget * .80f && cpu90 < budget * .80f ? underBudget + 1 : 0;
             int candidate = step;
-            if (overBudget >= 3)
+            if (overBudget >= 3 && !deferIncrease)
             {
                 for (int next = step + 1; next <= maxStep; ++next)
                     if (effects & (1u << (next - 1))) { candidate = next; break; }
@@ -92,6 +110,7 @@ private:
     std::size_t sampleCount = 0, nextSample = 0;
     int step = 0, overBudget = 0, underBudget = 0;
     double until = 0., nextChange = 0.;
+    Pressure frame;
 };
 
 // Context lifetime is owned by LLPipeline. Frame and pass scopes are used only
@@ -120,6 +139,9 @@ private:
 };
 
 Timings currentTimings();
+Pressure pressure();
+void observeFrame(double now, float wallMs, unsigned target);
+void resetPressure();
 int activeStep();
 void releaseGL();
 }

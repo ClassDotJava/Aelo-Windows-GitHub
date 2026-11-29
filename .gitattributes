@@ -14,3 +14,9 @@
 *.cur binary
 *.ttf binary
 *.otf binary
+*.woff2 binary
+# Shared-design inputs and content-addressed outputs must not change on checkout.
+design-system/* text eol=lf
+source/indra/llui/llaeloshopdesigntokens.h text eol=lf
+Decoration-Shop/design-assets/* -text
+Decoration-Shop/Decoration-Shop/design-assets/* -text

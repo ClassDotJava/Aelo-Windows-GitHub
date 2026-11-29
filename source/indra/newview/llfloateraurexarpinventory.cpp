@@ -3,6 +3,8 @@
 #include "llaeloappearance.h"
 #include "llaurexainventoryactivate.h"
 #include "llfloateraurexarpinventory.h"
+#include "llaurexarp.h"
+#include "llaurexarpfood.h"
 
 #include "llaurexarpinventoryindex.h"
 #include "llaurexainventoryfetch.h"
@@ -720,6 +722,19 @@ private:
             text(regular,(tail<remainder?"…":std::string())+wstring_to_utf8str(name.substr(name.size()-tail)),
                 bodyLeft,nameY-15,bodyWidth,palette.text);
         }
+        if (AurexaRP::active())
+            if (const auto food=AurexaRPFood::ruleForItem(item->getUUID());food.isMap())
+            {
+                std::string tag=food["drink"].asBoolean()?"Drink":"Food";
+                if (food["servings"].asInteger()>1) tag+=" \xC2\xB7 "+std::to_string(AurexaRPFood::servingsLeft(food));
+                const S32 w=small->getWidth(tag)+12;
+                const LLRect pill(art.mLeft+3,art.mTop-3,art.mLeft+3+w,art.mTop-19);
+                const bool ready=AurexaRPFood::canEat(food);
+                LLColor4 tone=ready?palette.accent:palette.muted;
+                tone.mV[VALPHA]=.9f;
+                gl_rect_2d(pill,tone);
+                text(small,tag,pill.mLeft+6,pill.mBottom+3,w,LLColor4::white);
+            }
         auto creator=creatorName(*item);
         if (creator.empty())
             if (const auto brand=mResults->brands.find(id);brand!=mResults->brands.end()) creator=brand->second;
@@ -2919,8 +2934,11 @@ LLFloaterAurexaRPInventory::~LLFloaterAurexaRPInventory() = default;
 
 bool LLFloaterAurexaRPInventory::available()
 {
+    // Archived for now: Classic inventory (with Sort inventory) is the one inventory.
+    // The window stays in the code; AeloWardrobeVaultArchived brings it back.
     static LLCachedControl<bool> enabled(gSavedSettings,"AurexaWardrobeVaultEnabled");
-    return enabled;
+    static LLCachedControl<bool> archived(gSavedSettings,"AeloWardrobeVaultArchived",true);
+    return enabled && !archived;
 }
 
 void LLFloaterAurexaRPInventory::startAutopilot()
@@ -3337,6 +3355,11 @@ bool LLFloaterAurexaRPInventory::postBuild()
             callback();
         });
     };
+    button("context_eat",[this]
+    {
+        getChild<LLPanel>("item_menu")->setVisible(false);
+        AurexaRPFood::eatItem(mSelected);
+    });
     action("wear",[this]{wearSelection(false);});
     action("add_wear",[this]{wearSelection(true);});
     action("favorite",[this]{mSession->toggleFavorite();});
@@ -3821,6 +3844,16 @@ void LLFloaterAurexaRPInventory::refreshDetails(const LLUUID& id)
         getChild<LLButton>(name)->setEnabled(actions);
         getChild<LLButton>(name)->setVisible(!folder);
         getChild<LLButton>("context_"+std::string(name))->setEnabled(actions);
+    }
+    // Labelled food can be eaten from here; greyed out while it rests.
+    {
+        const auto food=AurexaRP::active()&&item&&!multi?AurexaRPFood::ruleForItem(id):LLSD();
+        auto* eat=getChild<LLButton>("context_eat");
+        eat->setVisible(food.isMap());
+        std::string why;
+        eat->setEnabled(food.isMap()&&AurexaRPFood::canEat(food,&why));
+        eat->setLabel(food.isMap()?(why.empty()?std::string(food["drink"].asBoolean()?"Drink":"Eat"):
+            std::string(food["drink"].asBoolean()?"Drink":"Eat")+" \xC2\xB7 "+utf8str_tolower(why)):std::string("Eat"));
     }
     for (const auto* name : {"properties","rename","copy_link","move","trash"})
     {

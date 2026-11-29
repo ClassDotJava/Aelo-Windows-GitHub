@@ -2259,6 +2259,32 @@ void LLWindowWin32::initCursors()
 namespace
 {
 std::atomic<HCURSOR> aeloClientCursor{nullptr};
+HCURSOR createAeloPixelCursor(const AeloCursors::PixelCursor& frame)
+{
+    if(frame.side<16||frame.side>128||frame.rgba.size()!=size_t(frame.side)*size_t(frame.side)*4)return nullptr;
+    BITMAPINFO bitmapInfo{};
+    bitmapInfo.bmiHeader.biSize=DWORD(sizeof(BITMAPINFOHEADER));
+    bitmapInfo.bmiHeader.biWidth=frame.side;
+    bitmapInfo.bmiHeader.biHeight=-frame.side;
+    bitmapInfo.bmiHeader.biPlanes=1;bitmapInfo.bmiHeader.biBitCount=32;
+    bitmapInfo.bmiHeader.biCompression=BI_RGB;
+    void* bits=nullptr;
+    HBITMAP color=CreateDIBSection(nullptr,&bitmapInfo,DIB_RGB_COLORS,&bits,nullptr,0);
+    if(!color||!bits){if(color)DeleteObject(color);return nullptr;}
+    auto* output=static_cast<unsigned char*>(bits);
+    for(size_t pixel=0;pixel<frame.rgba.size();pixel+=4)
+    {
+        output[pixel]=frame.rgba[pixel+2];output[pixel+1]=frame.rgba[pixel+1];
+        output[pixel+2]=frame.rgba[pixel];output[pixel+3]=frame.rgba[pixel+3];
+    }
+    const std::vector<unsigned char> maskBits(size_t((frame.side+15)/16)*2*size_t(frame.side),0);
+    HBITMAP mask=CreateBitmap(frame.side,frame.side,1,1,maskBits.data());
+    if(!mask){DeleteObject(color);return nullptr;}
+    ICONINFO info{};info.fIcon=FALSE;info.xHotspot=DWORD(frame.hotX);info.yHotspot=DWORD(frame.hotY);
+    info.hbmColor=color;info.hbmMask=mask;
+    const auto cursor=static_cast<HCURSOR>(CreateIconIndirect(&info));
+    DeleteObject(color);DeleteObject(mask);return cursor;
+}
 }
 
 void LLWindowWin32::updateCursor()
@@ -2284,17 +2310,37 @@ void LLWindowWin32::updateCursor()
     const size_t size = dpi >= 264 ? 2 : dpi >= 132 ? 1 : 0;
     static auto lastStyle = AeloCursors::Style::Viewer;
     static size_t sizeLast = 0;
-    if (mCurrentCursor != mNextCursor || lastStyle != AeloCursors::style || sizeLast != size)
+    static std::uint64_t lastArtwork=0;
+    if (mCurrentCursor != mNextCursor || lastStyle != AeloCursors::style || sizeLast != size || lastArtwork!=AeloCursors::generatedRevision)
     {
         mCurrentCursor = mNextCursor;
         auto nextCursor = mCursor[mNextCursor];
         lastStyle = AeloCursors::style;
         sizeLast = size;
+        lastArtwork=AeloCursors::generatedRevision;
         HCURSOR themedCursor = nullptr;
+        HCURSOR retiredCursor = nullptr;
+        if(const auto* art=AeloCursors::generatedFor(mNextCursor,lastStyle,size))
+        {
+            struct Cached { HCURSOR handle=nullptr;std::uint64_t fingerprint=0; };
+            static std::array<std::array<std::array<Cached,2>,AeloCursors::sizes.size()>,AeloCursors::themePacks.size()> generated{};
+            const auto theme=size_t(lastStyle)-AeloCursors::firstThemeStyle;
+            if(theme<generated.size())
+            {
+                auto& cached=generated[theme][size][mNextCursor==UI_CURSOR_HAND?1:0];
+                if(!cached.handle||cached.fingerprint!=art->fingerprint)
+                    if(const auto replacement=createAeloPixelCursor(*art))
+                    {
+                        retiredCursor=cached.handle;cached.handle=replacement;cached.fingerprint=art->fingerprint;
+                    }
+                if(cached.handle)nextCursor=themedCursor=cached.handle;
+            }
+        }
         const auto index = AeloCursors::designFor(mNextCursor, lastStyle);
-        if (index < AeloCursors::designCount)
+        if (!themedCursor && !AeloCursors::waitingForGenerated(lastStyle) && index < AeloCursors::designCount)
         {
             static std::array<std::array<HCURSOR, AeloCursors::designCount>, AeloCursors::sizes.size()> themed{};
+            static std::array<std::array<bool, AeloCursors::designCount>, AeloCursors::sizes.size()> reported{};
             auto& cursor = themed[size][index];
             if (!cursor)
             {
@@ -2307,8 +2353,16 @@ void LLWindowWin32::updateCursor()
                     for (const char c : AeloCursors::assetName(index))
                         resource.push_back(wchar_t(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c));
                 }
+                SetLastError(ERROR_SUCCESS);
                 cursor = static_cast<HCURSOR>(LoadImageW(GetModuleHandleW(nullptr), resource.c_str(),
                     IMAGE_CURSOR, AeloCursors::sizes[size], AeloCursors::sizes[size], LR_SHARED));
+                if(!cursor&&!reported[size][index])
+                {
+                    const DWORD error=GetLastError();
+                    reported[size][index]=true;
+                    LL_WARNS("AeloCursor")<<"Could not load theme cursor "<<AeloCursors::assetName(index)
+                        <<" at "<<AeloCursors::sizes[size]<<" pixels; Windows error "<<error<<LL_ENDL;
+                }
             }
             if (cursor) nextCursor = themedCursor = cursor;
         }
@@ -2316,6 +2370,7 @@ void LLWindowWin32::updateCursor()
         mWindowThread->post([=]()
             {
                 SetCursor(nextCursor);
+                if(retiredCursor)DestroyCursor(retiredCursor);
             });
     }
 }

@@ -98,8 +98,11 @@ float stablePCF(sampler2DShadow shadowMap, vec3 uvz, vec2 texel, float radius)
     }
     // Use shadow-map coordinates without screen-pixel snapping. Only run
     // the second ring on penumbrae, where the first five taps disagree.
-    vec2 major = vec2(0.9239, 0.3827) * texel * radius;
-    vec2 minor = vec2(-0.3827, 0.9239) * texel * radius;
+    // The taps turn a little per pixel so wide penumbrae show no rings.
+    float turn = 6.2831853 * fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    mat2 spin = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
+    vec2 major = spin * vec2(0.9239, 0.3827) * texel * radius;
+    vec2 minor = spin * vec2(-0.3827, 0.9239) * texel * radius;
     float sum = 2.0 * texture(shadowMap, uvz);
     sum += texture(shadowMap, uvz + vec3(major, 0.0));
     sum += texture(shadowMap, uvz - vec3(major, 0.0));
@@ -113,7 +116,14 @@ float stablePCF(sampler2DShadow shadowMap, vec3 uvz, vec2 texel, float radius)
     sum += texture(shadowMap, uvz - vec3(diagonalA, 0.0));
     sum += texture(shadowMap, uvz + vec3(diagonalB, 0.0));
     sum += texture(shadowMap, uvz - vec3(diagonalB, 0.0));
-    return sum * 0.1;
+    // Soft edges get a wider ring for a smoother falloff.
+    vec2 outer = spin * vec2(0.3827, -0.9239) * texel * radius * 1.7;
+    vec2 outerB = spin * vec2(0.9239, 0.3827) * texel * radius * 1.7;
+    sum += texture(shadowMap, uvz + vec3(outer, 0.0));
+    sum += texture(shadowMap, uvz - vec3(outer, 0.0));
+    sum += texture(shadowMap, uvz + vec3(outerB, 0.0));
+    sum += texture(shadowMap, uvz - vec3(outerB, 0.0));
+    return sum / 14.0;
 }
 
 float pcfShadow(sampler2DShadow shadowMap, vec3 norm, vec4 stc, float bias_mul, vec2 pos_screen, vec3 light_dir)

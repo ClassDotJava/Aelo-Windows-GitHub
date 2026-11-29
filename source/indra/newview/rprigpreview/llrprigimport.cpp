@@ -8,6 +8,8 @@
 #include "lljoint.h"
 #include "glm/gtc/matrix_transform.hpp"
 
+#include <map>
+
 #include <stdexcept>
 
 namespace RPRigPreview
@@ -170,50 +172,155 @@ Accessor accessor(const json::object& doc, std::string_view binary, const json::
     return result;
 }
 
-const glm::mat4 gltfToSL(
-    1.f, 0.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, -1.f, 0.f, 0.f, 0.f, 0.f, 0.f, 1.f);
+// GLB to Second Life, as the official viewer's glTF importer does it
+// (newview/gltf/llgltfloader.cpp): glTF is Y-up, Second Life is Z-up.
+const glm::mat4 yUpToZUp(
+    1.f, 0.f, 0.f, 0.f,
+    0.f, 0.f, 1.f, 0.f,
+    0.f, -1.f, 0.f, 0.f,
+    0.f, 0.f, 0.f, 1.f);
+// The uploader's extra quarter turn about Z for models it detects as rotated.
+const glm::mat4 uploaderQuarterTurn(
+    0.f, 1.f, 0.f, 0.f,
+    -1.f, 0.f, 0.f, 0.f,
+    0.f, 0.f, 1.f, 0.f,
+    0.f, 0.f, 0.f, 1.f);
 
-std::vector<SkinJoint> skin(const json::object& doc, const json::object& node, std::string_view binary,
-                            const Rig& rig)
+std::string nodeName(const json::object& node)
 {
-    if (!node.contains("skin")) return {};
-    const auto& skins = array(doc, "skins");
-    const auto& entry = skins.at(number(field(node, "skin"), skins.size())).as_object();
+    const auto* named = node.if_contains("name");
+    return named && named->is_string() ? std::string(named->as_string()) : std::string();
+}
+
+// The skeleton's local matrix as avatar_skeleton.xml defines it
+// (LLAvatarBoneInfo::getJointMatrix).
+glm::mat4 xmlJointMatrix(const Joint& joint)
+{
+    glm::mat4 matrix = glm::scale(glm::mat4(1.f), joint.scale);
+    matrix = glm::rotate(matrix, glm::radians(joint.eulerDegrees.x), glm::vec3(1.f, 0.f, 0.f));
+    matrix = glm::rotate(matrix, glm::radians(joint.eulerDegrees.y), glm::vec3(0.f, 1.f, 0.f));
+    matrix = glm::rotate(matrix, glm::radians(joint.eulerDegrees.z), glm::vec3(0.f, 0.f, 1.f));
+    return glm::translate(matrix, joint.position);
+}
+
+// The rest skeleton the uploader binds a skin to: Second Life's joints,
+// moved to the file's joint positions where the file has that joint
+// (LLGLTFLoader::buildOverrideMatrix). Joints appear parents first.
+std::vector<glm::mat4> bindSkeleton(const Rig& rig, const std::vector<int>& nodeForJoint,
+                                    const std::vector<glm::mat4>& restInSL)
+{
+    const auto& joints = rig.joints();
+    std::vector<glm::mat4> rest(joints.size(), glm::mat4(1.f)), support(joints.size(), glm::mat4(1.f)),
+        bound(joints.size(), glm::mat4(1.f));
+    for (std::size_t j = 0; j < joints.size(); ++j)
+    {
+        const auto& joint = joints[j];
+        const glm::mat4 parentRest = joint.parent >= 0 ? rest[joint.parent] : glm::mat4(1.f);
+        const glm::mat4 parentSupport = joint.parent >= 0 ? support[joint.parent] : glm::mat4(1.f);
+        const int node = nodeForJoint[j];
+        if (node >= 0)
+        {
+            const glm::mat4 local = glm::inverse(joint.volume ? parentSupport : parentRest) * restInSL[node];
+            const glm::vec3 offset(local[3]);
+            if (!joint.volume)
+            {
+                rest[j] = parentRest * glm::translate(glm::mat4(1.f), offset);
+                bound[j] = rest[j];
+            }
+            else
+            {
+                glm::mat4 basis(1.f);
+                basis = glm::rotate(basis, glm::radians(joint.eulerDegrees.x), glm::vec3(1.f, 0.f, 0.f));
+                basis = glm::rotate(basis, glm::radians(joint.eulerDegrees.y), glm::vec3(0.f, 1.f, 0.f));
+                basis = glm::rotate(basis, glm::radians(joint.eulerDegrees.z), glm::vec3(0.f, 0.f, 1.f));
+                basis = glm::scale(basis, joint.scale);
+                basis[3] = glm::vec4(offset, 1.f);
+                bound[j] = parentSupport * basis;
+            }
+        }
+        else
+        {
+            rest[j] = parentRest * xmlJointMatrix(joint);
+            bound[j] = rest[j];
+        }
+        support[j] = joint.supportBase ? rest[j] : parentSupport;
+    }
+    return bound;
+}
+
+// Everything about the file's node tree the importer needs once.
+struct Scene
+{
+    std::vector<glm::mat4> global;  // each node's world matrix, glTF space
+    glm::mat4 toSL{1.f};            // glTF space to Second Life space
+    std::map<std::size_t, std::vector<SkinJoint>> skins;
+};
+
+std::vector<SkinJoint>& skin(const json::object& doc, std::size_t skinIndex, std::string_view binary,
+                             const Rig& rig, Scene& scene)
+{
+    if (auto found = scene.skins.find(skinIndex); found != scene.skins.end()) return found->second;
+    const auto& entry = array(doc, "skins").at(skinIndex).as_object();
     const auto& joints = array(entry, "joints");
     const auto& nodes = array(doc, "nodes");
-    require(!joints.empty() && joints.size() <= LL_MAX_JOINTS_PER_MESH_OBJECT,
-            "This skin exceeds the supported Second Life joint count.");
+    // Exporters list every bone in the armature. Only the bones that actually
+    // move vertices count toward Second Life's limit; see primitive().
+    require(!joints.empty() && joints.size() <= 1024, "This skin lists too many bones to read.");
     Accessor binds;
     if (entry.contains("inverseBindMatrices"))
     {
         binds = accessor(doc, binary, field(entry, "inverseBindMatrices"), "MAT4", 16);
         require(binds.component == 5126 && binds.count == joints.size(), "The GLB inverse binds do not match its joints.");
     }
+    std::vector<glm::mat4> restInSL(nodes.size());
+    std::vector<int> nodeForJoint(rig.joints().size(), -1);
+    std::vector<std::size_t> jointNodes(joints.size());
+    for (std::size_t i = 0; i < joints.size(); ++i)
+    {
+        const auto node = number(joints[i], nodes.size() - 1);
+        jointNodes[i] = node;
+        restInSL[node] = scene.toSL * scene.global[node];
+        if (const int index = rig.find(nodeName(nodes[node].as_object())); index >= 0 && nodeForJoint[index] < 0)
+            nodeForJoint[index] = static_cast<int>(node);
+    }
+    const auto bound = bindSkeleton(rig, nodeForJoint, restInSL);
     std::vector<SkinJoint> result;
     result.reserve(joints.size());
     for (std::size_t i = 0; i < joints.size(); ++i)
     {
-        const auto& jointNode = nodes.at(number(joints[i], nodes.size())).as_object();
-        const auto name = field(jointNode, "name").as_string();
+        const auto node = jointNodes[i];
         SkinJoint joint;
-        joint.joint = rig.find(std::string(name));
-        require(joint.joint >= 0, "A skin joint is missing from the Second Life skeleton. Check the bone names.");
-        if (binds.data)
+        joint.name = nodeName(nodes[node].as_object());
+        if (joint.name.empty()) joint.name = "(unnamed bone)";
+        // A bone outside the Second Life skeleton is dropped, as the uploader drops it.
+        joint.joint = rig.find(joint.name);
+        if (joint.joint >= 0)
         {
-            for (std::size_t j = 0; j < 16; ++j)
-                glm::value_ptr(joint.inverseBind)[j] = binds.floating(i, j);
+            // The file's bind pose relative to its own rest pose, carried over
+            // to Second Life's skeleton (LLGLTFLoader::computeViewerBindMatrix).
+            // The file's bone roll cancels out, so the mesh never twists.
+            glm::mat4 viewerBind;
+            if (binds.data)
+            {
+                glm::mat4 inverse;
+                for (std::size_t j = 0; j < 16; ++j) glm::value_ptr(inverse)[j] = binds.floating(i, j);
+                const glm::mat4 bind = scene.toSL * glm::inverse(inverse);
+                viewerBind = bind * glm::inverse(restInSL[node]) * bound[joint.joint];
+            }
+            else viewerBind = bound[joint.joint];
+            joint.inverseBind = glm::inverse(viewerBind);
+            require(std::isfinite(joint.inverseBind[3][0] + joint.inverseBind[3][1] + joint.inverseBind[3][2]),
+                    "A GLB bind matrix is invalid.");
         }
-        // Positions are converted to Z-up when copied into the preview.
-        joint.inverseBind = gltfToSL * joint.inverseBind * glm::transpose(gltfToSL);
         result.push_back(joint);
     }
-    return result;
+    return scene.skins.emplace(skinIndex, std::move(result)).first->second;
 }
 
 Surface primitive(const json::object& doc, const json::object& entry, std::string_view binary,
                   const std::vector<SkinJoint>& joints, const glm::mat4& nodeTransform,
                   ImportedModel& model, std::size_t& vertexCount, std::size_t& indexCount,
-                  const std::atomic_bool& cancelled)
+                  std::size_t& droppedVertices, std::string& droppedBone, const std::atomic_bool& cancelled)
 {
     require(sizeField(entry, "mode", 4, 6) == 4 && array(entry, "targets").empty() && !entry.contains("extensions"),
             "Export triangulated GLB geometry without compression or morph targets.");
@@ -241,12 +348,26 @@ Surface primitive(const json::object& doc, const json::object& entry, std::strin
                 jointIds.count == positions.count && weights.count == positions.count,
                 "The GLB skin weight data is invalid.");
     }
-    const glm::mat4 world = gltfToSL * (joints.empty() ? nodeTransform : glm::mat4(1.f));
+    // As the uploader does: the node's whole hierarchy, turned into Second Life space.
+    const glm::mat4 world = nodeTransform;
     const float determinant = glm::determinant(glm::mat3(world));
     require(std::isfinite(determinant) && std::abs(determinant) > 0.0000001f, "A GLB node has a singular transform.");
     const glm::mat3 normalTransform = glm::transpose(glm::inverse(glm::mat3(world)));
     Surface result;
-    result.skin = joints;
+    std::vector<int> remap(joints.size(), -1);
+    const auto use = [&](std::size_t original) -> float
+    {
+        if (remap[original] < 0)
+        {
+            const auto& joint = joints[original];
+            if (result.skin.size() >= LL_MAX_JOINTS_PER_MESH_OBJECT)
+                throw ImportError("This mesh is weighted to more than " + std::to_string(LL_MAX_JOINTS_PER_MESH_OBJECT) +
+                                  " bones, the most Second Life allows on one mesh. Split it or remove weights from unused bones.");
+            remap[original] = static_cast<int>(result.skin.size());
+            result.skin.push_back(joint);
+        }
+        return static_cast<float>(remap[original]);
+    };
     result.vertices.resize(positions.count);
     for (std::size_t i = 0; i < positions.count; ++i)
     {
@@ -264,22 +385,38 @@ Surface primitive(const json::object& doc, const json::object& entry, std::strin
         {
             float sum = 0.f;
             std::array<float, 4> raw{};
+            bool dropped = false;
             for (std::size_t w = 0; w < raw.size(); ++w)
             {
                 raw[w] = weights.floating(i, w);
                 require(raw[w] >= 0.f && jointIds.integer(i, w) < joints.size(), "A vertex has an invalid skin influence.");
+                // Bones Second Life doesn't have: the uploader leaves them out.
+                if (raw[w] > 0.f && joints[jointIds.integer(i, w)].joint < 0)
+                {
+                    if (droppedBone.empty()) droppedBone = joints[jointIds.integer(i, w)].name;
+                    raw[w] = 0.f;
+                    dropped = true;
+                }
                 sum += raw[w];
             }
+            if (dropped) ++droppedVertices;
             if (sum <= 0.f)
             {
                 ++model.unweighted;
-                vertex.weights[0] = 0.9999f;
+                // Hold it still on the first Second Life bone the mesh uses.
+                const auto first = std::find_if(joints.begin(), joints.end(), [](const auto& joint) { return joint.joint >= 0; });
+                require(first != joints.end(), "None of this mesh's bones are Second Life bones. Check the bone names.");
+                vertex.weights[0] = use(static_cast<std::size_t>(first - joints.begin())) + 0.9999f;
             }
             else
             {
                 if (std::abs(sum - 1.f) > 0.001f) ++model.normalized;
                 for (std::size_t w = 0; w < raw.size(); ++w)
-                    vertex.weights[w] = static_cast<float>(jointIds.integer(i, w)) + std::min(0.9999f, raw[w] / sum);
+                {
+                    // Zero-weight slots point at the first kept bone; their index is unused.
+                    const float share = std::min(0.9999f, raw[w] / sum);
+                    vertex.weights[w] = raw[w] > 0.f ? use(jointIds.integer(i, w)) + share : 0.f;
+                }
             }
         }
     }
@@ -349,30 +486,169 @@ ImportedModel parse(std::string_view bytes, const Rig& rig, const std::atomic_bo
     const auto& scenes = array(doc, "scenes");
     require(!nodes.empty() && nodes.size() <= maxNodes && !scenes.empty(), "The GLB scene is missing or too large.");
     const auto& roots = array(scenes.at(sizeField(doc, "scene", 0, scenes.size())).as_object(), "nodes");
-    std::vector<bool> visited(nodes.size());
-    std::size_t vertices = 0, indices = 0;
+
+    // Each node's world matrix, from its chain of parents.
+    Scene scene;
+    {
+        std::vector<int> parentOf(nodes.size(), -1);
+        for (std::size_t n = 0; n < nodes.size(); ++n)
+            for (const auto& child : array(nodes[n].as_object(), "children"))
+            {
+                const auto c = number(child, nodes.size() - 1);
+                require(c != n && parentOf[c] < 0, "The GLB node hierarchy is invalid.");
+                parentOf[c] = static_cast<int>(n);
+            }
+        std::vector<char> done(nodes.size(), 0);
+        scene.global.resize(nodes.size());
+        const auto globalOf = [&](auto&& self, std::size_t n, unsigned depth) -> const glm::mat4&
+        {
+            require(depth < 128, "The GLB node hierarchy is invalid or too deep.");
+            if (!done[n])
+            {
+                const glm::mat4 local = transform(nodes[n].as_object());
+                scene.global[n] = parentOf[n] >= 0 ? self(self, static_cast<std::size_t>(parentOf[n]), depth + 1) * local : local;
+                done[n] = 1;
+            }
+            return scene.global[n];
+        };
+        for (std::size_t n = 0; n < nodes.size(); ++n) globalOf(globalOf, n, 0);
+    }
+
     ImportedModel result;
-    const auto visit = [&](auto&& self, std::size_t index, const glm::mat4& parent, unsigned depth) -> void
+    // The uploader turns a model a quarter turn when both shoulders of the
+    // first skin look rotated (LLGLTFLoader::checkForXYrotation). Do the same,
+    // so the preview faces the way the upload will.
+    scene.toSL = yUpToZUp;
+    const auto& skins = array(doc, "skins");
+    if (!skins.empty())
+    {
+        const auto& first = skins.front().as_object();
+        const auto& joints = array(first, "joints");
+        Accessor binds;
+        if (first.contains("inverseBindMatrices") && !joints.empty())
+            binds = accessor(doc, binary, field(first, "inverseBindMatrices"), "MAT4", 16);
+        const int left = rig.find("mShoulderLeft"), right = rig.find("mShoulderRight");
+        int rotated = 0;
+        bool upright = false;
+        if (binds.data && binds.component == 5126 && binds.count == joints.size())
+            for (std::size_t i = 0; i < joints.size() && !upright; ++i)
+            {
+                const auto node = number(joints[i], nodes.size() - 1);
+                const int index = rig.find(nodeName(nodes[node].as_object()));
+                if (index < 0 || (index != left && index != right)) continue;
+                glm::mat4 inverse;
+                for (std::size_t j = 0; j < 16; ++j) glm::value_ptr(inverse)[j] = binds.floating(i, j);
+                const glm::mat4 test = glm::inverse(scene.global[node]) * inverse;
+                if (std::abs(test[0][0]) < .5f && std::abs(test[1][1]) < .5f && std::abs(test[2][2]) < .5f) ++rotated;
+                else upright = true;
+            }
+        if (!upright && rotated == 2)
+        {
+            scene.toSL = uploaderQuarterTurn * yUpToZUp;
+            result.turnedLikeUploader = true;
+        }
+
+        // Compare the file's skeleton with Second Life's: which way it faces,
+        // and its size. Only bones count; the positions are centred first.
+        std::vector<glm::vec3> mine, theirs;
+        {
+            const auto& rigJoints = rig.joints();
+            std::vector<glm::mat4> rest(rigJoints.size());
+            for (std::size_t j = 0; j < rigJoints.size(); ++j)
+                rest[j] = (rigJoints[j].parent >= 0 ? rest[rigJoints[j].parent] : glm::mat4(1.f)) * xmlJointMatrix(rigJoints[j]);
+            std::vector<bool> seen(rigJoints.size(), false);
+            for (const auto& joint : joints)
+            {
+                const auto node = number(joint, nodes.size() - 1);
+                const int index = rig.find(nodeName(nodes[node].as_object()));
+                if (index < 0 || rigJoints[index].volume || seen[index]) continue;
+                seen[index] = true;
+                mine.emplace_back(rest[index][3]);
+                theirs.emplace_back((scene.toSL * scene.global[node])[3]);
+            }
+        }
+        if (mine.size() >= 6)
+        {
+            glm::vec3 a(0.f), b(0.f);
+            for (std::size_t i = 0; i < mine.size(); ++i) { a += mine[i]; b += theirs[i]; }
+            a /= static_cast<float>(mine.size());
+            b /= static_cast<float>(mine.size());
+            float spreadMine = 0.f, spreadTheirs = 0.f;
+            for (std::size_t i = 0; i < mine.size(); ++i)
+            {
+                spreadMine += glm::dot(mine[i] - a, mine[i] - a);
+                spreadTheirs += glm::dot(theirs[i] - b, theirs[i] - b);
+            }
+            if (spreadMine > 1e-4f && spreadTheirs > 1e-8f)
+            {
+                const float size = std::sqrt(spreadTheirs / spreadMine);
+                if (size > 2.f || size < .5f)
+                    result.notes.push_back(llformat("The skeleton is about %.3g times Second Life's size. Export in metres "
+                                                    "with scale 1, or apply the armature's scale before exporting.", size));
+                // Which quarter turn best lines the two up?
+                float best = 0.f, straight = 0.f;
+                int bestTurn = 0;
+                for (int turn = 0; turn < 4; ++turn)
+                {
+                    const float angle = static_cast<float>(turn) * F_PI_BY_TWO;
+                    const float c = std::cos(angle), s = std::sin(angle);
+                    float error = 0.f;
+                    for (std::size_t i = 0; i < mine.size(); ++i)
+                    {
+                        const glm::vec3 q = (theirs[i] - b) / size;
+                        const glm::vec3 turned(c * q.x - s * q.y, s * q.x + c * q.y, q.z);
+                        const glm::vec3 diff = turned - (mine[i] - a);
+                        error += glm::dot(diff, diff);
+                    }
+                    if (turn == 0) straight = error;
+                    if (turn == 0 || error < best) { best = error; bestTurn = turn; }
+                }
+                if (bestTurn != 0 && best < straight * .5f)
+                {
+                    // The model will look the same way after upload. Say how to fix it.
+                    static const char* const facing[] = {"", "faces to its right", "faces backwards", "faces to its left"};
+                    result.notes.push_back(std::string("This model ") + facing[bestTurn] +
+                                           " compared with Second Life's skeleton, and will look the same after upload. "
+                                           "Turn the armature and mesh so the avatar's front faces +X, then apply the "
+                                           "rotation before exporting.");
+                }
+            }
+        }
+    }
+
+    std::vector<bool> visited(nodes.size());
+    std::size_t vertices = 0, indices = 0, droppedVertices = 0;
+    std::string droppedBone;
+    const auto visit = [&](auto&& self, std::size_t index, unsigned depth) -> void
     {
         require(!cancelled, "Load cancelled.");
         require(index < nodes.size() && !visited[index] && depth < 128, "The GLB node hierarchy is invalid or too deep.");
         visited[index] = true;
         const auto& node = nodes[index].as_object();
-        const auto matrix = parent * transform(node);
         if (node.contains("mesh"))
         {
-            const auto& mesh = meshes.at(number(field(node, "mesh"), meshes.size())).as_object();
-            const auto joints = skin(doc, node, binary, rig);
+            const auto& mesh = meshes.at(number(field(node, "mesh"), meshes.size() - 1)).as_object();
+            static const std::vector<SkinJoint> none;
+            const auto& joints = node.contains("skin")
+                ? skin(doc, number(field(node, "skin"), skins.size() - 1), binary, rig, scene) : none;
+            const glm::mat4 world = scene.toSL * scene.global[index];
             for (const auto& part : array(mesh, "primitives"))
             {
                 require(result.surfaces.size() < maxSurfaces, "This GLB has too many surfaces for Rig Preview.");
-                result.surfaces.push_back(primitive(doc, part.as_object(), binary, joints, matrix, result, vertices, indices, cancelled));
+                result.surfaces.push_back(primitive(doc, part.as_object(), binary, joints, world, result, vertices, indices,
+                                                    droppedVertices, droppedBone, cancelled));
             }
         }
-        for (const auto& child : array(node, "children")) self(self, number(child, nodes.size()), matrix, depth + 1);
+        for (const auto& child : array(node, "children")) self(self, number(child, nodes.size() - 1), depth + 1);
     };
-    for (const auto& root : roots) visit(visit, number(root, nodes.size()), glm::mat4(1.f), 0);
+    for (const auto& root : roots) visit(visit, number(root, nodes.size() - 1), 0);
     require(!result.surfaces.empty(), "No triangle meshes were found in this GLB scene.");
+    if (droppedVertices)
+        result.notes.push_back(llformat("%zu vertices are weighted to bones Second Life doesn't have (such as \"%s\"). "
+                                        "The uploader ignores those weights, so this preview does too.",
+                                        droppedVertices, droppedBone.c_str()));
+    if (result.turnedLikeUploader)
+        result.notes.push_back("Turned a quarter turn, the same way Second Life's uploader turns this model.");
     bool first = true;
     for (const auto& surface : result.surfaces)
     {
@@ -388,7 +664,7 @@ ImportedModel parse(std::string_view bytes, const Rig& rig, const std::atomic_bo
 }
 }
 
-ImportedModel importGlb(const std::string& path, const Rig& standard, const std::atomic_bool& cancelled)
+ImportedModel importGlb(const std::string& path, const Rig& standard, const std::atomic_bool& cancelled, std::string* sourceBytes)
 {
     try
     {
@@ -411,7 +687,9 @@ ImportedModel importGlb(const std::string& path, const Rig& standard, const std:
         std::string bytes(static_cast<std::size_t>(size), '\0');
         stream.seekg(0);
         require(static_cast<bool>(stream.read(bytes.data(), static_cast<std::streamsize>(bytes.size()))), "The GLB could not be read.");
-        return parse(bytes, standard, cancelled);
+        auto result = parse(bytes, standard, cancelled);
+        if (sourceBytes && result.error.empty() && !cancelled) *sourceBytes = std::move(bytes);
+        return result;
     }
     catch (const ImportError& error)
     {

@@ -26,13 +26,29 @@
  */
 
 
+#include "llaeloinventorysort.h"
+#include "llaelochatswitcher.h"
+#include "llaelooutfits.h"
 #include "llviewerprecompiledheaders.h"
 #include "llrptopbar.h"
 #include "llpanellogin.h"
 #include "llaurexarlv.h"
 #include "llaurexarp.h"
+#include "rpcreatormode/llrpcreatormode.h"
+#include "rpspaces/llrpspaces.h"
+#include "rpflow/llrpflow.h"
 #include "llaurexaonboarding.h"
 #include "llfloateraurexarp.h"
+#include "llfloateraelogroup.h"
+#include "llfloateraeloareasearch.h"
+#include "llfloateraelosettings.h"
+#include "llfloateraelopeople.h"
+#include "llfloateraeloprofile.h"
+#include "llfloateraeloprofileedit.h"
+#include "llfloateraelodecorgrid.h"
+#include "llaelorpbuild.h"
+#include "llfloateraelorpadvanced.h"
+#include "llfloateraelographics.h"
 #include "llaurexastickers.h"
 #include "llaurexashopaccount.h"
 #include "llaelowatchtogether.h"
@@ -112,6 +128,14 @@
 #include "rpsocial.h"
 #include "llaeloflycam.h"
 #include "llaelophotostudio.h"
+#include "llaelooutfitcard.h"
+#include "llaeloshoecontact.h"
+#include "llaeloreplay.h"
+#include "rpstorebuilder/llrpstorebuilder.h"
+#include "llaeloweather.h"
+#include "llaelophotosession.h"
+#include "llaelosurfaceplacement.h"
+#include "llaelolookat.h"
 #include "llaelobulkmesh.h"
 #include "llaelonowplaying.h"
 #include "llaurexaalpha.h"
@@ -362,7 +386,22 @@ void LLViewerFloaterReg::registerFloaters()
     {
         return;
     }
-    LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AurexaRP.Toggle", [](LLUICtrl*,const LLSD&){AurexaRP::setEnabled(!AurexaRP::enabled());});
+    LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AurexaRP.Toggle", [](LLUICtrl*,const LLSD&){RPCreatorMode::roleplay();});
+    // People menu items open the redesign's People window on their tab.
+    LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AeloPeople.Show", [](LLUICtrl*, const LLSD& tab)
+    {
+        if (auto* people = dynamic_cast<LLFloaterAeloPeople*>(LLFloaterReg::showInstance("aelo_people")))
+            people->showTab(tab.asString());
+    });
+    // Who's nearby: the People window, straight on its Nearby tab.
+    LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AeloNearby.Show", [](LLUICtrl*, const LLSD&)
+    {
+        if (auto* people = dynamic_cast<LLFloaterAeloPeople*>(LLFloaterReg::showInstance("aelo_people")))
+            people->showTab("nearby");
+    });
+    RPCreatorMode::registerUI();
+    RPSpaces::registerUI();
+    RPFlow::registerUI();
     LLUICtrl::EnableCallbackRegistry::currentRegistrar().add("AurexaRP.Enabled", [](LLUICtrl*,const LLSD&){return AurexaRP::enabled();});
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("Aurexa.Inventory", [](LLUICtrl*, const LLSD&)
     {
@@ -387,6 +426,29 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aurexa_dock", "floater_aurexa_dock.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaDock>);
     LLFloaterReg::add("aelo_bulk_mesh", "floater_aelo_bulk_mesh.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloBulkMesh>);
     LLFloaterReg::add("aelo_photo_studio", "floater_aelo_photo_studio.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloPhotoStudio>);
+    LLFloaterReg::add("aelo_outfit_capture", "floater_aelo_outfit_capture.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<RPOutfitCards::Capture>);
+    LLFloaterReg::add("aelo_outfit_catalog", "floater_aelo_outfit_catalog.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<RPOutfitCatalog::Catalog>);
+    LLFloaterReg::add("aelo_outfit_card", "floater_aelo_outfit_card.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<AeloOutfitCard::Floater>);
+    LLFloaterReg::add("aelo_shoe_contact", "floater_aelo_shoe_contact.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloShoeContact>);
+    LLFloaterReg::add("aelo_replay", "floater_aelo_replay.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<AeloReplay::Floater>);
+    LLFloaterReg::add("rp_creator_stores", "floater_rp_creator_stores.xml", &LLFloaterReg::build<RPStoreBuilder::Browser>);
+    LLFloaterReg::add("rp_creator_store", "floater_rp_creator_stores.xml", &LLFloaterReg::build<RPStoreBuilder::Browser>);
+    LLFloaterReg::add("rp_store_editor", "floater_rp_store_editor.xml", &LLFloaterReg::build<RPStoreBuilder::Editor>);
+    LLFloaterReg::add("aelo_weather", "floater_aelo_weather.xml", &LLFloaterReg::build<AeloWeather::Floater>);
+    LLFloaterReg::add("aelo_photo_session", "floater_aelo_photo_session.xml", &LLFloaterReg::build<AeloPhotoSession::Floater>);
+    LLFloaterReg::add("aelo_surface_placement", "floater_aelo_surface_placement.xml", &LLFloaterReg::build<AeloSurfacePlacement::Floater>);
+    LLFloaterReg::add("aelo_lookat", "floater_aelo_lookat.xml", &LLFloaterReg::build<AeloLookAt::Floater>);
+    LLFloaterReg::add("aelo_rp_home_actions", "floater_aelo_rp_home_actions.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloHomeActions>);
+    LLFloaterReg::add("aelo_rp_label", "floater_aelo_rp_label.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloRPLabel>);
+    LLFloaterReg::add("aelo_rp_label_banner", "floater_aelo_rp_label_banner.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloRPLabelBanner>);
+    LLFloaterReg::add("aelo_rp_label_home", "floater_aelo_rp_label_home.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloRPLabelHome>);
+    LLFloaterReg::add("aelo_people", "floater_aelo_people.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloPeople>);
+    LLFloaterReg::add("aelo_settings", "floater_aelo_settings.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloSettings>);
+    LLFloaterReg::add("aelo_area_search", "floater_aelo_area_search.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloAreaSearch>);
+    LLFloaterReg::add("aelo_group", "floater_aelo_group.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloGroup>);
+    LLFloaterReg::add("aelo_graphics", "floater_aelo_graphics.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloGraphics>);
+    LLFloaterReg::add("aelo_rp_build", "floater_aelo_rp_build.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloRPBuild>);
+    LLFloaterReg::add("aelo_rp_dashboard", "floater_aelo_rp_dashboard.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloRPDashboard>);
     LLFloaterReg::add("aelo_flycam", "floater_aelo_flycam.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloFlycam>);
     LLFloaterReg::add("aelo_now_playing", "floater_aelo_now_playing.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloNowPlaying>);
     LLFloaterReg::add("aurexa_tools", "floater_aurexa_tools.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaTools>);
@@ -396,6 +458,7 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aurexa_shape_import","floater_aurexa_shape_import.xml",(LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaShapeImport>);
     LLFloaterReg::add("aurexa_people", "floater_aurexa_people.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaPeople>);
     LLFloaterReg::add("aurexa_nearby", "floater_aurexa_nearby.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaNearby>);
+    LLFloaterReg::add("aelo_nearby_people", "floater_aelo_nearby_people.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloNearbyPeople>);
     LLFloaterReg::add("aurexa_camera_motion", "floater_aurexa_camera_motion.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaCameraMotion>);
     LLFloaterReg::add("aurexa_live_preview", "floater_aurexa_live_preview.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaLivePreview>);
     LLFloaterReg::add("aurexa_alpha", "floater_aurexa_alpha.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaAlpha>);
@@ -498,6 +561,9 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("im_well_window", "floater_sys_well.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLIMWellWindow>);
     LLFloaterReg::add("incoming_call", "floater_incoming_call.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLIncomingCallDialog>);
     LLFloaterReg::add("aurexa_inventory", "floater_aurexa_inventory.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexa>);
+    LLFloaterReg::add("aelo_inventory_sort", "floater_aelo_inventory_sort.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloInventorySort>);
+    LLFloaterReg::add("aelo_chat_switcher", "floater_aelo_chat_switcher.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloChatSwitcher>);
+    LLFloaterReg::add("aelo_outfits", "floater_aelo_outfits.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloOutfits>);
     LLFloaterReg::add("inventory", "floater_aurexa_inventory.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexa>);
     LLFloaterReg::add("aurexa_rp_inventory", "floater_aurexa_rp_inventory.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaRPInventory>);
     LLFloaterReg::add("inspect", "floater_inspect.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterInspect>);
@@ -614,7 +680,11 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("simple_snapshot", "floater_simple_snapshot.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterSimpleSnapshot>);
     LLFloaterReg::add("search", "floater_search.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterSearch>);
     LLFloaterReg::add("legacy_search", "floater_directory.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterDirectory>);
-    LLFloaterReg::add("profile", "floater_profile.xml",(LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterProfile>);
+    // Names open the redesign's profile; the older window stays as the full profile.
+    LLFloaterReg::add("profile", "floater_aelo_profile.xml",(LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloProfile>);
+    LLFloaterReg::add("aelo_profile_edit", "floater_aelo_profile_edit.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloProfileEdit>);
+    LLFloaterReg::add("aelo_decor_grid", "floater_aelo_decor_grid.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloDecorGrid>);
+    LLFloaterReg::add("profile_full", "floater_profile.xml",(LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterProfile>);
     LLFloaterReg::add("slapp_test", "floater_test_slapp.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterSLappTest>);
 
     LLFloaterUIPreviewUtil::registerFloater();

@@ -28,6 +28,7 @@
 #include "llrptopbar.h"
 
 #include "llimview.h"
+#include "llaelochatheads.h"
 #include "llaurexashop.h"
 #include "llaurexaexperiencepolicy.h"
 
@@ -390,8 +391,9 @@ void notify_of_message(const LLSD& msg, bool is_dnd_msg)
 
     {
         //Show IM toasts (upper right toasts)
-        // Skip toasting for system messages and for nearby chat
-        if(session_id.notNull() && participant_id.notNull())
+        // Skip toasting for system messages and for nearby chat, and when the
+        // chat bubbles already show the message.
+        if(session_id.notNull() && participant_id.notNull() && !AeloChatHeads::replacesToasts())
         {
             if(!is_dnd_msg)
             {

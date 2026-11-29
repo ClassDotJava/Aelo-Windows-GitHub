@@ -3,7 +3,7 @@
   <scroll_container name="sticker_studio_scroll" left="8" top="34" width="884" height="718" follows="all" layout="topleft" opaque="false">
     <panel name="sticker_studio_content" width="860" height="856" layout="topleft" background_visible="false">
       <text name="library_label" left="16" top="12" width="824" height="26" layout="topleft" text_color="AurexaText" font="SansSerifBold">YOUR STICKER LIBRARY</text>
-      <line_editor name="search" left="16" top="52" width="400" height="30" layout="topleft" max_length="96" label="Search stickers" />
+      <line_editor name="search" left="16" top="52" width="400" height="30" layout="topleft" max_length_chars="96" label="Search stickers" />
       <combo_box name="category" left="440" top="52" width="400" height="30" layout="topleft">
         <combo_box.item label="All stickers" value="all" />
         <combo_box.item label="Owned" value="owned" />
@@ -47,10 +47,7 @@
       <button name="reload" left="232" top="676" width="200" height="32" layout="topleft" label="Reload collection" />
       <button name="save" left="16" top="732" width="400" height="32" layout="topleft" label="Save profile stickers" />
       <button name="discard" left="440" top="732" width="400" height="32" layout="topleft" label="Discard unsaved edits" />
-      <combo_box name="placement_layer" left="464" top="619" width="176" height="30" layout="topleft">
-        <combo_box.item label="Behind cards" value="behind" />
-        <combo_box.item label="On top" value="top" />
-      </combo_box>
+      <text name="placement_layer" left="464" top="619" width="176" height="30" text_color="AurexaMuted" layout="topleft">Above profile content</text>
       <spinner name="opacity" left="656" top="619" width="184" height="30" layout="topleft" label="Opacity" label_width="72" min_val="0" max_val="1" initial_value="1" increment=".05" decimal_digits="2" />
       <text name="transform_help" left="464" top="661" width="376" height="58" layout="topleft" word_wrap="true" text_color="AurexaMuted">Drag a thumbnail onto your profile. Use position fields or handles to move, resize and rotate. On-top art is masked around profile content.</text>
       <text name="help" left="16" top="790" width="824" height="52" layout="topleft" word_wrap="true" text_color="AurexaMuted">The new layout supports 30 placements and three active animations. The Legacy layout supports 12 placements. Save to share your edits.</text>

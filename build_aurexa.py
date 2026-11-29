@@ -13,9 +13,163 @@ import shutil
 import subprocess
 import sys
 import venv
+import contextlib
+import datetime
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = json.loads((ROOT / 'source-lock.json').read_text(encoding='utf-8'))
+_BUILD_LOG = None
+
+
+@contextlib.contextmanager
+def exclusive_build_folder(root, lock_name='.aelo-build.lock'):
+    """Hold an OS lease, including across crashes, without trusting stale files."""
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(root / lock_name, os.O_RDWR | os.O_CREAT, 0o600)
+    locked = False
+    try:
+        # Python descriptors are non-inheritable: compiler children must not keep
+        # the lease after the launcher exits. Never unlink this shared lock file.
+        if os.name == 'nt':
+            import msvcrt
+            acquire = lambda: msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+            release = lambda: msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            acquire = lambda: fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            release = lambda: fcntl.flock(descriptor, fcntl.LOCK_UN)
+        try:
+            acquire()
+        except OSError as exc:
+            raise RuntimeError(f'Another Aelo build is already using {root}. '
+                               'Let that build finish before starting another.') from exc
+        locked = True
+        os.write(descriptor, (str(os.getpid()) + '\n').encode('ascii'))
+        os.ftruncate(descriptor, os.lseek(descriptor, 0, os.SEEK_CUR))
+        yield
+    finally:
+        try:
+            if locked:
+                os.lseek(descriptor, 0, os.SEEK_SET)
+                release()
+        finally:
+            os.close(descriptor)
+
+
+def windows_file_users(paths):
+    """Ask Restart Manager for owners; do not stop or restart any processes."""
+    if os.name != 'nt' or not paths:
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    class UniqueProcess(ctypes.Structure):
+        _fields_ = [('pid', wintypes.DWORD), ('started', wintypes.FILETIME)]
+
+    class ProcessInfo(ctypes.Structure):
+        _fields_ = [('process', UniqueProcess), ('app', wintypes.WCHAR * 256),
+                    ('service', wintypes.WCHAR * 64), ('kind', ctypes.c_int),
+                    ('status', wintypes.ULONG), ('session', wintypes.DWORD),
+                    ('restartable', wintypes.BOOL)]
+
+    rm = ctypes.WinDLL('rstrtmgr', use_last_error=True)
+    rm.RmStartSession.argtypes = [ctypes.POINTER(wintypes.DWORD), wintypes.DWORD, wintypes.LPWSTR]
+    rm.RmRegisterResources.argtypes = [wintypes.DWORD, wintypes.UINT,
+        ctypes.POINTER(wintypes.LPCWSTR), wintypes.UINT, ctypes.POINTER(UniqueProcess),
+        wintypes.UINT, ctypes.POINTER(wintypes.LPCWSTR)]
+    rm.RmGetList.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.UINT),
+        ctypes.POINTER(wintypes.UINT), ctypes.POINTER(ProcessInfo), ctypes.POINTER(wintypes.DWORD)]
+    rm.RmEndSession.argtypes = [wintypes.DWORD]
+    for name in ('RmStartSession', 'RmRegisterResources', 'RmGetList', 'RmEndSession'):
+        getattr(rm, name).restype = wintypes.DWORD
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+        wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    kernel.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
+
+    def checked(code):
+        if code:
+            raise OSError(code, 'Unable to check compiler PDB ownership: ' + ctypes.FormatError(code))
+
+    session = wintypes.DWORD()
+    checked(rm.RmStartSession(ctypes.byref(session), 0, ctypes.create_unicode_buffer(33)))
+    try:
+        resources = (wintypes.LPCWSTR * len(paths))(*(str(Path(p).resolve()) for p in paths))
+        checked(rm.RmRegisterResources(session, len(paths), resources, 0, None, 0, None))
+        capacity = 0
+        for _ in range(5):
+            needed, count, reason = wintypes.UINT(), wintypes.UINT(capacity), wintypes.DWORD()
+            entries = (ProcessInfo * capacity)() if capacity else None
+            code = rm.RmGetList(session, ctypes.byref(needed), ctypes.byref(count), entries, ctypes.byref(reason))
+            if code == 234:  # ERROR_MORE_DATA: the process list may grow while querying.
+                capacity = max(needed.value, capacity + 1)
+                continue
+            checked(code)
+            users = []
+            for entry in list(entries or [])[:count.value]:
+                executable = ''
+                handle = kernel.OpenProcess(0x1000, False, entry.process.pid)
+                if handle:
+                    try:
+                        name, size = ctypes.create_unicode_buffer(32768), wintypes.DWORD(32768)
+                        if kernel.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size)):
+                            executable = name.value
+                    finally:
+                        kernel.CloseHandle(handle)
+                users.append({'pid': entry.process.pid, 'app': entry.app, 'executable': executable})
+            return users
+        raise RuntimeError('Compiler PDB owners kept changing. Wait for the other build to finish and retry.')
+    finally:
+        rm.RmEndSession(session)
+
+
+def check_compiler_pdb_available(source):
+    """Catch orphan CL children before patching source or spending time building."""
+    folder = source / 'build-vc170-64/newview/secondlife-bin.dir/Release'
+    paths = sorted(folder.glob('vc*.pdb'))
+    for user in windows_file_users(paths):
+        executable = user['executable'].replace('\\', '/').rsplit('/', 1)[-1].casefold()
+        compiler = executable == 'cl.exe' or (not executable and
+            'compiler' in user['app'].casefold() and 'c++' in user['app'].casefold())
+        # An idle MSPDBSRV is legitimate; /FS uses it to serialize PDB writes.
+        if compiler:
+            raise RuntimeError(f'A C++ compiler (PID {user["pid"]}) still owns the viewer PDB in {folder}. '
+                               'Finish or close that build before retrying. Keep the build cache; '
+                               'no compiler processes have been stopped automatically.')
+
+
+class _BuildTee:
+    def __init__(self, console, log): self.console,self.log=console,log
+    def write(self, value):
+        self.log.write(value)
+        try: self.console.write(value)
+        except UnicodeEncodeError: self.console.write(value.encode(self.console.encoding or 'utf-8',errors='replace').decode(self.console.encoding or 'utf-8'))
+        return len(value)
+    def flush(self): self.console.flush();self.log.flush()
+    def __getattr__(self,name): return getattr(self.console,name)
+
+@contextlib.contextmanager
+def build_log(root=ROOT):
+    """Keep full child/compiler output, including errors before a terminal closes."""
+    global _BUILD_LOG
+    root=Path(root);path=root/'aelo-latest-build.log'
+    if path.is_file():
+        history=root/'build-logs';history.mkdir(exist_ok=True)
+        stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+        shutil.copy2(path,history/('aelo-build-'+stamp+'.log'))
+    stdout,stderr=sys.stdout,sys.stderr
+    with path.open('w',encoding='utf-8',buffering=1) as stream:
+        _BUILD_LOG=stream;sys.stdout=_BuildTee(stdout,stream);sys.stderr=_BuildTee(stderr,stream)
+        try:
+            print('Full build log: '+str(path),flush=True)
+            yield path
+        finally:
+            sys.stdout.flush();sys.stderr.flush();sys.stdout,sys.stderr=stdout,stderr;_BUILD_LOG=None
 
 def ui_build_fingerprint(source):
     """Track shared UI layouts, including LLButton::Params and LLInitParam.
@@ -142,7 +296,14 @@ def python_cmake_flags(python):
             f'-DPYTHON_EXECUTABLE:FILEPATH={executable}']
 
 def run(args, cwd=None, env=None, capture=False):
-    result = subprocess.run([str(x) for x in args], cwd=cwd, env=env,
+    if _BUILD_LOG is not None and not capture:
+        with subprocess.Popen([str(x) for x in args],cwd=cwd,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                              text=True,encoding='utf-8',errors='replace',bufsize=1) as process:
+            for line in process.stdout: print(line,end='',flush=True)
+            code=process.wait()
+        result=subprocess.CompletedProcess(args,code)
+    else:
+        result = subprocess.run([str(x) for x in args], cwd=cwd, env=env,
                             text=True, stdout=subprocess.PIPE if capture else None,
                             stderr=subprocess.PIPE if capture else None)
     if result.returncode:
@@ -2399,7 +2560,14 @@ def main():
         from package_aurexa import find_nsis
         nsis = find_nsis(os.environ)
     work = (args.work_dir or default_work_dir('build-work')).expanduser().resolve()
+    # Also protect custom --work-dir checkouts shared by different launcher folders.
+    with exclusive_build_folder(work):
+        build_viewer(args, work, nsis)
+
+
+def build_viewer(args, work, nsis):
     source, variables = work / 'viewer', work / 'build-variables'
+    check_compiler_pdb_available(source)
     checkout(MANIFEST['viewer_url'], MANIFEST['viewer_commit'], source)
     checkout(MANIFEST['variables_url'], MANIFEST['variables_commit'], variables)
     check_viewer_closed(source)
@@ -2429,8 +2597,8 @@ def main():
                        AUTOBUILD_WIN_VSPLATFORM='x64')
     environment['PATH'] = str(envdir / 'Scripts') + os.pathsep + environment['PATH']
     environment['VIRTUAL_ENV'] = str(envdir)
-    # Bound compiler-level parallelism as well as CMake/MSBuild project jobs.
-    environment['_CL_'] = (environment.get('_CL_', '') + ' /MP1').strip()
+    # Bound compiler workers and explicitly serialize shared compiler PDB writes.
+    environment['_CL_'] = (environment.get('_CL_', '') + ' /MP1 /FS').strip()
     environment['CL_MPCOUNT'] = '1'
     print(f'Build concurrency: {args.jobs} project(s), one compiler worker per project.', flush=True)
     # Fail before compilation if this interpreter cannot run the copy script.
@@ -2449,6 +2617,9 @@ def main():
         print(f'\nOpen {source / "build-vc170-64/SecondLife.sln"} in Visual Studio 2022.')
         return
     exe = build_with_ui_guard(source, environment, envdir / 'Scripts/cmake.exe', autobuild, args.clean_rebuild, args.incremental)
+    run([python, source / 'indra/newview/replay_encoder.py', '--platform', 'windows-x86_64',
+         '--cache', source / 'build-vc170-64/packages/aelo-replay-cache',
+         '--destination', exe.parent / 'aelo-replay'], source, environment)
     if args.installer:
         from package_aurexa import build_installer
         build_installer(ROOT, source, work, python, environment, run, nsis)
@@ -2461,9 +2632,22 @@ def main():
     print('After logging in: Inventory toolbar, or Ctrl+I. Folder view: Ctrl+Alt+I.')
     print('This is an unsigned development build. In-world acceptance checks remain required.')
 
-if __name__ == '__main__':
+def run_build(root=ROOT):
     try:
-        main()
+        # Acquire before rotating/truncating logs so a rejected second build
+        # cannot overwrite the active build's diagnostics.
+        with exclusive_build_folder(root, '.aelo-launcher.lock'):
+            with build_log(root):
+                try:
+                    main()
+                except (RuntimeError, OSError) as exc:
+                    print(f'\nBUILD STOPPED: {exc}\nFull error details are saved in aelo-latest-build.log.\nYour existing viewer installation has not been changed.', file=sys.stderr)
+                    return 1
     except (RuntimeError, OSError) as exc:
-        print(f'\nBUILD STOPPED: {exc}\nYour existing viewer installation has not been changed.', file=sys.stderr)
-        sys.exit(1)
+        print(f'\nBUILD STOPPED: {exc}\nThe existing build log has been preserved.', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(run_build())

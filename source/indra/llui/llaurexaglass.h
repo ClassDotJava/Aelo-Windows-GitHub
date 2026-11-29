@@ -6,6 +6,7 @@
 #include "llaurexapremium.h"
 #include "llaurexacomponents.h"
 #include "llaeloappearance.h"
+#include "llaelonativepremium.h"
 #include "llaeloincludedthemes.h"
 #include "llview.h"
 #include "llframetimer.h"
@@ -23,21 +24,33 @@ inline LLColor4 packInk, packMuted, packSurfaceColor, packRaisedColor, packAccen
 inline std::string packTheme;
 inline AeloAppearance::Shape packControlShape = AeloAppearance::Shape::Rounded;
 inline F32 packControlRoundness = .7f;
-inline bool packSurface(PackSurface kind, const LLRect& rect, F32 alpha)
-{
-    return drawPackSurface && drawPackSurface(kind, rect, alpha);
-}
 inline std::string premiumStyle(){
  static LLUICachedControl<std::string> value("AurexaActivePremiumTheme", "");
  const std::string key=previewTheme.empty() ? std::string(value) : previewTheme;
+ if(AeloNativePremium::find(key))return key;
  if(AeloPremiumScenes::style(key)!=AeloPremiumScenes::Style::None)return key;
  for(const auto* name:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem","moonveil","contact_sheet","glasshouse"}) { if(key==name)return key; }
  return "";
 }
+inline bool nativeSurface(AeloNativePremium::Surface role,const LLRect& rect,F32 alpha,F32 hover=0.f,bool motion=true)
+{
+    const auto& tokens=AeloAppearance::tokens;
+    return AeloNativePremium::draw(premiumStyle(),role,rect,alpha,tokens.surface,tokens.accent,hover,motion);
+}
+inline bool packSurface(PackSurface kind,const LLRect& rect,F32 alpha)
+{
+    using Role=AeloNativePremium::Surface;
+    const auto role=kind==PackSurface::Window?Role::Window:kind==PackSurface::Panel?Role::Panel:
+        kind==PackSurface::Dock?Role::Dock:kind==PackSurface::VerticalDock?Role::VerticalDock:
+        kind==PackSurface::Selected?Role::UtilitySelected:kind==PackSurface::Hover?Role::UtilityHover:Role::Utility;
+    if(nativeSurface(role,rect,alpha,kind==PackSurface::Hover?1.f:0.f))return true;
+    return drawPackSurface&&drawPackSurface(kind,rect,alpha);
+}
 inline AeloPremiumScenes::Style premiumScene() { return AeloPremiumScenes::style(premiumStyle()); }
 inline bool dashboard()
 {
-    if (!previewTheme.empty()) return previewTheme == "dashboard" || previewTheme == "white_matte";
+    if (!previewTheme.empty()) return previewTheme == "dashboard" || previewTheme == "white_matte" ||
+        previewTheme == "aelo_midnight" || previewTheme == "aelo_daylight";
     static LLUICachedControl<bool> value("AurexaDashboardTheme", true);
     return premiumStyle().empty() && value;
 }
@@ -54,7 +67,7 @@ inline AeloIncludedThemes::Style includedStyle() { return AeloIncludedThemes::st
 inline std::string artStyle() {if(AeloAppearance::enabled())return "";const auto s=decorativeStyle();return AurexaAtelier::supported(s)?s:"";}
 inline bool whiteMatte()
 {
-    if (!previewTheme.empty()) return previewTheme == "white_matte";
+    if (!previewTheme.empty()) return previewTheme == "white_matte" || previewTheme == "aelo_daylight";
     static LLUICachedControl<bool> value("AurexaWhiteMatte", false);
     return dashboard() && decorativeStyle().empty() && value;
 }
@@ -88,6 +101,7 @@ inline LLUIImagePtr themedImage(const std::string& part)
     const std::string style = decorativeStyle();
     if (AeloIncludedThemes::style(style) != AeloIncludedThemes::Style::None)
         return LLUI::getUIImage("AurexaIncluded_" + style + "_" + part);
+    if(AeloNativePremium::migrated(style))return LLUIImagePtr{};
     if(!premiumStyle().empty()){
         std::string suffix=part;
         if(part=="Backdrop" || part=="Emblem"){
@@ -107,6 +121,8 @@ inline std::string presentation()
 {
     if (!previewTheme.empty()) return previewTheme;
     if (decorative()) return decorativeStyle();
+    static LLUICachedControl<std::string> mockup("AeloMockupTheme", "");
+    if (!std::string(mockup).empty() && premiumStyle().empty()) return mockup;
     if (whiteMatte()) return "white_matte";
     if (dashboard()) return "dashboard";
     static LLUICachedControl<bool> glass("AurexaGlassTheme", false);
@@ -120,6 +136,14 @@ inline bool loginView(const LLView* view)
 inline LLUIImagePtr loginImage(const std::string& part)
 {
     const std::string style=presentation();
+    if(part=="Backdrop"){
+        if(style=="arcade_cabinet")return LLUI::getUIImage("AeloArcadeLoginBackdrop");
+        if(style=="paper_district")return LLUI::getUIImage("AeloPaperDistrictLoginBackdrop");
+        if(style=="sample_room")return LLUI::getUIImage("AeloSampleRoomLoginBackdrop");
+        if(style=="night_service")return LLUI::getUIImage("AeloNightServiceLoginBackdrop");
+        if(style=="kitty_hotline")return LLUI::getUIImage("AeloKittyHotlineLoginBackdrop");
+        if(AeloNativePremium::migrated(style))return LLUI::getUIImage("AeloNative_"+style+"_Backdrop");
+    }
     if(part=="Surface" || part=="Card")return LLUI::getUIImage("AurexaLogin70_"+style+"_"+part);
     if(!premiumStyle().empty() && part=="Backdrop")return LLUI::getUIImage("AurexaLogin70_"+style+"_Backdrop");
     if(!premiumStyle().empty())return themedImage(part);
@@ -173,6 +197,11 @@ inline void draw(const LLRect& rect, F32 alpha, F32 layer = 1.f)
 // semantic colors (warnings, links, chat colors) and alpha/disabled states.
 inline LLColor4 ink(LLColor4 color, const LLView* view = nullptr)
 {
+    if(AeloNativePremium::find(premiumStyle())&&enabled(view)){
+        const auto& token=AeloAppearance::tokens;
+        auto result=AeloAppearance::readable(color,token.surface,4.5f);
+        result.mV[3]=color.mV[3];return result;
+    }
     if (drawPackSurface && enabled(view))
     {
         const F32 chroma = llmax(color.mV[0], llmax(color.mV[1], color.mV[2]))
@@ -253,6 +282,53 @@ struct ButtonStyle
     U32 detail;
     bool animated;
 };
+
+// The Aelo redesign's controls: every theme except premium themes and HUD
+// packs, which keep the buttons drawn for their artwork.
+inline bool redesignControls()
+{
+    return premiumStyle().empty() && !drawPackSurface;
+}
+
+// A redesign button: an 8 px rounded rectangle with a thin line in the theme's
+// text colour, a soft wash on hover, an accent tint when on and an accent fill
+// for primary actions.
+inline void redesignButton(const LLRect& box, F32 alpha, bool selected, bool pressed, bool focused, F32 hover,
+    bool primary)
+{
+    if (box.getWidth() < 4 || box.getHeight() < 4) return;
+    static const LLUIColor surface = LLUIColorTable::instance().getColor("AurexaOrbitSurface");
+    static const LLUIColor accent = LLUIColorTable::instance().getColor("AurexaOrbitAccent");
+    using AurexaProfileDraw::mix;
+    const auto ink = orbitInk();
+    const F32 radius = llmin(box.getHeight() > 48 ? 10.f : 8.f, F32(llmin(box.getWidth(), box.getHeight())) * .5f);
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    if (primary)
+    {
+        auto fill = mix(accent.get(), LLColor4::white, .10f * hover);
+        if (pressed) fill = mix(accent.get(), LLColor4::black, .14f);
+        AurexaProfileDraw::rounded(box, radius, fill % alpha, fill % alpha);
+        if (focused)
+        {
+            LLRect ring(box);
+            ring.stretch(-2);
+            const auto line = LLColor4::white % (.55f * alpha);
+            AurexaProfileDraw::rounded(ring, radius - 2.f, line, line);
+            ring.stretch(-1);
+            AurexaProfileDraw::rounded(ring, radius - 3.f, fill % alpha, fill % alpha);
+        }
+        return;
+    }
+    const auto rim = selected ? mix(ink, accent.get(), .85f) % .70f :
+        ink % (focused ? .45f : .18f + .10f * hover);
+    AurexaProfileDraw::rounded(box, radius, rim % alpha, rim % alpha);
+    LLRect inner(box);
+    inner.stretch(-1);
+    auto fill = surface.get();
+    if (selected) fill = mix(fill, accent.get(), .22f);
+    fill = mix(fill, ink, pressed ? .12f : .07f * hover);
+    AurexaProfileDraw::rounded(inner, llmax(0.f, radius - 1.f), fill % alpha, fill % alpha);
+}
 
 inline bool buttonStylesEnabled()
 {
@@ -375,9 +451,18 @@ inline void dockBackdrop(const LLRect& controls, const LLRect& clip, F32 alpha, 
 {
     if (controls.isEmpty() || clip.isEmpty() || alpha <= 0.f) return;
     LLRect packBounds(controls);
-    packBounds.stretch(5);
+    if(AeloNativePremium::find(premiumStyle()))
+    {
+        packBounds.stretch(8);
+        const S32 end=AeloNativePremium::dockEndGutter(horizontal?packBounds.getHeight():packBounds.getWidth(),premiumStyle());
+        if(horizontal){packBounds.mLeft-=end;packBounds.mRight+=end;}
+        else{packBounds.mTop+=end;packBounds.mBottom-=end;}
+    }
+    else packBounds.stretch(5);
     packBounds.intersectWith(clip);
-    if (packSurface(horizontal ? PackSurface::Dock : PackSurface::VerticalDock, packBounds, alpha)) return;
+    if (nativeSurface(horizontal?AeloNativePremium::Surface::Dock:AeloNativePremium::Surface::VerticalDock,
+        packBounds,alpha,0.f,allow_motion))return;
+    if (drawPackSurface&&drawPackSurface(horizontal?PackSurface::Dock:PackSurface::VerticalDock,packBounds,alpha))return;
     if (outlineDock())
     {
         outlineDockBackdrop(controls, clip, alpha, horizontal);
@@ -425,9 +510,15 @@ inline void dockBackdrop(const LLRect& controls, const LLRect& clip, F32 alpha, 
 }
 
 inline void buttonChrome(const LLRect& box, F32 alpha, bool active, bool pressed, bool focused,
-    F32 hover, bool pane = false, bool allow_motion = true, F32 lighting = 0.f)
+    F32 hover, bool pane = false, bool allow_motion = true, F32 lighting = 0.f, bool illustrated = false)
 {
     if (box.getWidth() < 6 || box.getHeight() < 6) return;
+    using NativeRole=AeloNativePremium::Surface;
+    const auto nativeRole=pane?NativeRole::Window:illustrated?
+        (pressed?NativeRole::Pressed:active||focused?NativeRole::Selected:hover>.15f?NativeRole::Hover:NativeRole::Button):
+        (pressed?NativeRole::UtilityPressed:active||focused?NativeRole::UtilitySelected:
+            hover>.15f?NativeRole::UtilityHover:NativeRole::Utility);
+    if(nativeSurface(nativeRole,box,alpha,hover,allow_motion))return;
     if (packSurface(pane ? PackSurface::Window : active || pressed || focused ? PackSurface::Selected :
         hover > .15f ? PackSurface::Hover : PackSurface::Button, box, alpha)) return;
     if (AeloAppearance::enabled())

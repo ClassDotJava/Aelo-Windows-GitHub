@@ -28,6 +28,8 @@
 #include "llaurexarpwardrobe.h"
 #include "llaurexainventoryactivate.h"
 #include "llinventorybridge.h"
+#include "llaurexarp.h"
+#include "llaurexarpfood.h"
 
 // external projects
 #include "lltransfersourceasset.h"
@@ -277,6 +279,45 @@ const std::string& LLInvFVBridge::getDisplayName() const
 std::string LLInvFVBridge::getSearchableDescription() const
 {
     return get_searchable_description(getInventoryModel(), mUUID);
+}
+
+// Short type names for the Aelo inventory's Type column.
+std::string LLInvFVBridge::getAeloTypeLabel() const
+{
+    const auto* item = gInventory.getItem(mUUID);
+    switch (getInventoryType())
+    {
+        case LLInventoryType::IT_WEARABLE:
+            return item && item->getType() == LLAssetType::AT_BODYPART ? "Body part" : "Clothing";
+        case LLInventoryType::IT_OBJECT:
+        case LLInventoryType::IT_ATTACHMENT: return "Object";
+        case LLInventoryType::IT_TEXTURE: return "Texture";
+        case LLInventoryType::IT_SNAPSHOT: return "Snapshot";
+        case LLInventoryType::IT_LSL: return "Script";
+        case LLInventoryType::IT_NOTECARD: return "Notecard";
+        case LLInventoryType::IT_LANDMARK: return "Landmark";
+        case LLInventoryType::IT_ANIMATION: return "Animation";
+        case LLInventoryType::IT_GESTURE: return "Gesture";
+        case LLInventoryType::IT_SOUND: return "Sound";
+        case LLInventoryType::IT_CALLINGCARD: return "Calling card";
+        case LLInventoryType::IT_MATERIAL: return "Material";
+        case LLInventoryType::IT_SETTINGS: return "Environment";
+        case LLInventoryType::IT_CATEGORY: return "Folder";
+        default: return "Item";
+    }
+}
+
+bool LLInvFVBridge::isAeloWorn() const
+{
+    return gInventory.getItem(mUUID) && get_is_item_worn(mUUID);
+}
+
+S32 LLFolderBridge::getAeloItemCount() const
+{
+    const auto* category = gInventory.getCategory(mUUID);
+    if (!category) return -1;
+    const S32 count = category->getDescendentCount();
+    return count >= 0 ? count : -1;
 }
 
 std::string LLInvFVBridge::getSearchableCreatorName() const
@@ -7401,6 +7442,12 @@ LLViewerInventoryCategory* LLObjectBridge::getCategory() const
 // virtual
 void LLObjectBridge::performAction(LLInventoryModel* model, std::string action)
 {
+    // Roleplay: eat labelled food straight from the inventory.
+    if (action == "aelo_eat")
+    {
+        AurexaRPFood::eatItem(mUUID);
+        return;
+    }
     if (isAddAction(action))
     {
         LLUUID object_id = mUUID;
@@ -7472,6 +7519,22 @@ std::string LLObjectBridge::getLabelSuffix() const
             LLStringUtil::format_map_t args;
             args["[ATTACHMENT_ERROR]"] =  LLTrans::getString(attachment_point_name);
             return LLItemBridge::getLabelSuffix() + LLTrans::getString("AttachmentErrorMessage", args);
+        }
+    }
+    // Roleplay: which items are food, how many servings are left, and why
+    // one cannot be had right now.
+    if (AurexaRP::active())
+    {
+        const auto food = AurexaRPFood::ruleForItem(mUUID);
+        if (food.isMap())
+        {
+            const S32 left = AurexaRPFood::servingsLeft(food);
+            std::string why;
+            const bool ready = AurexaRPFood::canEat(food, &why);
+            std::string tag = food["drink"].asBoolean() ? " (drink" : " (food";
+            if (food["servings"].asInteger() > 1) tag += ", " + std::to_string(left) + " left";
+            if (!ready && !why.empty()) tag += ", " + utf8str_tolower(why);
+            return LLItemBridge::getLabelSuffix() + tag + ")";
         }
     }
     return LLItemBridge::getLabelSuffix();
@@ -7582,6 +7645,18 @@ void LLObjectBridge::buildContextMenu(LLMenuGL& menu, U32 flags)
         getClipboardEntries(true, items, disabled_items, flags);
 
         LLObjectBridge::sContextMenuItemID = mUUID;
+
+        // Labelled food: Eat, greyed out while it rests or is done for today.
+        if (AurexaRP::active())
+        {
+            const auto food = AurexaRPFood::ruleForItem(mUUID);
+            if (food.isMap())
+            {
+                items.push_back(std::string("Aelo Eat"));
+                if ((flags & FIRST_SELECTED_ITEM) == 0 || !AurexaRPFood::canEat(food))
+                    disabled_items.push_back(std::string("Aelo Eat"));
+            }
+        }
 
         LLInventoryItem *item = getItem();
         if(item)

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<floater name="aelo_replay" title="Instant Replay" width="640" height="581" layout="topleft" can_resize="false">
+  <text name="capture_title" left="18" top="36" width="604" height="22" layout="topleft" font="SansSerifBold" text_color="AurexaText">Capture settings</text>
+  <combo_box name="replay_seconds" left="18" top="62" width="108" height="30" layout="topleft" tool_tip="Target buffer length">
+    <combo_box.item label="15 seconds" value="15" /><combo_box.item label="30 seconds" value="30" />
+  </combo_box>
+  <combo_box name="replay_height" left="136" top="62" width="88" height="30" layout="topleft" tool_tip="Export resolution">
+    <combo_box.item label="720p" value="720" /><combo_box.item label="1080p" value="1080" />
+  </combo_box>
+  <combo_box name="replay_fps" left="234" top="62" width="88" height="30" layout="topleft" tool_tip="Target capture and MP4 frame rate">
+    <combo_box.item label="30 FPS" value="30" /><combo_box.item label="60 FPS" value="60" />
+  </combo_box>
+  <combo_box name="replay_layers" left="332" top="62" width="290" height="30" layout="topleft" tool_tip="Visible layers to include in the next recording">
+    <combo_box.item label="World only" value="0" />
+    <combo_box.item label="World and attached HUDs" value="1" />
+    <combo_box.item label="World, HUDs, nametags and chat bubbles" value="2" />
+    <combo_box.item label="Full viewer, including open windows" value="3" />
+  </combo_box>
+  <check_box name="replay_consent" left="18" top="104" width="604" height="24" layout="topleft" label="I have permission to record here and to include recognizable residents." />
+  <text name="replay_help" left="18" top="134" width="604" height="33" layout="topleft" text_color="AurexaMuted" word_wrap="true">Capture is silent and kept in memory. It pauses while this window is open. Confirm permission again after changing parcels.</text>
+  <button name="replay_arm" left="18" top="171" width="136" height="30" layout="topleft" label="Enable replay" />
+  <button name="replay_deny" left="164" top="171" width="145" height="30" layout="topleft" label="Never record here" />
+  <combo_box name="replay_key" left="319" top="171" width="145" height="30" layout="topleft" tool_tip="Shortcut to capture the rolling buffer for review" value="1">
+    <combo_box.item label="Ctrl+Shift+F9" value="0" />
+    <combo_box.item label="Ctrl+Shift+F10" value="1" />
+    <combo_box.item label="Ctrl+Shift+F11" value="2" />
+  </combo_box>
+  <button name="replay_review" left="474" top="171" width="148" height="30" layout="topleft" label="Review latest" enabled="false" />
+  <text name="replay_status" left="18" top="207" width="604" height="33" layout="topleft" text_color="AurexaMuted" word_wrap="true" />
+  <text name="review_title" left="18" top="246" width="604" height="21" layout="topleft" font="SansSerifBold" text_color="AurexaText">Review and export</text>
+  <panel name="preview_surface" left="18" top="276" width="320" height="180" layout="topleft" background_visible="true" bg_alpha_color="AurexaControl">
+    <icon name="replay_image" left="0" top="0" width="320" height="180" layout="topleft" mouse_opaque="false" visible="false" />
+  </panel>
+  <button name="replay_play" left="18" top="464" width="132" height="28" layout="topleft" label="Play preview" enabled="false" />
+  <spinner name="replay_start" left="350" top="276" width="125" height="29" layout="topleft" label="Start (s)" label_width="62" min_val="0" max_val="30" increment="0.1" decimal_digits="2" />
+  <spinner name="replay_end" left="487" top="276" width="135" height="29" layout="topleft" label="End (s)" label_width="62" min_val="0" max_val="31" increment="0.1" decimal_digits="2" />
+  <button name="replay_preview" left="350" top="316" width="132" height="28" layout="topleft" label="Preview start frame" enabled="false" />
+  <button name="replay_clear" left="491" top="316" width="131" height="28" layout="topleft" label="Clear review clip" enabled="false" />
+  <button name="replay_mp4" left="350" top="355" width="132" height="30" layout="topleft" label="Save MP4…" enabled="false" />
+  <button name="replay_gif" left="491" top="355" width="131" height="30" layout="topleft" label="Save GIF…" enabled="false" />
+  <button name="replay_encoder" left="350" top="397" width="272" height="30" layout="topleft" label="Advanced encoder…" tool_tip="Fallback for development packages without the built-in video exporter" />
+  <button name="replay_copy" left="350" top="438" width="132" height="29" layout="topleft" label="Copy file path" enabled="false" />
+  <button name="replay_folder" left="491" top="438" width="131" height="29" layout="topleft" label="Open folder" enabled="false" />
+  <text name="replay_export_status" left="18" top="500" width="604" height="34" layout="topleft" text_color="AurexaText" word_wrap="true" />
+  <text name="replay_export_help" left="18" top="538" width="604" height="32" layout="topleft" text_color="AurexaMuted" word_wrap="true">Save MP4 or GIF directly to your computer. The video exporter is included with Aelo and works offline. Capture quality and length depend on performance and the memory limit.</text>
+</floater>

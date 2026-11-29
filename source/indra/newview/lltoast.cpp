@@ -36,6 +36,61 @@
 #include "llfocusmgr.h"
 #include "llnotifications.h"
 #include "llviewercontrol.h"
+#include "llframetimer.h"
+#include "llrender.h"
+#include <unordered_map>
+#include <functional>
+#include "llbutton.h"
+
+namespace
+{
+// Notification cards slide in from the lane's edge and glide to their new
+// place when the stack changes, instead of appearing and jumping. This only
+// offsets drawing: layout, hit areas and native callbacks are unchanged.
+struct ToastMotion
+{
+    F64 shown = -1., moved = -1.;
+    U64 frame = 0;
+    S32 bottom = 0;
+    F32 from = 0.f;
+};
+std::unordered_map<const LLNotificationsUI::LLToast*, ToastMotion> toastMotion;
+
+F32 toastEase(F64 elapsed, F64 duration)
+{
+    const F32 left = 1.f - llclamp(F32(elapsed / duration), 0.f, 1.f);
+    return 1.f - left * left * left;
+}
+
+struct ToastSlide { F32 x = 0.f, y = 0.f; };
+ToastSlide toastSlide(const LLNotificationsUI::LLToast* toast)
+{
+    static LLCachedControl<bool> reduced(gSavedSettings, "AurexaReducedMotion", false);
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    const U64 frame = LLFrameTimer::getFrameCount();
+    auto& motion = toastMotion[toast];
+    const S32 bottom = toast->getRect().mBottom;
+    F32 y = motion.moved < 0. ? 0.f : motion.from * (1.f - toastEase(now - motion.moved, .18));
+    if (motion.shown < 0. || frame - motion.frame > 1)
+    {
+        // First draw, or back on screen after being hidden: arrive again.
+        motion.shown = now;
+        motion.moved = -1.;
+        y = 0.f;
+    }
+    else if (bottom != motion.bottom)
+    {
+        // Continue from where the card is drawn now, so interrupted moves stay smooth.
+        motion.from = F32(motion.bottom - bottom) + y;
+        motion.moved = now;
+        y = motion.from;
+    }
+    motion.bottom = bottom;
+    motion.frame = frame;
+    if (reduced()) return {};
+    return {16.f * (1.f - toastEase(now - motion.shown, .20)), y};
+}
+}
 
 using namespace LLNotificationsUI;
 std::list<LLToast*> LLToast::sModalToastsList;
@@ -184,6 +239,7 @@ void LLToast::setHideButtonEnabled(bool enabled)
 //--------------------------------------------------------------------------
 LLToast::~LLToast()
 {
+    toastMotion.erase(this);
     if(LLApp::isQuitting())
     {
         mOnFadeSignal.disconnect_all_slots();
@@ -371,6 +427,27 @@ void LLToast::reshapeToPanel()
 void LLToast::insertPanel(LLPanel* panel)
 {
     mPanel = panel;
+    if (panel && mNotification && !isModal())
+    {
+        // Notification forms list the affirmative action first (Accept, Join,
+        // OK). Give that one the theme's main-button look.
+        LLButton* first = nullptr;
+        const std::function<void(const LLView*)> scan = [&](const LLView* view)
+        {
+            for (auto* child : *view->getChildList())
+            {
+                if (auto* button = dynamic_cast<LLButton*>(child))
+                {
+                    if (button->getRect().getWidth() >= 40 && !button->getLabelUnselected().empty() &&
+                        (!first || button->calcScreenRect().mLeft < first->calcScreenRect().mLeft))
+                        first = button;
+                }
+                else scan(child);
+            }
+        };
+        scan(panel);
+        if (first) first->setAeloAppearanceRole("primary");
+    }
     mWrapperPanel->addChild(panel);
     reshapeToPanel();
 }
@@ -380,11 +457,18 @@ void LLToast::draw()
 {
     if (AeloAppearance::enabled() && mWrapperPanel && mNotification && !isModal())
     {
+        const auto slide = toastSlide(this);
+        LLUI::pushMatrix();
+        LLUI::translate(std::round(slide.x), std::round(slide.y));
         AeloAppearance::surface(mWrapperPanel->getRect(), AeloAppearance::Material::Toast, getCurrentTransparency());
         const bool showBackground = mWrapperPanel->isBackgroundVisible();
+        const bool panelBackground = mPanel && mPanel->isBackgroundVisible();
         mWrapperPanel->setBackgroundVisible(false);
+        if (mPanel) mPanel->setBackgroundVisible(false);
         LLFloater::draw();
         mWrapperPanel->setBackgroundVisible(showBackground);
+        if (mPanel) mPanel->setBackgroundVisible(panelBackground);
+        LLUI::popMatrix();
         return;
     }
     if (mWrapperPanel && mNotification && !isModal() && RPTopBar::notificationCenter() && RPTopBar::presented())
@@ -392,6 +476,9 @@ void LLToast::draw()
         static const LLUIColor surface = LLUIColorTable::instance().getColor("AurexaOrbitSurface");
         static const LLUIColor frame = LLUIColorTable::instance().getColor("AurexaOrbitFrame");
         static const LLUIColor accent = LLUIColorTable::instance().getColor("AurexaOrbitAccent");
+        const auto slide = toastSlide(this);
+        LLUI::pushMatrix();
+        LLUI::translate(std::round(slide.x), std::round(slide.y));
         const F32 opacity = getCurrentTransparency();
         const auto box = mWrapperPanel->getRect();
         const auto outline = AurexaProfileDraw::mix(frame.get(), accent.get(), .23f);
@@ -400,9 +487,13 @@ void LLToast::draw()
         AurexaProfileDraw::rounded(shadow, 11.f, outline % (.18f * opacity), outline % (.10f * opacity));
         AurexaProfileDraw::rounded(box, 11.f, outline % opacity, surface.get() % opacity);
         const bool showBackground = mWrapperPanel->isBackgroundVisible();
+        const bool panelBackground = mPanel && mPanel->isBackgroundVisible();
         mWrapperPanel->setBackgroundVisible(false);
+        if (mPanel) mPanel->setBackgroundVisible(false);
         LLFloater::draw();
         mWrapperPanel->setBackgroundVisible(showBackground);
+        if (mPanel) mPanel->setBackgroundVisible(panelBackground);
+        LLUI::popMatrix();
         return;
     }
     LLFloater::draw();

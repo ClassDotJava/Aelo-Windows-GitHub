@@ -32,8 +32,10 @@
           follows="right|bottom"/>
   <button name="destination_map" label="Map" left="16" bottom="-16" width="82" height="28"
           follows="left|bottom" enabled="false"/>
-  <button name="save_destination" label="Save bookmark" left_pad="8" bottom="-16" width="144"
+  <button name="save_destination" label="Save bookmark" left_pad="8" bottom="-16" width="120"
           height="28" follows="left|bottom" enabled="false"/>
+  <button name="copy_link" label="Copy link" left_pad="8" bottom="-16" width="96" height="28"
+          follows="left|bottom" tool_tip="Copy the selected landmark, the place above, or where you are now"/>
   <button name="travel" label="[ACTION]" right="-16" bottom="-16" width="128"
           height="28" follows="right|bottom" enabled="false"/>
 </floater>

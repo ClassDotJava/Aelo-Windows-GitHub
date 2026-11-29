@@ -2,6 +2,8 @@
 #define LL_AELO_GO_TO_H
 
 #include "llagent.h"
+#include "llagentui.h"
+#include "llnotificationsutil.h"
 #include "llaurexarlv.h"
 #include "llclipboard.h"
 #include "llcombobox.h"
@@ -121,6 +123,41 @@ public:
         return region.empty() ? "Preview copied location" : "Go to " + region + "?";
     }
 
+    // Copies a location link. The viewer does not offer it back as a
+    // "Go to?" suggestion, since you copied it yourself.
+    static bool copyLink(const std::string& link)
+    {
+        if (link.empty() || AurexaRLV::blocked("showloc")) return false;
+        const auto value = utf8str_to_wstring(link);
+        if (!LLClipboard::instance().copyToClipboard(value, 0, static_cast<S32>(value.size()))) return false;
+        auto& suggestion = clipboard();
+        suggestion.account = gAgent.getID();
+        suggestion.lastHash = std::hash<std::string>{}(link);
+        return true;
+    }
+
+    // Where you are now, as a Second Life map link.
+    static std::string hereLink()
+    {
+        if (!gAgent.getRegion()) return {};
+        LLSLURL slurl;
+        LLAgentUI::buildSLURL(slurl);
+        return slurl.getSLURLString();
+    }
+
+    static void tip(const std::string& message)
+    {
+        LLSD args;
+        args["MESSAGE"] = message;
+        LLNotificationsUtil::add("SystemMessageTip", args);
+    }
+
+    static void copyHere()
+    {
+        if (AurexaRLV::blocked("showloc")) { tip("Your location is hidden right now (RLV)."); return; }
+        tip(copyLink(hereLink()) ? "Location link copied. Paste it in chat or a notecard." : "Couldn't copy your location. Try again.");
+    }
+
     static void useClipboard(bool preview)
     {
         std::string link = std::exchange(clipboardLink(), std::string());
@@ -176,6 +213,8 @@ public:
             [this](LLUICtrl*, const LLSD&) { showMap(); });
         getChild<LLUICtrl>("save_destination")->setCommitCallback(
             [this](LLUICtrl*, const LLSD&) { save(); });
+        getChild<LLUICtrl>("copy_link")->setCommitCallback(
+            [this](LLUICtrl*, const LLSD&) { copyDestination(); });
         getChild<LLUICtrl>("places")->setCommitCallback(
             [](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("places"); });
         changed();
@@ -428,6 +467,33 @@ private:
             }
         }
         return suggestion.link;
+    }
+
+    // Copy link: the chosen landmark, else the place looked up, else where you are.
+    void copyDestination()
+    {
+        if (AurexaRLV::blocked("showloc")) { tip("Locations are hidden right now (RLV)."); return; }
+        const LLUUID selected = mLandmarkResults->getFirstSelected() ? mLandmarkResults->getSelectedValue().asUUID() : LLUUID::null;
+        LLVector3d where;
+        if (selected.notNull() && !landmarksRestricted())
+        {
+            if (!LLLandmarkActions::getLandmarkGlobalPos(selected, where))
+            {
+                tip("That landmark is still loading. Click Copy link again in a moment.");
+                return;
+            }
+        }
+        else if (!mLink.empty())
+        {
+            tip(copyLink(mLink) ? "Link copied." : "Couldn't copy the link. Try again.");
+            return;
+        }
+        else if (!mGlobal.isExactlyZero()) where = mGlobal;
+        else { copyHere(); return; }
+        LLLandmarkActions::getSLURLfromPosGlobal(where, [](std::string& slurl)
+        {
+            tip(copyLink(slurl) ? "Landmark link copied. Paste it in chat or a notecard." : "Couldn't copy the link. Try again.");
+        });
     }
 
     void status(const std::string& message, bool travel = false, bool map = false)

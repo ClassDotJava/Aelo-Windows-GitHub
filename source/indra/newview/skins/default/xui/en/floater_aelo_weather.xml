@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_weather" title="" width="440" height="700" min_width="380" min_height="420" can_resize="true" can_close="true" can_minimize="true" single_instance="true" save_rect="true" header_height="52" legacy_header_height="52" background_visible="false" layout="topleft">
+  <line_editor name="preset_name" label="Name this look, then press Save" left="20" top="600" width="300" height="36" max_length_bytes="48" follows="left|top" text_pad_left="12" />
+</floater>

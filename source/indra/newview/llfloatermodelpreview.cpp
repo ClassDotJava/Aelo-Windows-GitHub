@@ -512,8 +512,12 @@ void LLFloaterModelPreview::onClickCalculateBtn()
             self->mBatchQuotePending=false;self->mBatchQuoteRevision=revision;self->onModelPhysicsFeeReceived(result,url);
         };
         observer->failed=[handle,ticket,revision](S32 code,const std::string& why,const LLSD& result){
-            auto* self=dynamic_cast<LLFloaterModelPreview*>(handle.get());if(!self||!self->mBatchReady||self->mBatchTicket!=ticket||self->mBatchRevision!=revision)return;
-            self->setModelPhysicsFeeErrorStatus(code,why,result);
+            doOnIdleOneTime([handle,ticket,revision,code,why,result]()
+            {
+                auto* self=dynamic_cast<LLFloaterModelPreview*>(handle.get());
+                if(!self||!self->mBatchReady||self->mBatchTicket!=ticket||self->mBatchRevision!=revision)return;
+                self->setModelPhysicsFeeErrorStatus(code,why,result);
+            });
         };
         mBatchFeeObserver=observer;mBatchQuotePending=true;
     }
@@ -1957,7 +1961,12 @@ void LLFloaterModelPreview::onModelPhysicsFeeReceived(const LLSD& result, std::s
 void LLFloaterModelPreview::handleModelPhysicsFeeReceived()
 {
     if(mBatchReady&&mBatchQuoteRevision!=mBatchRevision)return;
-    if(mBatchReady&&!mModelPhysicsFee["upload_price"].isInteger()){cancelBatchReview("The server returned an invalid fee.");closeFloater();return;}
+    if(mBatchReady&&(!mModelPhysicsFee["upload_price"].isInteger()||
+        mModelPhysicsFee["upload_price"].asInteger()<0||mModelPhysicsFee["url"].asString().empty()))
+    {
+        setModelPhysicsFeeErrorStatus(0,"The grid returned an invalid quote",mModelPhysicsFee);
+        return;
+    }
 
     const LLSD& result = mModelPhysicsFee;
     mUploadModelUrl = result["url"].asString();
@@ -1989,7 +1998,20 @@ void LLFloaterModelPreview::handleModelPhysicsFeeReceived()
 
 void LLFloaterModelPreview::setModelPhysicsFeeErrorStatus(S32 status, const std::string& reason, const LLSD& result)
 {
-    if(mBatchReady){cancelBatchReview("Server fee calculation failed: "+reason);closeFloater();return;}
+    if(mBatchReady)
+    {
+        if(mBatchAuto)
+        {
+            cancelBatchReview("Grid fee calculation failed: "+reason);
+            closeFloater();
+        }
+        else
+        {
+            toggleCalculateButton(true);
+            addStringToLog("Grid fee calculation failed: "+reason+". Check the model and calculate again.",false);
+        }
+        return;
+    }
     std::ostringstream out;
     out << "LLFloaterModelPreview::setModelPhysicsFeeErrorStatus(" << status;
     out << " : " << reason << ")";
@@ -2123,7 +2145,7 @@ void LLFloaterModelPreview::beginBatchReview(const std::string& path,const LLSD&
     mBatchAgent=gAgent.getID();mBatchSession=gAgent.getSessionID();mBatchRegion=gAgent.getRegion()?gAgent.getRegion()->getRegionID():LLUUID::null;
     mDestinationFolderId=options["destination"].asUUID();mUploadModelUrl.clear();mModelPhysicsFee.clear();
     initModelPreview();resetUploadOptions();mModelPreview->mLookUpLodFiles=true;
-    mUploadBtn->reshape(165,mUploadBtn->getRect().getHeight());mUploadBtn->setLabel("Add to batch");mUploadBtn->setToolTip(std::string("Keep this reviewed model and fee in the bulk queue; this does not upload or charge."));
+    mUploadBtn->reshape(112,mUploadBtn->getRect().getHeight());mUploadBtn->setLabel("Add to batch");mUploadBtn->setToolTip(std::string("Keep this reviewed model and fee in the bulk queue; this does not upload or charge."));
     openFloater();loadModel(LLModel::LOD_HIGH,path);setTitle("Bulk mesh · "+gDirUtilp->getBaseFileName(path));
 }
 void LLFloaterModelPreview::tickBatchReview()
@@ -2136,8 +2158,25 @@ void LLFloaterModelPreview::tickBatchReview()
         mBatchOptionsApplied=true;if(!mBatchOptions["name"].asString().empty())childSetValue("description_form",mBatchOptions["name"]);childSetValue("upload_textures",mBatchOptions["textures"]);childSetValue("upload_skin",mBatchOptions["skin"]);childSetValue("upload_joints",mBatchOptions["joints"]);childSetValue("lock_scale_if_joint_position",mBatchOptions["lock_scale"]);
         childSetValue("import_scale",mBatchOptions["scale"]);onImportScaleCommit(nullptr,this);onUploadOptionChecked(getChild<LLUICtrl>("upload_skin"));return;
     }
+    if(!mBatchAuto)
+    {
+        const bool quoted=mBatchQuoteRevision==mBatchRevision&&!mUploadModelUrl.empty()&&
+            mModelPhysicsFee["upload_price"].isInteger();
+        const bool fresh=quoted&&AeloBulkMeshPolicy::fresh(mBatchQuotedAt,LLFrameTimer::getElapsedSeconds());
+        const bool stable=mModelPreview->mModelNoErrors&&mCurRequest.empty()&&!mModelPreview->mUploadData.empty();
+        if(quoted&&!fresh)
+        {
+            toggleCalculateButton(true);
+            addStringToLog("The quote expired. Calculate the fee again to add this model to the batch.",false);
+        }
+        mUploadBtn->setEnabled(fresh&&stable&&mHasUploadPerm);
+        mUploadBtn->setToolTip(std::string(!mHasUploadPerm ? "The grid has not granted mesh upload permission." :
+            !fresh ? "Calculate the fee to get a current quote." : !stable ? "Wait for validation and finish resolving model errors." :
+            "Add the reviewed model and fee to the queue. The batch confirmation sends your upload."));
+        return;
+    }
     if(mBatchAuto&&isModelUploadAllowed()&&mModelPhysicsFee.has("upload_price")&&mBatchQuoteRevision==mBatchRevision){collectBatchReview();return;}
-    if(!mBatchAuto||mBatchQuotePending||!mCalculateBtn->getEnabled()||!mCalculateBtn->getVisible()||!mModelPreview->mModelNoErrors)return;
+    if(mBatchQuotePending||!mCalculateBtn->getEnabled()||!mCalculateBtn->getVisible()||!mModelPreview->mModelNoErrors||!mCurRequest.empty())return;
     const F64 now=LLFrameTimer::getElapsedSeconds();if(mBatchStableAt==0.)mBatchStableAt=now;
     if(now-mBatchStableAt>.5)onClickCalculateBtn();
 }

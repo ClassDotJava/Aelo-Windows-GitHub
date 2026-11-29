@@ -2,10 +2,10 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
 #include "llaurexatools.h"
+#include "llaelorpbuild.h"
 #include "llaurexatoolspolicy.h"
 #include "llaeloframepolicy.h"
 #include "llaurexapose.h"
-#include "llaurexashoes.h"
 #include "llagent.h"
 #include "llvoavatarself.h"
 #include "llviewerobjectlist.h"
@@ -13,6 +13,9 @@
 #include "llviewerparcelmgr.h"
 #include "llviewerregion.h"
 #include "llviewercontrol.h"
+#include "llviewercamera.h"
+#include "llagentcamera.h"
+#include "llbbox.h"
 #include "llworld.h"
 #include "llavatarnamecache.h"
 #include "llavataractions.h"
@@ -82,7 +85,7 @@ void fetchEvents(){
 class GridTool final:public LLTool {
  bool dragging=false;LLVector3d first;Grid before;
 public:GridTool():LLTool("AurexaDecoratorBox"){}
- bool handleMouseDown(S32 x,S32 y,MASK) override{auto pick=gViewerWindow->pickImmediate(x,y,false);if(!pick.isValid())return true;auto object=pick.getObject();if(object&&(object->isAvatar()||object->isAttachment()))return true;before=grid;first=pick.mPosGlobal;dragging=true;setMouseCapture(true);return true;}
+ bool handleMouseDown(S32 x,S32 y,MASK) override{LLVector3d seen;if(!AurexaTools::visiblePointUnderMouse(x,y,seen))return true;before=grid;first=seen;dragging=true;setMouseCapture(true);return true;}
  bool handleHover(S32 x,S32 y,MASK) override{if(!dragging)return true;LLVector3d end;if(gViewerWindow->mousePointOnPlaneGlobal(end,x,y,first,LLVector3::z_axis)){
  grid.lo=first;grid.hi=end;for(S32 i=0;i<2;++i){grid.lo.mdV[i]=llmin(first.mdV[i],end.mdV[i]);grid.hi.mdV[i]=llmax(first.mdV[i],end.mdV[i]);}grid.hi.mdV[VZ]=grid.lo.mdV[VZ]+3.;grid.valid=(grid.hi-grid.lo).length()<128.&&grid.hi.mdV[0]-grid.lo.mdV[0]>.05&&grid.hi.mdV[1]-grid.lo.mdV[1]>.05;if(gAgent.getRegion())grid.region=gAgent.getRegion()->getRegionID();}return true;}
  bool handleMouseUp(S32 x,S32 y,MASK mask) override{handleHover(x,y,mask);dragging=false;setMouseCapture(false);LLToolMgr::getInstance()->clearTransientTool();return true;}
@@ -93,8 +96,95 @@ public:GridTool():LLTool("AurexaDecoratorBox"){}
 struct JointRestore {LLQuaternion rotation;U32 serial;};std::map<std::string,JointRestore> restored;
 std::vector<std::string> joints(const std::string& group){if(group=="eyes")return {"mEyeLeft","mEyeRight","mFaceEyeAltLeft","mFaceEyeAltRight"};if(group=="neck")return {"mNeck"};return {"mAnkleLeft","mAnkleRight"};}
 }
+namespace{
+// Prims wholly above the grid's top, over the grid, are roof: hide them while
+// decorating so the room below is in view.
+bool gridRoofHidden(LLViewerObject* object){
+ if(!object||object->isAvatar()||object->isAttachment()||!AurexaTools::gridActive())return false;
+ static LLCachedControl<bool> roofOff(gSavedSettings,"AeloDecorRoofOff",true);if(!roofOff)return false;
+ const auto at=object->getPositionGlobal();constexpr F64 margin=1.;
+ if(at.mdV[VX]<grid.lo.mdV[VX]-margin||at.mdV[VX]>grid.hi.mdV[VX]+margin||at.mdV[VY]<grid.lo.mdV[VY]-margin||at.mdV[VY]>grid.hi.mdV[VY]+margin)return false;
+ const LLBBox box=object->getBoundingBoxAgent();const auto lo=box.getMinLocal(),hi=box.getMaxLocal();F32 low=F32_MAX;
+ for(int c=0;c<8;++c)low=llmin(low,box.localToAgent(LLVector3(c&1?hi.mV[VX]:lo.mV[VX],c&2?hi.mV[VY]:lo.mV[VY],c&4?hi.mV[VZ]:lo.mV[VZ])).mV[VZ]);
+ return low>gAgent.getPosAgentFromGlobal(grid.hi).mV[VZ];
+}
+}
+namespace{
+// Looking straight down at the grid, as when drawing Roleplay rooms. The roof
+// above the grid's top is cut away while this view is on.
+bool topView=false;LLAgentCamera::PhotoView topSaved;LLUUID topRegion;
+}
+bool AurexaTools::gridTopView(){return topView;}
+bool AurexaTools::visiblePointUnderMouse(S32 x,S32 y,LLVector3d& point){
+ if(!gViewerWindow||!LLViewerCamera::instanceExists()||!gAgent.getRegion())return false;
+ const auto* camera=LLViewerCamera::getInstance();
+ LLVector3 direction=gViewerWindow->mouseDirectionGlobal(x,y);direction.normVec();
+ const LLVector3 origin=camera->getOrigin();
+ // Start at the near clip: anything closer is cut away and not on screen.
+ F32 from=camera->getNear()+.02f;
+ for(int tries=0;tries<8;++tries){
+  const LLVector3 a=origin+direction*from,b=origin+direction*(from+256.f);
+  LLVector4a start,end,hit;start.load3(a.mV);end.load3(b.mV);
+  auto* object=gPipeline.lineSegmentIntersectInWorld(start,end,false,false,true,false,nullptr,nullptr,nullptr,&hit);
+  if(!object)break;
+  const LLVector3 at(hit.getF32ptr());
+  if(object->isAvatar()||object->isAttachment()||AurexaTools::hideObject(object)){from=(at-origin).length()+.05f;continue;}
+  point=gAgent.getPosGlobalFromAgent(at);return true;
+ }
+ // Nothing built there: the ground, if it is in front of the cut.
+ LLVector3d land;
+ if(gViewerWindow->mousePointOnLandGlobal(x,y,&land,true)&&(gAgent.getPosAgentFromGlobal(land)-origin).length()>camera->getNear()){point=land;return true;}
+ return false;
+}
+bool AurexaTools::gridBox(LLVector3d& lo,LLVector3d& hi){
+ if(!grid.valid||!gAgent.getRegion()||grid.region!=gAgent.getRegion()->getRegionID())return false;
+ lo=grid.lo;hi=grid.hi;return true;
+}
+void AurexaTools::beginGridDraw(){
+ static LLPointer<GridTool> tool=new GridTool;
+ LLToolMgr::getInstance()->setTransientTool(tool);
+ gSavedSettings.setBOOL("AurexaDecoratorSnap",true);
+}
+bool AurexaTools::gridDrawing(){
+ auto* current=LLToolMgr::getInstance()->getCurrentTool();
+ return current&&current->getName()=="AurexaDecoratorBox";
+}
+void AurexaTools::clearGrid(){setGridTopView(false);grid.valid=false;}
+void AurexaTools::setGridHeight(F64 metres){if(grid.valid)grid.hi.mdV[VZ]=grid.lo.mdV[VZ]+llclamp(metres,.1,64.);}
+void AurexaTools::setGridTopView(bool on){
+ if(on==topView)return;
+ if(!on){
+  topView=false;
+  if(gAgent.getRegion()&&gAgent.getRegion()->getRegionID()==topRegion&&!gAgentCamera.cameraMouselook())gAgentCamera.restorePhotoView(topSaved);
+  return;
+ }
+ if(!gridActive()||!gAgent.getRegion()||gAgentCamera.cameraMouselook())return;
+ topSaved=gAgentCamera.capturePhotoView();topRegion=gAgent.getRegion()->getRegionID();topView=true;
+ LLVector3d focus=(grid.lo+grid.hi)*.5;focus.mdV[VZ]=grid.lo.mdV[VZ];
+ const F64 extent=llmax(grid.hi.mdV[VX]-grid.lo.mdV[VX],grid.hi.mdV[VY]-grid.lo.mdV[VY]);
+ // High enough to see the whole box; a small offset keeps north up on screen.
+ const F64 height=(grid.hi.mdV[VZ]-grid.lo.mdV[VZ])+llclamp(extent*1.1,8.,90.);
+ gAgentCamera.setFocusOnAvatar(false,false,false);
+ gAgentCamera.setCameraPosAndFocusGlobal(focus+LLVector3d(0.,-.6,height),focus,LLUUID::null);
+}
+F32 AurexaTools::cutawayNear(F32 standard){
+ F64 cut=0.;
+ if(AeloRPBuild::active())cut=AeloRPBuild::cutGlobalZ();
+ else if(gridActive()&&gSavedSettings.getBOOL("AeloDecorRoofOff"))cut=grid.hi.mdV[VZ];
+ else return standard;
+ if(!LLViewerCamera::instanceExists())return standard;
+ // Only while looking (nearly) straight down: a near plane is flat to the
+ // view, so at a slant it would cut walls instead of the roof.
+ const F32 down=-LLViewerCamera::getInstance()->getAtAxis().mV[VZ];
+ if(down<.9f)return standard;
+ const F64 above=gAgentCamera.getCameraPositionGlobal().mdV[VZ]-cut;
+ if(above<.3)return standard;
+ return llclamp(F32(above/down)-.05f,standard,llmax(standard,LLViewerCamera::getInstance()->getFar()*.5f));
+}
 bool AurexaTools::hideObject(LLViewerObject* object){
  if(AeloPhoto::isolatingSubjects())return AeloPhoto::hideObject(object);
+ if(AeloRPBuild::roofHidden(object))return true; // Roleplay build mode: roof off
+ if(gridRoofHidden(object))return true; // Decoration grid: roof off over the grid
  if(!object||!gAgent.getRegion()||!gSavedSettings.getBOOL("AurexaParcelIsolation")||object->isAvatar()||object->isAttachment())return false;
  auto* root=object->getRootEdit();return root&&!LLViewerParcelMgr::getInstance()->inAgentParcel(root->getPositionGlobal());
 }
@@ -123,6 +213,8 @@ bool AurexaTools::afterAvatar(LLVOAvatar& av){
  return applied;
 }
 void AurexaTools::update(){
+ AeloRPBuild::update();
+ if(topView&&(!gridActive()||gAgentCamera.cameraMouselook()))setGridTopView(false);
  if(!gAgent.getRegion()){pendingArrivals.clear();return;}const F64 now=LLFrameTimer::getTotalSeconds();
  if(account!=gAgent.getID()){account=gAgent.getID();region.setNull();previous.clear();pendingArrivals.clear();baseline=false;calendar=LLSD::emptyArray();++catalogRevision;nextPeople=nextEvents=0.;++generation;fetching=false;restored.clear();visibility.clear();}
  if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();previous.clear();pendingArrivals.clear();baseline=false;grid.valid=false;nextPeople=0.;}
@@ -195,13 +287,15 @@ bool LLFloaterAurexaTools::postBuild(){
  getChild<LLButton>("teleport")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto ids=selectedIDs(getChild<LLScrollListCtrl>("people"));if(ids.empty()||ids.size()>20){notice("Select 1–20 people. Each receives a normal teleport offer.");return;}LLAvatarActions::offerTeleport(ids);});
  getChild<LLButton>("conference")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto ids=selectedIDs(getChild<LLScrollListCtrl>("people"));if(ids.empty()||ids.size()>20){notice("Select 1–20 people for a group conversation.");return;}LLAvatarActions::startConference(ids);});
  getChild<LLButton>("draw_grid")->setClickedCallback([this](LLUICtrl*,const LLSD&){static LLPointer<GridTool> tool=new GridTool;LLToolMgr::getInstance()->setTransientTool(tool);gSavedSettings.setBOOL("AurexaDecoratorSnap",true);notice("Drag on a floor to draw your local grid box. Right-click cancels. Shift bypasses snapping while moving.");});
- getChild<LLButton>("clear_grid")->setClickedCallback([](LLUICtrl*,const LLSD&){grid.valid=false;});
+ getChild<LLButton>("clear_grid")->setClickedCallback([](LLUICtrl*,const LLSD&){AurexaTools::setGridTopView(false);grid.valid=false;});
+ if(auto* above=findChild<LLButton>("look_above"))above->setClickedCallback([this](LLUICtrl*,const LLSD&){
+  if(!AurexaTools::gridTopView()&&!AurexaTools::gridActive()){notice("Draw a grid box first, then look at it from above.");return;}
+  AurexaTools::setGridTopView(!AurexaTools::gridTopView());});
  getChild<LLButton>("grid_height")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(grid.valid)grid.hi.mdV[VZ]=grid.lo.mdV[VZ]+getChild<LLSpinCtrl>("height")->getValue().asReal();});
  getChild<LLButton>("return_selected")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(LLSelectMgr::getInstance()->getSelection()->isEmpty()){notice("Select objects in-world first. Return uses normal permissions and confirmation.");return;}handle_object_return();});
  getChild<LLButton>("reset_skeleton")->setClickedCallback([](LLUICtrl*,const LLSD&){if(isAgentAvatarValid()){AurexaPose::stop();gAgentAvatarp->resetSkeleton(true);}});
  getChild<LLComboBox>("joint_group")->setCommitCallback([this](LLUICtrl*,const LLSD&){refreshJoints();});for(const auto* key:{"enabled","lock","x","y","z"})getChild<LLUICtrl>(std::string("joint_")+key)->setCommitCallback([this](LLUICtrl*,const LLSD&){setJoint();});
  getChild<LLButton>("joint_reset")->setClickedCallback([this](LLUICtrl*,const LLSD&){LLSD all=gSavedPerAccountSettings.getLLSD("AurexaJointFixes");all.erase(getChild<LLComboBox>("joint_group")->getValue().asString());gSavedPerAccountSettings.setLLSD("AurexaJointFixes",all);refreshJoints();});
- getChild<LLButton>("snap_ground")->setClickedCallback([](LLUICtrl*,const LLSD&){AurexaShoes::snapOnce();});
  getChild<LLButton>("refresh_events")->setClickedCallback([](LLUICtrl*,const LLSD&){fetchEvents();});
  getChild<LLScrollListCtrl>("events")->setCommitCallback([this](LLUICtrl*,const LLSD&){editEvent();});
  getChild<LLComboBox>("event_filter")->setCommitCallback([this](LLUICtrl*,const LLSD&){refreshEvents();});
@@ -214,4 +308,4 @@ bool LLFloaterAurexaTools::postBuild(){
  for(const auto* panel:{"region","avatar","decorate","events_tab"})tabs->setTabVisibility(tabs->getPanelByName(panel),section==panel);tabs->selectTabByName(section);return true;
 }
 void LLFloaterAurexaTools::onOpen(const LLSD&){if(mAccount!=gAgent.getID()){mAccount=gAgent.getID();mEventID.clear();mIconID.clear();mIcon=nullptr;}getChild<LLComboBox>("joint_group")->setValue(LLSD("eyes"));refreshJoints();if(getName()=="aurexa_tools"){getChild<LLComboBox>("event_filter")->setValue(LLSD("discover"));fetchEvents();refreshEvents();if(mEventID.empty())editEvent();}if(gFloaterView)gFloaterView->adjustToFitScreen(this,false);}
-void LLFloaterAurexaTools::draw(){const F64 now=LLFrameTimer::getTotalSeconds();if(now>=mNext){mNext=now+3.;if(getName()=="aurexa_tools"){if(mCatalogSeen!=catalogRevision)refreshEvents();getChild<LLTextBox>("event_status")->setText(eventStatus);}getChild<LLTextBox>("shoe_status")->setText(AurexaShoes::status());}LLFloater::draw();if(mIcon&&getName()=="aurexa_tools"){auto* slot=getChild<LLView>("event_icon");LLRect rect;slot->localRectToOtherView(slot->getLocalRect(),&rect,this);mIcon->draw(rect,LLColor4::white%getDrawContext().mAlpha);}}
+void LLFloaterAurexaTools::draw(){if(auto* above=findChild<LLButton>("look_above")){const std::string label=AurexaTools::gridTopView()?"Back to normal view":"Look from above";if(above->getLabelSelected()!=label){above->setLabel(label);above->setLabelSelected(label);}above->setEnabled(AurexaTools::gridTopView()||AurexaTools::gridActive());}const F64 now=LLFrameTimer::getTotalSeconds();if(now>=mNext){mNext=now+3.;if(getName()=="aurexa_tools"){if(mCatalogSeen!=catalogRevision)refreshEvents();getChild<LLTextBox>("event_status")->setText(eventStatus);}}LLFloater::draw();if(mIcon&&getName()=="aurexa_tools"){auto* slot=getChild<LLView>("event_icon");LLRect rect;slot->localRectToOtherView(slot->getLocalRect(),&rect,this);mIcon->draw(rect,LLColor4::white%getDrawContext().mAlpha);}}

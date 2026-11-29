@@ -108,6 +108,8 @@ public:
         virtual void setCreationDate(time_t creation_date_utc);
     virtual LLFontGL::StyleFlags getLabelStyle() const { return LLFontGL::NORMAL; }
     virtual std::string getLabelSuffix() const { return LLStringUtil::null; }
+    std::string getAeloTypeLabel() const override;
+    bool isAeloWorn() const override;
     virtual void openItem() {}
     bool activateItem(MASK mask, const std::vector<LLFolderViewModelItem*>& selection) override;
     virtual void closeItem() {}
@@ -302,6 +304,8 @@ public:
     virtual LLUIImagePtr getIconOverlay() const;
     static LLUIImagePtr getIcon(LLFolderType::EType preferred_type);
     virtual std::string getLabelSuffix() const;
+    std::string getAeloTypeLabel() const override { return "Folder"; }
+    S32 getAeloItemCount() const override;
     virtual LLFontGL::StyleFlags getLabelStyle() const;
     virtual const LLUUID& getThumbnailUUID() const;
     virtual bool isFavorite() const;

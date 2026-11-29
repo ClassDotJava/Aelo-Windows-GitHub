@@ -28,6 +28,8 @@ struct Options
     std::function<std::string(LLViewerObject&, const Hit&)> validate;
     bool allowChild = true;
     bool allowSurface = false;
+    // Leave the prompt banner out when the caller shows its own (Roleplay label mode).
+    bool quiet = false;
 };
 
 // A null result means the pick was cancelled.

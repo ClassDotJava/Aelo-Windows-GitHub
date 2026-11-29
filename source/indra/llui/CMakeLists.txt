@@ -126,6 +126,8 @@ set(llui_HEADER_FILES
     llaurexalayout.h
     llaurexaglass.h
     llaeloframepolicy.h
+    llaelospacing.h
+    llaelopremiumlayout.h
     llaelomoonveil.h
     llaurexarpstyle.h
     llaurexapremium.h
@@ -174,6 +176,7 @@ set(llui_HEADER_FILES
     llkeywords.h
     lllayoutstack.h
     lllazyvalue.h
+    llaelobackgroundbudget.h
     lllineeditor.h
     llloadingindicator.h
     lllocalcliprect.h

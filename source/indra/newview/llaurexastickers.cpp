@@ -94,6 +94,21 @@ void fitStickerPositions(std::span<StickerPosition> positions, std::span<const L
  }
 }
 
+void fitStickerToProfile(StickerPosition& sticker,const LLRect& box)
+{
+  if(box.getWidth()<=0||box.getHeight()<=0){sticker.size=0;return;}
+
+  const F32 angle=sticker.rotation*DEG_TO_RAD;
+  const F32 span=std::abs(std::sin(angle))+std::abs(std::cos(angle));
+  // Fit the rotated illustration, not only its center. Do not rewrite saved
+  // normalized coordinates when a profile is resized or shown at another DPI.
+  sticker.size=llmin(sticker.size,llfloor(llmin(box.getWidth(),box.getHeight())/span));
+  const F32 radius=F32(sticker.size)*span*.5f;
+  sticker.x=llclamp(sticker.x,radius,F32(box.getWidth())-radius);
+  sticker.y=llclamp(sticker.y,radius,F32(box.getHeight())-radius);
+
+}
+
 StickerPositions stickerPositions(const LLSD& entries,const LLRect& box,std::span<const LLRect> zones)
 {
  StickerPositions positions{};
@@ -105,6 +120,7 @@ StickerPositions stickerPositions(const LLSD& entries,const LLRect& box,std::spa
                 llclamp(row["size"].asInteger(),16,128),F32(llclamp(row["rotation"].asReal(),-180.,180.))};
  }
  fitStickerPositions(std::span(positions).first(count),zones);
+ if(zones.empty())for(auto& sticker:std::span(positions).first(count))fitStickerToProfile(sticker,box);
  return positions;
 }
 
@@ -242,7 +258,7 @@ void AurexaStickers::add(const std::string& item,int variant){
  if(!current()||busy||!verified||!mine(item)){message="Buy this sticker pack in Decoration Shop or its creator store first.";return;}
  if(draft.size()>=editorLimit()){message="Use at most "+std::to_string(editorLimit())+" profile stickers.";return;}remember();
  LLSD row;row["id"]=LLUUID::generateNewID();row["item"]=item;row["x"]=.75;row["y"]=.72;row["size"]=96;row["rotation"]=0.;row["flip_x"]=row["flip_y"]=false;row["variant"]=llclamp(variant,0,local.count(item)?llmax(0,metadata[item]["variants"].asInteger()-1):0);
- if(modernEditor()){row["layer"]="behind";row["opacity"]=1.;}
+ if(modernEditor()){row["layer"]="top";row["opacity"]=1.;}
  draft.append(row);chooseOnly(S32(draft.size())-1);recent(item);message=editorZoneCount?"Sticker added. Drag into a banner spot or adjust it with the size and rotation fields.":"Sticker added. Drag the center to move, corner to resize, or top handle to rotate.";
 }
 void AurexaStickers::select(S32 index){if(index>=-1&&index<draft.size())chooseOnly(index);}
@@ -433,13 +449,10 @@ void LLFloaterAurexaStickers::fields()
   control->setEnabled(row.isMap());
   if(row.isMap())control->setValue(row[key]);
  }
- auto* layer=getChild<LLComboBox>("placement_layer");
  auto* opacity=getChild<LLSpinCtrl>("opacity");
- layer->setEnabled(modernEditor()&&row.isMap());
  opacity->setEnabled(modernEditor()&&row.isMap());
  if(row.isMap()){
   getChild<LLComboBox>("variant")->setValue(row["variant"].asString());
-  layer->setValue(row["layer"].asString()=="top"?"top":"behind");
   opacity->setValue(row.has("opacity")?row["opacity"].asReal():1.);
  }
 }
@@ -468,7 +481,6 @@ bool LLFloaterAurexaStickers::postBuild(){
  getChild<LLScrollListCtrl>("placements")->setCommitCallback([this](LLUICtrl*,const LLSD&){chosen.clear();selected=-1;for(auto* row:getChild<LLScrollListCtrl>("placements")->getAllSelected()){const S32 index=row->getValue().asInteger();if(index>=0&&index<draft.size()){chosen.insert(draft[index]["id"].asUUID());selected=index;}}fields();});
  getChild<LLComboBox>("packs")->setCommitCallback([](LLUICtrl*,const LLSD&){AurexaStickers::select(-1);});
  for(const char* key:{"x","y","size","rotation","opacity"})getChild<LLSpinCtrl>(key)->setCommitCallback([key](LLUICtrl* control,const LLSD&){LLSD value;value[key]=control->getValue();AurexaStickers::change(value);});
- getChild<LLComboBox>("placement_layer")->setCommitCallback([](LLUICtrl* control,const LLSD&){LLSD value;value["layer"]=control->getValue();AurexaStickers::change(value);});
  getChild<LLComboBox>("variant")->setValue("0");getChild<LLComboBox>("variant")->setCommitCallback([this](LLUICtrl* control,const LLSD&){LLSD value;value["variant"]=control->getValue().asInteger();AurexaStickers::change(value);refresh();});return true;
 }
 void LLFloaterAurexaStickers::onOpen(const LLSD& key){LLFloater::onOpen(key);mSignature.clear();mFilter.clear();AurexaStickers::begin(key.isString()?key.asString():"");}

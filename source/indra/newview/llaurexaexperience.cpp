@@ -1,6 +1,5 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaurexaexperience.h"
-#include "llaurexashoes.h"
 #include "llviewercontrol.h"
 #include "llbutton.h"
 #include "llcheckboxctrl.h"
@@ -81,7 +80,6 @@ bool LLFloaterAurexaExperience::postBuild(){
  getChild<LLComboBox>("music")->setValue(gSavedSettings.getString("AurexaMusicMode"));refresh();return true;
 }
 void LLFloaterAurexaExperience::draw(){
- getChild<LLTextBox>("shoe_status")->setText(AurexaShoes::status());
  const F64 now=LLFrameTimer::getTotalSeconds();if(now>=mNextChats){
   mNextChats=now+1.;std::vector<std::pair<std::string,LLUUID>> rows;const LLSD pins=gSavedPerAccountSettings.getLLSD("AurexaPinnedConversations");
   for(const auto& entry:LLIMModel::instance().mId2SessionMap)if(entry.second && entry.first.notNull())rows.emplace_back(std::string(pins.has(entry.first.asString())?"★ ":"  ")+entry.second->mName,entry.first);

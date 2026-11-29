@@ -30,6 +30,7 @@
 #include "linden_common.h"
 #include "llapp.h"
 #include "llfolderviewitem.h"
+#include <set>
 #include "llaurexaglass.h"
 #include "llfolderview.h"
 #include "llfolderviewmodel.h"
@@ -1046,6 +1047,105 @@ void LLFolderViewItem::drawLabel(const LLFontGL * font, const F32 x, const F32 y
         S32_MAX, getRect().getWidth() - (S32) x - mLabelPaddingRight, &right_x, /*use_ellipses*/true);
 }
 
+namespace
+{
+std::set<const LLFolderView*> sAeloColumnRoots;
+}
+
+void LLFolderViewItem::setAeloColumns(const LLFolderView* root, bool on)
+{
+    if (!root) return;
+    if (on) sAeloColumnRoots.insert(root);
+    else sAeloColumnRoots.erase(root);
+}
+
+bool LLFolderViewItem::aeloColumns(const LLFolderView* root)
+{
+    return root && sAeloColumnRoots.count(root) > 0;
+}
+
+void LLFolderViewItem::drawAeloRow(bool show_context, bool filled)
+{
+    static const LLUIColor accent = LLUIColorTable::instance().getColor("AurexaOrbitAccent");
+    const S32 top = getRect().getHeight(), bottom = top - mItemHeight, cy = (top + bottom) / 2;
+    // The visible part of the row, as wide as the list, not the whole tree.
+    S32 right = getRect().getWidth() - 4;
+    if (auto* scroll = mRoot ? mRoot->getScrollContainer() : nullptr)
+        right = llmin(right, scroll->getVisibleContentRect().getWidth() + scroll->getDocPosHorizontal() - 4);
+    const LLColor4 ink = AurexaGlass::ink(mFontColor, this);
+    const LLColor4 muted = ink % .62f;
+
+    static LLUICachedControl<bool> reduce_motion("AurexaReducedMotion", false);
+    const F32 hover = mIsMouseOverTitle ? 1.f : 0.f;
+    mAurexaHover = reduce_motion ? hover : lerp(mAurexaHover, hover, LLSmoothInterpolation::getInterpolant(.05f));
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    const LLRect row(2, top - 1, right, bottom + 1);
+    if (isHighlightAllowed() || mDragAndDropTarget)
+    {
+        const F32 strength = isHighlightActive() || isFlashing() ? .22f : .16f;
+        const LLColor4 tint = accent.get() % (filled || mDragAndDropTarget ? strength : strength * .7f);
+        AurexaProfileDraw::rounded(row, 8.f, tint, tint);
+        mDragAndDropTarget = false;
+    }
+    else if (mAurexaHover > .01f)
+    {
+        const LLColor4 wash = ink % (.06f * mAurexaHover);
+        AurexaProfileDraw::rounded(row, 8.f, wash, wash);
+    }
+
+    // Folder arrow as a small text triangle, as in the mockup.
+    const LLFontGL* small = LLFontGL::getFontSansSerifSmall();
+    if (!mSingleFolderMode && (hasVisibleChildren() || !isFolderComplete()))
+        small->render(utf8str_to_wstring(isOpen() ? "\xE2\x96\xBE" : "\xE2\x96\xB8"), 0, F32(mIndentation + 4), F32(cy),
+            muted, LLFontGL::LEFT, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW);
+
+    const S32 icon_x = mIndentation + mArrowSize + mTextPad;
+    LLUIImagePtr icon = !mIconOpen.isNull() && llabs(mControlLabelRotation) > 80 ? mIconOpen : mIcon;
+    if (icon) icon->draw(icon_x, cy - icon->getHeight() / 2, isFadeItem() ? LLColor4::white % .5f : LLColor4::white);
+    if (mIconOverlay && getRoot()->showItemLinkOverlays() && mIcon)
+        mIconOverlay->draw(icon_x, cy - mIcon->getHeight() / 2);
+    if (mLabel.empty()) return;
+
+    // Columns: Type, then Items for folders, from the right edge.
+    auto* model = getViewModelItem();
+    const S32 itemsRight = right - 12;
+    const S32 typeLeft = right - 200;
+    const bool columns = typeLeft > getLabelXPos() + 160;
+    if (columns)
+    {
+        small->render(utf8str_to_wstring(model->getAeloTypeLabel()), 0, F32(typeLeft), F32(cy), muted, LLFontGL::LEFT,
+            LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, 100, nullptr, true);
+        const S32 count = model->getAeloItemCount();
+        if (count >= 0)
+            small->render(utf8str_to_wstring(std::to_string(count)), 0, F32(itemsRight), F32(cy), muted, LLFontGL::RIGHT,
+                LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW);
+    }
+
+    // Name, then a green Worn tag; the name gives way before the Type column.
+    const LLFontGL* font = getLabelFont();
+    LLColor4 color = mIsSelected && filled ? AurexaGlass::ink(mFontHighlightColor, this) : ink;
+    if (isFadeItem()) color.mV[VALPHA] *= .5f;
+    const bool worn = model->isAeloWorn();
+    static const LLWString wornText = utf8str_to_wstring("Worn");
+    const S32 wornWidth = worn ? small->getWidth(wornText.c_str()) + 10 : 0;
+    const S32 nameRight = (columns ? typeLeft - 16 : right - 12) - wornWidth;
+    const F32 text_left = F32(getLabelXPos());
+    F32 right_x = text_left;
+    if (S32(text_left) < nameRight)
+        font->render(mLabel, 0, text_left, F32(cy), color, LLFontGL::LEFT, LLFontGL::VCENTER, LLFontGL::NORMAL,
+            LLFontGL::NO_SHADOW, S32_MAX, nameRight - S32(text_left), &right_x, true);
+    // Other notes from the item ("no copy" and the like), but not "worn".
+    if (!worn && !mLabelSuffix.empty() && S32(right_x) < nameRight)
+        sSuffixFont->render(mLabelSuffix, 0, right_x, F32(cy), muted, LLFontGL::LEFT, LLFontGL::VCENTER, LLFontGL::NORMAL,
+            LLFontGL::NO_SHADOW, S32_MAX, nameRight - S32(right_x), &right_x, true);
+    if (worn)
+    {
+        const LLColor4 good = AurexaGlass::lightSurface() ? LLColor4(.10f, .52f, .30f, 1.f) : LLColor4(.56f, .88f, .69f, 1.f);
+        small->render(wornText, 0, right_x + 8.f, F32(cy), good, LLFontGL::LEFT, LLFontGL::VCENTER, LLFontGL::NORMAL,
+            LLFontGL::NO_SHADOW);
+    }
+}
+
 void LLFolderViewItem::draw()
 {
     const bool show_context = (getRoot() ? getRoot()->getShowSelectionContext() : false);
@@ -1055,6 +1155,12 @@ void LLFolderViewItem::draw()
     S32 line_height = font->getLineHeight();
 
     getViewModelItem()->update();
+    if (aeloColumns(getRoot()))
+    {
+        drawFavoriteIcon();
+        drawAeloRow(show_context, filled);
+        return;
+    }
 
     if (!mSingleFolderMode)
     {

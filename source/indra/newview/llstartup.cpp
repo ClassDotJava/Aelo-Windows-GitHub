@@ -94,6 +94,7 @@
 
 #include "llappviewer.h"
 #include "llstartup.h"
+#include "rpphotostudio/rpphotorestore.h"
 #include "llaurexaalpha.h"
 
 #if LL_VELOPACK && LL_WINDOWS
@@ -2604,6 +2605,7 @@ bool idle_startup()
         // LLUserAuth::getInstance()->reset();
 
         LLStartUp::setStartupState( STATE_STARTED );
+        RPPhotoStudio::Restore::recover();
         // Load this account's AO before Vault can apply any saved sorting rules.
         LLAurexaAO::instance().tick();
         LLFloaterAurexaRPInventory::startAutopilot();

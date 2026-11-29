@@ -1783,6 +1783,8 @@ void LLLineEditor::drawBackground()
             if (p->getName()=="panel_profile_secondlife" || p->getName()=="panel_profile") return;
 
     F32 alpha = getCurrentTransparency();
+    if (AurexaGlass::enabled(this) && AurexaGlass::nativeSurface(hasFocus()&&mDrawFocusBorder?
+        AeloNativePremium::Surface::FieldFocused:AeloNativePremium::Surface::Field,getLocalRect(),alpha)) return;
     // Login fields have their own light surface and matching dark ink.
     if (AeloAppearance::enabled() && AurexaGlass::enabled(this))
     {

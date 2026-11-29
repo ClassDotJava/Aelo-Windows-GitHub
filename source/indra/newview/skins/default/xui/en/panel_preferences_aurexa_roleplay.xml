@@ -5,6 +5,6 @@
   <check_box name="rp_away" left="16" top="140" width="460" height="28" layout="topleft" follows="left|top" label="Pause needs while away" control_name="AurexaRPPauseAway" />
   <check_box name="rp_lock" left="16" top="174" width="460" height="28" layout="topleft" follows="left|top" label="Require wardrobe for outfit changes" control_name="AurexaRPWardrobeLock" />
   <button name="rp_options" left="16" top="218" width="365" height="32" layout="topleft" follows="left|top" label="Roleplay settings, objects and food…">
-    <button.commit_callback function="Floater.Show" parameter="aurexa_roleplay" />
+    <button.commit_callback function="Floater.Show" parameter="aelo_rp_dashboard" />
   </button>
 </panel>

@@ -418,7 +418,20 @@ void LLToolTip::draw()
     // draw tooltip contents with appropriate alpha
     {
         LLViewDrawContext context(alpha);
-        if (AeloAppearance::enabled())
+        if (AeloNativePremium::find(AurexaGlass::premiumStyle()))
+        {
+            const auto& tokens=AeloAppearance::tokens;
+            const auto opacity=getDrawContext().mAlpha;
+            LLColor4 face(tokens.surface);face.mV[3]=1.f;
+            // Keep world detail from washing out the text. The readable well
+            // stays opaque beneath the native theme trim.
+            AurexaProfileDraw::rounded(getLocalRect(),6.f,face%opacity,face%opacity);
+            AurexaGlass::nativeSurface(AeloNativePremium::Surface::Utility,getLocalRect(),opacity); // a plain well, no bezel
+            const LLUIColor ink(tokens.ink);
+            mTextBox->setColor(ink);mTextBox->setReadOnlyColor(ink);
+            LLView::draw();
+        }
+        else if (AeloAppearance::enabled())
         {
             AeloAppearance::surface(getLocalRect(), AeloAppearance::Material::Popover, getDrawContext().mAlpha, false, 8.f);
             LLView::draw();

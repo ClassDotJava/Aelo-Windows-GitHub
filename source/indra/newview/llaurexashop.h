@@ -12,7 +12,10 @@
 #include <functional>
 class LLIconCtrl;class LLTextBox;class LLButton;
 class LLVector3;
+class LLTexture;
 namespace AurexaShop {
+void registerStoreItems(const LLSD&);
+LLUIImagePtr storeItemPreview(const std::string&,bool animate=false);
 void registerDetailUI();void openAccount(bool create=false);
 LLSD profileStickers(const LLUUID&);std::string stickerAssetURL(const std::string&);
 void loadStickers(std::function<void(LLSD)>);void saveStickers(const LLSD&,S32,bool,std::function<void(LLSD)>);
@@ -34,9 +37,14 @@ LLColor4 chatInk();
 void drawChatBubble(const LLRect& rect,F32 age,bool own,F32 alpha=1.f);
 void drawChatBubble(const LLRect& rect,F32 age,bool own,F32 alpha,bool topCap,bool bottomCap);
 bool chatStyled();
+bool chatUsesArtwork();
 LLColor4 chatSurface(bool mine=false);
 LLColor4 chatText(bool mine,F32 age);
+S32 chatPadding(S32 width,bool compact=false);
+std::array<S32,4> chatInsets(S32 width,bool compact=false,bool topCap=true,bool bottomCap=true);
 AurexaTextFX::Settings chatGlyphEffect(const LLUUID& sender,bool dark);
+AurexaTextFX::Settings chatGlyphEffect(const LLUUID& sender,const LLColor4& surface);
+AurexaTextFX::Settings previewGlyphEffect(const std::string& style,bool dark,bool animate=true);
 F32 chatTextShift(bool mine,F32 age);
 F32 chatArrival(F32 elapsed);
 F32 chatFade(F32 elapsed);
@@ -44,12 +52,26 @@ void notifyChat();
 void nameEffect(const LLUUID& avatar,LLColor4& color,bool light=false);
 bool nameTagsEnabled();
 bool nameTagPortraitEnabled();
+std::array<S32,4> nameTagInsets(const LLUUID& avatar);
 bool nameTagEquipped(const LLUUID& avatar);
 bool drawNameTag(const LLUUID& avatar,const LLVector3& origin,const LLVector3& xAxis,const LLVector3& yAxis,const LLRect& rect,F32 alpha);
 bool drawEquippedCardBackground(const LLUUID& avatar, LLView* panel, F32 opacity = 1.f);
+std::array<S32,4> profileFrameInsets(const LLUUID& avatar);
 void drawActivityBackground(const LLUUID& avatar, const LLRect& rect, const std::string& style);
 void drawCardFrame(const LLUUID& avatar, LLView* panel);
 void drawProfile(const LLUUID& avatar, LLView* panel, LLView* banner, LLView* picture);
+bool profileBorderEquipped(const LLUUID& avatar);
+LLRect profilePortraitRect(const LLUUID& avatar,const LLRect& outer);
+bool drawProfilePortrait(const LLUUID& avatar,const LLRect& box,LLTexture* image,F32 alpha);
+// The equipped avatar border's ring art over a picture drawn at rect.
+void drawPortraitBorder(const LLUUID& avatar,const LLRect& rect,F32 alpha=1.f);
+// Edit profile: what you own ({"items":[{id,kind,name}],"equipped":{}} or
+// {"error"}), wearing one item, and trying items on before keeping them.
+void loadWardrobe(std::function<void(LLSD)> done);
+void equipItem(const std::string& kind,const std::string& item,std::function<void(LLSD)> done);
+void setTryOn(const std::string& kind,const std::string& item);
+void clearTryOn();
+LLSD equipped(const LLUUID& avatar);
 }
 class LLFloaterAurexaShop final : public LLFloater {
 public:

@@ -28,8 +28,23 @@ private:
     bool mConversationOrbit = false;
     bool mConversationCompact = false;
     bool mConversationLatest = true;
-    bool mCompactLayouts = false;
+    bool mReady = false, mOptionsOpen = false;
+    LLFrameTimer mCountTimer;
+    void layout();
     void send(S32 type = -1);
+};
+// Who is around, nearest first, with a per-person voice volume and mute.
+class LLFloaterAeloNearbyPeople final : public LLFloater
+{
+public:
+    explicit LLFloaterAeloNearbyPeople(const LLSD& key) : LLFloater(key) {}
+    bool postBuild() override;
+    void draw() override;
+private:
+    void refreshList();
+    void refreshSelection();
+    LLUUID mSelected;
+    LLFrameTimer mRefreshTimer;
 };
 class LLFloaterAurexaEnvironment final : public LLFloater, public LLInventoryObserver
 {
@@ -88,6 +103,11 @@ private:
     void applyLook();
     void applyQuality();
     void restore();
+    // Two tabs: Graphics Studio (the simple page) and Cinematic (this page).
+    void showTab(bool studio);
+    void drawTabs();
+    class LLPanel* mStudio = nullptr;
+    bool mStudioTab = true;
     F64 mTimingUpdateAt = 0.;
 };
 class LLFloaterAurexaSparkles final : public LLFloater

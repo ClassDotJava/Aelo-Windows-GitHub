@@ -171,15 +171,18 @@ void draw(S32 width, S32 height)
         font->renderUTF8(value, 0, F32(x), F32(y), color, LLFontGL::LEFT, LLFontGL::BASELINE,
             LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, maxWidth, nullptr, true);
     };
-    const S32 bannerWidth = llmin(width - 24, 475);
-    const S32 left = (width - bannerWidth) / 2;
-    const S32 top = height - 82;
-    gl_rect_2d(left, top, left + bannerWidth, top - 48, theme.surface);
-    gl_rect_2d(left, top, left + bannerWidth, top - 48, theme.frame, false);
-    line(options.prompt + (target.child ? "  ·  Single prim" : options.allowChild ? "  ·  Linkset" : ""),
-        left + 10, top - 17, theme.accent, bannerWidth - 20);
-    line("Hover and click to select · Esc or right-click to cancel", left + 10, top - 35,
-        theme.text, bannerWidth - 20);
+    if (!options.quiet)
+    {
+        const S32 bannerWidth = llmin(width - 24, 475);
+        const S32 left = (width - bannerWidth) / 2;
+        const S32 top = height - 82;
+        gl_rect_2d(left, top, left + bannerWidth, top - 48, theme.surface);
+        gl_rect_2d(left, top, left + bannerWidth, top - 48, theme.frame, false);
+        line(options.prompt + (target.child ? "  ·  Single prim" : options.allowChild ? "  ·  Linkset" : ""),
+            left + 10, top - 17, theme.accent, bannerWidth - 20);
+        line("Hover and click to select · Esc or right-click to cancel", left + 10, top - 35,
+            theme.text, bannerWidth - 20);
+    }
 
     auto* object = gObjectList.findObject(target.object);
     if (!object || object->isDead()) return;
