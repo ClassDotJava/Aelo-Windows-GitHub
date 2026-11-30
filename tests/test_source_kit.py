@@ -1,4 +1,5 @@
 """Check the current-source build and distribution format without compilation."""
+import build_test_support
 import ast
 import hashlib
 import json
@@ -11,13 +12,19 @@ import zipfile
 import build_aurexa as build
 import aelo_theme_update as update
 import package_aurexa as package
+import PREPARE_WINDOWS_REPOSITORY as windows_export
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class SourceKitTests(unittest.TestCase):
+    def test_build_tools_use_the_repository_data_root(self):
+        self.assertEqual(build.ROOT.resolve(), ROOT.resolve())
+        self.assertEqual(Path(build.__file__).resolve().parent, ROOT / 'developer')
+        self.assertFalse(list(ROOT.glob('*.py')))
+
     def test_builder_uses_the_verified_source_update(self):
-        tree = ast.parse((ROOT / 'build_aurexa.py').read_text(encoding='utf-8'))
+        tree = ast.parse((ROOT / 'developer/build_aurexa.py').read_text(encoding='utf-8'))
         names = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
         self.assertFalse(any(name.startswith('_apply_viewer_patch_') for name in names))
         with patch.object(update, 'apply_upstream_overlay') as apply:
@@ -25,6 +32,17 @@ class SourceKitTests(unittest.TestCase):
             apply.assert_called_once_with(
                 Path('viewer'), build.ROOT, build.MANIFEST,
                 build.MANIFEST['prepared_083_themes_sha256'])
+
+    def test_windows_export_includes_relocated_tools_and_workflow_checks(self):
+        exported = set(windows_export.BUILD_FILES)
+        self.assertLessEqual({
+            'developer/build_aurexa.py', 'developer/package_aurexa.py',
+            'developer/aelo_theme_update.py', 'developer/PREPARE_WINDOWS_REPOSITORY.py',
+            'developer/README.md', 'tests/build_test_support.py',
+            'tests/test_build_guard.py', 'tests/test_source_kit.py',
+        }, exported)
+        for name in exported:
+            self.assertTrue((ROOT / name).is_file(), name)
 
     def test_lock_describes_only_the_current_source_revision(self):
         manifest = json.loads((ROOT / 'source-lock.json').read_text(encoding='utf-8'))
@@ -51,8 +69,10 @@ class SourceKitTests(unittest.TestCase):
             (kit / 'source-lock.json').write_text(json.dumps({
                 'prepared_083_themes_sha256': {'current.cpp': digest},
             }))
-            for name in ('build_aurexa.py', 'package_aurexa.py', 'README.md', 'LICENSE'):
-                (kit / name).write_text('fixture')
+            for name in ('developer/build_aurexa.py', 'developer/package_aurexa.py', 'README.md', 'LICENSE'):
+                destination_file = kit / name
+                destination_file.parent.mkdir(parents=True, exist_ok=True)
+                destination_file.write_text('fixture')
             (kit / 'docs/BUILDING.md').write_text('build instructions')
             (kit / '.env').write_text('local configuration')
             (kit / 'private-notes.md').write_text('local notes')
@@ -67,6 +87,8 @@ class SourceKitTests(unittest.TestCase):
                 self.assertIn('viewer/tracked.cpp', names)
                 self.assertIn('viewer/current.cpp', names)
                 self.assertIn('build-kit/source/current.cpp', names)
+                self.assertIn('build-kit/developer/build_aurexa.py', names)
+                self.assertIn('build-kit/developer/package_aurexa.py', names)
                 self.assertIn('build-kit/docs/BUILDING.md', names)
                 self.assertIn('build-kit/LICENSE', names)
                 self.assertNotIn('viewer/private.cpp', names)

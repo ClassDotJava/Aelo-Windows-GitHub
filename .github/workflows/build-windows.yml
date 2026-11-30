@@ -27,6 +27,7 @@ jobs:
     env:
       AUTOBUILD_GITHUB_TOKEN: ${{ github.token }}
       PYTHONUTF8: '1'
+      PYTHONPATH: ${{ github.workspace }}/developer
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,7 +38,7 @@ jobs:
       - name: Verify source and Windows tools
         shell: pwsh
         run: |
-          python -u PREPARE_WINDOWS_REPOSITORY.py --validate-only
+          python -u developer/PREPARE_WINDOWS_REPOSITORY.py --validate-only
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p test_build_guard.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -60,7 +61,7 @@ jobs:
           $buildArgs = @('--work-dir', $work, '--jobs', $env:AELO_WINDOWS_JOBS)
           if ($env:AELO_WINDOWS_MODE -eq 'configure') { $buildArgs += '--configure-only' }
           else { $buildArgs += '--installer' }
-          python -u build_aurexa.py @buildArgs 2>&1 | Tee-Object -FilePath aelo-windows-build.log
+          python -u developer/build_aurexa.py @buildArgs 2>&1 | Tee-Object -FilePath aelo-windows-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify installer and matching source outputs
         if: inputs.mode == 'build'

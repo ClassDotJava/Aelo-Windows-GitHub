@@ -1,6 +1,6 @@
 # Contributing
 
-Start with [the build guide](docs/BUILDING.md). The files in `source/` form the
+Build and release tools live in [developer/](developer/). Start with [the build guide](docs/BUILDING.md). The files in `source/` form the
 current update to the upstream viewer revision pinned in `source-lock.json`.
 
 Keep changes focused, preserve upstream license notices, and run the checks

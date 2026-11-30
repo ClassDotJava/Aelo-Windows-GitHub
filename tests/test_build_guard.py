@@ -1,4 +1,5 @@
 """Run with Python's standard library; mocks compilation, not a Windows build."""
+import build_test_support
 import importlib.util
 import json
 from pathlib import Path
@@ -7,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location('aurexa_build', ROOT / 'build_aurexa.py')
+SPEC = importlib.util.spec_from_file_location('aurexa_build', ROOT / 'developer/build_aurexa.py')
 build = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(build)
 
