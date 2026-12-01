@@ -75,6 +75,11 @@ private:
     std::vector<Outfit> mOutfits;
     std::vector<Row> mClothing, mAttachments, mBody;
     std::map<std::string, Picture> mPictures;
+    // You, now: pictured by the viewer's own renderer whenever your outfit changes.
+    Picture mNow;
+    S32 mNowVersion = -1;
+    bool mNowQueued = false;
+    void pictureNow();
     std::vector<Hit> mHits;
     // Clothing layers are dragged to a new place among layers of their type.
     struct Layer { LLRect box; LLUUID item; S32 type = -1, layer = 0; };

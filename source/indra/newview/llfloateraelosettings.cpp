@@ -1,6 +1,8 @@
 /** Aelo Settings: the redesigned preferences window. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelosettings.h"
+#include "llaelologinportrait.h"
+#include "llaeloupdater.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaelolook.h"
 #include "llaurexacomponents.h"
@@ -165,9 +167,21 @@ const std::vector<Entry>& entries()
             {"general", "When you log in", "Account cards", "Saved accounts as cards on the login screen", "AeloLoginAccountHome", false, Kind::Toggle, 0, 1, {}},
             {"general", "When you log in", "Account pictures", "A picture of your look, kept on this computer", "AeloLoginPortraits", false, Kind::Toggle, 0, 1, {}},
             {"general", "When you log in", "Living pictures", "Your picture breathes and waves hello at the login screen", "AeloLoginLivePortraits", false, Kind::Toggle, 0, 1, {}},
+            {"general", "When you log in", "Record my login picture now", "About 8 seconds; it is also recorded each time you log out", "login.record", false, Kind::Action, 0, 0, {}},
             {"general", "When you log in", "Loading scene", "You fly toward a bright horizon while the viewer loads", "AeloLoadingScreen", false, Kind::Toggle, 0, 1, {}},
             {"general", "Interface", "Reduce motion", "Calmer windows, menus and weather", "AurexaReducedMotion", false, Kind::Toggle, 0, 1, {}},
             {"general", "Interface", "Left rail", "Back, home, search, people, inventory and map", "RPOrbitShowRail", false, Kind::Toggle, 0, 1, {}},
+            {"network", "Updates", "Check for updates now", "Asks the Aelo website which version is newest; nothing about you is sent", "updates.check", false, Kind::Action, 0, 0, {}},
+            {"network", "Updates", "Channel", "Stable: tested releases. Preview: new features first.", "AeloUpdateChannel", false, Kind::Choice, 0, 0, {{"Stable", "stable"}, {"Preview", "preview"}}},
+            {"network", "Updates", "Check when I log in", "", "AeloUpdateCheck", false, Kind::Toggle, 0, 1, {}},
+            {"network", "Updates", "Download updates by themselves", "They install only when you say so", "AeloUpdateAutoDownload", false, Kind::Toggle, 0, 1, {}},
+            {"network", "Updates", "Install when I quit", "A checked update installs as you leave", "AeloUpdateInstallOnQuit", false, Kind::Toggle, 0, 1, {}},
+            {"general", "HUD", "Layout", "Halo: floating capsules and a grouped dock. Orbit: the long bar and compass.", "AeloHudLayout", false, Kind::Choice, 0, 0, {{"Halo", "Halo"}, {"Orbit", "Orbit"}}},
+            {"general", "HUD", "Minimap", "A round radar of people near you in the bottom-right corner", "AeloHaloMinimap", false, Kind::Toggle, 0, 1, {}},
+            {"general", "HUD", "Nearby chat on screen", "The last few nearby lines float in the bottom-left corner", "AeloHaloNearbyRibbon", false, Kind::Toggle, 0, 1, {}},
+            {"general", "HUD", "Calm mode", "Ctrl+Alt+C tucks the HUD away; touch the top or bottom edge to peek", "hud.calm_help", false, Kind::Action, 0, 0, {}},
+            {"inventory", "Window", "Flowing inventory", "Inventory opens as the slim Halo list; the classic one stays under More", "AeloInventoryFlow", false, Kind::Toggle, 0, 1, {}},
+            {"inventory", "Tidying", "Sorting rules", "Open the sorter to review and change how loose items are filed", "inventory.sort", false, Kind::Action, 0, 0, {}},
             {"general", "Holographic interface", "Holographic interface", "The interface floats as a pane that leans toward your pointer (Ctrl+Alt+H)", "AeloHoloInterface", false, Kind::Toggle, 0, 1, {}},
             {"general", "Holographic interface", "Tilt", "How far the pane leans, up to 3 degrees", "AeloHoloStrength", false, Kind::Slider, 0, 1, {}},
             {"general", "Holographic interface", "Light effects", "Rim light, scanlines and a touch of colour fringing", "AeloHoloEffects", false, Kind::Toggle, 0, 1, {}},
@@ -458,6 +472,15 @@ void LLFloaterAeloSettings::editText(const std::string& setting, bool account, c
 void LLFloaterAeloSettings::runAction(const std::string& id)
 {
     const auto show = [](const char* name, const LLSD& key = LLSD()) { LLFloaterReg::showInstance(name, key, true); };
+    if (id == "inventory.sort") { show("aelo_inventory_sort"); return; }
+    if (id == "updates.check") { AeloUpdater::checkNow(true); return; }
+    if (id == "login.record")
+    {
+        toast(AeloLoginPortrait::recordNow() ? "Recording your login pictureâ¦ hold still for a few seconds." :
+            "Your login picture can be recorded once your avatar has finished loading.");
+        return;
+    }
+    if (id == "hud.calm_help") { toast("Press Ctrl+Alt+C in-world to tuck the HUD away; touch the top or bottom edge to peek."); return; }
     if (id == "graphics.recommended")
     {
         for (const auto* key : {"RenderQualityPerformance", "RenderVSyncEnable", "RenderFarClip"}) remember(key, false);
@@ -1299,3 +1322,26 @@ void LLFloaterAeloSettings::draw()
     }
     LLFloater::draw();
 }
+
+std::vector<AeloSettingsMatch> aeloSearchSettings(const std::string& query, size_t limit)
+{
+    std::vector<AeloSettingsMatch> found;
+    std::string wanted = query;
+    LLStringUtil::toLower(wanted);
+    if (wanted.size() < 2) return found;
+    const auto has = [&wanted](const char* text)
+    {
+        if (!text) return false;
+        std::string value = text;
+        LLStringUtil::toLower(value);
+        return value.find(wanted) != std::string::npos;
+    };
+    for (const auto& entry : entries())
+    {
+        if (found.size() >= limit) break;
+        if (has(entry.label) || has(entry.detail) || has(entry.group))
+            found.push_back({entry.label ? entry.label : "", entry.group ? entry.group : "", entry.section ? entry.section : ""});
+    }
+    return found;
+}
+

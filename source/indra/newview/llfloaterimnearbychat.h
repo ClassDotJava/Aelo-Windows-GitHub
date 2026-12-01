@@ -73,6 +73,7 @@ public:
     void sendChatText(LLWString text, EChatType type);
     std::string getCurrentChat();
     S32 getMessageArchiveLength() { return static_cast<S32>(mMessageArchive.size()); }
+    const std::vector<LLChat>& getMessageArchive() const { return mMessageArchive; }
 
     virtual bool handleKeyHere( KEY key, MASK mask );
 

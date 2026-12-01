@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_inventory_flow" title="" width="440" height="700" min_width="360" min_height="420"
+         header_height="52" legacy_header_height="52" background_visible="false"
+         can_resize="true" can_minimize="true" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft">
+  <!-- Drawn in code: the filters, the flowing list, row actions and the hover preview. -->
+  <line_editor name="search" left="14" top="52" width="412" height="34" layout="topleft" follows="left|top|right"
+               max_length_chars="80" text_pad_left="10" label="Search your inventory  ( / )"
+               tool_tip="Search every item and folder by name" />
+</floater>

@@ -1080,6 +1080,14 @@ void LLFloaterAurexaTheme::draw()
 bool LLFloaterAurexaDock::postBuild()
 {
     getChild<LLButton>("choose_tools")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aurexa_toolbar_tools"); });
+    // Halo, Orbit or the classic toolbars. Halo and Orbit share the Orbit HUD.
+    getChild<LLComboBox>("hud_layout")->setCommitCallback([](LLUICtrl* sender, const LLSD&)
+    {
+        const std::string choice = sender->getValue().asString();
+        if (choice == "Classic") { gSavedSettings.setBOOL("RPTopBarEnabled", false); return; }
+        gSavedSettings.setString("AeloHudLayout", choice == "Orbit" ? "Orbit" : "Halo");
+        gSavedSettings.setBOOL("RPTopBarEnabled", true);
+    });
     for (size_t i = 0; i < RPHudLayout::sizeSettings.size(); ++i)
     {
         const auto& spec = RPHudLayout::sizeSettings[i];
@@ -1397,6 +1405,8 @@ void LLFloaterAurexaToolbarTools::configureMode()
     }
     target->setValue(!mOrbit && gToolBarView && gToolBarView->useRadial() ? "4" : "3");
     getChild<LLComboBox>("toolbar_layout")->setVisible(!mOrbit);
+    getChild<LLComboBox>("hud_layout")->setValue(!gSavedSettings.getBOOL("RPTopBarEnabled") ? std::string("Classic") :
+        gSavedSettings.getString("AeloHudLayout") == "Orbit" ? std::string("Orbit") : std::string("Halo"));
     getChild<LLTextBox>("layout_label")->setText(std::string(mOrbit ? "ORBIT LAYOUT PROFILE" : "ON SCREEN • ALL THEMES"));
     for (const char* name : {"orbit_profile", "dock_size", "undo_tools", "redo_tools", "reset_dock", "reset_tools"})
         getChildView(name)->setVisible(mOrbit);

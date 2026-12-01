@@ -191,9 +191,12 @@ void gradeCutout(LLRenderTarget& source,LLRenderTarget& target){
  // soft edges against an uninitialized target and can leave colored fringes.
  gPipeline.tonemap(&source,&target,true);
 }
-LLPointer<LLImageRaw> capturePhoto(S32 width,S32 height,bool cutout){
+// external: a cutout for Aelo's avatar pictures, isolated by AurexaVisibility
+// rather than by the Studio's own subject list.
+LLPointer<LLImageRaw> capturePhoto(S32 width,S32 height,bool cutout,bool external=false){
  if(choosingSubject)return nullptr;
- if(cutout){if(!isolating||!LLPipeline::sRenderDeferred)return nullptr;rebuildSubjects(true);}
+ const auto isolated=[external]{return external?AurexaVisibility::active():isolating;};
+ if(cutout){if(!isolated()||!LLPipeline::sRenderDeferred)return nullptr;if(!external)rebuildSubjects(true);} // external: the scene was rebuilt once when its Studio opened
  gGL.flush();
  struct Guard {
   bool before=suppressTags;
@@ -214,7 +217,7 @@ LLPointer<LLImageRaw> capturePhoto(S32 width,S32 height,bool cutout){
   if(!gViewerWindow->rawSnapshot(rgb,width,height,false,false,false,false,true,false,false,LLSnapshotModel::SNAPSHOT_TYPE_COLOR))return nullptr;
   return rgb;
  }
- if(!isolating||!LLPipeline::sRenderDeferred)return nullptr;
+ if(!isolated()||!LLPipeline::sRenderDeferred)return nullptr;
  for(matte=0;matte<2;++matte){
   if(!gViewerWindow->rawSnapshot(rgb,width,height,false,false,false,false,true,true,false,LLSnapshotModel::SNAPSHOT_TYPE_COLOR))return nullptr;
   if(readWidth!=width||readHeight!=height||!std::all_of(mattePixels[matte].begin(),mattePixels[matte].end(),[](F32 value){return std::isfinite(value);}))return nullptr;
@@ -371,6 +374,7 @@ bool AeloPhoto::backgroundColor(LLColor4& color){
  color=LLColor4(shade,shade,shade,0.f);return true;
 }
 bool AeloPhoto::gradingCutout(){return alphaGrading;}
+LLPointer<LLImageRaw> AeloPhoto::captureCutout(S32 width,S32 height){if(choosingSubject||!AurexaVisibility::active())return nullptr;return capturePhoto(width,height,true,true);}
 bool AeloPhoto::prepareRead(S32 width,S32 height){
  if(!mattePass())return true;
  if(width<1||height<1||width>4096||height>4096)return false;

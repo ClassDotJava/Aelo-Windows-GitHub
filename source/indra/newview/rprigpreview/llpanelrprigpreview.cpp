@@ -72,7 +72,8 @@ LLUUID previewOutfit()
 
 bool animated(Motion motion)
 {
-    return motion == Motion::FingerWiggle || motion == Motion::Run || motion == Motion::JumpingJacks;
+    // Every motion moves except the held poses (standing, T, A and your own pose).
+    return motion != Motion::Stand && motion != Motion::TPose && motion != Motion::APose && motion != Motion::MyPose;
 }
 
 View handView(Hand hand)
@@ -364,7 +365,9 @@ void LLPanelRPRigPreview::refreshBodyParts()
     const LLSD remembered = outfit.notNull() ? gSavedPerAccountSettings.getLLSD("AeloRigPreviewBodyParts")[outfit.asString()] : LLSD{};
     auto* wear = getChild<LLScrollListCtrl>("wear_items");
     wear->deleteAllItems();
-    for (const auto& mesh : meshes)
+    // The outfit list also has prim items (jewellery, hair, props); the body
+    // part choices below stay mesh only.
+    for (const auto& mesh : mCapturedSelf ? listSelfMeshes(true) : std::vector<WornMesh>{})
     {
         LLSD row;
         row["value"] = mesh.item;

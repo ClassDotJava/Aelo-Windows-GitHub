@@ -6,6 +6,8 @@
 #include "lllocaltextureobject.h"
 #include "llviewerwearable.h"
 #include "llviewerobjectlist.h"
+#include "llfetchedgltfmaterial.h"
+#include "llmaterial.h"
 #include "llvoavatarself.h"
 #include "llimage.h"
 
@@ -75,6 +77,23 @@ bool Renderer::resolveTexture(DrawSurface& surface)
             {
                 surface.tint = te->getColor();
                 surface.tint.mV[VALPHA] = 1.f;
+                // PBR items keep their picture and colour in the material, not
+                // the face (the face's own texture is a blank placeholder).
+                if (auto* pbr = dynamic_cast<LLFetchedGLTFMaterial*>(te->getGLTFRenderMaterial()))
+                {
+                    if (pbr->mBaseColorTexture.notNull()) surface.skinImage = pbr->mBaseColorTexture;
+                    surface.tint = LLColor4(pbr->mBaseColor.mV[0], pbr->mBaseColor.mV[1], pbr->mBaseColor.mV[2], 1.f);
+                    surface.cutoff = pbr->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_MASK ? pbr->mAlphaCutoff :
+                        pbr->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND ? .35f : 0.f;
+                }
+                else if (const auto& material = te->getMaterialParams(); material.notNull())
+                {
+                    const U8 mode = material->getDiffuseAlphaMode();
+                    surface.cutoff = mode == LLMaterial::DIFFUSE_ALPHA_MODE_MASK ? material->getAlphaMaskCutoff() / 255.f :
+                        mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND ? .35f : 0.f;
+                }
+                // A plain texture with see-through parts (hair, lace) is blended in-world.
+                else if (surface.skinImage.notNull() && surface.skinImage->getComponents() == 4) surface.cutoff = .35f;
             }
         }
     }
@@ -635,7 +654,7 @@ void Renderer::render(const Rig& rig, Motion motion, Hand hand, float phase,
                     tex->bind(heat ? mHeatRamp.get() : textured ? draw.skinImage.get() : LLViewerFetchedTexture::sWhiteImagep.get());
                     // Skin (baked or BOM) is masked by its alpha layer, as in-world.
                     static const LLStaticHashedString alphaCutoff("aelo_alpha_cutoff");
-                    active->uniform1f(alphaCutoff, textured && draw.skinLayer >= 0 ? .5f : 0.f);
+                    active->uniform1f(alphaCutoff, !textured ? 0.f : draw.skinLayer >= 0 ? .5f : draw.cutoff);
                     for (std::size_t i = 0; i < draw.skin.size(); ++i)
                     {
                         const auto& bone = draw.skin[i];

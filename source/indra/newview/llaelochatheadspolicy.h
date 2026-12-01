@@ -3,6 +3,7 @@
  * Pure rules, no viewer dependencies. Each conversation with unread messages
  * gets one round bubble; the newest message moves its bubble to the top. */
 #pragma once
+#include "llaelomotionmath.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -49,26 +50,8 @@ template<typename Id> void remove(std::vector<Head<Id>>& heads, const Id& sessio
 inline size_t shownCount(size_t total) { return total > maxShown ? maxShown - 1 : total; }
 inline size_t hiddenCount(size_t total) { return total - shownCount(total); }
 
-// A damped spring: values chase their target with a little overshoot, which is
-// what makes the bubbles feel springy rather than slid. Frame-rate independent
-// (fixed 4 ms steps); a long pause cannot make it explode.
-struct Spring
-{
-    float value = 0.f, velocity = 0.f;
-    void step(float target, float dt, float stiffness = 320.f, float damping = 20.f)
-    {
-        dt = std::min(std::max(dt, 0.f), 0.1f);
-        while (dt > 0.f)
-        {
-            const float h = std::min(dt, 0.004f);
-            velocity += (stiffness * (target - value) - damping * velocity) * h;
-            value += velocity * h;
-            dt -= h;
-        }
-    }
-    void snap(float target) { value = target; velocity = 0.f; }
-    bool settled(float target) const { return std::abs(value - target) < 0.002f && std::abs(velocity) < 0.01f; }
-};
+// The shared Halo spring (llaelomotionmath.h).
+using Spring = AeloMotion::Spring;
 
 // One line of preview text: whitespace folded, cut with an ellipsis.
 inline std::string previewLine(const std::string& text, size_t limit = 90)

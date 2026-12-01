@@ -64,6 +64,8 @@ private:
         LLUUID textureObject;
         S32 textureFace = -1, skinLayer = -1;
         LLColor4 tint = LLColor4::white;
+        // Pixels below this alpha are cut away, as masked and blended faces look in-world.
+        float cutoff = 0.f;
         bool ready = false;
         // Kept for the weights view, which rebuilds its colours per joint.
         std::vector<Vertex> vertices;

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_search_everything" title="" width="680" height="560" min_width="520" min_height="380"
+         header_height="0" legacy_header_height="0" background_visible="false" can_close="true"
+         can_resize="true" can_minimize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft">
+  <!-- Drawn in code: filter chips, grouped results and their actions. -->
+  <line_editor name="query" left="48" top="12" width="616" height="40" layout="topleft" follows="left|top|right"
+               max_length_chars="120" text_pad_left="6" label="Search places, inventory, people, tools and settings"
+               tool_tip="Type to search; arrow keys move, Enter acts, Tab changes the filter" />
+</floater>

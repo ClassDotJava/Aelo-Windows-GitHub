@@ -13,7 +13,9 @@ struct WornMesh
     std::string name;
 };
 
-std::vector<WornMesh> listSelfMeshes();
+// With includePrims, items made of ordinary prims (jewellery, hair, props) are
+// listed too, for the full-outfit pictures.
+std::vector<WornMesh> listSelfMeshes(bool includePrims = false);
 ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRigid = false,
     SnapshotPolicy::Counts limits = SnapshotPolicy::perItem);
 }

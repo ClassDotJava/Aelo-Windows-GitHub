@@ -5,16 +5,20 @@
 #include <string>
 
 // The picture on each account card at the login screen: you, as you looked
-// when you last logged off. While you are logged in it is redrawn offscreen
-// from your current look every few minutes and shortly after an outfit change,
-// and kept only on this computer. Nothing is uploaded and nothing you wear
-// is changed.
+// when you last logged off. It is recorded as you log out, with the viewer's
+// own renderer, so it looks exactly like you do in-world, and kept only on
+// this computer. Nothing is uploaded and nothing you wear is changed.
 namespace AeloLoginPortrait
 {
 // Every UI frame from the viewer window. Does nothing before login.
 void update();
-// Ask for a new picture soon (for example right after an outfit change).
-void refreshSoon();
+// Called as a quit begins. True when it starts recording your picture: the
+// quit then waits a few seconds and is asked for again when the picture is saved.
+bool recordBeforeQuit();
+// A logout recording is under way.
+bool recording();
+// Records your login picture and its moving frames now (about 8 seconds), without quitting.
+bool recordNow();
 // The saved picture for an account (its saved-login key), or empty.
 std::string pictureFile(const std::string& user_key);
 

@@ -4,6 +4,8 @@
 #include "llrprigavatarsnapshot.h"
 
 #include "llagent.h"
+#include "llcontrolavatar.h"
+#include "lldrawable.h"
 #include "llinventorymodel.h"
 #include "llmodel.h"
 #include "lltextureentry.h"
@@ -19,7 +21,10 @@ namespace
 {
 constexpr std::size_t maxParts = 512; // linked prims in one worn item
 
-bool visitMeshes(const LLViewerObject* root, const auto& visitor)
+// Every part of a worn item the preview can draw: mesh always, and with
+// `prims` also ordinary prims and sculpties (flexible prims bend every frame
+// and stay out). Linked parts are all visited, not just the root.
+bool visitParts(const LLViewerObject* root, bool prims, const auto& visitor)
 {
     if (!root) return true;
     std::vector<const LLViewerObject*> remaining{root};
@@ -30,7 +35,8 @@ bool visitMeshes(const LLViewerObject* root, const auto& visitor)
         remaining.pop_back();
         if (!object || object->isDead()) continue;
         if (++parts > maxParts) return false;
-        if (const auto* volume = dynamic_cast<const LLVOVolume*>(object); volume && volume->isMesh() && !visitor(*volume))
+        if (const auto* volume = dynamic_cast<const LLVOVolume*>(object);
+            volume && (volume->isMesh() || (prims && !volume->isFlexible())) && !visitor(*volume))
             return false;
         for (const auto& child : object->getChildren())
         {
@@ -47,9 +53,32 @@ ImportedModel unavailable(const char* message)
     model.error = message;
     return model;
 }
+
+glm::mat4 toGlm(const LLMatrix4& matrix) { return glm::make_mat4(&matrix.mMatrix[0][0]); }
+
+// Where a part's own vertices sit in the agent frame. Attachments draw as
+// active drawables: the render matrix is the root's (no size), and the part's
+// relative transform adds its own offset, turn and size. Using the render
+// matrix alone piled every linked part onto the root.
+bool partWorld(const LLVOVolume& part, glm::mat4& world)
+{
+    if (part.mDrawable.isNull()) return false;
+    world = toGlm(part.getRenderMatrix());
+    if (part.mDrawable->isActive())
+        world = world * toGlm(part.getRelativeXform());
+    else if (!part.isVolumeGlobal())
+        world = glm::scale(world, glm::make_vec3(part.getScale().mV));
+    return true;
 }
 
-std::vector<WornMesh> listSelfMeshes()
+// Loading problems make the caller wait and try again; anything else only
+// leaves out the one part that has it, so the rest of the item still shows.
+// Ignore is a part this kind of capture never draws (an unrigged part in a
+// rigged-only capture): it is left out without a note.
+enum class Part { Ok, Skip, Wait, Ignore };
+}
+
+std::vector<WornMesh> listSelfMeshes(bool includePrims)
 {
     std::vector<WornMesh> result;
     if (!gAgent.getRegion() || !isAgentAvatarValid() || !gAgentAvatarp->isBuilt()) return result;
@@ -62,13 +91,13 @@ std::vector<WornMesh> listSelfMeshes()
             const auto item = object->getAttachmentItemID();
             const auto* entry = gInventory.getItem(item);
             if (!entry) continue;
-            bool hasMesh = false;
-            visitMeshes(object.get(), [&](const LLVOVolume&)
+            bool drawable = false;
+            visitParts(object.get(), includePrims, [&](const LLVOVolume&)
             {
-                hasMesh = true;
+                drawable = true;
                 return false;
             });
-            if (hasMesh) result.push_back({item, entry->getName()});
+            if (drawable) result.push_back({item, entry->getName()});
         }
     }
     std::stable_sort(result.begin(), result.end(), [](const WornMesh& a, const WornMesh& b) { return a.name < b.name; });
@@ -94,80 +123,81 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRi
                 while (anchor && (anchorIndex = rig.find(anchor->getName())) < 0) anchor = anchor->getParent();
                 break;
             }
+    const bool canPin = includeRigid && anchor && anchorIndex >= 0;
+    // Animated mesh moves on its own skeleton, not yours: it is frozen as it
+    // looks now and carried by the attachment point.
+    const LLControlAvatar* puppet = root->isAnimatedObject() ? root->getControlAvatar() : nullptr;
+    const glm::mat4 anchorWorld = canPin ? toGlm(anchor->getWorldMatrix()) : glm::mat4(1.f);
+    const glm::mat4 toAnchor = glm::inverse(anchorWorld);
+
     SnapshotPolicy::Counts used;
-    bool hiddenFaces = false, visibleFaces = false;
-    const bool complete = visitMeshes(root, [&](const LLVOVolume& part)
+    bool hiddenFaces = false, visibleFaces = false, waiting = false, tooBig = false;
+    std::size_t skipped = 0;
+    const auto capturePart = [&](const LLVOVolume& part) -> Part
     {
         const auto* volume = part.getVolume();
-        if (!volume || !volume->isMeshAssetLoaded())
-        {
-            model.error = "The worn mesh is still loading. Use Refresh worn mesh to try again.";
-            return false;
-        }
-        const auto* skin = part.getSkinInfo();
-        if (!skin)
-        {
-            if (part.isSkinInfoUnavaliable() && !includeRigid) return true;
-            if (part.isSkinInfoUnavaliable() && anchorIndex >= 0) {}
-            else
-            {
-            model.error = "The worn mesh has no available skin weights yet.";
-            return false;
-            }
-        }
+        if (!volume) return Part::Wait;
+        const bool mesh = part.isMesh();
+        if (mesh && !volume->isMeshAssetLoaded()) return Part::Wait;
+        const auto* skin = mesh ? part.getSkinInfo() : nullptr;
+        if (mesh && !skin && !part.isSkinInfoUnavaliable()) return Part::Wait; // weights not arrived yet
+        const bool frozen = skin && puppet;
+        const bool rigid = !skin || frozen;
+        if (rigid && !canPin) return Part::Ignore;
         if (skin && (skin->mJointNames.empty() || skin->mJointNames.size() > LL_MAX_JOINTS_PER_MESH_OBJECT ||
             skin->mInvBindMatrix.size() != skin->mJointNames.size()))
-        {
-            model.error = "The worn mesh has unsupported skin data.";
-            return false;
-        }
+            return Part::Skip;
+
+        // Rigged: one palette entry per skin joint, mapped onto the preview rig.
+        // Frozen animated mesh: the puppet's joints as they are right now.
         std::vector<SkinJoint> palette;
-        palette.reserve(skin ? skin->mJointNames.size() : 1);
+        std::vector<glm::mat4> frozenJoints;
         for (std::size_t i = 0; skin && i < skin->mJointNames.size(); ++i)
         {
-            int joint = rig.find(skin->mJointNames[i]);
             glm::mat4 inverseBind = glm::make_mat4(skin->mInvBindMatrix[i].getF32ptr());
+            if (frozen)
+            {
+                auto* joint = const_cast<LLControlAvatar*>(puppet)->getJoint(skin->mJointNames[i]);
+                if (!joint) return Part::Skip;
+                frozenJoints.push_back(toGlm(joint->getWorldMatrix()) * inverseBind);
+                continue;
+            }
+            int joint = rig.find(skin->mJointNames[i]);
             // Mesh bodies and heads use fitted-mesh joints (BELLY, PELVIS, CHEST,
             // L_UPPER_ARM...) that ride on a skeleton bone. Follow them to that
             // bone and carry their offset and scale, so the body still loads.
             if (joint < 0)
             {
-                LLJoint* volume = gAgentAvatarp->getJoint(skin->mJointNames[i]);
+                LLJoint* volumeJoint = gAgentAvatarp->getJoint(skin->mJointNames[i]);
                 glm::mat4 local(1.f);
-                for (int depth = 0; volume && joint < 0 && depth < 4; ++depth)
+                for (int depth = 0; volumeJoint && joint < 0 && depth < 4; ++depth)
                 {
-                    const LLVector3& position = volume->getPosition();
-                    const LLVector3& scale = volume->getScale();
+                    const LLVector3& position = volumeJoint->getPosition();
+                    const LLVector3& scale = volumeJoint->getScale();
                     local = glm::translate(glm::mat4(1.f), glm::make_vec3(position.mV)) *
                         glm::scale(glm::mat4(1.f), glm::make_vec3(scale.mV)) * local;
-                    volume = volume->getParent();
-                    if (volume) joint = rig.find(volume->getName());
+                    volumeJoint = volumeJoint->getParent();
+                    if (volumeJoint) joint = rig.find(volumeJoint->getName());
                 }
                 if (joint >= 0) inverseBind = local * inverseBind;
             }
-            if (joint < 0)
-            {
-                model.error = "A joint used by this worn mesh is unavailable in Rig Preview.";
-                return false;
-            }
+            if (joint < 0) return Part::Skip;
             palette.push_back({joint, inverseBind});
         }
-        glm::mat4 bindShape(1.f);
-        if (skin) bindShape = glm::make_mat4(skin->mBindShapeMatrix.getF32ptr());
-        else
+
+        glm::mat4 place(1.f);
+        if (skin) place = glm::make_mat4(skin->mBindShapeMatrix.getF32ptr());
+        if (rigid)
         {
-            if(part.mDrawable.isNull())
+            palette.assign(1, {anchorIndex, glm::mat4(1.f)});
+            if (!frozen)
             {
-                model.error = "A worn attachment is still drawing. Refresh the avatar when it finishes loading.";
-                return false;
+                glm::mat4 world;
+                if (!partWorld(part, world)) return Part::Wait;
+                place = toAnchor * world;
             }
-            const auto world = part.getRenderMatrix();
-            const auto& parentWorld = anchor->getWorldMatrix();
-            bindShape = glm::inverse(glm::make_mat4(&parentWorld.mMatrix[0][0])) * glm::make_mat4(&world.mMatrix[0][0]);
-            if (!part.isVolumeGlobal()) bindShape = glm::scale(bindShape, glm::make_vec3(part.getScale().mV));
-            palette.push_back({anchorIndex, glm::mat4(1.f)});
         }
-        const auto normalMatrix = glm::transpose(glm::inverse(glm::mat3(bindShape)));
+        const auto normalMatrix = glm::transpose(glm::inverse(glm::mat3(place)));
         for (S32 f = 0; f < volume->getNumVolumeFaces(); ++f)
         {
             const auto* te = f < part.getNumTEs() ? part.getTE(static_cast<U8>(f)) : nullptr;
@@ -180,29 +210,26 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRi
             if (!hiddenFace && !SnapshotPolicy::reserve(used, limits,
                 {static_cast<std::size_t>(face.mNumVertices), static_cast<std::size_t>(face.mNumIndices), 1}))
             {
-                model.error = "This attachment exceeds the available 3D preview limit.";
-                return false;
+                tooBig = true;
+                return Part::Skip;
             }
             Surface surface;
             surface.skin = palette;
-            if (f < part.getNumTEs())
+            if (te)
             {
-                if (te)
+                using namespace LLAvatarAppearanceDefines;
+                switch (LLAvatarAppearanceDictionary::assetIdToBakedTextureIndex(te->getID()))
                 {
-                    using namespace LLAvatarAppearanceDefines;
-                    switch (LLAvatarAppearanceDictionary::assetIdToBakedTextureIndex(te->getID()))
+                case BAKED_HEAD: surface.skinLayer = TEX_HEAD_BODYPAINT; break;
+                case BAKED_UPPER: surface.skinLayer = TEX_UPPER_BODYPAINT; break;
+                case BAKED_LOWER: surface.skinLayer = TEX_LOWER_BODYPAINT; break;
+                default:
+                    if (!LLAvatarAppearanceDictionary::isBakedImageId(te->getID()))
                     {
-                    case BAKED_HEAD: surface.skinLayer = TEX_HEAD_BODYPAINT; break;
-                    case BAKED_UPPER: surface.skinLayer = TEX_UPPER_BODYPAINT; break;
-                    case BAKED_LOWER: surface.skinLayer = TEX_LOWER_BODYPAINT; break;
-                    default:
-                        if (!LLAvatarAppearanceDictionary::isBakedImageId(te->getID()))
-                        {
-                            surface.textureObject = part.getID();
-                            surface.textureFace = f;
-                        }
-                        break;
+                        surface.textureObject = part.getID();
+                        surface.textureFace = f;
                     }
+                    break;
                 }
             }
             surface.vertices.resize(face.mNumVertices);
@@ -214,23 +241,47 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRi
             {
                 auto& vertex = surface.vertices[v];
                 const auto position = glm::make_vec3(face.mPositions[v].getF32ptr());
-                vertex.position = glm::vec3(bindShape * glm::vec4(position, 1.f));
                 const auto normal = face.mNormals ? glm::make_vec3(face.mNormals[v].getF32ptr()) : glm::vec3(0.f, 0.f, 1.f);
-                vertex.normal = normalMatrix * normal;
                 if (face.mTexCoords)
                     vertex.uv = {face.mTexCoords[v].mV[0], face.mTexCoords[v].mV[1]};
-                const auto* weights = skin ? face.mWeights[v].getF32ptr() : nullptr;
-                float sum = 0.f;
-                for (std::size_t w = 0; w < vertex.weights.size(); ++w)
+                if (frozen)
                 {
-                    const float packed = weights ? weights[w] : (w == 0 ? .9999f : 0.f);
-                    if (!std::isfinite(packed) || packed < 0.f) continue;
-                    const float joint = std::floor(packed);
-                    if (joint >= static_cast<float>(palette.size())) continue;
-                    vertex.weights[w] = packed;
-                    sum += packed - joint;
+                    // Skin it once on the puppet's skeleton, then hold it to the attachment point.
+                    const float* packed = face.mWeights[v].getF32ptr();
+                    glm::mat4 blend(0.f);
+                    float total = 0.f;
+                    for (int w = 0; w < 4; ++w)
+                    {
+                        if (!std::isfinite(packed[w]) || packed[w] < 0.f) continue;
+                        const auto index = static_cast<std::size_t>(std::floor(packed[w]));
+                        const float weight = packed[w] - std::floor(packed[w]);
+                        if (index >= frozenJoints.size() || weight <= 0.f) continue;
+                        blend += frozenJoints[index] * weight;
+                        total += weight;
+                    }
+                    if (total <= 0.f && !frozenJoints.empty()) { blend = frozenJoints[0]; total = 1.f; }
+                    const glm::mat4 skinned = toAnchor * (blend / std::max(total, 1e-6f)) * place;
+                    vertex.position = glm::vec3(skinned * glm::vec4(position, 1.f));
+                    vertex.normal = glm::mat3(skinned) * normal;
+                    vertex.weights[0] = 0.9999f;
                 }
-                if (sum <= 0.f) vertex.weights[0] = 0.9999f;
+                else
+                {
+                    vertex.position = glm::vec3(place * glm::vec4(position, 1.f));
+                    vertex.normal = normalMatrix * normal;
+                    const auto* weights = skin ? face.mWeights[v].getF32ptr() : nullptr;
+                    float sum = 0.f;
+                    for (std::size_t w = 0; w < vertex.weights.size(); ++w)
+                    {
+                        const float packed = weights ? weights[w] : (w == 0 ? .9999f : 0.f);
+                        if (!std::isfinite(packed) || packed < 0.f) continue;
+                        const float joint = std::floor(packed);
+                        if (joint >= static_cast<float>(palette.size())) continue;
+                        vertex.weights[w] = packed;
+                        sum += packed - joint;
+                    }
+                    if (sum <= 0.f) vertex.weights[0] = 0.9999f;
+                }
                 // Many small items (piercings, jewellery) ship with zero-length
                 // normals: give them a usable one instead of rejecting the item.
                 const float normalLength = glm::dot(vertex.normal, vertex.normal);
@@ -242,13 +293,27 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRi
                 continue;
             (hiddenFace ? model.hidden : model.surfaces).push_back(std::move(surface));
         }
+        return Part::Ok;
+    };
+    const bool complete = visitParts(root, includeRigid, [&](const LLVOVolume& part)
+    {
+        switch (capturePart(part))
+        {
+        case Part::Wait: waiting = true; return false;
+        case Part::Skip: ++skipped; return !tooBig;
+        case Part::Ok:
+        case Part::Ignore: return true;
+        }
         return true;
     });
-    if (!complete && model.error.empty()) return unavailable("This attachment has too many parts to preview.");
-    if (!model.error.empty()) return unavailable(model.error.c_str());
+    if (waiting) return unavailable("The worn mesh is still loading. Use Refresh worn mesh to try again.");
+    if (tooBig) return unavailable("This attachment exceeds the available 3D preview limit.");
+    if (!complete) return unavailable("This attachment has too many parts to preview.");
+    if (skipped)
+        model.notes.push_back(std::to_string(skipped) + (skipped == 1 ? " part" : " parts") + " of this item could not be shown in the preview.");
     // A completely hidden attachment contributes nothing to a full-outfit capture.
     if (model.surfaces.empty() && !(includeRigid && hiddenFaces && !visibleFaces))
-        return unavailable("No loaded rigged surfaces were found on this attachment.");
+        return unavailable(skipped ? "This attachment uses bones the preview can't show." : "No loaded rigged surfaces were found on this attachment.");
     return model;
 }
 }

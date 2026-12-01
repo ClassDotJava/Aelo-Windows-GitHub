@@ -41,6 +41,8 @@
 #include "llaurexasplash.h"
 
 #include "llappviewer.h"
+#include "llaelologinportrait.h"
+#include "llaeloupdater.h"
 #include "llaurexaao.h"
 #include "llaeloposestand.h"
 
@@ -4648,6 +4650,15 @@ void LLAppViewer::requestQuit()
         forceQuit();
         return;
     }
+
+    // Aelo: your login picture is recorded as you leave; the quit carries on
+    // by itself when it is saved (a few seconds, never more than 40).
+    if (AeloLoginPortrait::recordBeforeQuit())
+    {
+        return;
+    }
+    // Aelo: a downloaded and checked update installs as you leave, if you chose that.
+    AeloUpdater::launchOnQuit();
 
     pingMainloopTimeout("Main:qMetrics");
     // Try to send metrics back to the grid

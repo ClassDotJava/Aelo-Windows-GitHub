@@ -4,6 +4,7 @@
 #include "llenvironment.h"
 #include "llvoavatar.h"
 #include "llagentcamera.h"
+#include "llimage.h"
 #include <memory>
 #include <atomic>
 #include <functional>
@@ -38,6 +39,9 @@ void refreshVisibility();
 void drawGuides(S32 width,S32 height);
 bool backgroundColor(LLColor4& color);
 void renderBackground();bool mattePass();bool gradingCutout();
+// A clear-background picture (straight RGBA) of whatever AurexaVisibility
+// keeps, from the current camera. For AeloAvatarPhoto; null when not isolated.
+LLPointer<LLImageRaw> captureCutout(S32 width,S32 height);
 bool prepareRead(S32 width,S32 height);
 void readLine(S32 x,S32 y,S32 width,S32 pixelOffset);
 class RenderScope {bool mActive=false;S32 mOcclusion=0;public:RenderScope();~RenderScope();};

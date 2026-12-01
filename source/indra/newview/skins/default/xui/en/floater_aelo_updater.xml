@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_updater" title="" width="620" height="380" min_width="520" min_height="320"
+         header_height="52" legacy_header_height="52" background_visible="false"
+         can_resize="false" can_minimize="true" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft">
+  <!-- Drawn in code: update found, downloading, ready to install, or up to date. -->
+</floater>

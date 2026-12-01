@@ -29,6 +29,8 @@
 #include "llwearabletype.h"
 #include "llwindow.h"
 #include "rpoutfitcards/llrpoutfitcapture.h"
+#include "llaeloavatarphoto.h"
+#include "llcallbacklist.h"
 #include "workqueue.h"
 #include <algorithm>
 
@@ -404,6 +406,30 @@ void LLFloaterAeloOutfits::draw()
     }
 }
 
+void LLFloaterAeloOutfits::pictureNow()
+{
+    mNowQueued = false;
+    const auto* cof = gInventory.getCategory(LLAppearanceMgr::instance().getCOF());
+    if (!cof || !AeloAvatarPhoto::available()) return;
+    mNowVersion = cof->getVersion();
+    LLPointer<LLImageRaw> raw;
+    {
+        AeloAvatarPhoto::Studio studio; // only you, for this one shot
+        AeloAvatarPhoto::View view;
+        view.width = 360; view.height = 480;
+        raw = AeloAvatarPhoto::shoot(view);
+    }
+    if (raw.isNull()) return;
+    mNow.width = raw->getWidth();
+    mNow.height = raw->getHeight();
+    if (!raw->scale(512, 512) || raw->isBufferInvalid()) return;
+    auto texture = LLViewerTextureManager::getLocalTexture(raw.get(), false);
+    if (texture.isNull() || !texture->hasGLTexture()) return;
+    texture->setAddressMode(LLTexUnit::TAM_CLAMP);
+    texture->setFilteringOption(LLTexUnit::TFO_BILINEAR);
+    mNow.texture = texture;
+}
+
 void LLFloaterAeloOutfits::drawYou(const LLRect& area)
 {
     const auto c = AeloRPDraw::colors();
@@ -412,7 +438,19 @@ void LLFloaterAeloOutfits::drawYou(const LLRect& area)
     AurexaProfileDraw::rounded(stage, 18.f, AurexaProfileDraw::mix(c.surface, c.accent, .16f), AurexaProfileDraw::mix(c.surface, c.text, .03f));
     Picture* me = nullptr;
     const std::string key = LLStartUp::getUserId();
-    if (picture(key.empty() ? std::string() : AeloLoginPortrait::pictureFile(key), "self", me) && me && me->texture)
+    // A fresh picture after every outfit change, taken from idle (never while drawing).
+    if (const auto* cof = gInventory.getCategory(LLAppearanceMgr::instance().getCOF());
+        cof && cof->getVersion() != mNowVersion && !mNowQueued && AeloAvatarPhoto::available())
+    {
+        mNowQueued = true;
+        doOnIdleOneTime([handle = getHandle()]
+        {
+            if (auto* self = dynamic_cast<LLFloaterAeloOutfits*>(handle.get())) self->pictureNow();
+        });
+    }
+    if (mNow.texture) me = &mNow;
+    else if (!(picture(key.empty() ? std::string() : AeloLoginPortrait::pictureFile(key), "self", me) && me)) me = nullptr;
+    if (me && me->texture)
     {
         const auto uv = AurexaProfileDraw::cover(me->width, me->height, stage.getWidth(), stage.getHeight());
         AurexaProfileDraw::rounded(stage, 18.f, LLColor4::white, LLColor4::white, me->texture.get(), uv);

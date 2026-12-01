@@ -1,6 +1,7 @@
 /** Aelo People window from the redesign. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelopeople.h"
+#include "llaelomotion.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaurexaprofiledraw.h"
 #include "llaeloavatarportrait.h"
@@ -1145,7 +1146,14 @@ void LLPanelAeloConversations::draw()
             AeloRPDraw::text(entry.name, box.getCenterX(), box.getCenterY(), c.accent, true, box.getWidth() - 20, 1);
             continue;
         }
-        if (entry.action == "row" && entry.id == selected) AurexaProfileDraw::rounded(box, 10.f, c.accent % .16f, c.accent % .16f);
+        if (entry.action == "row" && entry.id == selected)
+        {
+            // Halo: the highlight slides from the last chat to this one.
+            if (!mSelectPlaced) { mSelectTop.snap(F32(box.mTop)); mSelectPlaced = true; }
+            AeloMotion::step(mSelectTop, F32(box.mTop), AeloMotion::snappy);
+            const S32 top = ll_round(mSelectTop.value);
+            AurexaProfileDraw::rounded(LLRect(box.mLeft, top, box.mRight, top - box.getHeight()), 10.f, c.accent % .16f, c.accent % .16f);
+        }
         else if (over) AurexaProfileDraw::rounded(box, 10.f, c.text % .06f, c.text % .06f);
         const S32 cy = box.getCenterY();
         const LLRect circle(box.mLeft + 10, cy + 18, box.mLeft + 46, cy - 18);

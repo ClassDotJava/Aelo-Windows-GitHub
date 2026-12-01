@@ -165,6 +165,8 @@
 #include "llmoveview.h"
 #include "llnavigationbar.h"
 #include "llaelogoto.h"
+#include "llaelosearcheverything.h"
+#include "llaeloupdater.h"
 #include "llpaneltopinfobar.h"
 #include "llpopupview.h"
 #include "llpreviewtexture.h"
@@ -3213,6 +3215,7 @@ void LLViewerWindow::draw()
         AurexaRPObjectPicker::draw(getWindowWidthScaled(), getWindowHeightScaled());
         AeloLookAt::draw(getWindowWidthScaled(), getWindowHeightScaled());
         AeloLoginPortrait::update();
+        AeloUpdater::update();
         AeloLoginHome::idle();
         AeloInventorySort::update();
         AeloChatHeads::update();
@@ -3362,9 +3365,16 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
     }
 
     if (key == 'K' && mask == (MASK_CONTROL | MASK_SHIFT) &&
-        LLModalDialog::activeCount() == 0 && !AeloPhoto::cameraMode() && LLAeloGoTo::open())
+        LLModalDialog::activeCount() == 0 && !AeloPhoto::cameraMode())
     {
-        return true;
+        // Halo: Search everything (places, inventory, people, tools, settings);
+        // its "Go to a place" row opens the full Go to window. Orbit keeps Go to.
+        if (gSavedSettings.getString("AeloHudLayout") == "Halo" && gSavedSettings.getBOOL("RPTopBarEnabled"))
+        {
+            LLFloaterAeloSearchEverything::show();
+            return true;
+        }
+        if (LLAeloGoTo::open()) return true;
     }
 
     LLFocusableElement* keyboard_focus = gFocusMgr.getKeyboardFocus();

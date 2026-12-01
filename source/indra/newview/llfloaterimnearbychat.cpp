@@ -59,6 +59,7 @@
 
 #include "llfirstuse.h"
 #include "llfloaterimnearbychat.h"
+#include "llaelonearbyribbon.h"
 #include "llfloaterimnearbychatlistener.h"
 #include "llagent.h" // gAgent
 #include "llgesturemgr.h"
@@ -901,6 +902,7 @@ void LLFloaterIMNearbyChat::addMessage(const LLChat& chat,bool archive,const LLS
     appendMessage(chat, args);
     // Mirror the already-filtered archive once. Restyling replays use archive=false.
     if (archive) AurexaConversation::receive(chat);
+    if (archive) AeloNearbyRibbon::receive(chat); // Halo: nearby chat on screen
 
     if(archive)
     {

@@ -1,7 +1,12 @@
 <?xml version='1.0' encoding='utf-8'?>
 <floater name="aurexa_dock" title="Aelo / Docks and wheel" width="460" height="632" min_width="460" min_height="632" can_resize="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
   <text name="heading" left="24" top="44" width="412" height="26" font="SansSerifLarge" text_color="AurexaText" follows="left|top" font_shadow="none">Your tools, your layout.</text>
-  <text name="intro" left="24" top="80" width="412" height="36" word_wrap="true" text_color="AurexaMuted" follows="left|top" font_shadow="none">Use a radial wheel or floating edge docks with any theme. Choose tools to add and arrange buttons.</text>
+  <text name="intro" left="24" top="74" width="412" height="18" text_color="AurexaMuted" follows="left|top" font_shadow="none">Pick a layout, then choose and size your tools.</text>
+  <combo_box name="hud_layout" left="24" top="96" width="412" height="26" tool_tip="Halo: floating capsules and a grouped dock. Orbit: the long bar and compass. Classic: the standard Second Life toolbars." follows="left|top">
+    <combo_box.item label="Layout: Halo (new)" name="halo" value="Halo" />
+    <combo_box.item label="Layout: Orbit" name="orbit" value="Orbit" />
+    <combo_box.item label="Layout: Classic" name="classic" value="Classic" />
+  </combo_box>
   <spinner name="dock_size" label="Dock / wheel button size" label_width="310" control_name="AurexaDockSize" decimal_digits="0" increment="2" min_val="32" max_val="72" left="24" top="314" width="412" height="24" text_enabled_color="AurexaText" follows="left|top" />
   <panel name="orbit_sizes" left="24" top="216" width="412" height="241" layout="topleft" follows="left|top" visible="false" background_visible="false">
     <spinner name="orbit_left_size" label="Left rail (px)" label_width="125" left="0" top="0" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />

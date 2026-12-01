@@ -271,6 +271,11 @@ set(viewer_SOURCE_FILES
     llaelochatheads.cpp
     llaelochatswitcher.cpp
     llaelooutfits.cpp
+    llaeloavatarphoto.cpp
+    llaeloinventoryflow.cpp
+    llaelosearcheverything.cpp
+    llaeloupdater.cpp
+    llaelonearbyribbon.cpp
     llfloateraelogroup.cpp
     llfloateraelosettings.cpp
     llfloateraeloareasearch.cpp
@@ -903,6 +908,14 @@ set(viewer_HEADER_FILES
     llaelochatheads.h
     llaelochatswitcher.h
     llaelooutfits.h
+    llaeloavatarphoto.h
+    llaeloinventoryflow.h
+    llaelosearcheverything.h
+    llaeloupdater.h
+    llaelonearbyribbon.h
+    llaelomotion.h
+    llaelohaloicons.h
+    llaelomotionmath.h
     llaelowhatsnew.h
     llaelochatheadspolicy.h
     llaelotourscript.h

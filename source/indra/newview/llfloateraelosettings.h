@@ -82,3 +82,8 @@ private:
     F64 mToastUntil = 0.;
     std::string mPopupFilter;
 };
+
+// Search everything: settings whose name or explanation matches, with the
+// section that shows them (open aelo_settings with that section as its key).
+struct AeloSettingsMatch { std::string label, detail, section; };
+std::vector<AeloSettingsMatch> aeloSearchSettings(const std::string& query, size_t limit);

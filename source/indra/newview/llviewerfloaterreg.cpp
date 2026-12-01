@@ -29,6 +29,9 @@
 #include "llaeloinventorysort.h"
 #include "llaelochatswitcher.h"
 #include "llaelooutfits.h"
+#include "llaeloinventoryflow.h"
+#include "llaelosearcheverything.h"
+#include "llaeloupdater.h"
 #include "llviewerprecompiledheaders.h"
 #include "llrptopbar.h"
 #include "llpanellogin.h"
@@ -564,6 +567,9 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aelo_inventory_sort", "floater_aelo_inventory_sort.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloInventorySort>);
     LLFloaterReg::add("aelo_chat_switcher", "floater_aelo_chat_switcher.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloChatSwitcher>);
     LLFloaterReg::add("aelo_outfits", "floater_aelo_outfits.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloOutfits>);
+    LLFloaterReg::add("aelo_inventory_flow", "floater_aelo_inventory_flow.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloInventoryFlow>);
+    LLFloaterReg::add("aelo_updater", "floater_aelo_updater.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloUpdater>);
+    LLFloaterReg::add("aelo_search_everything", "floater_aelo_search_everything.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloSearchEverything>);
     LLFloaterReg::add("inventory", "floater_aurexa_inventory.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexa>);
     LLFloaterReg::add("aurexa_rp_inventory", "floater_aurexa_rp_inventory.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaRPInventory>);
     LLFloaterReg::add("inspect", "floater_inspect.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterInspect>);

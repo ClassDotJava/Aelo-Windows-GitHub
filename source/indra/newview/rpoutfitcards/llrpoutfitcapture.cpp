@@ -4,12 +4,12 @@
 #include "llaurexarlv.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaurexaprofiledraw.h"
-#include "rprigpreview/llrprigavatarsnapshot.h"
-#include "rprigpreview/llrprigbodycomposition.h"
 #include "llagent.h"
+#include "llanimationstates.h"
 #include "llappearancemgr.h"
 #include "llbase64.h"
 #include "llbutton.h"
+#include "llcallbacklist.h"
 #include "llfocusmgr.h"
 #include "llfloaterreg.h"
 #include "llframetimer.h"
@@ -18,16 +18,15 @@
 #include "llrender2dutils.h"
 #include "lltextbox.h"
 #include "llviewercontrol.h"
+#include "llviewertexture.h"
 #include "llvoavatarself.h"
 #include "llviewerjointattachment.h"
 #include "llinventorymodel.h"
 #include "llviewerinventory.h"
 #include "llwindow.h"
 #include "workqueue.h"
-#include "glm/gtc/matrix_transform.hpp"
 #include <array>
 
-using namespace RPRigPreview;
 namespace RPOutfitCards
 {
 namespace
@@ -35,8 +34,19 @@ namespace
 class Stage final : public LLPanel
 {
 public:
-    Stage(const Params& p, Renderer& renderer, Rig& rig, Capture& owner) : LLPanel(p), mRenderer(renderer), mRig(rig), mOwner(owner) {}
-    void draw() override { if (mOwner.canPreview()) mRenderer.draw(getRect().getWidth(), getRect().getHeight(), mRig, mOwner.motion(), Hand::Both, mOwner.phase()); LLPanel::draw(); }
+    Stage(const Params& p, Capture& owner) : LLPanel(p), mOwner(owner) {}
+    void draw() override
+    {
+        // The latest picture of you, fitted 3:4 into the stage.
+        if (auto* picture = mOwner.preview(); picture && mOwner.canPreview())
+        {
+            const S32 W = getRect().getWidth(), H = getRect().getHeight();
+            S32 h = H - 8, w = h * 3 / 4;
+            if (w > W - 8) { w = W - 8; h = w * 4 / 3; }
+            gl_draw_scaled_image((W - w) / 2, (H - h) / 2, w, h, picture);
+        }
+        LLPanel::draw();
+    }
     bool handleMouseDown(S32 x, S32 y, MASK) override { mX=x; mY=y; gFocusMgr.setMouseCapture(this); return true; }
     bool handleMouseUp(S32, S32, MASK) override { if (hasMouseCapture()) gFocusMgr.setMouseCapture(nullptr); return true; }
     bool handleHover(S32 x, S32 y, MASK) override
@@ -47,7 +57,7 @@ public:
     }
     bool handleScrollWheel(S32, S32, S32 clicks) override { mOwner.zoom(clicks); return true; }
 private:
-    Renderer& mRenderer; Rig& mRig; Capture& mOwner; S32 mX=0,mY=0;
+    Capture& mOwner; S32 mX=0,mY=0;
 };
 std::string encode(const LLPointer<LLImageRaw>& raw, bool transparent)
 {
@@ -63,20 +73,38 @@ std::string encode(const LLPointer<LLImageRaw>& raw, bool transparent)
     if (!image->encode(pixels, 0.f) || image->getDataSize() > 130000) return {};
     return LLBase64::encode(image->getData(), image->getDataSize());
 }
-// Chip rows: label and the renderer value each chip sets.
+// Chip rows: label and the value each chip sets.
 struct Chip { const char* label; int value; };
 const std::array<Chip, 4> backgrounds{{{"Studio", 2}, {"Solid", 1}, {"Clear", 3}, {"Grid", 0}}};
-const std::array<Chip, 4> lights{{{"Soft", 0}, {"Daylight", 1}, {"Flat", 2}, {"Contrast", 3}}};
-const std::array<Chip, 6> poses{{{"Standing", 0}, {"Wave", 8}, {"Walking", 9}, {"T pose", 4}, {"A pose", 5}, {"My pose", 6}}};
-// The moment of a moving pose that reads best in a still: the hand up for the
-// wave, mid-stride for the walk.
-F32 poseMoment(int value) { return value == 8 ? .5f : value == 9 ? .3f : 0.f; }
-const std::array<Chip, 3> qualities{{{"Draft", 256}, {"Balanced", 384}, {"High", 768}}};
-// Errors that mean "not finished loading yet" rather than "cannot be read".
-bool stillLoading(const std::string& error)
+// Which way the camera looks at you, in degrees around you (the "light_" row).
+const std::array<Chip, 4> facings{{{"Front", 0}, {"Turned", 35}, {"Side", 90}, {"Back", 180}}};
+// Built-in Second Life animations, played only on your own screen.
+const std::array<Chip, 6> poses{{{"Standing", 0}, {"Wave", 8}, {"Walking", 9}, {"Peace", 4}, {"Blow kiss", 5}, {"My pose", 6}}};
+LLUUID poseAnimation(int value)
 {
-    return error.find("loading") != std::string::npos || error.find("still drawing") != std::string::npos ||
-        error.find("weights yet") != std::string::npos;
+    switch (value)
+    {
+    case 8: return ANIM_AGENT_HELLO;
+    case 9: return ANIM_AGENT_WALK;
+    case 4: return ANIM_AGENT_PEACE;
+    case 5: return ANIM_AGENT_BLOW_KISS;
+    default: return LLUUID::null;
+    }
+}
+// The moment of a moving pose that reads best in a still: the hand up for the
+// wave, mid-stride for the walk. Seconds after the pose starts.
+F32 poseMoment(int value) { return value == 8 ? .9f : value == 9 ? .45f : value == 4 ? 1.f : value == 5 ? .8f : 0.f; }
+const std::array<Chip, 3> qualities{{{"Draft", 256}, {"Balanced", 384}, {"High", 768}}};
+AeloAvatarPhoto::Backdrop backdropFor(int value)
+{
+    using AeloAvatarPhoto::Backdrop;
+    return value == 3 ? Backdrop::Clear : value == 1 ? Backdrop::Solid : value == 0 ? Backdrop::Grid : Backdrop::Studio;
+}
+// While a picture is taken every animation on you holds still.
+LLAnimPauseRequest& freeze()
+{
+    static LLAnimPauseRequest value;
+    return value;
 }
 }
 void openCapture(const LLUUID& outfit, Captured done)
@@ -94,6 +122,8 @@ void openStill(const LLUUID& outfit, Captured done)
     floater->still(true);
     floater->callback(std::move(done)); floater->openFloater(LLSD(outfit));
 }
+Capture::~Capture() { freeze() = nullptr; }
+LLViewerTexture* Capture::preview() const { return mPreview.get(); }
 bool Capture::handleDragAndDrop(S32 x, S32 y, MASK mask, bool drop, EDragAndDropType type, void* cargo,
     EAcceptance* accept, std::string& tooltip)
 {
@@ -104,6 +134,7 @@ bool Capture::handleDragAndDrop(S32 x, S32 y, MASK mask, bool drop, EDragAndDrop
     tooltip = "Drop to use this pose for the picture";
     if (!drop) return true;
     cancel();
+    stopPose();
     stopDropped();
     mDroppedAnimation = item->getAssetUUID();
     mDroppedName = item->getName();
@@ -120,22 +151,35 @@ void Capture::stopDropped()
     mDroppedAnimation.setNull();
     mDroppedAt = mDroppedActiveAt = 0.;
 }
+void Capture::playPose()
+{
+    stopPose();
+    mPoseAt = LLFrameTimer::getElapsedSeconds();
+    mPlaying = poseAnimation(mPose);
+    if (mPlaying.notNull() && isAgentAvatarValid()) gAgentAvatarp->startMotion(mPlaying);
+    mPreviewDirty = true;
+}
+void Capture::stopPose()
+{
+    if (mPlaying.notNull() && isAgentAvatarValid()) gAgentAvatarp->stopMotion(mPlaying, true);
+    mPlaying.setNull();
+}
 bool Capture::postBuild()
 {
     auto* holder = getChild<LLPanel>("stage_holder");
     LLPanel::Params p; p.name = "live_avatar"; p.rect = holder->getLocalRect(); p.follows.flags = FOLLOWS_ALL;
-    holder->addChild(new Stage(p, mRenderer, mRig, *this));
+    holder->addChild(new Stage(p, *this));
     const auto bind = [this](const std::string& name, auto callback)
     { getChild<LLButton>(name)->setClickedCallback([callback](LLUICtrl*, const LLSD&) { callback(); }); };
-    bind("seg_you", [this] { mRetries = 0; prepare(false); });
-    bind("seg_mannequin", [this] { mRetries = 0; prepare(true); });
-    bind("refresh", [this] { mRetries = 0; prepare(mMannequin); });
+    bind("seg_you", [this] { prepare(); });
+    // Only your real avatar can be drawn exactly as Second Life draws it.
+    getChildView("seg_mannequin")->setVisible(false);
+    bind("refresh", [this] { prepare(); });
     bind("capture", [this] { start(); });
     bind("cancel", [this] { cancel(); status("Recording stopped. Nothing was saved."); });
     bind("photo_studio", [this]
     {
-        cancel(); LLFloaterReg::showInstance("aelo_photo_studio");
-        status("Take a still picture in Photo Studio, then choose Use a photo in Share your look.");
+        closeFloater(); LLFloaterReg::showInstance("aelo_photo_studio");
     });
     bind("likeness", [this] { mLikeness = !mLikeness; });
     bind("use", [this]
@@ -145,277 +189,160 @@ bool Capture::postBuild()
         const auto callback = mDone; callback(mSpin, mPoster); closeFloater();
     });
     for (std::size_t i = 0; i < backgrounds.size(); ++i)
-        bind(std::string("bg_") + std::to_string(i), [this, i] { cancel(); mBackground = backgrounds[i].value; studio(); });
-    for (std::size_t i = 0; i < lights.size(); ++i)
-        bind(std::string("light_") + std::to_string(i), [this, i] { cancel(); mLighting = lights[i].value; studio(); });
+        bind(std::string("bg_") + std::to_string(i), [this, i] { cancel(); mBackground = backgrounds[i].value; mPreviewDirty = true; });
+    for (std::size_t i = 0; i < facings.size(); ++i)
+        bind(std::string("light_") + std::to_string(i), [this, i] { cancel(); mFacing = facings[i].value; mYaw = F32(mFacing); mPreviewDirty = true; });
     for (std::size_t i = 0; i < poses.size(); ++i)
         bind(std::string("pose_") + std::to_string(i), [this, i]
         {
             cancel();
-            if (poses[i].value == static_cast<int>(Motion::MyPose))
-            {
-                // Takes the pose you're in right now; choose it again after changing pose.
-                if (!mRig.captureLivePose()) { status("Your avatar isn't ready yet. Try My pose again in a moment."); return; }
-                status("Your current pose is in. Strike a new pose in-world, then choose My pose again to update it.");
-            }
-            mPose = poses[i].value; mMotion = static_cast<Motion>(mPose); mPhase = poseMoment(mPose); mRenderer.invalidate();
+            stopDropped();
+            mPose = poses[i].value;
+            playPose();
+            if (mPose == 6) status("Your current pose in-world is used. Strike a pose, or drop one from your inventory.");
         });
     for (std::size_t i = 0; i < qualities.size(); ++i)
         bind(std::string("quality_") + std::to_string(i), [this, i] { if (!mCapturing) mQuality = qualities[i].value; });
     return true;
 }
-void Capture::studio()
-{
-    mRenderer.background = static_cast<Background>(mBackground);
-    mRenderer.lighting = static_cast<Lighting>(mLighting);
-    mRenderer.invalidate();
-}
 void Capture::onOpen(const LLSD& key)
 {
     LLFloater::onOpen(key); mSession = gAgent.getSessionID(); mFolder = key.asUUID();
-    mLikeness = false; mRetries = 0;
-    prepare(false);
+    mLikeness = false; mYaw = F32(mFacing); mPitch = 4.f; mZoom = 1.f;
+    prepare();
 }
 void Capture::status(const std::string& text) { mStatus = text; getChild<LLTextBox>("status")->setText(text); }
 void Capture::cancel()
 {
-    ++mTicket; mCapturing = mEncoding = mWaitingTextures = false; mSpin = LLSD(); mPoster = nullptr; mAngle = 0;
-    // Release readback resources with the viewer's GL context current.
-    mRenderer.cancelPixels();
+    ++mTicket; mCapturing = mEncoding = mShooting = false; mSpin = LLSD(); mPoster = nullptr; mAngle = 0;
+    freeze() = nullptr;
 }
-void Capture::onClose(bool quitting) { cancel(); stopDropped(); mRenderer.release(); mScene = {}; mReady = false; mDone = {}; mRetryAt = 0.; LLFloater::onClose(quitting); }
+void Capture::onClose(bool quitting)
+{
+    cancel(); stopPose(); stopDropped();
+    mStudio.reset(); mPreview = nullptr; mReady = false; mDone = {};
+    LLFloater::onClose(quitting);
+}
 
-void Capture::prepare(bool mannequin)
+void Capture::prepare()
 {
-    cancel(); mRenderer.release(); mReady = false; mMannequin = mannequin; mRetryAt = 0.; mPreparing = true;
-    mLeftOut.clear();
-    // Your look may still be arriving: try again by itself for about half a minute.
-    const auto retry = [this](const std::string& why)
-    {
-        if (++mRetries > 15) { mPreparing = false; status(why + " Choose Reload my look to try again."); return; }
-        mRetryAt = LLFrameTimer::getElapsedSeconds() + 2.;
-        status(why + " Trying again in a moment\xE2\x80\xA6");
-    };
-    if(mStandard.joints().empty())
-    {
-        const auto main=LL::WorkQueue::getInstance("mainloop"), worker=LL::WorkQueue::getInstance("General");
-        if(!main||!worker) { mPreparing = false; status("The 3D preview is unavailable right now. Try again later."); return; }
-        const auto handle=getHandle();const auto ticket=mTicket;const auto session=mSession;
-        status("Getting the 3D preview ready\xE2\x80\xA6");
-        main->postTo(worker,[] { Rig rig;rig.loadStandard();return rig; },[handle,ticket,session,mannequin](Rig rig)
-        {
-            auto* self=dynamic_cast<Capture*>(handle.get());
-            if(!self||ticket!=self->mTicket||session!=gAgent.getSessionID()||!self->isInVisibleChain())return;
-            if(rig.joints().empty()) { self->mPreparing = false; self->status("The 3D preview couldn't start. Use a photo in Share your look instead.");return; }
-            self->mStandard=std::move(rig);self->prepare(mannequin);
-        });
-        return;
-    }
-    mRig = mStandard;
-    if (!mannequin && (!isAgentAvatarValid() || !gAgentAvatarp->isFullyLoaded() || !mRig.captureSelf(mStandard,true)))
-    { retry("Your avatar is still loading."); return; }
-    // Reloading rebuilds the rig: take your pose again if it's in use.
-    if (mMotion == Motion::MyPose && !mRig.captureLivePose()) { mMotion = Motion::Stand; mPose = 0; }
+    cancel(); mReady = false; mPreviewDirty = true;
+    std::string why;
+    if (!AeloAvatarPhoto::available(&why)) { status(why + " Choose Reload my look to try again."); return; }
     const auto current = LLAppearanceMgr::instance().getBaseOutfitUUID();
-    if (!mannequin && mFolder.notNull() && current != mFolder)
-    { mPreparing = false; status("Wear this saved outfit first, then choose Reload my look. The recorder shows what you're wearing now."); return; }
-    if (!mannequin)
-    {
-        // Everything you wear has to be attached before it can be read.
-        LLInventoryModel::cat_array_t folders;
-        LLInventoryModel::item_array_t links;
-        gInventory.collectDescendents(LLAppearanceMgr::instance().getCOF(), folders, links, LLInventoryModel::EXCLUDE_TRASH);
-        U32 worn = 0;
-        for (const auto& link : links) if (link && link->getType() == LLAssetType::AT_OBJECT) ++worn;
-        U32 attached = 0; // HUDs included: the outfit's links include them too
-        for (const auto& [point, attachment] : gAgentAvatarp->mAttachmentPoints)
-            if (attachment) attached += U32(attachment->mAttachedObjects.size());
-        if (attached < worn && mRetries < 12)
-        { retry(llformat("%u of your worn items are still attaching.", worn - attached)); return; }
-    }
-    mScene = standardBody(mStandard,!mannequin);
-    if(mScene.surfaces.empty()) { retry("Your body is still loading."); return; }
-    SnapshotPolicy::Counts used;
-    for (const auto& surface : mScene.surfaces)
-        if (!SnapshotPolicy::reserve(used, SnapshotPolicy::perOutfit, {surface.vertices.size(), surface.indices.size(), 1}))
-        { mPreparing = false; status("Your body is too detailed for the 3D preview. Use Photo Studio for a still picture."); mScene = {}; return; }
-    ImportedModel worn, declared;
-    // The system body's shape, to recognise a mesh body or head nobody marked.
-    const auto reference = coverage(mScene, mStandard);
-    const auto choices = gSavedPerAccountSettings.getLLSD("AeloRigPreviewBodyParts")[current.asString()];
-    const auto isBody = [&choices](const LLUUID& item)
-    {
-        for (const auto* field : {"part_head", "part_body", "part_hands", "part_feet"})
-            if (choices[field].asUUID() == item) return true;
-        return false;
-    };
-    if (!mannequin)
-    {
-        for (const auto& item : listSelfMeshes())
-        {
-            auto model = captureSelfMesh(mRig, item.item, true, SnapshotPolicy::remaining(SnapshotPolicy::perOutfit, used));
-            if (!model.error.empty())
-            {
-                // Still arriving: wait for it. Unreadable: leave it out and keep going.
-                if (stillLoading(model.error) && mRetries < 8) { retry(utf8str_truncate(item.name, 48) + " is still loading."); mScene = {}; return; }
-                mLeftOut.push_back(item.name);
-                continue;
-            }
-            auto trial = used;
-            bool fits = true;
-            for (const auto& surface : model.surfaces)
-                if (!SnapshotPolicy::reserve(trial, SnapshotPolicy::perOutfit, {surface.vertices.size(), surface.indices.size(), 1})) { fits = false; break; }
-            if (!fits) { mLeftOut.push_back(item.name); continue; }
-            used = trial;
-            auto& destination = isBody(item.item) || bodyPartKind(reference, coverage(model, mRig)) >= 0 ? declared : worn;
-            destination.surfaces.insert(destination.surfaces.end(),std::make_move_iterator(model.surfaces.begin()),std::make_move_iterator(model.surfaces.end()));
-            destination.hidden.insert(destination.hidden.end(),std::make_move_iterator(model.hidden.begin()),std::make_move_iterator(model.hidden.end()));
-        }
-    }
-    const auto main=LL::WorkQueue::getInstance("mainloop"), worker=LL::WorkQueue::getInstance("General");
-    if (!main || !worker) { mPreparing = false; status("The 3D preview is unavailable right now. Try again later."); return; }
-    const auto handle=getHandle(); const auto ticket=mTicket; const auto session=mSession;
-    status("Building your look in 3D\xE2\x80\xA6");
-    main->postTo(worker,[system=std::move(mScene), declared=std::move(declared), worn=std::move(worn), rig=mRig, baseline=mStandard, choices]() mutable
-    {
-        BodyPolicy::Mask standard{};
-        constexpr std::array<const char*,6> fields{"standard_head","standard_torso","standard_left_hand","standard_right_hand","standard_left_foot","standard_right_foot"};
-        for (std::size_t i=0;i<fields.size();++i) standard[i]=choices[fields[i]].asBoolean();
-        if (choices["standard_feet"].asBoolean()) standard[4]=standard[5]=true;
-        if (choices["standard_extremities"].asBoolean()) standard[2]=standard[3]=standard[4]=standard[5]=true;
-        const auto mask=BodyPolicy::declaredReplacements(coverage(system,baseline),coverage(declared,rig),standard);
-        for (std::size_t i=0;i<system.surfaces.size();++i) filterParts(system.surfaces[i],baseline,i==0?0:1,mask);
-        std::erase_if(system.surfaces,[](const auto& surface) { return surface.indices.empty(); });
-        system.surfaces.insert(system.surfaces.end(),std::make_move_iterator(declared.surfaces.begin()),std::make_move_iterator(declared.surfaces.end()));
-        // The camera frames the body; a far-off attachment must not push it away.
-        const std::size_t framed=system.surfaces.size();
-        system.surfaces.insert(system.surfaces.end(),std::make_move_iterator(worn.surfaces.begin()),std::make_move_iterator(worn.surfaces.end()));
-        std::vector<JointPose> pose;
-        rig.sample(Motion::Stand,Hand::Both,0.f,pose);
-        system.boundsMin=glm::vec3(std::numeric_limits<float>::max());
-        system.boundsMax=glm::vec3(std::numeric_limits<float>::lowest());
-        const std::size_t frameCount=framed>0?framed:system.surfaces.size();
-        for(std::size_t s=0;s<frameCount;++s)for(const auto& vertex:system.surfaces[s].vertices)
-        {
-            const auto& surface=system.surfaces[s];
-            glm::vec3 point(0.f); float sum=0.f;
-            for(const auto packed:vertex.weights)
-            {
-                const auto index=static_cast<std::size_t>(packed);const float weight=packed-std::floor(packed);
-                if(weight<=0.f||index>=surface.skin.size())continue;
-                const auto& bone=surface.skin[index];
-                const auto matrix=bone.joint<0?bone.inverseBind:pose[bone.joint].matrix*bone.inverseBind;
-                point+=glm::vec3(matrix*glm::vec4(vertex.position,1.f))*weight;sum+=weight;
-            }
-            point=sum>0.f?point/sum:vertex.position;
-            system.boundsMin=glm::min(system.boundsMin,point);system.boundsMax=glm::max(system.boundsMax,point);
-        }
-        return system;
-    },[handle,ticket,session,mannequin](ImportedModel scene)
-    {
-        auto* self=dynamic_cast<Capture*>(handle.get());
-        if (!self || self->mTicket!=ticket || session!=gAgent.getSessionID() || !self->isInVisibleChain()) return;
-        self->mPreparing = false; self->mRetries = 0;
-        self->mRenderer.useBakedSkin=!mannequin;
-        self->mRenderer.skeleton=false; self->mRenderer.showBody=false; self->mRenderer.showModel=true;
-        self->studio();
-        self->mRenderer.overlayWorn=true;
-        self->mReady=self->mRenderer.setModel(scene);
-        self->mRenderer.fitModel();
-        if (!self->mReady) { self->status("Your look couldn't be shown in 3D. Choose Reload my look, or use Photo Studio."); return; }
-        self->mRenderer.texturesPending(); // start fetching everything now
-        std::string text = mannequin ? "Mannequin \xC2\xB7 shows the shape only, not your worn mesh." : "Your look, live \xC2\xB7 drag to turn, scroll to zoom.";
-        if (!self->mLeftOut.empty())
-        {
-            text += " Left out because they couldn't be read: ";
-            for (std::size_t i = 0; i < self->mLeftOut.size() && i < 4; ++i) text += (i ? ", " : "") + utf8str_truncate(self->mLeftOut[i], 40);
-            if (self->mLeftOut.size() > 4) text += llformat(" and %d more", S32(self->mLeftOut.size() - 4));
-            text += ".";
-        }
-        self->status(text);
-    });
+    if (mFolder.notNull() && current != mFolder)
+    { status("Wear this saved outfit first, then choose Reload my look. The recorder shows what you're wearing now."); return; }
+    // Everything you wear has to be attached before it shows.
+    LLInventoryModel::cat_array_t folders;
+    LLInventoryModel::item_array_t links;
+    gInventory.collectDescendents(LLAppearanceMgr::instance().getCOF(), folders, links, LLInventoryModel::EXCLUDE_TRASH);
+    U32 worn = 0, attached = 0;
+    for (const auto& link : links) if (link && link->getType() == LLAssetType::AT_OBJECT) ++worn;
+    for (const auto& [point, attachment] : gAgentAvatarp->mAttachmentPoints)
+        if (attachment) attached += U32(attachment->mAttachedObjects.size());
+    if (attached < worn) status(llformat("%u of your worn items are still attaching; they appear as they arrive.", worn - attached));
+    if (!mStudio) mStudio = std::make_unique<AeloAvatarPhoto::Studio>();
+    else mStudio->reframe();
+    mReady = mStudio->open();
+    if (!mReady) { mStudio.reset(); status("Your look can't be pictured right now. Choose Reload my look to try again."); return; }
+    playPose();
+    if (attached >= worn)
+        status("Your look, drawn exactly as Second Life draws it \xC2\xB7 drag to turn, scroll to zoom. Only you are shown while this is open.");
 }
-void Capture::start(bool waited)
+AeloAvatarPhoto::View Capture::view(S32 width, S32 height, int angle) const
 {
-    if (!mReady || mCapturing) return;
-    if (!waited)
-    {
-        if (const int pending = mRenderer.texturesPending(); pending > 0)
-        {
-            mWaitingTextures = true;
-            mWaitUntil = LLFrameTimer::getElapsedSeconds() + 25.;
-            status(llformat("Waiting for %d texture%s to finish loading, then recording\xE2\x80\xA6", pending, pending == 1 ? "" : "s"));
-            return;
-        }
-    }
-    mWaitingTextures = false;
+    AeloAvatarPhoto::View v;
+    v.yaw = mYaw + angle * 15.f; v.pitch = mPitch; v.zoom = mZoom; v.width = width; v.height = height;
+    return v;
+}
+LLPointer<LLImageRaw> Capture::finish(const LLPointer<LLImageRaw>& clear) const
+{
+    const auto c = AeloRPDraw::colors();
+    const LLColor4 tone = mBackground == 1 ? c.surface : mBackground == 0 ? LLColor4(.13f, .14f, .17f, 1.f) : LLColor4(.30f, .31f, .36f, 1.f);
+    return AeloAvatarPhoto::onBackdrop(clear, backdropFor(mBackground), tone);
+}
+void Capture::refreshPreview()
+{
+    if (!canPreview() || !mStudio || mShooting) return;
+    auto raw = AeloAvatarPhoto::shoot(view(300, 400));
+    if (raw.isNull()) return;
+    raw = finish(raw);
+    // Local textures need a power-of-two size; the stage draws it back at 3:4.
+    LLPointer<LLImageRaw> square = new LLImageRaw(raw->getData(), static_cast<U16>(raw->getWidth()), static_cast<U16>(raw->getHeight()), raw->getComponents());
+    if (!square->scale(512, 512) || square->isBufferInvalid()) return;
+    mPreview = LLViewerTextureManager::getLocalTexture(square.get(), false);
+    mPreviewDirty = false;
+}
+void Capture::start()
+{
+    if (!mReady || mCapturing || !mStudio) return;
     if(AurexaRLV::active()) { status("Recording is unavailable while RLV restrictions are active.");return; }
-    if (!mStill && !mMannequin && !mLikeness)
-    { status("Switch on Include my avatar's likeness to record yourself, or choose Mannequin."); return; }
+    if (!mStill && !mLikeness)
+    { status("Switch on Include my avatar's likeness to record yourself."); return; }
     cancel();
-    mSpin["version"] = 1; mSpin["likeness_consent"] = !mMannequin; mSpin["frames"] = LLSD::emptyArray();
-    mSpin["subject"] = mMannequin ? "mannequin" : "self";
+    mSpin["version"] = 1; mSpin["likeness_consent"] = true; mSpin["frames"] = LLSD::emptyArray();
+    mSpin["subject"] = "self";
     mWidth = mQuality;
     if(mWidth!=256&&mWidth!=384&&mWidth!=768)mWidth=384;
     mHeight=mWidth*4/3;
-    mRenderer.turn(0.f);
-    mCapturing = true; mDeadline = LLFrameTimer::getElapsedSeconds()+60.; mNext = 0.;
-    status("Recording your 360\xC2\xB0 turn\xE2\x80\xA6 Nothing is uploaded from here.");
+    // A moving pose starts over, so the picture is taken at its best moment.
+    if (mPlaying.notNull()) playPose();
+    mCapturing = true;
+    status(mStill ? "Taking your picture\xE2\x80\xA6" : "Recording your 360\xC2\xB0 turn\xE2\x80\xA6 Nothing is uploaded from here.");
 }
-void Capture::orbit(S32 dx,S32 dy) { if (!mCapturing) mRenderer.orbit(static_cast<float>(dx),static_cast<float>(dy)); }
-void Capture::zoom(S32 clicks) { if (!mCapturing) mRenderer.zoom(clicks); }
-void Capture::tick()
+void Capture::orbit(S32 dx,S32 dy)
 {
-    if (!mCapturing || mEncoding) return;
+    if (mCapturing) return;
+    mYaw -= dx * .6f; mPitch = llclamp(mPitch + dy * .3f, -30.f, 60.f); mPreviewDirty = true;
+}
+void Capture::zoom(S32 clicks)
+{
+    if (mCapturing) return;
+    mZoom = llclamp(mZoom * (clicks < 0 ? 1.15f : 1.f / 1.15f), .8f, 3.f); mPreviewDirty = true;
+}
+void Capture::shootNext()
+{
+    mShooting = false;
+    if (!mCapturing || mEncoding || !mStudio) return;
     if(AurexaRLV::active()) { cancel();status("Recording stopped because RLV restrictions changed.");return; }
-    const auto now = LLFrameTimer::getElapsedSeconds();
-    if (now > mDeadline) { cancel(); status("Recording took too long. Try Draft quality, or record in a quieter place."); return; }
-    if (mRenderer.pixelsPending())
+    if (freeze().isNull() && isAgentAvatarValid()) freeze() = gAgentAvatarp->requestPause();
+    auto clear = AeloAvatarPhoto::shoot(view(mWidth, mHeight, mStill ? 0 : mAngle));
+    if (clear.isNull()) { cancel(); status("The picture couldn't be taken. Try again, or use Photo Studio."); return; }
+    auto raw = finish(clear);
+    if (mStill)
     {
-        bool failed = false; auto raw = mRenderer.collectPixels(failed);
-        if (failed) { cancel(); status("The picture couldn't be read from the graphics card. Try again, or use Photo Studio."); return; }
-        if (raw.isNull()) return;
-        if (mStill)
-        {
-            // One picture is all an outfit needs.
-            mCapturing = false;
-            mPoster = raw;
-            const auto callback = mDone;
-            LLSD info;
-            info["pose"] = mPose;
-            info["background"] = mBackground;
-            info["light"] = mLighting;
-            if (callback) callback(info, raw);
-            closeFloater();
-            return;
-        }
-        const auto main=LL::WorkQueue::getInstance("mainloop"), worker=LL::WorkQueue::getInstance("General");
-        if (!main || !worker) { cancel(); status("Recording is unavailable right now. Try again later."); return; }
-        const auto ticket=mTicket; const auto handle=getHandle();
-        const bool transparent=mRenderer.background==Background::Transparent;
-        mEncoding = main->postTo(worker,[raw,transparent] { return encode(raw,transparent); },[handle,ticket,raw](const std::string& pixels)
-        {
-            auto* self=dynamic_cast<Capture*>(handle.get());
-            if (!self || !self->mCapturing || self->mTicket!=ticket || self->mSession!=gAgent.getSessionID()) return;
-            self->mEncoding=false;
-            if (pixels.empty()) { self->cancel(); self->status("A frame came out too large. Choose Studio or Solid background, or Draft quality, and record again."); return; }
-            self->mSpin["frames"].append(pixels);
-            if (!self->mAngle) self->mPoster=raw;
-            ++self->mAngle;
-            if (self->mAngle==24)
-            {
-                self->mCapturing=false; self->mRenderer.turn(0.f);
-                self->status(self->mDone ? "Your 360\xC2\xB0 turn is recorded. Choose Use this turn to add it to your look." :
-                    "Your 360\xC2\xB0 turn is recorded.");
-            }
-        });
+        // One picture is all an outfit needs.
+        mCapturing = false; freeze() = nullptr;
+        mPoster = raw;
+        const auto callback = mDone;
+        LLSD info;
+        info["pose"] = mPose;
+        info["background"] = mBackground;
+        info["facing"] = mFacing;
+        if (callback) callback(info, raw);
+        closeFloater();
         return;
     }
-    if (now < mNext || LLFrameTimer::getFrameDeltaTimeF32() > .080f) return;
-    mNext = now + .12;
-    mRenderer.turn(static_cast<float>(mAngle)/24.f);
-    if (!mRenderer.draw(mWidth,mHeight,mRig,mMotion,Hand::Both,mPhase,false,true) || !mRenderer.queuePixels())
-    { cancel(); status("Your graphics card couldn't record this look. Use Photo Studio for a still picture."); }
+    const auto main=LL::WorkQueue::getInstance("mainloop"), worker=LL::WorkQueue::getInstance("General");
+    if (!main || !worker) { cancel(); status("Recording is unavailable right now. Try again later."); return; }
+    const auto ticket=mTicket; const auto handle=getHandle();
+    const bool transparent=backdropFor(mBackground)==AeloAvatarPhoto::Backdrop::Clear;
+    mEncoding = main->postTo(worker,[raw,transparent] { return encode(raw,transparent); },[handle,ticket,raw](const std::string& pixels)
+    {
+        auto* self=dynamic_cast<Capture*>(handle.get());
+        if (!self || !self->mCapturing || self->mTicket!=ticket || self->mSession!=gAgent.getSessionID()) return;
+        self->mEncoding=false;
+        if (pixels.empty()) { self->cancel(); self->status("A frame came out too large. Choose Studio or Solid background, or Draft quality, and record again."); return; }
+        self->mSpin["frames"].append(pixels);
+        if (!self->mAngle) self->mPoster=raw;
+        ++self->mAngle;
+        if (self->mAngle==24)
+        {
+            self->mCapturing=false; freeze() = nullptr;
+            self->status(self->mDone ? "Your 360\xC2\xB0 turn is recorded. Choose Use this turn to add it to your look." :
+                "Your 360\xC2\xB0 turn is recorded.");
+        }
+    });
 }
 
 // ---- Layout and drawing --------------------------------------------------------
@@ -436,12 +363,10 @@ void Capture::place()
         for (std::size_t i = 0; i < count; ++i)
             put(prefix + std::to_string(i), LLRect(x0 + S32(i) * (w + gap), top, x0 + S32(i) * (w + gap) + w, top - 32));
     };
-    const S32 half = (x1 - x0 - 6) / 2;
-    put("seg_you", LLRect(x0, H - 92, x0 + half, H - 128));
-    put("seg_mannequin", LLRect(x1 - half, H - 92, x1, H - 128));
+    put("seg_you", LLRect(x0, H - 92, x1, H - 128));
     put("refresh", LLRect(x0, H - 134, x0 + 150, H - 156));
     row("bg_", backgrounds.size(), H - 194);
-    row("light_", lights.size(), H - 258);
+    row("light_", facings.size(), H - 258);
     {
         const S32 gap = 6, w = (x1 - x0 - gap * 2) / 3;
         for (std::size_t i = 0; i < poses.size(); ++i)
@@ -461,7 +386,7 @@ void Capture::place()
     const S32 useW = AeloRPDraw::textWidth(mDone ? "Use this turn" : "Done", true) + 32;
     put("use", LLRect(W - 16 - useW, 96, W - 16, 60));
     put("status", LLRect(16, 52, W - 16, 10));
-    getChildView("cancel")->setVisible(mCapturing);
+    getChildView("cancel")->setVisible(mCapturing && !mStill);
     getChild<LLButton>("capture")->setEnabled(mReady && !mCapturing);
     getChild<LLButton>("use")->setEnabled(!mDone || (mAngle == 24 && !mCapturing && mPoster.notNull()));
 }
@@ -477,11 +402,8 @@ void Capture::drawChrome()
     inner.stretch(-1);
     AurexaProfileDraw::rounded(inner, 13.f, face, face);
     gl_rect_2d(1, H - 52, W - 1, H - 53, c.text % .08f);
-    // The stage: a soft studio glow behind your look.
     const auto stage = getChild<LLView>("stage_holder")->getRect();
     AurexaProfileDraw::rounded(stage, 12.f, c.text % .07f, c.text % .02f);
-    AurexaProfileDraw::ellipse(LLRect(stage.getCenterX() - stage.getWidth() / 3, stage.mTop - 30, stage.getCenterX() + stage.getWidth() / 3, stage.mBottom + 20),
-        c.accent % .14f, c.accent % .02f);
 }
 void Capture::drawLabels()
 {
@@ -491,7 +413,7 @@ void Capture::drawLabels()
     // Header
     AeloRPDraw::icon("path:3,8 3,19 21,19 21,8 16.5,8 15,5 9,5 7.5,8 3,8|c12,13,3.5", LLRect(16, H - 16, 36, H - 36), c.text);
     AeloRPDraw::text("Record your look", 44, H - 26, c.text, true, 260, 0, false);
-    AeloRPDraw::text("You, live in 3D \xC2\xB7 nothing uploads from here", 44 + AeloRPDraw::textWidth("Record your look", true, false) + 14, H - 26, c.muted, false, W - 400);
+    AeloRPDraw::text("Exactly as Second Life draws you \xC2\xB7 nothing uploads from here", 44 + AeloRPDraw::textWidth("Record your look", true, false) + 14, H - 26, c.muted, false, W - 400);
     if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && close->getVisible())
     {
         const auto& b = close->getRect();
@@ -500,15 +422,14 @@ void Capture::drawLabels()
     }
     // Stage overlays
     const auto stage = getChild<LLView>("stage_holder")->getRect();
-    if (!mReady)
+    if (!mReady || mPreview.isNull())
     {
-        const bool waiting = mPreparing || mRetryAt > 0.;
-        AeloRPDraw::text(waiting ? "Getting your look ready\xE2\x80\xA6" : "Your look isn't showing yet", stage.getCenterX(), stage.getCenterY() + 12, c.text, true, stage.getWidth() - 40, 1, false);
-        AeloRPDraw::text(waiting ? "This takes a moment while your outfit loads." : "Choose Reload my look, or try Mannequin.", stage.getCenterX(), stage.getCenterY() - 12, c.muted, false, stage.getWidth() - 40, 1);
+        AeloRPDraw::text(mReady ? "Getting your look ready\xE2\x80\xA6" : "Your look isn't showing yet", stage.getCenterX(), stage.getCenterY() + 12, c.text, true, stage.getWidth() - 40, 1, false);
+        AeloRPDraw::text(mReady ? "This takes a moment." : "Choose Reload my look to try again.", stage.getCenterX(), stage.getCenterY() - 12, c.muted, false, stage.getWidth() - 40, 1);
     }
     {
-        const std::string chip = mCapturing ? llformat("Recording %d of 24", mAngle) : mAngle == 24 ? std::string("360\xC2\xB0 turn recorded") :
-            mReady ? (mMannequin ? std::string("Mannequin") : std::string("Live 3D \xC2\xB7 you, as you look now")) : std::string("Loading");
+        const std::string chip = mCapturing ? (mStill ? std::string("Taking picture") : llformat("Recording %d of 24", mAngle)) : mAngle == 24 ? std::string("360\xC2\xB0 turn recorded") :
+            mReady ? std::string("Live \xC2\xB7 you, as you look now") : std::string("Loading");
         const S32 w = AeloRPDraw::textWidth(chip, true) + 34;
         const LLRect pill(stage.mLeft + 12, stage.mTop - 12, stage.mLeft + 12 + w, stage.mTop - 38);
         const bool live = mReady || mCapturing;
@@ -517,7 +438,7 @@ void Capture::drawLabels()
         AurexaProfileDraw::ellipse(LLRect(pill.mLeft + 10, pill.getCenterY() + 4, pill.mLeft + 18, pill.getCenterY() - 4), live ? LLColor4(1.f, .42f, .38f, 1.f) : c.muted);
         AeloRPDraw::text(chip, pill.mLeft + 24, pill.getCenterY(), live ? LLColor4(1.f, .62f, .6f, 1.f) : LLColor4::white, true, w - 28);
     }
-    if (mCapturing)
+    if (mCapturing && !mStill)
     {
         const LLRect bar(stage.mLeft + 40, stage.mBottom + 22, stage.mRight - 40, stage.mBottom + 16);
         AurexaProfileDraw::rounded(bar, 3.f, c.text % .15f, c.text % .15f);
@@ -548,13 +469,10 @@ void Capture::drawLabels()
         }
     };
     heading("SUBJECT", H - 76);
-    AeloRPDraw::wash(this, getChild<LLButton>("seg_you"), !mMannequin, 10.f);
-    AeloRPDraw::wash(this, getChild<LLButton>("seg_mannequin"), mMannequin, 10.f);
-    for (const auto& [name, label, on] : std::array<std::tuple<const char*, const char*, bool>, 2>{{
-             {"seg_you", "You", !mMannequin}, {"seg_mannequin", "Mannequin", mMannequin}}})
+    AeloRPDraw::wash(this, getChild<LLButton>("seg_you"), true, 10.f);
     {
-        const auto& b = getChild<LLButton>(name)->getRect();
-        AeloRPDraw::text(label, b.getCenterX(), b.getCenterY(), on ? c.text : c.muted, on, b.getWidth(), 1);
+        const auto& b = getChild<LLButton>("seg_you")->getRect();
+        AeloRPDraw::text("You, as you look now", b.getCenterX(), b.getCenterY(), c.text, true, b.getWidth(), 1);
     }
     {
         auto* refresh = getChild<LLButton>("refresh");
@@ -562,7 +480,7 @@ void Capture::drawLabels()
         AeloRPDraw::text("Reload my look", b.mLeft, b.getCenterY(), AeloRPDraw::hovered(this, refresh) ? c.text : c.accent, false, b.getWidth());
     }
     heading("BACKGROUND", H - 178); chips("bg_", backgrounds, mBackground);
-    heading("LIGHT", H - 242); chips("light_", lights, mLighting);
+    heading("ANGLE", H - 242); chips("light_", facings, mFacing);
     heading("POSE", H - 306); chips("pose_", poses, mPose);
     heading("QUALITY", H - 408); chips("quality_", qualities, mQuality);
     if (!mStill)
@@ -584,7 +502,7 @@ void Capture::drawLabels()
     }
     else
     {
-        AeloRPDraw::text("The camera centres in front and records", x0, H - 518, c.muted, false, 284);
+        AeloRPDraw::text("The camera circles you and records", x0, H - 518, c.muted, false, 284);
         AeloRPDraw::text("24 angles by itself. You can stop any time.", x0, H - 536, c.muted, false, 284);
     }
     // Bottom bar
@@ -600,35 +518,47 @@ void Capture::draw()
     if (mSession != gAgent.getSessionID()) { closeFloater(); return; }
     if(isMinimized()) { LLFloater::draw(); return; }
     const auto now = LLFrameTimer::getElapsedSeconds();
-    if (mRetryAt > 0. && now >= mRetryAt && !mCapturing) { mRetryAt = 0.; prepare(mMannequin); }
-    if (mWaitingTextures && mReady && !mCapturing)
-    {
-        const int pending = mRenderer.texturesPending();
-        if (pending == 0 || now >= mWaitUntil) start(true);
-        else status(llformat("Waiting for %d texture%s to finish loading, then recording\xE2\x80\xA6", pending, pending == 1 ? "" : "s"));
-    }
     if (mDroppedAnimation.notNull() && isAgentAvatarValid())
     {
-        if (mDroppedActiveAt <= 0. && gAgentAvatarp->isMotionActive(mDroppedAnimation)) mDroppedActiveAt = now;
-        if (mDroppedActiveAt > 0. && now - mDroppedActiveAt > .8)
+        if (mDroppedActiveAt <= 0. && gAgentAvatarp->isMotionActive(mDroppedAnimation))
         {
-            const bool posed = mRig.captureLivePose();
-            const auto name = mDroppedName;
-            stopDropped();
-            if (posed)
-            {
-                mPose = static_cast<int>(Motion::MyPose); mMotion = Motion::MyPose; mPhase = 0.f; mRenderer.invalidate();
-                status(utf8str_truncate(name, 48) + " is in. Take the picture, or drop another pose.");
-            }
-            else status("Your avatar isn't ready yet. Drop the pose again in a moment.");
+            mDroppedActiveAt = now;
+            mPose = 6; mPreviewDirty = true;
+            status(utf8str_truncate(mDroppedName, 48) + " is in. Take the picture, or drop another pose.");
         }
-        else if (now - mDroppedAt > 12.)
+        else if (mDroppedActiveAt <= 0. && now - mDroppedAt > 12.)
         {
             stopDropped();
-            status("That animation didn't load. Try another one, or wear a pose and choose My pose.");
+            status("That animation didn't load. Try another one, or strike a pose and choose My pose.");
         }
     }
-    tick();
+    // A moving pose that has finished starts again, so it keeps showing.
+    if (mPlaying.notNull() && !mCapturing && isAgentAvatarValid() && now - mPoseAt > .5 && !gAgentAvatarp->isMotionActive(mPlaying)) playPose();
+    // Pictures are taken from idle, never inside drawing.
+    const auto handle = getHandle();
+    const auto ticket = mTicket;
+    if (mCapturing && !mShooting && !mEncoding && (mAngle > 0 || now - mPoseAt >= poseMoment(mPose)))
+    {
+        mShooting = true;
+        doOnIdleOneTime([handle, ticket]
+        {
+            if (auto* self = dynamic_cast<Capture*>(handle.get()); self && self->mTicket == ticket) self->shootNext();
+        });
+    }
+    else if (canPreview() && !mShooting && now >= mNextPreview)
+    {
+        // Moving poses refresh a few times a second; a still one only when something changes.
+        const bool moving = mPlaying.notNull() || mDroppedActiveAt > 0. || hasMouseCapture();
+        if (mPreviewDirty || moving || now - mNextPreview > 1.5)
+        {
+            mNextPreview = now + (moving ? .25 : .5);
+            mShooting = true;
+            doOnIdleOneTime([handle]
+            {
+                if (auto* self = dynamic_cast<Capture*>(handle.get())) { self->mShooting = false; self->refreshPreview(); }
+            });
+        }
+    }
     place();
     drawChrome();
     LLFloater::draw();

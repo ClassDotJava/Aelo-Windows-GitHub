@@ -1,5 +1,6 @@
 /** Aelo People from the redesign: its own window, and inside nearby chat. LGPL-2.1-only. */
 #pragma once
+#include "llaelomotionmath.h"
 
 #include "llfloater.h"
 #include "llpanel.h"
@@ -114,6 +115,9 @@ private:
     void open(const LLUUID& session);
     std::vector<Hit> mHits;
     S32 mScroll = 0;
+    // Halo: the chosen chat's highlight slides to it.
+    AeloMotion::Spring mSelectTop;
+    bool mSelectPlaced = false;
     bool mRail = false;
     std::string mTab = "all";
     LLHandle<LLView> mMenu;
