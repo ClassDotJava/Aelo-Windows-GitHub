@@ -70,7 +70,6 @@ private:
     AeloMotion::Spring mScroll, mSelectY;
     F32 mScrollTarget = 0.f;
     S32 mListTop = 0, mListBottom = 0, mMouseX = -1, mMouseY = -1, mPressX = 0, mPressY = 0;
-    S32 mInventoryVersion = -1;
     F64 mHoverSince = 0., mNextRebuild = 0.;
     bool mDirty = true;
 };

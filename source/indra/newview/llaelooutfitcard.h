@@ -1011,21 +1011,20 @@ private:
         std::vector<Piece> included;
         if (!selectedPieces(included)) return;
         const auto palette = AurexaThemePalette::current();
-        const bool transparent = false;
         const std::string style = "lookbook";
         const auto handle = getHandle();
-        LLFilePickerReplyThread::startPicker([handle, included, title, photo = mPhoto, palette, transparent, style]
+        LLFilePickerReplyThread::startPicker([handle, included, title, photo = mPhoto, palette, style]
             (const std::vector<std::string>& paths, auto, auto)
         {
             if (paths.empty()) return;
             const auto main = LL::WorkQueue::getInstance("mainloop");
             const auto worker = LL::WorkQueue::getInstance("General");
             if (!main || !worker) return;
-            main->postTo(worker, [path = paths.front(), included, title, photo, palette, transparent, style]
+            main->postTo(worker, [path = paths.front(), included, title, photo, palette, style]
             {
                 auto file = fsyspath(path);
                 if (file.extension() != ".svg") file += ".svg";
-                const auto contents = svg(title, photo, included, style, transparent, palette.surface, palette.text, palette.accent);
+                const auto contents = svg(title, photo, included, style, /*transparent*/ false, palette.surface, palette.text, palette.accent);
                 llofstream output(file, std::ios::binary);
                 output.write(contents.data(), static_cast<std::streamsize>(contents.size()));
                 output.close();

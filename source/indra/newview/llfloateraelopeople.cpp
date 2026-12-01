@@ -336,7 +336,7 @@ void LLPanelAeloPeople::searchEveryone(const std::string& text)
     mSearching = true;
     mSearchStatus.clear();
     mNextRebuild = 0.;
-    LLCoros::instance().launch("AeloPeopleSearch", [handle, url, token, query]()
+    LLCoros::instance().launch("AeloPeopleSearch", [handle, url, token]()
     {
         auto adapter = std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>("AeloPeopleSearch", LLCore::HttpRequest::DEFAULT_POLICY_ID);
         auto request = std::make_shared<LLCore::HttpRequest>();

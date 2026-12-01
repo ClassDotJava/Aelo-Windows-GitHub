@@ -432,7 +432,8 @@ bool AurexaStickers::hover(LLView* panel,S32 x,S32 y){
   }
   else if(dragMode==1)draft[i]["size"]=std::clamp(dragBefore[i]["size"].asReal()*scale,16.,128.);
   else draft[i]["rotation"]=std::remainder(dragBefore[i]["rotation"].asReal()+rotation,360.);
- }return true;
+ }
+ return true;
 }
 bool AurexaStickers::mouseUp(LLView* panel){if(!dragging||dragView.get()!=panel)return false;history.remember(dragBefore);endDrag();return true;}
 

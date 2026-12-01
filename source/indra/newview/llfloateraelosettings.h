@@ -80,7 +80,6 @@ private:
     S32 mScroll = 0, mMaxScroll = 0, mMouseX = -1, mMouseY = -1;
     std::string mToast;
     F64 mToastUntil = 0.;
-    std::string mPopupFilter;
 };
 
 // Search everything: settings whose name or explanation matches, with the

@@ -271,7 +271,8 @@ bool LLFloaterAurexaLivePreview::postBuild(){
  for(const char* id:{"x","y","z","scale","yaw"})getChild<LLSpinCtrl>(id)->setCommitCallback([this](LLUICtrl*,const LLSD&){
   auto& s=scene();s.offset=LLVector3(static_cast<F32>(getChild<LLSpinCtrl>("x")->getValue().asReal()),static_cast<F32>(getChild<LLSpinCtrl>("y")->getValue().asReal()),static_cast<F32>(getChild<LLSpinCtrl>("z")->getValue().asReal()));
   s.scale=static_cast<F32>(getChild<LLSpinCtrl>("scale")->getValue().asReal());s.yaw=static_cast<F32>(getChild<LLSpinCtrl>("yaw")->getValue().asReal());
- });return true;
+ });
+ return true;
 }
 void LLFloaterAurexaLivePreview::onOpen(const LLSD&){getChild<LLLineEditor>("path")->setText(gSavedSettings.getString("AurexaLivePreviewFile"));if(gFloaterView)gFloaterView->adjustToFitScreen(this,false);}
 void LLFloaterAurexaLivePreview::draw(){getChild<LLTextBox>("status")->setText(mStatus);getChild<LLButton>("pause")->setToggleState(mPaused);getChild<LLButton>("pause")->setEnabled(mConnected);LLFloater::draw();}

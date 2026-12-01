@@ -65,5 +65,4 @@ private:
     LLSD mTrying = LLSD::emptyMap(); // kind -> item being tried on
 
     S32 mStickerCategory = 0, mStickerPage = 0;
-    bool mStickerDrag = false;
 };

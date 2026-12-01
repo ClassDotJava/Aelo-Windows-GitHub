@@ -960,7 +960,8 @@ void LLFloaterAeloPhotoStudio::onOpen(const LLSD& key){
   auto* subject=getChild<LLComboBox>("isolation_subject");subject->removeall();subject->add("My avatar and all attachments",LLSD("self"));
   for(S32 i=0;i<gObjectList.getNumObjects();++i)if(auto* object=gObjectList.getObject(i))if(object->isAvatar()&&!object->isDead()&&object->getID()!=gAgent.getID()){
    LLAvatarName name;const std::string label=LLAvatarNameCache::get(object->getID(),&name)?name.getCompleteName():object->getID().asString();subject->add("Avatar · "+label,LLSD(object->getID().asString()));
-  }subject->setValue("self");
+  }
+  subject->setValue("self");
   focusObject.setNull();focusLocked=followSubject=false;getChild<LLCheckBoxCtrl>("focus_lock")->setValue(false);getChild<LLCheckBoxCtrl>("follow_target")->setValue(false);
   gSavedSettings.setBOOL("AurexaCreatorPhotoGuides",true);
   const auto state=AeloFlycam::capture();getChild<LLSpinCtrl>("lens_mm")->setValue(12./std::tan(state["fov"].asReal()/2.));getChild<LLSpinCtrl>("roll")->setValue(state["roll"].asReal()*RAD_TO_DEG);getChild<LLSpinCtrl>("focus_distance")->setValue(state["focus_distance"]);

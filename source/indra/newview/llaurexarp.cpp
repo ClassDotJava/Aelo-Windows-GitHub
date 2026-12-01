@@ -230,7 +230,7 @@ Values decode(const LLSD& source)
     for (int i=0;i<Count;++i)
     {
         const auto value=source.isMap()?source[keys[i]]:i<4?source[i]:LLSD();
-        if (value.isReal()||value.isInteger()) result[i]=AurexaRPStats::finite(value.asReal());
+        if (value.isReal()||value.isInteger()) result[i]=AurexaRPStats::clampNeed(value.asReal());
     }
     return result;
 }
@@ -345,7 +345,7 @@ void AurexaRP::notice(const std::string& text){
  last=text;lastAt=now;
  LLSD args;args["MESSAGE"]=text;LLNotificationsUtil::add("AeloRoleplayNotice",args);
 }
-void AurexaRP::setStats(const AurexaRPStats::Values& next){if(!active())return;values=next;for(auto& n:values)n=AurexaRPStats::finite(n);dirty=true;}
+void AurexaRP::setStats(const AurexaRPStats::Values& next){if(!active())return;values=next;for(auto& n:values)n=AurexaRPStats::clampNeed(n);dirty=true;}
 bool AurexaRP::paused(){return savedData()["options"]["paused"].asBoolean()||awayPause||creatorPause;}
 void AurexaRP::setCreatorPaused(bool pause)
 {
@@ -368,7 +368,7 @@ void AurexaRP::restore(const LLSD& effects,double scale,bool drink)
         const auto effect=effects.isMap()?effects[keys[i]]:i<4?effects[i]:LLSD();
         const auto index=drink&&i==Food?Drink:i;
         const double n=effect.asReal();
-        if(std::isfinite(n)) next[index]=AurexaRPStats::finite(next[index]+std::clamp(n,-100.,100.)*scale);
+        if(std::isfinite(n)) next[index]=AurexaRPStats::clampNeed(next[index]+std::clamp(n,-100.,100.)*scale);
     }
     setStats(next);
 }

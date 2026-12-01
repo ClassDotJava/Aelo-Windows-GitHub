@@ -45,6 +45,7 @@ struct Editor::Impl
 {
     Editor& view;LLPanel* fields=nullptr;LLScrollContainer* scroll=nullptr;LLSD state,design;
     LLUUID agent,login;std::string base,token,id,selected,version,message="Connect your Aelo account to edit a store.",shown;
+    bool conflictRetry=false; // a newer draft was saved elsewhere: take its number once and save on top
     std::deque<LLSD> undo,redo;U64 epoch=0;S32 revision=0,y=16,height=16000,width=800;
     F64 saveAt=0.,nextIdentity=0.;bool dirty=false,pending=false,saving=false,needsBlocks=false,previewAfterSave=false;
     std::string uploadRole="logo",uploadAlt,scheduleVersion,scheduleStarts,scheduleEnds;F64 focalX=.5,focalY=.5;bool rights=false,advanced=false;S32 collectionIndex=0;
@@ -93,11 +94,25 @@ struct Editor::Impl
         if(!pending||saving||id.empty())return;saving=true;pending=false;LLSD data;data["design"]=design;data["revision"]=revision;
         request("save",data,[](Impl& s,const LLSD& result)
         {
-            s.saving=false;if(result.has("error")){s.pending=true;s.saveAt=0.;s.message=result["error"].asString()+" · Your local edits remain here.";return;}
+            s.saving=false;
+            if(result.has("error"))
+            {
+                const std::string error=result["error"].asString();
+                s.pending=true;s.saveAt=0.;
+                // Saved meanwhile on the website or in another window: take the newer number and save these edits on top.
+                if(!s.conflictRetry&&(error.find("Another editor changed")!=std::string::npos||error.find("Reload")!=std::string::npos))
+                {
+                    s.conflictRetry=true;s.message="This draft was also changed somewhere else. Saving your edits on top of itâ¦";
+                    s.request("editor?store="+s.id,LLSD(),[](Impl& st,const LLSD& latest){if(!latest.has("error"))st.revision=latest["revision"].asInteger();st.save();});
+                    return;
+                }
+                s.conflictRetry=false;s.message="Not saved: "+error+" · Your edits are still here; they save again with your next change.";return;
+            }
+            s.conflictRetry=false;
             s.revision=result["revision"].asInteger();s.version=result["version"].asString();s.state["report"]=result["report"];
             LLSD entry;entry["id"]=s.version;entry["revision"]=s.revision;entry["state"]="draft";s.state["versions"].insert(0,entry);
             if(s.state["versions"].size()>100)s.state["versions"].erase(100);RPStoreBuilder::draftSaved(s.id);
-            s.message="Private draft saved · revision "+std::to_string(s.revision);if(s.pending)s.saveAt=timeNow()+1.;
+            s.message="All changes saved";if(s.pending)s.saveAt=timeNow()+1.;
             else if(s.previewAfterSave){s.previewAfterSave=false;RPStoreBuilder::preview(s.id);}
         });
     }

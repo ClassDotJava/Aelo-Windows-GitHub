@@ -317,7 +317,7 @@ void LLFloaterAurexaRP::previewFoodLabel()
         const std::string key(keys[i]);
         const auto change=getChild<LLUICtrl>("food_label_"+key)->getValue().asReal();
         auto* meter=getChild<LLUICtrl>("food_label_meter_"+key);
-        const auto projected=AurexaRPStats::finite(AurexaRP::stats()[i]+change);
+        const auto projected=AurexaRPStats::clampNeed(AurexaRP::stats()[i]+change);
         meter->setValue(projected);
         meter->setToolTip(llformat("%s after effects: %.0f%% before serving modifiers",labels[i],projected));
     }
@@ -1154,7 +1154,7 @@ void LLFloaterAurexaRP::fillHomeFood(bool changed)
     for (const auto& [label, field, need] : std::array<std::tuple<const char*, const char*, Need>, 3>{{
         {"home_food_meter_food", "food_label_food", Food}, {"home_food_meter_drink", "food_label_drink", Drink},
         {"home_food_meter_mood", "food_label_sanity", Sanity}}})
-        getChild<LLUICtrl>(label)->setValue(finite(AurexaRP::stats()[need] + getChild<LLUICtrl>(field)->getValue().asReal()));
+        getChild<LLUICtrl>(label)->setValue(clampNeed(AurexaRP::stats()[need] + getChild<LLUICtrl>(field)->getValue().asReal()));
 }
 
 void LLFloaterAurexaRP::saveHomeFood(bool eat, bool advanced)
@@ -1938,8 +1938,8 @@ void LLFloaterAurexaRP::draw()
         {
             const int x=bounds.mRight-(int(history.size())-i)*bounds.getWidth()/144;
             const int previous=bounds.mRight-(int(history.size())-i+1)*bounds.getWidth()/144;
-            const int y=bounds.mBottom+ll_round(F32(AurexaRPStats::finite(history[i]["health"].asReal())/100.)*(bounds.getHeight()-1));
-            const int py=bounds.mBottom+ll_round(F32(AurexaRPStats::finite(history[i-1]["health"].asReal())/100.)*(bounds.getHeight()-1));
+            const int y=bounds.mBottom+ll_round(F32(AurexaRPStats::clampNeed(history[i]["health"].asReal())/100.)*(bounds.getHeight()-1));
+            const int py=bounds.mBottom+ll_round(F32(AurexaRPStats::clampNeed(history[i-1]["health"].asReal())/100.)*(bounds.getHeight()-1));
             gl_line_2d(previous,py,x,y,colors.fills[Health]);
         }
     }

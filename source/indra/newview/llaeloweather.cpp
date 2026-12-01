@@ -434,7 +434,7 @@ void Floater::draw()
         gGL.vertex2f(cx+dy*6.f,cy-dx*6.f);
         gGL.end();
         gGL.color4f(1.f,1.f,1.f,1.f);
-        drag(dial,[cx,cy](S32 mx,S32 my)
+        drag(dial,[=](S32 mx,S32 my)
         {
             F32 deg=std::atan2(F32(mx-cx),F32(my-cy))*RAD_TO_DEG;
             if(deg<0.f)deg+=360.f;

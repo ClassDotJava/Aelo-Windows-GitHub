@@ -347,7 +347,7 @@ inline void open(LLView& view, LLView* source = nullptr, const LLRect& explicitO
             surface.seconds = 0.f;
             return;
         }
-        surface.recipe.style = Style::Fade;
+        surface.recipe.style = AeloOriginMotion::Style::Fade;
         surface.recipe.open = .19f;
         surface.recipe.stagger = 0.f;
         surface.recipe.overshoot = 0.f;
@@ -433,7 +433,7 @@ void surface(LLView& child, Surface& state, Draw&& draw)
     {
         const F32 phase = 1.f - llmin(p, 1.f);
         transform.alpha = llmin(p, 1.f);
-        if (state.recipe.style != Style::Fade)
+        if (state.recipe.style != AeloOriginMotion::Style::Fade)
         {
             const F32 shift = F32(state.direction) * phase * 12.f;
             if (state.vertical) transform.y = shift;

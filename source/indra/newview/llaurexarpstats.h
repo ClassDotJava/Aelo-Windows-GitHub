@@ -17,7 +17,7 @@ struct Rates {
     bool energyEnabled=false;
 };
 
-inline double finite(double value,double fallback=100)
+inline double clampNeed(double value,double fallback=100)
 {
     return std::isfinite(value) ? std::clamp(value, 0., 100.) : fallback;
 }
@@ -46,21 +46,21 @@ inline Values drains(const Values& v,const Rates& r)
 
 inline void step(Values& v,const Rates& r,double elapsed,bool paused)
 {
-    for (auto& value : v) value=finite(value);
+    for (auto& value : v) value=clampNeed(value);
     if (paused || !std::isfinite(elapsed) || elapsed <= 0) return;
     const double dt=std::min(elapsed,2.);
     const double decay=1.+r.sanityPenalty*deficit(v[Sanity],r.warning);
-    v[Food]=finite(v[Food]-r.food*dt*decay);
-    v[Drink]=finite(v[Drink]-r.drink*dt*decay);
-    v[Hygiene]=finite(v[Hygiene]-r.hygiene*dt*decay);
-    if (r.energyEnabled) v[Energy]=finite(v[Energy]-r.energy*dt*decay);
+    v[Food]=clampNeed(v[Food]-r.food*dt*decay);
+    v[Drink]=clampNeed(v[Drink]-r.drink*dt*decay);
+    v[Hygiene]=clampNeed(v[Hygiene]-r.hygiene*dt*decay);
+    if (r.energyEnabled) v[Energy]=clampNeed(v[Energy]-r.energy*dt*decay);
     const double stress=deficit(std::min(v[Food],v[Drink]),r.warning)+deficit(v[Hygiene],r.warning);
-    v[Sanity]=finite(v[Sanity]+(r.sanityRegen*v[Hygiene]/100.-r.sanity-r.stress*stress)*dt);
+    v[Sanity]=clampNeed(v[Sanity]+(r.sanityRegen*v[Hygiene]/100.-r.sanity-r.stress*stress)*dt);
     const auto loss=drains(v,r);
     const double drain=std::min(r.maxHealthLoss,loss[Food]+loss[Drink]+loss[Hygiene]+loss[Sanity]);
-    if (drain>0) v[Health]=finite(v[Health]-drain*dt);
+    if (drain>0) v[Health]=clampNeed(v[Health]-drain*dt);
     else if (std::min({v[Food],v[Drink],v[Hygiene],v[Sanity]})>=r.comfort)
-        v[Health]=finite(v[Health]+r.healthRegen*(v[Food]/100.)*dt);
+        v[Health]=clampNeed(v[Health]+r.healthRegen*(v[Food]/100.)*dt);
 }
 
 inline void advance(Values& v,const Rates& r,double elapsed)

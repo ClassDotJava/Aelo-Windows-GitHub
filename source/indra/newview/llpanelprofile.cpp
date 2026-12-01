@@ -2972,7 +2972,7 @@ void LLPanelProfileSecondLife::layoutShowcase()
     auto* body = getChild<LLPanel>("profile_body");
     const S32 bodyWidth = llmax(1,viewport->getRect().getWidth()-viewport->getSize()-2);
     // Profile cards share the window gutter instead of an off-grid 14px.
-    constexpr S32 gap = AeloSpacing::md, inset = AeloSpacing::md, tileHeight = 112;
+    static constexpr S32 gap = AeloSpacing::md, inset = AeloSpacing::md, tileHeight = 112; // static: lambdas use them without capturing (clang -Werror)
     const S32 leftWidth = wide ? (bodyWidth-gap)*55/100 : bodyWidth;
     const S32 rightX = wide ? leftWidth+gap : 0;
     const S32 rightWidth = bodyWidth-rightX;
@@ -3002,8 +3002,8 @@ void LLPanelProfileSecondLife::layoutShowcase()
     const S32 detailSpace = mExpandProfileDetails ? 198 : 0;
     const bool showSettings = mExpandProfileDetails && own && mAllowEdit;
     const S32 settingsHeight = showSettings ? (mHideAgeCombo->getVisible() ? 76 : 40) : 0;
-    const S32 activityHeight = 104;
-    const auto activitySpace = [this, activityHeight, gap](const char* name) {
+    static constexpr S32 activityHeight = 104;
+    const auto activitySpace = [this](const char* name) {
         return getChild<LLView>(name)->getVisible() ? activityHeight+gap : 0;
     };
     const S32 leftHeight = activitySpace("activity_above")+aboutHeight+gap+(mEditProfileAbout ? 32+gap : 0)
@@ -3018,7 +3018,7 @@ void LLPanelProfileSecondLife::layoutShowcase()
     const auto bodyPlace = [this, bodyHeight, &place](const char* name, S32 x, S32 y, S32 w, S32 h) {
         place(getChild<LLView>(name),bodyHeight,x,y,w,h);
     };
-    const auto activity = [this, &bodyPlace, leftWidth, activityHeight, gap](const char* name, S32& top) {
+    const auto activity = [this, &bodyPlace, leftWidth](const char* name, S32& top) {
         auto* card = getChild<LLView>(name);
         if (!card->getVisible()) return;
         bodyPlace(name,0,top,leftWidth,activityHeight);

@@ -13,7 +13,7 @@ inline bool gradient(const std::string& part,const LLRect& box,F32 alpha){
  auto image=LLUI::getUIImage("AurexaPremium_moonveil_"+part);
  if(!image)return false;image->draw(box,LLColor4::white%alpha);return true;
 }
-inline void round(const LLRect& box,F32 radius,const LLColor4& color,bool fill=true){AurexaMacOS::rounded(box,llmin(radius,F32(llmin(box.getWidth(),box.getHeight()))*.5f),color,fill);}
+inline void roundBox(const LLRect& box,F32 radius,const LLColor4& color,bool fill=true){AurexaMacOS::rounded(box,llmin(radius,F32(llmin(box.getWidth(),box.getHeight()))*.5f),color,fill);}
 inline void arc(S32 cx,S32 cy,F32 radius,F32 start,F32 end,const LLColor4& color){
  for(S32 i=0;i<24;++i){const F32 a=start+(end-start)*F32(i)/24.f,b=start+(end-start)*F32(i+1)/24.f;
   gl_line_2d(cx+ll_round(radius*std::cos(a)),cy+ll_round(radius*std::sin(a)),cx+ll_round(radius*std::cos(b)),cy+ll_round(radius*std::sin(b)),color);}
@@ -54,8 +54,8 @@ inline void illustratedFrame(const LLRect& box,F32 alpha){
  }
 }
 inline void pane(const LLRect& box,F32 alpha,bool card=false){
- LLRect b=box;b.stretch(-2);if(!gradient(card?"Card":"Surface",b,alpha))round(b,card?16.f:22.f,surface(card)%alpha);
- round(b,card?16.f:22.f,LLColor4(.6f,.6f,.6f,.28f*alpha),false);
+ LLRect b=box;b.stretch(-2);if(!gradient(card?"Card":"Surface",b,alpha))roundBox(b,card?16.f:22.f,surface(card)%alpha);
+ roundBox(b,card?16.f:22.f,LLColor4(.6f,.6f,.6f,.28f*alpha),false);
  if(!card&&b.getWidth()>160&&b.getHeight()>90){
   // Ornament is confined to the header gutter, outside the reading area.
   gl_line_2d(b.mLeft+20,b.mTop-8,b.mRight-54,b.mTop-8,LLColor4(1.f,1.f,1.f,.22f*alpha));
@@ -67,14 +67,14 @@ inline void button(const LLRect& box,F32 alpha,bool selected,bool pressed,F32 ho
  LLRect b=box;b.stretch(-2);
  LLColor4 color=selected?LLColor4(.30f,.30f,.30f,1.f):surface(true);
  const F32 shift=pressed?-.07f:hover*.035f;for(S32 i=0;i<3;++i)color.mV[i]+=shift;
- if(!gradient(selected||pressed?"Selected":hover>.1f?"Hover":"Control",b,alpha))round(b,dock?18.f:14.f,color%alpha);
- round(b,dock?18.f:14.f,accent()%(alpha*(selected?.8f:.25f)),false);
+ if(!gradient(selected||pressed?"Selected":hover>.1f?"Hover":"Control",b,alpha))roundBox(b,dock?18.f:14.f,color%alpha);
+ roundBox(b,dock?18.f:14.f,accent()%(alpha*(selected?.8f:.25f)),false);
  if(dock){const S32 x=(b.mLeft+b.mRight)/2,y=(b.mTop+b.mBottom)/2;
   arc(x,y,F32(llmin(b.getWidth(),b.getHeight()))*.46f,.3f,2.7f,accent()%(alpha*.5f));
  }else if(selected)gl_line_2d(b.mLeft+12,b.mBottom+3,b.mRight-12,b.mBottom+3,ink()%(alpha*.8f));
 }
 inline void frame(const LLRect& box,F32 time,bool motion,F32 alpha){
- LLRect b=box;b.stretch(-2);round(b,18.f,accent()%(alpha*.72f),false);
+ LLRect b=box;b.stretch(-2);roundBox(b,18.f,accent()%(alpha*.72f),false);
  // Broken lunar arcs replace the other premium themes' continuous heavy trim.
  if(b.getWidth()>280&&b.getHeight()>120)for(S32 x:{b.mLeft+12,b.mRight-12})moon(x,b.mTop-12,8,alpha);
  edge(b,time,motion,alpha);
@@ -82,7 +82,7 @@ inline void frame(const LLRect& box,F32 time,bool motion,F32 alpha){
 inline void component(const std::string& part,const LLRect& box,F32 alpha){
  if(part=="Frame"){frame(box,0.f,false,alpha);return;}
  if(part=="Cradle"){
-  LLRect b=box;b.stretch(-1);if(!gradient("Surface",b,alpha))round(b,24.f,surface()%alpha);round(b,24.f,accent()%(alpha*.45f),false);
+  LLRect b=box;b.stretch(-1);if(!gradient("Surface",b,alpha))roundBox(b,24.f,surface()%alpha);roundBox(b,24.f,accent()%(alpha*.45f),false);
   moon(b.mLeft+12,(b.mBottom+b.mTop)/2,7,alpha);moon(b.mRight-12,(b.mBottom+b.mTop)/2,7,alpha);return;
  }
  button(box,alpha,false,false,0.f,part=="Tile");

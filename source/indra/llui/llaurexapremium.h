@@ -119,7 +119,7 @@ inline void ring(S32 x,S32 y,S32 radius,const LLColor4& c){
 inline void silhouette(const std::string& s,const LLRect& b,const LLColor4& c,bool fill,bool dock=false){
  if(s=="roleplay_survival"){AurexaMacOS::rounded(b,6.f,c,fill);return;}
  if(s=="contact_sheet"){gl_rect_2d(b,c,fill);return;}
- if(s=="moonveil"){AeloMoonveil::round(b,dock?18.f:22.f,c,fill);return;}
+ if(s=="moonveil"){AeloMoonveil::roundBox(b,dock?18.f:22.f,c,fill);return;}
  if(AeloCoastal::supported(s)){AeloCoastal::shape(s,b,c,fill,dock);return;}
  if(s=="macos"){AurexaMacOS::rounded(b,dock?12.f:8.f,c,fill);return;}
  if(b.getWidth()<4||b.getHeight()<4)return;

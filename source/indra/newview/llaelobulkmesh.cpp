@@ -207,7 +207,8 @@ void LLPanelAeloBulkMesh::nextUpload(){
  if(mChecking||mReading||!mAuthorized||mPaused||mSending>=0||!sameSession())return;
  for(const auto& row:mRows)if(mSendIDs.count(row.id)&&row.state!=State::Done){
   mChecking=true;const auto handle=getHandle();const auto id=row.id;checkFiles({row.file},[handle,id](const LLSD& infos){if(auto* self=dynamic_cast<LLPanelAeloBulkMesh*>(handle.get())){for(auto& value:self->mRows)if(value.id==id)value.fileValid=infos.size()==1&&!infos[0].has("error")&&S64(infos[0]["bytes"].asReal())==value.bytes&&S64(infos[0]["modified"].asReal())==value.modified&&infos[0]["hash"].asString()==value.checksum;self->nextUploadChecked();}});return;
- }nextUploadChecked();
+ }
+ nextUploadChecked();
 }
 void LLPanelAeloBulkMesh::nextUploadChecked(){
  if(!mAuthorized||mPaused||mSending>=0||!sameSession())return;

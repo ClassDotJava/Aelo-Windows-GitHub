@@ -676,7 +676,8 @@ void drawTags()
 bool nearType(const std::string& type){if(!AurexaRP::active())return false;auto& entries=AurexaRP::data()["objects"];for(S32 i=0;i<entries.size();++i)if(entries[i]["type"].asString()==type)if(auto* object=resolve(entries[i])){
  const double radius=type=="Wardrobe"?gSavedPerAccountSettings.getF32("AurexaRPWardrobeRadius"):std::clamp(entries[i]["radius"].asReal(),.5,20.);
  if(AurexaRPStats::withinRange((object->getPositionGlobal()-gAgent.getPositionGlobal()).length(),radius,true))return true;
- }return false;}
+ }
+ return false;}
 void update(double dt){
  if(!gAgent.getRegion())return;
  if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();manualAction.setNull();manualIndex=-1;pending.clear();names.clear();owners.clear();requested.clear();queue.clear();descriptions.clear();removeGuestLabels();nearby();nextGuestScan=0.;}
@@ -1740,7 +1741,7 @@ void update(double dt)
         if(bed)
         {
             const auto amount=AurexaRP::config()["bed_zone_recovery"];
-            const double recovery=amount.isDefined()?AurexaRPStats::finite(amount.asReal(),3.):3.;
+            const double recovery=amount.isDefined()?AurexaRPStats::clampNeed(amount.asReal(),3.):3.;
             LLSD rest;
             if(!custom)
             {

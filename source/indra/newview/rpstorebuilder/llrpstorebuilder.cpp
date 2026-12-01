@@ -190,7 +190,9 @@ struct Browser::Impl
     U64 generation=0;F64 nextImages=0.,nextRefresh=0.,nextMotion=0.,nextIdentity=0.;bool dirty=false,busy=false,offline=false,draft=false;
     S32 width=1000,height=600,y=16;std::string message="Browse independent Aelo creator stores.",shownMessage,presentation="custom";
     std::vector<LLRect> protectedAreas;
-    std::string maturity()const{const auto* region=gAgent.getRegion();const U8 rating=region?region->getSimAccess():SIM_ACCESS_PG;return rating>=SIM_ACCESS_ADULT&&gAgent.prefersAdult()?"adult":rating>=SIM_ACCESS_MATURE&&(gAgent.prefersMature()||gAgent.prefersAdult())?"moderate":"general";}
+    // Up to your Second Life maturity setting; the rating you chose on the Aelo
+    // website (your account) decides what is actually shown, wherever you stand.
+    std::string maturity()const{return gAgent.prefersAdult()?"adult":gAgent.prefersMature()?"moderate":"general";}
     explicit Impl(Browser& v):view(v){}
     bool current()const{return agent==gAgent.getID()&&login==gAgent.getSessionID()&&base==AurexaShopAPI::endpoint()&&token==AurexaShopAccount::token();}
     LLRect rect(S32 left,S32 top,S32 w,S32 h)const{return LLRect(left,height-top,left+w,height-top-h);}
@@ -209,7 +211,8 @@ struct Browser::Impl
         }
         else main->postTo(worker,[path]{return AurexaRP::readJSON(path,128*1024);},[handle,account,session,address](LLSD cached)
         {
-            auto* browser=dynamic_cast<Browser*>(handle.get());if(!browser||!browser->mState)return;auto& s=*browser->mState;
+            auto* browser=dynamic_cast<Browser*>(handle.get());if(!browser||!browser->mState)return;
+            auto& s=*browser->mState;
             if(!s.current()||s.agent!=account||s.login!=session||s.base!=address||!cached["stores"].isArray()||cached["stores"].size()>Policy::pageLimit||LLDate::now().secondsSinceEpoch()-cached["saved_at"].asReal()>86400.)return;
             s.disk=cached;if(s.offline){s.page=cached;s.dirty=true;}
         });
@@ -462,7 +465,7 @@ struct Browser::Impl
             }
             y+=16;
         }
-        backing(inset,y,available,128);text("Prices, Owned state, verified badges and checkout are controlled by Aelo. General / maturity filtering follows your account and region.",inset+14,y+12,available-28,44,false,true);
+        backing(inset,y,available,128);text("Prices, Owned state, verified badges and checkout are controlled by Aelo. Moderate and Adult stores follow the content rating you choose on the Aelo website, up to your Second Life maturity setting.",inset+14,y+12,available-28,44,false,true);
         if(data["rates"]["configured"].asBoolean())text("Platform commission: "+llformat("%.2f",data["rates"]["commission_bps"].asReal()/100.)+"% · Creator payouts follow the accepted terms.",inset+14,y+60,available-28,30,false,true);
         button("Report this store",inset+14,y+92,180,[](Impl& state){web("/creator-stores#store/"+state.selected);});y+=144;
         if(presentation=="custom")for(const auto& sticker:llsd::inArray(design["stickers"]))
