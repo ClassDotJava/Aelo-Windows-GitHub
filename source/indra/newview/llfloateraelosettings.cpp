@@ -445,10 +445,15 @@ void LLFloaterAeloSettings::changed(const std::string& setting)
 
 void LLFloaterAeloSettings::undo()
 {
+    // The quality level first: it resets every standard graphics value, so the
+    // exact values you had are put back after it, not overwritten by it.
+    if (mBefore.count("c:RenderQualityPerformance"))
+    {
+        gSavedSettings.setU32("RenderQualityPerformance", U32(mBefore["c:RenderQualityPerformance"].asInteger()));
+        LLFeatureManager::getInstance()->setGraphicsLevel(U32(mBefore["c:RenderQualityPerformance"].asInteger()), true);
+    }
     for (const auto& [key, value] : mBefore)
         if (auto variable = control(key.substr(2), key[0] == 'a')) variable->setValue(value);
-    if (mBefore.count("c:RenderQualityPerformance"))
-        LLFeatureManager::getInstance()->setGraphicsLevel(U32(mBefore["c:RenderQualityPerformance"].asInteger()), true);
     for (const auto& [name, value] : mColorsBefore) LLUIColorTable::instance().setColor(name, LLColor4(value));
     const bool any = !mBefore.empty() || !mColorsBefore.empty();
     mBefore.clear();
@@ -1103,9 +1108,17 @@ void LLFloaterAeloSettings::drawGraphicsLooks(const LLRect& area, S32& y)
         if (!custom)
             hit(box, [this, id]
             {
+                // Everything a look can change, so Undo puts all of it back.
                 for (const auto* key : {"AeloRealismSunRays", "AeloRealismAtmosphere", "AeloRealismBounce", "AeloRealismLens", "AeloRealismClarity",
                          "AeloRealismBounceReach", "AeloToneCurve", "AeloEyeAdaptation", "AeloRealismEnabled", "AeloAOStrength",
-                         "AeloRayTracing", "AeloRealismFill", "RenderCASSharpness"}) remember(key, false);
+                         "AeloRayTracing", "AeloRealismFill", "RenderCASSharpness", "RenderQualityPerformance", "RenderGlow",
+                         "RenderDepthOfField", "RenderShadowResolutionScale", "AeloStableShadowFilter", "AeloWeatherReflections",
+                         "RenderDeferredSSAO", "RenderScreenSpaceReflections", "RenderReflectionProbeDetail", "RenderReflectionProbeLevel",
+                         "RenderShadowDetail", "RenderFSAAType", "RenderMirrors", "RenderFarClip", "RenderAvatarMaxNonImpostors",
+                         "RenderAvatarMaxComplexity", "RenderAvatarLODFactor", "RenderAvatarPhysicsLODFactor", "RenderVolumeLODFactor",
+                         "RenderTreeLODFactor", "RenderFlexTimeFactor", "RenderMaxPartCount", "RenderLocalLightCount", "RenderTerrainDetail",
+                         "RenderTransparentWater", "RenderReflectionsEnabled", "RenderAnisotropicLevel", "RenderTonemapType",
+                         "RenderDynamicExposureEnabled", "RenderDynamicExposureSpeedTarget"}) remember(key, false);
                 AeloLook::applyPreset(id);
             });
     }

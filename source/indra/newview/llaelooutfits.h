@@ -79,6 +79,8 @@ private:
     Picture mNow;
     S32 mNowVersion = -1;
     bool mNowQueued = false;
+    S32 mCofSeen = -1;      // outfit version last seen changing
+    F64 mCofChangedAt = 0.;  // when it last changed
     void pictureNow();
     std::vector<Hit> mHits;
     // Clothing layers are dragged to a new place among layers of their type.

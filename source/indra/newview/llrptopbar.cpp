@@ -101,8 +101,18 @@
 #include "llaelohaloicons.h"
 #include "llaeloupdater.h"
 #include "llaelochatheadspolicy.h"
+#include "llscriptfloater.h"
 #include "llnotifications.h"
 #include "llworld.h"
+
+// Notices that become Halo cards. Object dialogs (script menus, "load web page",
+// object item gifts) keep their own dialog windows instead.
+static bool haloCard(const LLNotificationPtr& n)
+{
+    const std::string type = n->getType();
+    if (type != "notify" && type != "offer" && type != "groupnotify" && type != "notifytip") return false;
+    return LLScriptFloaterManager::getObjectType(n->id()) == LLScriptFloaterManager::OBJ_UNKNOWN;
+}
 
 namespace
 {
@@ -3229,7 +3239,7 @@ void Orbit::snapshot()
                 auto& entries = mNoticeItems[group];
                 if (entries.size() < 5)
                 {
-                    std::string message = AeloFramePolicy::systemDisplay(notice->getMessage());
+                    std::string message = AeloChatHeads::withoutNoLink(AeloFramePolicy::systemDisplay(notice->getMessage()));
                     LLStringUtil::replaceChar(message, '\n', ' ');
                     if (!message.empty()) entries.push_back({notice->getID(), std::move(message)});
                 }
@@ -3245,7 +3255,7 @@ void Orbit::snapshot()
             if (mCounts[i] > previous[i]) mContextAt[i] = now;
             if (auto* button = mContextNotices[i])
             {
-                if (newest[i]) mContextPreview[i] = AeloFramePolicy::systemDisplay(newest[i]->getMessage());
+                if (newest[i]) mContextPreview[i] = AeloChatHeads::withoutNoLink(AeloFramePolicy::systemDisplay(newest[i]->getMessage()));
                 else mContextPreview[i] = mNoticeItems[i].empty() ? mNoticeLines[i] : mNoticeItems[i].back().label;
                 LLStringUtil::replaceChar(mContextPreview[i], '\n', ' ');
                 button->setToolTip(mContextPreview[i]);
@@ -5811,8 +5821,7 @@ void Orbit::draw()
             channel->forEachNotification([&](LLNotificationPtr n)
             {
                 if (!n || n->isRespondedTo() || n->isCancelled() || mHaloDismissed.count(n->id())) return;
-                const std::string type = n->getType();
-                if (type != "notify" && type != "offer" && type != "groupnotify" && type != "notifytip") return;
+                if (!haloCard(n)) return;
                 notices.push_back(n);
             });
             std::sort(notices.begin(), notices.end(), [](const LLNotificationPtr& x, const LLNotificationPtr& y)
@@ -6204,8 +6213,7 @@ void Orbit::draw()
                 channel->forEachNotification([&](LLNotificationPtr n)
                 {
                     if (!n || n->isRespondedTo() || n->isCancelled() || mHaloDismissed.count(n->id())) return;
-                    const std::string type = n->getType();
-                    if (type != "notify" && type != "offer" && type != "groupnotify" && type != "notifytip") return;
+                    if (!haloCard(n)) return;
                     if (n->getDate().secondsSinceEpoch() <= mHaloSeenDate) return;
                     if (!newest || n->getDate() > newest->getDate()) newest = n;
                 });
@@ -6679,6 +6687,12 @@ LLView* RPTopBar::voiceAnchor()
 int RPTopBar::actionHeight()
 {
     return presented() ? deck->managedLayout().actions.top + 8 : 0;
+}
+
+int RPTopBar::noticeColumn()
+{
+    // Cards are 360 wide, 16 from the edge, plus a little breathing room.
+    return presented() && haloLayout() ? 360 + 16 + 12 : 0;
 }
 
 LLRect RPTopBar::workspaceBounds(LLRect area)

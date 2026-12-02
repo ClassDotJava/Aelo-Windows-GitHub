@@ -44,6 +44,12 @@ void renderBackground();bool mattePass();bool gradingCutout();
 LLPointer<LLImageRaw> captureCutout(S32 width,S32 height);
 bool prepareRead(S32 width,S32 height);
 void readLine(S32 x,S32 y,S32 width,S32 pixelOffset);
+// Reads rows [y, y+height) at once when they sit side by side in the picture.
+void readBlock(S32 x,S32 y,S32 width,S32 height,S32 pixelOffset,S32 rowPixels);
+// Both matte passes reuse one picture-sized set of render buffers.
+bool heldBuffers(S32 width,S32 height,S32& originalWidth,S32& originalHeight);
+void holdBuffers(S32 originalWidth,S32 originalHeight,S32 width,S32 height);
+bool holdingBuffers();
 class RenderScope {bool mActive=false;S32 mOcclusion=0;public:RenderScope();~RenderScope();};
 }
 class LLFloaterAeloPhotoStudio final : public LLFloater {

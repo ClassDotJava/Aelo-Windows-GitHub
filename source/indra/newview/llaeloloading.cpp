@@ -212,11 +212,12 @@ bool draw(const LLRect& r, F32 alpha)
             const S32 tw = fw / 6 - i * 3, ty = bottom + fh / 3 - i * fh / 9;
             Draw::ellipse(LLRect(x - tw / 2, ty + 5, x + tw / 2, ty - 5), fade(accent % (.12f - .02f * F32(i))));
         }
-        const F32 f = still ? 0.f : F32(std::fmod(now / Sheet::flightSeconds, 1.)) * Sheet::flightFrames;
-        const S32 a = llclamp(S32(f), 0, Sheet::flightFrames - 1), b = (a + 1) % Sheet::flightFrames;
+        // A seamless loop: the flight's last frames dissolve over its first ones.
+        const auto loop = Sheet::loopAt(still ? 0. : F64(now), Sheet::flightSeconds, Sheet::flightFrames, 4, still);
+        const S32 a = loop.a, b = loop.b;
         // Hold each frame, then dissolve over its last half, so the figure reads
         // crisp rather than doubled.
-        const F32 raw = llclamp(f - F32(a), 0.f, 1.f), t = llclamp((raw - .5f) / .5f, 0.f, 1.f);
+        const F32 raw = loop.t, t = llclamp((raw - .5f) / .5f, 0.f, 1.f);
         const F32 blend = t * t * (3.f - 2.f * t);
         const auto layer = [&](S32 index, F32 opacity)
         {
@@ -225,8 +226,10 @@ bool draw(const LLRect& r, F32 alpha)
             const auto tint = fade(LLColor4(1.f, 1.f, 1.f, opacity));
             Draw::rounded(frame, 0.f, tint, tint, sheet, uv);
         };
-        layer(a, 1.f);
-        layer(b, blend);
+        // Stronger of start and end underneath at full strength, the other fading on top.
+        const auto pair = [&](S32 first, S32 next, F32 opacity) { layer(first, opacity); layer(next, opacity * blend); };
+        if (loop.tail >= .5f) { pair(loop.tailA, loop.tailB, 1.f); pair(a, b, 1.f - loop.tail); }
+        else { pair(a, b, 1.f); pair(loop.tailA, loop.tailB, loop.tail); }
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     }
 

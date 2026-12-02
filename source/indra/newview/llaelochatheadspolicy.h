@@ -5,6 +5,7 @@
 #pragma once
 #include "llaelomotionmath.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -54,8 +55,28 @@ inline size_t hiddenCount(size_t total) { return total - shownCount(total); }
 using Spring = AeloMotion::Spring;
 
 // One line of preview text: whitespace folded, cut with an ellipsis.
-inline std::string previewLine(const std::string& text, size_t limit = 90)
+// Second Life wraps names in <nolink>...</nolink> so they aren't turned into links.
+// A one-line preview shows plain text, so the markers go.
+inline std::string withoutNoLink(std::string text)
 {
+    for (const char* tag : {"<nolink>", "</nolink>"})
+    {
+        const size_t length = std::char_traits<char>::length(tag);
+        for (size_t at = 0; (at = text.find('<', at)) != std::string::npos;)
+        {
+            bool same = at + length <= text.size();
+            for (size_t i = 0; same && i < length; ++i)
+                same = std::tolower(static_cast<unsigned char>(text[at + i])) == tag[i];
+            if (same) text.erase(at, length);
+            else ++at;
+        }
+    }
+    return text;
+}
+
+inline std::string previewLine(const std::string& raw, size_t limit = 90)
+{
+    const std::string text = withoutNoLink(raw);
     std::string out;
     bool space = false;
     for (unsigned char c : text)

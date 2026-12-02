@@ -458,11 +458,13 @@ bool AeloLoginHome::drawLive(const std::string& key, const LLRect& box, F32 radi
     }
     const auto idleAt = [](F64 time)
     {
-        const F32 f = F32(std::fmod(time / Sheet::idleSeconds, 1.)) * Sheet::idleFrames;
+        // The first time through starts at rest (after a wave too); later turns
+        // dissolve the end into the start, so the restart never jumps.
+        const bool first = time < Sheet::idleSeconds * (Sheet::idleFrames - 6) / Sheet::idleFrames;
+        const auto loop = Sheet::loopAt(time, Sheet::idleSeconds, Sheet::idleFrames, 6, first);
         Frame frame;
-        frame.a = llclamp(int(f), 0, Sheet::idleFrames - 1);
-        frame.b = (frame.a + 1) % Sheet::idleFrames;
-        frame.t = llclamp(f - F32(frame.a), 0.f, 1.f);
+        frame.a = loop.a; frame.b = loop.b; frame.t = loop.t;
+        frame.tailA = loop.tailA; frame.tailB = loop.tailB; frame.tail = loop.tail;
         return frame;
     };
     if (mWaveStart < 0.)
@@ -507,8 +509,11 @@ bool AeloLoginHome::drawLive(const std::string& key, const LLRect& box, F32 radi
         mNextWave = now + 14. + 10. * ll_frand();
     }
     const auto frame = idleAt(mIdleTime);
-    layer(frame.a, 1.f);
-    layer(frame.b, frame.t);
+    // The stronger of start and end goes underneath at full strength and the other
+    // fades on top, so each end of the dissolve is one clean frame, never a ghost.
+    const auto pair = [&](int a, int b, F32 opacity) { layer(a, opacity); layer(b, opacity * frame.t); };
+    if (frame.tail >= .5f) { pair(frame.tailA, frame.tailB, 1.f); pair(frame.a, frame.b, 1.f - frame.tail); }
+    else { pair(frame.a, frame.b, 1.f); pair(frame.tailA, frame.tailB, frame.tail); }
     if (const F32 out = 1.f - llclamp(F32((now - mWaveEnded) / .3), 0.f, 1.f); out > 0.f && mWaveEnded > 0.)
         layer(Sheet::idleFrames + Sheet::waveFrames - 1, out);
     return true;

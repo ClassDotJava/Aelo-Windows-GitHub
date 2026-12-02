@@ -626,9 +626,15 @@ vec3 aeloLookAir(vec3 color)
         vec2 offset=(vary_fragcoord-sunUV)*vec2(aspect,1.0);
         float near=exp(-length(offset)*1.6);
         vec3 sunLight=aeloWeatherFogTint*vec3(1.3,1.12,0.88);
-        color+=sunLight*(light/9.0)*near*near*aeloRealism.x*above*1.1;
-        // The air itself glows toward the sun, over everything in that direction.
-        color+=sunLight*(pow(mu,28.0)*0.3+pow(mu,240.0)*1.4)*aeloRealism.x*above;
+        // Shafts and glow are light scattered by the air between you and a
+        // surface: a wall a few metres away has almost none in front of it,
+        // so sunlight never seems to shine through it.
+        float airBetween=isSky?1.0:1.0-exp(-dist*0.05);
+        color+=sunLight*(light/9.0)*near*near*aeloRealism.x*above*1.1*airBetween;
+        // The air glows toward the sun only where the way to the sun is open
+        // sky, never over a wall or roof that blocks it.
+        float open=isSky?1.0:clamp(light/6.0,0.0,1.0)*airBetween;
+        color+=sunLight*(pow(mu,28.0)*0.3+pow(mu,240.0)*1.4)*aeloRealism.x*above*open;
     }
     // Lens: ghosts along the line through the centre, a faint halo, and dirt
     // on the glass that only shows against the sun.

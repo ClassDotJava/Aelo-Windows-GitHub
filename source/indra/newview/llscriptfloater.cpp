@@ -290,8 +290,11 @@ void LLScriptFloater::restorePosition()
     if (!getParent() || !gViewerWindow) return;
 
     const auto& parent = getParent()->getLocalRect();
+    // Halo notification cards own the right edge; object dialogs stay clear of it when there is room.
+    const S32 cards = RPTopBar::noticeColumn();
+    const S32 right = parent.mRight - 12 - (parent.getWidth() - 24 - cards >= getRect().getWidth() + 48 ? cards : 0);
     const RPHudLayout::Bounds safe{parent.mLeft + 12, parent.mBottom + llmax(12, RPTopBar::actionHeight() + 8),
-        parent.mRight - 12, parent.mTop - 16};
+        right, parent.mTop - 16};
     const S32 width = getRect().getWidth(), height = getRect().getHeight();
     if (saved && !fpi.mDockState)
     {

@@ -1,6 +1,6 @@
 """Stage the native manifest, compile NSIS, and export matching source for sharing."""
 from pathlib import Path
-import hashlib,json,os,shutil,subprocess,tempfile,zipfile
+import hashlib,json,os,re,shutil,subprocess,tempfile,zipfile
 import xml.etree.ElementTree as ET
 
 def find_nsis(environment):
@@ -144,7 +144,7 @@ def validate_skin_payload(stage, source=None):
             raise RuntimeError('Installer UI differs from source (missing or damaged files): '+', '.join(sorted(mismatched)[:8]))
         print('Verified exact UI payload: '+str(len(expected))+' artwork, layout and font files.',flush=True)
 
-def build_installer(kit,source,work,python,environment,run,nsis):
+def build_installer(kit,source,work,python,environment,run,nsis,quick=False):
     options=cache_options(source/'build-vc170-64/CMakeCache.txt')
     if options.get('VIEWER_CHANNEL')!='Aelo Viewer':raise RuntimeError('Refusing to package a non-Aelo build.')
     # Fresh directory means an older successful installer can never be mistaken
@@ -156,6 +156,12 @@ def build_installer(kit,source,work,python,environment,run,nsis):
                  'app_settings/aurexa_audio/soft-pop.wav','skins/default/textures/textures.xml','licenses.txt'):
         if not (stage/name).is_file():raise RuntimeError('Installer payload is missing '+name)
     validate_skin_payload(stage,source)
+    if quick:
+        # Testing builds: zlib packs several times faster than solid LZMA; the
+        # setup file is larger. Public releases keep the smallest download.
+        script=stage/'aurexa_setup.nsi';text=script.read_text(encoding='utf-8',errors='surrogateescape')
+        script.write_text(re.sub(r'(?im)^\s*SetCompressor\b[^\r\n]*','SetCompressor zlib',text,count=1),encoding='utf-8',errors='surrogateescape')
+        print('Quick installer: lighter compression for testing.',flush=True)
     run([nsis,'/V3',stage/'aurexa_setup.nsi'],stage,environment)
     installers=list(stage.glob('AeloViewer_*_Setup.exe'))
     if len(installers)!=1 or installers[0].stat().st_size<1024:

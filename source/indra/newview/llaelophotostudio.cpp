@@ -76,6 +76,9 @@ namespace {
 bool suppressTags=false;
 bool studioActive=false,phoneStudio=false,isolating=false,capturing=false,choosingSubject=false,alphaGrading=false;
 S32 matte=-1,readWidth=0,readHeight=0;
+// Render buffers sized for the picture, kept between the two matte passes.
+S32 heldWidth=0,heldHeight=0,heldOriginalWidth=0,heldOriginalHeight=0;
+void releaseHeldBuffers(){if(!heldWidth)return;heldWidth=heldHeight=0;gPipeline.allocateScreenBuffer(heldOriginalWidth,heldOriginalHeight);}
 std::set<LLUUID>& subjects=AurexaVisibility::keptSubjects();std::set<LLUUID>& excludedSubjects=AurexaVisibility::excludedSubjects();
 bool keepAttachments=true;
 std::vector<F32> mattePixels[2];
@@ -205,7 +208,7 @@ LLPointer<LLImageRaw> capturePhoto(S32 width,S32 height,bool cutout,bool externa
   GLint viewport[4];LLGLSLShader* shader=LLGLSLShader::sCurBoundShaderPtr;
   Guard(){gGL.flush();glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);glGetIntegerv(GL_VIEWPORT,viewport);gGL.matrixMode(LLRender::MM_PROJECTION);gGL.pushMatrix();gGL.matrixMode(LLRender::MM_MODELVIEW);gGL.pushMatrix();capturing=true;suppressTags=true;}
   ~Guard(){
-   capturing=false;alphaGrading=false;suppressTags=before;matte=-1;for(auto& pixels:mattePixels)std::vector<F32>().swap(pixels);
+   releaseHeldBuffers();capturing=false;alphaGrading=false;suppressTags=before;matte=-1;for(auto& pixels:mattePixels)std::vector<F32>().swap(pixels);
    gGL.flush();gGL.matrixMode(LLRender::MM_PROJECTION);gGL.popMatrix();gGL.matrixMode(LLRender::MM_MODELVIEW);gGL.popMatrix();
    for(int i=0;i<4;++i)gGLViewport[i]=viewport[i];glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
    glClearColor(clear[0],clear[1],clear[2],clear[3]);
@@ -219,7 +222,7 @@ LLPointer<LLImageRaw> capturePhoto(S32 width,S32 height,bool cutout,bool externa
  }
  if(!isolated()||!LLPipeline::sRenderDeferred)return nullptr;
  for(matte=0;matte<2;++matte){
-  if(!gViewerWindow->rawSnapshot(rgb,width,height,false,false,false,false,true,true,false,LLSnapshotModel::SNAPSHOT_TYPE_COLOR))return nullptr;
+  if(!gViewerWindow->rawSnapshot(rgb,width,height,false,false,false,false,matte==0,true,false,LLSnapshotModel::SNAPSHOT_TYPE_COLOR))return nullptr;
   if(readWidth!=width||readHeight!=height||!std::all_of(mattePixels[matte].begin(),mattePixels[matte].end(),[](F32 value){return std::isfinite(value);}))return nullptr;
  }
  matte=-1;
@@ -368,6 +371,20 @@ bool AeloPhoto::focusTarget(LLVector3d& target){
  target=gAgent.getPosGlobalFromAgent(point);return target.isFinite();
 }
 bool AeloPhoto::mattePass(){return capturing&&matte>=0&&matte<2;}
+bool AeloPhoto::heldBuffers(S32 width,S32 height,S32& originalWidth,S32& originalHeight){
+ if(!mattePass()||heldWidth!=width||heldHeight!=height)return false;
+ originalWidth=heldOriginalWidth;originalHeight=heldOriginalHeight;return true;
+}
+void AeloPhoto::holdBuffers(S32 originalWidth,S32 originalHeight,S32 width,S32 height){
+ if(!mattePass())return;heldOriginalWidth=originalWidth;heldOriginalHeight=originalHeight;heldWidth=width;heldHeight=height;
+}
+bool AeloPhoto::holdingBuffers(){return mattePass()&&heldWidth>0;}
+void AeloPhoto::readBlock(S32 x,S32 y,S32 width,S32 height,S32 pixelOffset,S32 rowPixels){
+ if(!mattePass()||pixelOffset<0||height<1||size_t(pixelOffset)+size_t(rowPixels)*size_t(height-1)+size_t(width)>mattePixels[matte].size()/3)return;
+ if(width!=rowPixels){for(S32 row=0;row<height;++row)readLine(x,y+row,width,pixelOffset+row*rowPixels);return;}
+ // One read instead of one per row: each glReadPixels waits for the GPU.
+ glReadPixels(x,y,width,height,GL_RGB,GL_FLOAT,mattePixels[matte].data()+size_t(pixelOffset)*3);
+}
 bool AeloPhoto::backgroundColor(LLColor4& color){
  if(!isolatingSubjects()||choosingSubject||LLPipeline::sShadowRender||LLPipeline::sReflectionRender||LLPipeline::sRenderingHUDs)return false;
  const F32 shade=mattePass()?F32(matte):0.f;

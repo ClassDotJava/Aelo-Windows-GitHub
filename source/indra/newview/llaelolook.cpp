@@ -3,6 +3,7 @@
 #include "llaelolook.h"
 #include "llaeloweather.h"
 #include "llenvironment.h"
+#include "llfeaturemanager.h"
 #include "llframetimer.h"
 #include "llglslshader.h"
 #include "llviewercontrol.h"
@@ -60,14 +61,15 @@ void sync()
 
 const std::vector<Preset>& presets()
 {
+    //  id, name, detail, rays, air, bounce, lens, reach, tone, eye, clarity, ao, shadowScale, fill, sharpen, level
     static const std::vector<Preset> all{
-        {"natural", "Natural", "True to life, soft sun", .35f, .3f, .4f, .1f, 1, 2, 2, .2f, 1.f, 1.5f},
-        {"cinematic", "Cinematic", "Film contrast, gentle glow", .55f, .4f, .5f, .35f, 1, 1, 1, .3f, 1.25f, 2.f},
-        {"golden", "Golden hour", "Warm light, long rays", .85f, .45f, .6f, .45f, 2, 2, 2, .25f, 1.1f, 2.f},
-        {"moody", "Moody", "Deep shadows, cool air", .3f, .6f, .35f, .15f, 1, 1, 1, .35f, 1.4f, 2.f},
-        {"performance", "Performance", "Fast and clean", 0.f, 0.f, 0.f, 0.f, 0, 0, 2, 0.f, .8f, 1.f},
-        {"ultra", "Ultra (ray traced)", "Traced light, shadows and reflections", .45f, .35f, .7f, .15f, 2, 2, 2, .25f, 1.2f, 2.f},
-        {"portrait", "Portrait", "Soft studio light, crisp detail", .1f, .1f, .5f, 0.f, 1, 2, 2, .35f, .8f, 2.f, .6f, .55f},
+        {"natural", "Natural", "True to life, soft sun", .35f, .3f, .4f, .1f, 1, 2, 2, .2f, 1.f, 1.5f, 0.f, 0.f, 4},
+        {"cinematic", "Cinematic", "Film contrast, gentle glow", .55f, .4f, .5f, .35f, 1, 1, 1, .3f, 1.25f, 2.f, 0.f, 0.f, 5},
+        {"golden", "Golden hour", "Warm light, long rays", .85f, .45f, .6f, .45f, 2, 2, 2, .25f, 1.1f, 2.f, 0.f, 0.f, 5},
+        {"moody", "Moody", "Deep shadows, cool air", .3f, .6f, .35f, .15f, 1, 1, 1, .35f, 1.4f, 2.f, 0.f, 0.f, 5},
+        {"performance", "Performance", "Fastest: everything at its lowest", 0.f, 0.f, 0.f, 0.f, 0, 0, 0, 0.f, 0.f, 1.f, 0.f, 0.f, 0},
+        {"ultra", "Ultra (ray traced)", "Traced light, shadows and reflections", .45f, .35f, .7f, .15f, 2, 2, 2, .25f, 1.2f, 2.f, 0.f, 0.f, 6},
+        {"portrait", "Portrait", "Soft studio light, crisp detail", .1f, .1f, .5f, 0.f, 1, 2, 2, .35f, .8f, 2.f, .6f, .55f, 5},
     };
     return all;
 }
@@ -80,26 +82,37 @@ void applyPreset(const std::string& id)
     for (const auto& preset : presets())
     {
         if (id != preset.id) continue;
+        const bool ultra = std::string(preset.id) == "ultra", lowest = std::string(preset.id) == "performance";
+        // 1. Every standard graphics value (draw distance, shadows, water,
+        //    reflections, avatar and object detail, particles, lights, anti-
+        //    aliasing, textures...) from the viewer's own quality level, the
+        //    same as moving the Quality slider. Weak GPUs stay capped by it.
+        gSavedSettings.setU32("RenderQualityPerformance", U32(llclamp(preset.level, 0, 6)));
+        LLFeatureManager::getInstance()->setGraphicsLevel(U32(llclamp(preset.level, 0, 6)), true);
+
+        // 2. Values the quality levels don't cover: set every time, so nothing
+        //    is left over from the previous look.
+        setIfExists("RenderGlow", LLSD(!lowest));
+        setIfExists("RenderDepthOfField", LLSD(false));
+        setIfExists("RenderShadowResolutionScale", LLSD(F64(preset.shadowScale)));
+        setIfExists("AeloStableShadowFilter", LLSD(preset.shadowScale > 1.f));
+        setIfExists("AeloWeatherReflections", LLSD(!lowest));
+        if (preset.shadowScale > 1.f) setIfExists("RenderDeferredSSAO", LLSD(true)); // contact shading for the richer looks
+        if (preset.sharpen > 0.f) setIfExists("RenderCASSharpness", LLSD(F64(preset.sharpen)));
+
+        // 3. Aelo's look: sun rays, air, bounce, lens, clarity, fill, AO.
         gSavedSettings.setF32("AeloRealismSunRays", preset.rays);
         gSavedSettings.setF32("AeloRealismAtmosphere", preset.air);
         gSavedSettings.setF32("AeloRealismBounce", preset.bounce);
         gSavedSettings.setF32("AeloRealismLens", preset.lens);
         gSavedSettings.setS32("AeloRealismBounceReach", preset.reach);
-        gSavedSettings.setBOOL("AeloRealismEnabled", true);
+        gSavedSettings.setBOOL("AeloRealismEnabled", !lowest);
         gSavedSettings.setF32("AeloRealismClarity", preset.clarity);
         gSavedSettings.setF32("AeloAOStrength", preset.ao);
         gSavedSettings.setF32("AeloRealismFill", preset.fill);
-        if (preset.sharpen > 0.f) setIfExists("RenderCASSharpness", LLSD(F64(preset.sharpen)));
-        if (preset.shadowScale > 1.f)
-        {
-            // Better lighting paths: smoother shadows, contact shading and AO.
-            setIfExists("AeloStableShadowFilter", LLSD(true));
-            setIfExists("RenderDeferredSSAO", LLSD(true));
-            setIfExists("RenderShadowResolutionScale", LLSD(F64(preset.shadowScale)));
-        }
-        // Ultra turns on ray-traced lighting and the best stock reflections,
-        // shadows and anti-aliasing; the other looks leave ray tracing off.
-        const bool ultra = std::string(preset.id) == "ultra";
+
+        // 4. Ultra: ray-traced lighting and the best stock reflections,
+        //    shadows and anti-aliasing. Every other look turns tracing off.
         gSavedSettings.setBOOL("AeloRayTracing", ultra);
         if (ultra)
         {
@@ -108,9 +121,37 @@ void applyPreset(const std::string& id)
             setIfExists("RenderReflectionProbeLevel", LLSD(3));
             setIfExists("RenderShadowDetail", LLSD(2));
             setIfExists("RenderFSAAType", LLSD(2));
+            setIfExists("RenderMirrors", LLSD(true));
+        }
+
+        // 5. Performance: below even the Low level, as light as the viewer goes.
+        //    Sharp at full resolution; everything else is at its minimum.
+        if (lowest)
+        {
+            setIfExists("RenderFarClip", LLSD(F64(32.)));
+            setIfExists("RenderAvatarMaxNonImpostors", LLSD(1)); // 0 would mean "no limit"
+            setIfExists("RenderAvatarMaxComplexity", LLSD(20000));
+            setIfExists("RenderAvatarLODFactor", LLSD(F64(0.)));
+            setIfExists("RenderAvatarPhysicsLODFactor", LLSD(F64(0.)));
+            setIfExists("RenderVolumeLODFactor", LLSD(F64(.5)));
+            setIfExists("RenderTreeLODFactor", LLSD(F64(0.)));
+            setIfExists("RenderFlexTimeFactor", LLSD(F64(0.)));
+            setIfExists("RenderMaxPartCount", LLSD(0));
+            setIfExists("RenderLocalLightCount", LLSD(0));
+            setIfExists("RenderTerrainDetail", LLSD(0));
+            setIfExists("RenderTransparentWater", LLSD(false));
+            setIfExists("RenderReflectionsEnabled", LLSD(false));
+            setIfExists("RenderScreenSpaceReflections", LLSD(false));
+            setIfExists("RenderMirrors", LLSD(false));
+            setIfExists("RenderShadowDetail", LLSD(0));
+            setIfExists("RenderDeferredSSAO", LLSD(false));
+            setIfExists("RenderFSAAType", LLSD(0));
+            setIfExists("RenderAnisotropicLevel", LLSD(0));
+            setIfExists("RenderCASSharpness", LLSD(F64(0.)));
         }
         setTone(preset.tone);
         setEyeAdaptation(preset.eye);
+        gPipeline.refreshCachedSettings();
         return;
     }
 }
@@ -124,7 +165,9 @@ std::string currentPreset()
             matches(amount("AeloRealismClarity"), preset.clarity) && matches(amount("AeloRealismFill"), preset.fill) &&
             gSavedSettings.getS32("AeloRealismBounceReach") == preset.reach &&
             gSavedSettings.getS32("AeloToneCurve") == preset.tone && gSavedSettings.getS32("AeloEyeAdaptation") == preset.eye &&
-            gSavedSettings.getBOOL("AeloRayTracing") == (std::string(preset.id) == "ultra"))
+            gSavedSettings.getBOOL("AeloRayTracing") == (std::string(preset.id) == "ultra") &&
+            gSavedSettings.getU32("RenderQualityPerformance") == U32(preset.level) &&
+            gSavedSettings.getBOOL("AeloRealismEnabled") == (std::string(preset.id) != "performance"))
             return preset.id;
     return "custom";
 }

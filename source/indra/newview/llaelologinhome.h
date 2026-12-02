@@ -56,7 +56,9 @@ private:
         F64 motionStamp = -1.;
         bool motionLoading = false;
     };
-    struct Frame { int a = 0, b = 0; F32 t = 0.f; }; // two neighbouring frames and the blend between them
+    // Two neighbouring frames and the blend between them, plus the clip's end
+    // dissolving over its start (see AeloLoginPortrait::Sheet::loopAt).
+    struct Frame { int a = 0, b = 0; F32 t = 0.f; int tailA = 0, tailB = 0; F32 tail = 0.f; };
 
     void show(Screen screen);
     void loadAccounts();

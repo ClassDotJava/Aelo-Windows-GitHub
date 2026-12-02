@@ -2,6 +2,8 @@
 #pragma once
 #include "llrect.h"
 #include "llsd.h"
+#include <algorithm>
+#include <cmath>
 #include <string>
 
 // The picture on each account card at the login screen: you, as you looked
@@ -38,6 +40,42 @@ inline LLRectf cell(int frame)
     const int column = frame % columns, row = frame / columns;
     constexpr float w = float(frameWidth) / width, h = float(frameHeight) / height;
     return LLRectf(column * w, (row + 1) * h, (column + 1) * w, row * h);
+}
+
+// A recording rarely lasts exactly one turn of the animation (stands and AOs
+// have their own length), so its last frame doesn't meet its first. Playing it
+// as a loop that is `overlap` frames shorter, and dissolving those spare frames
+// over the start, hides the restart instead of jumping back.
+struct Loop
+{
+    int a = 0, b = 0;  // frames to show (indexes within the clip), b dissolving in by t
+    float t = 0.f;
+    int tailA = 0, tailB = 0; // the clip's end, laid over the start while tail > 0
+    float tail = 0.f;
+};
+inline Loop loopAt(double time, double seconds, int frames, int overlap, bool firstPass = false)
+{
+    Loop l;
+    if (frames < 2 || seconds <= 0.) return l;
+    overlap = std::clamp(overlap, 0, frames / 3);
+    const int span = frames - overlap;
+    const double perFrame = seconds / frames;
+    double turns = time / (perFrame * span);
+    turns -= std::floor(turns);
+    const float p = float(turns) * float(span);
+    l.a = std::clamp(int(p), 0, span - 1);
+    l.b = overlap ? l.a + 1 : (l.a + 1) % frames;
+    l.t = std::clamp(p - float(l.a), 0.f, 1.f);
+    // The very first time through starts at rest, where the recording began.
+    if (overlap && !firstPass && p < float(overlap))
+    {
+        float u = p / float(overlap);
+        u = u * u * (3.f - 2.f * u);
+        l.tail = 1.f - u;
+        l.tailA = l.a + span;
+        l.tailB = std::min(l.b + span, frames - 1);
+    }
+    return l;
 }
 }
 // The saved sheet for an account, or empty.

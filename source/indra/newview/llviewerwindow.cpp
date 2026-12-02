@@ -5708,7 +5708,7 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         LLViewerCamera::getInstance()->setAspect(getWorldViewAspectRatio());
         scratch_space.flush();
         scratch_space.release();
-        gPipeline.allocateScreenBuffer(original_width, original_height);
+        if (!AeloPhoto::holdingBuffers()) gPipeline.allocateScreenBuffer(original_width, original_height);
     }};
 
     F32 scale_factor = 1.0f ;
@@ -5722,9 +5722,12 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
             {
                 original_width = gPipeline.mRT->deferredScreen.getWidth();
                 original_height = gPipeline.mRT->deferredScreen.getHeight();
+                // Second matte pass: the buffers are already picture-sized.
+                const bool held = AeloPhoto::heldBuffers(image_width, image_height, original_width, original_height);
 
-                if (gPipeline.allocateScreenBuffer(image_width, image_height))
+                if (held || gPipeline.allocateScreenBuffer(image_width, image_height))
                 {
+                    if (!held) AeloPhoto::holdBuffers(original_width, original_height, image_width, image_height);
                     window_width = image_width;
                     window_height = image_height;
                     snapshot_width = image_width;
@@ -5871,7 +5874,7 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
                     {
                         if (type == LLSnapshotModel::SNAPSHOT_TYPE_COLOR)
                         {
-                            if(AeloPhoto::mattePass())AeloPhoto::readLine(subimage_x_offset,out_y+subimage_y_offset,read_width,output_buffer_offset/raw->getComponents());
+                            if(AeloPhoto::mattePass()){if(out_y==0)AeloPhoto::readBlock(subimage_x_offset,subimage_y_offset,read_width,read_height,output_buffer_offset/raw->getComponents(),raw->getWidth());}
                             else glReadPixels(
                                      subimage_x_offset, out_y + subimage_y_offset,
                                      read_width, 1,

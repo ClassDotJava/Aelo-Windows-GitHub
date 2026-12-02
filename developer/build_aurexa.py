@@ -387,9 +387,17 @@ def main():
     rebuild.add_argument('--incremental', action='store_true', help='Reuse a known build and let MSBuild rebuild changed files and dependencies, including header edits.')
     parser.add_argument('--installer', action='store_true', help='Build an Aurexa-branded Windows setup and matching source archive.')
     parser.add_argument('--jobs', type=int, default=1, help='Concurrent build projects (default: 1 for lower memory use)')
+    parser.add_argument('--compilers', type=int, default=0,
+                        help='Files compiled at once (default: picked from this PC\'s memory, about 2 GB each)')
+    parser.add_argument('--quick-installer', action='store_true',
+                        help='Like --installer, with faster, lighter compression: for testing, not public releases')
     args = parser.parse_args()
     if args.installer and (args.prepare_only or args.configure_only):
         parser.error('--installer cannot be combined with prepare-only or configure-only')
+    if args.quick_installer:
+        args.installer = True
+    if args.compilers < 0:
+        parser.error('--compilers must be 0 (automatic) or more')
     if args.jobs < 1:
         parser.error('--jobs must be at least 1')
     if not shutil.which('git'):
@@ -404,6 +412,25 @@ def main():
     # Also protect custom --work-dir checkouts shared by different launcher folders.
     with exclusive_build_folder(work):
         build_viewer(args, work, nsis)
+
+
+def compiler_workers():
+    """Files to compile at once: every core if memory allows, keeping ~3 GB for
+    Windows and ~2 GB per compiler. Falls back to 1 when memory is unknown."""
+    cores = os.cpu_count() or 1
+    try:
+        import ctypes
+        class Status(ctypes.Structure):
+            _fields_ = [('length', ctypes.c_ulong), ('load', ctypes.c_ulong), ('total', ctypes.c_ulonglong),
+                        ('free', ctypes.c_ulonglong), ('page_total', ctypes.c_ulonglong), ('page_free', ctypes.c_ulonglong),
+                        ('virtual_total', ctypes.c_ulonglong), ('virtual_free', ctypes.c_ulonglong), ('extended', ctypes.c_ulonglong)]
+        status = Status(); status.length = ctypes.sizeof(Status)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return 1
+        gigabytes = status.total / (1 << 30)
+    except (AttributeError, OSError):
+        return 1
+    return max(1, min(cores, int((gigabytes - 3) // 2)))
 
 
 def build_viewer(args, work, nsis):
@@ -438,10 +465,12 @@ def build_viewer(args, work, nsis):
                        AUTOBUILD_WIN_VSPLATFORM='x64')
     environment['PATH'] = str(envdir / 'Scripts') + os.pathsep + environment['PATH']
     environment['VIRTUAL_ENV'] = str(envdir)
-    # Bound compiler workers and explicitly serialize shared compiler PDB writes.
-    environment['_CL_'] = (environment.get('_CL_', '') + ' /MP1 /FS').strip()
-    environment['CL_MPCOUNT'] = '1'
-    print(f'Build concurrency: {args.jobs} project(s), one compiler worker per project.', flush=True)
+    # Compile several files at once, bounded by memory (big viewer files need
+    # about 2 GB each), and explicitly serialize shared compiler PDB writes.
+    compilers = args.compilers or compiler_workers()
+    environment['_CL_'] = (environment.get('_CL_', '') + ' /MP' + str(compilers) + ' /FS').strip()
+    environment['CL_MPCOUNT'] = str(compilers)
+    print(f'Build concurrency: {args.jobs} project(s), {compilers} file(s) compiled at once.', flush=True)
     # Fail before compilation if this interpreter cannot run the copy script.
     run([python, '-c',
          'import runpy, sys; import llsd; '
@@ -463,7 +492,7 @@ def build_viewer(args, work, nsis):
          '--destination', exe.parent / 'aelo-replay'], source, environment)
     if args.installer:
         from package_aurexa import build_installer
-        build_installer(ROOT, source, work, python, environment, run, nsis)
+        build_installer(ROOT, source, work, python, environment, run, nsis, quick=args.quick_installer)
     launcher = ROOT / 'START_AUREXA.cmd'
     # The explicit settings filename keeps this alpha's settings separate.
     # PACKAGE=OFF keeps skin/assets in the source tree, like the upstream

@@ -48,6 +48,8 @@ LLView* voiceAnchor();
 // A top bar or rail control by id (see Orbit::anchor), or null when not shown.
 LLView* anchor(const std::string& id);
 int actionHeight();
+// Width kept for Halo notification cards on the right; 0 when Halo is off.
+int noticeColumn();
 LLRect workspaceBounds(LLRect nativeArea);
 LLRect bottomLeftBounds();
 LLRect toastBounds();

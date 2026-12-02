@@ -438,9 +438,14 @@ void LLFloaterAeloOutfits::drawYou(const LLRect& area)
     AurexaProfileDraw::rounded(stage, 18.f, AurexaProfileDraw::mix(c.surface, c.accent, .16f), AurexaProfileDraw::mix(c.surface, c.text, .03f));
     Picture* me = nullptr;
     const std::string key = LLStartUp::getUserId();
-    // A fresh picture after every outfit change, taken from idle (never while drawing).
-    if (const auto* cof = gInventory.getCategory(LLAppearanceMgr::instance().getCOF());
-        cof && cof->getVersion() != mNowVersion && !mNowQueued && AeloAvatarPhoto::available())
+    // A fresh picture after an outfit change, taken from idle (never while drawing).
+    // Wearing an outfit changes it item by item: wait until it has settled,
+    // so one picture is taken instead of one per item.
+    const auto* cof = gInventory.getCategory(LLAppearanceMgr::instance().getCOF());
+    const F64 clock = LLFrameTimer::getElapsedSeconds();
+    if (cof && cof->getVersion() != mCofSeen) { mCofSeen = cof->getVersion(); mCofChangedAt = clock; }
+    if (cof && cof->getVersion() != mNowVersion && !mNowQueued && clock - mCofChangedAt >= 1.5 &&
+        !LLAppearanceMgr::instance().isOutfitLocked() && AeloAvatarPhoto::available())
     {
         mNowQueued = true;
         doOnIdleOneTime([handle = getHandle()]

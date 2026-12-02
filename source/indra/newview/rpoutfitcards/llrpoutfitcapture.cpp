@@ -264,14 +264,17 @@ LLPointer<LLImageRaw> Capture::finish(const LLPointer<LLImageRaw>& clear) const
 void Capture::refreshPreview()
 {
     if (!canPreview() || !mStudio || mShooting) return;
-    auto raw = AeloAvatarPhoto::shoot(view(300, 400));
+    // While you drag, a smaller preview keeps the viewer smooth; the full-size
+    // one follows as soon as you let go.
+    const bool dragging = hasMouseCapture();
+    auto raw = dragging ? AeloAvatarPhoto::shoot(view(192, 256)) : AeloAvatarPhoto::shoot(view(300, 400));
     if (raw.isNull()) return;
     raw = finish(raw);
     // Local textures need a power-of-two size; the stage draws it back at 3:4.
     LLPointer<LLImageRaw> square = new LLImageRaw(raw->getData(), static_cast<U16>(raw->getWidth()), static_cast<U16>(raw->getHeight()), raw->getComponents());
     if (!square->scale(512, 512) || square->isBufferInvalid()) return;
     mPreview = LLViewerTextureManager::getLocalTexture(square.get(), false);
-    mPreviewDirty = false;
+    mPreviewDirty = dragging;
 }
 void Capture::start()
 {
@@ -551,7 +554,7 @@ void Capture::draw()
         const bool moving = mPlaying.notNull() || mDroppedActiveAt > 0. || hasMouseCapture();
         if (mPreviewDirty || moving || now - mNextPreview > 1.5)
         {
-            mNextPreview = now + (moving ? .25 : .5);
+            mNextPreview = now + (moving ? .33 : .5);
             mShooting = true;
             doOnIdleOneTime([handle]
             {

@@ -26,8 +26,11 @@ struct Preset
     // Aelo shadows & contact lighting and ambient occlusion.
     F32 clarity, ao, shadowScale;
     // Soft fill light (lifts dark areas gently, like a studio fill) and
-    // sharpening; 0 leaves the stock values alone.
+    // sharpening; 0 keeps the quality level's own sharpening.
     F32 fill = 0.f, sharpen = 0.f;
+    // The viewer quality level (0 Low .. 6 Ultra) applied first, so every
+    // standard graphics value moves with the look, not just Aelo's effects.
+    S32 level = 4;
 };
 const std::vector<Preset>& presets();
 void applyPreset(const std::string& id);
