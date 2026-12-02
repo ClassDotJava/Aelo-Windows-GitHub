@@ -1521,9 +1521,7 @@ void LLTextBase::draw()
     if (getName() == "heading" && mReadOnly &&
         (mFont == LLFontGL::getFontSansSerifBig() || mFont->getFontDesc().getName() == "AurexaGothic" || mFont->getFontDesc().getName() == "AurexaCafe"))
     {
-        const LLFontGL* desired = AurexaGlass::chromeHearts() ?
-            LLFontGL::getFont(LLFontDescriptor("AurexaGothic", "Large", LLFontGL::NORMAL)) :
-            AurexaGlass::lofi() ? LLFontGL::getFont(LLFontDescriptor("AurexaCafe", "Large", LLFontGL::NORMAL)) : LLFontGL::getFontSansSerifBig();
+        const LLFontGL* desired = AurexaGlass::lofi() ? LLFontGL::getFont(LLFontDescriptor("AurexaCafe", "Large", LLFontGL::NORMAL)) : LLFontGL::getFontSansSerifBig();
         if (desired && desired != mFont) setFont(desired);
     }
     // reflow if needed, on demand

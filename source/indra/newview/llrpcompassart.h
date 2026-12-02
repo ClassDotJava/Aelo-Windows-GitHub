@@ -184,15 +184,6 @@ inline void ornament(RPCompassStyle::Ornament style, S32 x, S32 y, const LLColor
         case Ornament::Glass:
             dot(x - 6, y + 3, 5, ink % .55f); dot(x + 4, y - 3, 7, ink % .7f);
             break;
-        case Ornament::Kitty:
-            gl_triangle_2d(x - 10, y - 5, x - 10, y + 5, x, y, ink, true);
-            gl_triangle_2d(x + 10, y + 5, x + 10, y - 5, x, y, ink, true);
-            dot(x, y, 3, paper); dot(x, y, 2, ink);
-            break;
-        case Ornament::Kuromi:
-            dot(x, y + 2, 7, ink); box(-4, 0, 4, -7, ink);
-            dot(x - 2, y + 2, 1, paper); dot(x + 2, y + 2, 1, paper);
-            break;
         case Ornament::Cross:
             box(-3, 10, 3, -10, ink); box(-9, 3, 9, -3, ink);
             diamond(x, y, 3, 3, paper);

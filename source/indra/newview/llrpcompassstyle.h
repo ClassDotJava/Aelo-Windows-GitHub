@@ -8,7 +8,7 @@ namespace RPCompassStyle
 {
 enum class Track { Straight, Arc, Steps, Dots, Split, Film };
 enum class Ornament { Bars, Diamond, Petal, Stars, Wave, Dial, Stitches, Moon, Brackets,
-    Fold, Glass, Kitty, Kuromi, Rings, Cross, Plumbob, Traffic, Grid, Paw, Heart, Sprocket };
+    Fold, Glass, Rings, Cross, Plumbob, Traffic, Grid, Paw, Heart, Sprocket };
 
 struct Design
 {
@@ -33,14 +33,8 @@ inline constexpr std::array designs{
         {57, 74, 80, 86, 92, 92, 92, 86, 80, 74, 57}, Track::Straight, Ornament::Bars, false, 87},
     Design{"glass", {37, 17, 8, 6, 5, 3, 5, 6, 8, 17, 37},
         {55, 76, 86, 91, 94, 96, 94, 91, 86, 76, 55}, Track::Dots, Ornament::Glass, true},
-    Design{"kitty", {35, 19, 3, 11, 8, 8, 8, 11, 3, 19, 35},
-        {56, 75, 89, 93, 98, 100, 98, 93, 89, 75, 56}, Track::Dots, Ornament::Kitty, true, 92},
-    Design{"kuromi", {5, 6, 30, 7, 11, 7, 11, 7, 30, 6, 5},
-        {24, 42, 79, 90, 91, 100, 91, 90, 79, 42, 24}, Track::Steps, Ornament::Kuromi},
     Design{"y2k", {31, 14, 7, 10, 6, 3, 3, 4, 5, 12, 26},
         {73, 89, 98, 96, 91, 89, 92, 96, 94, 80, 60}, Track::Arc, Ornament::Rings, true},
-    Design{"chrome_hearts", {25, 10, 20, 7, 5, 3, 5, 7, 20, 10, 25},
-        {64, 79, 71, 86, 90, 100, 90, 86, 71, 79, 64}, Track::Split, Ornament::Cross},
     Design{"sims", {29, 16, 6, 6, 6, 2, 6, 6, 6, 16, 29},
         {60, 70, 76, 87, 91, 100, 91, 87, 76, 70, 60}, Track::Steps, Ornament::Plumbob, false, 84},
     Design{"macos", {38, 13, 4, 3, 3, 3, 3, 3, 4, 13, 38},

@@ -1039,7 +1039,7 @@ void LLButton::draw()
                 }
                 else if (AurexaGlass::decorative())
                 {
-                    label_color = (AurexaGlass::chromeHearts() && (selected || pressed)) ? LLColor4(.055f,.06f,.075f,enabled ? 1.f : .5f) : AurexaGlass::lofi() ? LLColor4(.27f,.17f,.12f,enabled ? 1.f : .5f) : AurexaGlass::lightSurface() ? LLColor4(.12f,.15f,.19f,enabled ? 1.f : .5f) : AurexaGlass::kitty() ? LLColor4(.30f,.08f,.22f,enabled ? 1.f : .5f) : LLColor4(1.f,1.f,1.f,enabled ? 1.f : .5f);
+                    label_color = AurexaGlass::lofi() ? LLColor4(.27f,.17f,.12f,enabled ? 1.f : .5f) : AurexaGlass::lightSurface() ? LLColor4(.12f,.15f,.19f,enabled ? 1.f : .5f) : LLColor4(1.f,1.f,1.f,enabled ? 1.f : .5f);
                     use_glow_effect = false; mCurGlowStrength = 0.f;
                 }
                 else if (enabled && (selected || pressed)) label_color = aurexa_ink.get();
@@ -1056,13 +1056,12 @@ void LLButton::draw()
             surface_color.mV[3] = enabled ? 1.f : .4f;
             }
         }
-        else if ((AurexaGlass::kitty() || AurexaGlass::lightSurface()) && imagep && imagep->getName().find("Icon_") == 0)
+        else if (AurexaGlass::lightSurface() && imagep && imagep->getName().find("Icon_") == 0)
             surface_color = AurexaGlass::ink(surface_color, this);
     }
 
     const bool fit_themed_art = !mScaleImage && native_image && imagep &&
         native_image != imagep;
-    const bool character_buttons = AurexaGlass::kitty() || AurexaGlass::kuromi();
     const bool styled_surface = (mScaleImage || fit_themed_art) && native_image &&
         AurexaGlass::buttonSurface(native_image->getName()) && AurexaGlass::enabled(this);
     const bool pack_chrome = styled_surface && AurexaGlass::drawPackSurface;
@@ -1070,10 +1069,10 @@ void LLButton::draw()
     const bool redesign_chrome = !modern_ui && styled_surface && !native_theme && !pack_chrome &&
         AurexaGlass::redesignControls() && !AurexaGlass::loginView(this);
     const bool theme_chrome = !redesign_chrome && ((native_theme && styled_surface) || pack_chrome || (!modern_ui && styled_surface && AurexaGlass::buttonStylesEnabled() &&
-        !character_buttons && !AurexaGlass::loginView(this)));
+        !AurexaGlass::loginView(this)));
     const bool premium_chrome = !redesign_chrome && !modern_ui && styled_surface && !theme_chrome && !AurexaGlass::artStyle().empty();
     const bool orbit_chrome = !redesign_chrome && !modern_ui && styled_surface && !theme_chrome && !premium_chrome &&
-        !character_buttons && AurexaGlass::orbitChrome() && !AurexaGlass::loginView(this);
+        AurexaGlass::orbitChrome() && !AurexaGlass::loginView(this);
     const bool title_glyph = appearance_role == AeloAppearance::Role::Icon &&
         mAeloGlyph > S32(AeloAppearance::Glyph::None) && mAeloGlyph <= S32(AeloAppearance::Glyph::Help);
     const bool pack_dock_key = shared_pack && appearance_role == AeloAppearance::Role::Toolbar &&
@@ -1391,15 +1390,6 @@ void LLButton::draw()
         gl_rect_2d(0, getRect().getHeight(), getRect().getWidth(), 0, LLColor4::pink1 % alpha, false);
     }
 
-    if (!redesign_chrome && AurexaGlass::kitty() && AurexaGlass::enabled(this) && imagep &&
-        AurexaGlass::buttonSurface(imagep->getName()) && getRect().getWidth() >= 80 && getRect().getHeight() >= 24)
-    {
-        // Keep the nose at a fixed size: nine-slice stretching would distort it.
-        LLUIImagePtr nose = AurexaGlass::themedImage("Nose");
-        if (nose) nose->draw(LLRect(getRect().getWidth()/2 - 3, 6, getRect().getWidth()/2 + 4, 2),
-            LLColor4::white % (alpha * (enabled ? 1.f : .5f)));
-    }
-
     // Invisible hit regions can request a fallback outline. Artwork-backed
     // buttons already have a native hover image, glow, or themed surface.
     if (!modern_ui && !native_theme && mDrawHoverBorder && transparent_focus && emphasis > .01f)
@@ -1467,14 +1457,12 @@ void LLButton::draw()
         {
             overlay_color = mImageOverlaySelectedColor.get();
         }
-        if ((AurexaGlass::kitty() || (AurexaGlass::lightSurface() && (!getToggleState() || AurexaGlass::loginView(this)))) && AurexaGlass::enabled(this) &&
-            !(mImageOverlay->getName().find("AurexaKittyDock_") == 0))
+        if (AurexaGlass::lightSurface() && (!getToggleState() || AurexaGlass::loginView(this)) && AurexaGlass::enabled(this))
             overlay_color = AurexaGlass::ink(overlay_color, this);
         if (enabled && getToggleState() && AurexaGlass::enabled(this) && mImageSelected &&
             AurexaGlass::buttonSurface(mImageSelected->getName()))
         {
-            if (AurexaGlass::chromeHearts()) overlay_color=LLColor4(.055f,.06f,.075f,1.f);
-            else if (AurexaGlass::desktopStyle() || AurexaGlass::dashboard() || AurexaGlass::modern()) overlay_color=aurexa_ink.get();
+            if (AurexaGlass::desktopStyle() || AurexaGlass::dashboard() || AurexaGlass::modern()) overlay_color=aurexa_ink.get();
             else if (AurexaGlass::lofi()) overlay_color=LLColor4(.27f,.17f,.12f,1.f);
         }
         if (shared_pack) overlay_color = AurexaGlass::ink(overlay_color, this);

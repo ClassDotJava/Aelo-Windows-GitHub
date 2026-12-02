@@ -1744,7 +1744,7 @@
     <key>AurexaDecorativeTheme</key>
     <map>
       <key>Comment</key>
-      <string>Optional native theme: kitty, y2k, kuromi, chrome_hearts, sims, macos, lofi, windows11, or empty.</string>
+      <string>Optional native theme: y2k, sims, macos, lofi, windows11, or empty.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -19973,6 +19973,17 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
+    <key>AeloUpdateAutoAsked</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo has asked whether to download and install updates automatically. Until then nothing updates by itself.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AeloUpdateAutoDownload</key>
     <map>
       <key>Comment</key>
@@ -19982,7 +19993,7 @@
       <key>Type</key>
       <string>Boolean</string>
       <key>Value</key>
-      <integer>1</integer>
+      <integer>0</integer>
     </map>
     <key>AeloUpdateInstallOnQuit</key>
     <map>
@@ -19993,7 +20004,7 @@
       <key>Type</key>
       <string>Boolean</string>
       <key>Value</key>
-      <integer>1</integer>
+      <integer>0</integer>
     </map>
     <key>AeloTopBar</key>
     <map>

@@ -39,9 +39,9 @@ inline constexpr std::array designs{
 inline Style style = Style::Viewer;
 inline constexpr std::array<int, 3> sizes{32, 64, 128};
 inline constexpr std::size_t themedDesigns = 9;
-inline constexpr std::array<std::string_view, 39> themePacks{
-    "dashboard", "white_matte", "modern", "glass", "kitty", "kuromi", "y2k",
-    "chrome_hearts", "sims", "macos", "lofi", "windows11", "pupcore", "cutecore",
+inline constexpr std::array<std::string_view, 36> themePacks{
+    "dashboard", "white_matte", "modern", "glass", "y2k",
+    "sims", "macos", "lofi", "windows11", "pupcore", "cutecore",
     "night_drive", "porcelain", "crimson_court", "gothic_eclipse", "lofi_afterhours",
     "sakura_daydream", "velvet_senpai", "static_hearts", "seaside_reverie", "mecha_pulse",
     "cozy_breeze", "dreem", "moonveil", "contact_sheet", "glasshouse", "deep_current", "velvet_hour", "arcade_cabinet",

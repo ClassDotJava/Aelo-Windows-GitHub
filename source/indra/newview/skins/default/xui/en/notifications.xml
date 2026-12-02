@@ -6317,6 +6317,13 @@ are wearing now.
       The texture you are uploading has been resized from [ORIGINAL_WIDTH]x[ORIGINAL_HEIGHT] to [NEW_WIDTH]x[NEW_HEIGHT] in order to to fit the maximum size of [MAX_WIDTH]x[MAX_HEIGHT] pixels.
       <usetemplate ignoretext="Image Upload Resized" name="okignore" yestext="OK" />
   </notification>
+  <notification name="AeloAutoUpdateConsent" type="alertmodal">
+Aelo [VERSION] is available.
+
+Keep Aelo up to date automatically? Updates will download in the background and install when you quit. You can change this any time in Settings, under Updates.
+<tag>confirm</tag>
+    <usetemplate name="okcancelbuttons" yestext="Yes, update automatically" notext="No, ask me each time" />
+  </notification>
   <notification name="AurexaShopConfirmPurchase" type="alertmodal">
 Buy [ITEM] for L$[PRICE]? The payment goes directly to the shop avatar [OWNER]. Ownership unlocks only after the backend verifies the receipt. No vendor object or prepaid credit is used.
 <tag>confirm</tag>

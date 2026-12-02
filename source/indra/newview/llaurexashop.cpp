@@ -1486,7 +1486,7 @@ void LLFloaterAurexaShop::draw() {
  if(mActionsDirty||now>=mNextActions)refreshActions();
  refreshPreviews(now);
  AurexaTextFX::Scope preview_ink(gSavedSettings.getBOOL("AurexaChatTextEffects") && chosen["kind"].asString()=="text_effect" ?
-   AurexaShop::previewGlyphEffect(mPreviewStyle,activeChat.empty()?!(AurexaGlass::lightSurface() || AurexaGlass::kitty()):!AurexaPremium::light(activeChat)) : AurexaTextFX::Settings{});
+   AurexaShop::previewGlyphEffect(mPreviewStyle,activeChat.empty()?!AurexaGlass::lightSurface():!AurexaPremium::light(activeChat)) : AurexaTextFX::Settings{});
  LLFloater::draw();
  const auto clip=getChild<LLView>("legacy_shop")->calcScreenRect();
  LLLocalClipRect tileClip(relative(getChild<LLView>("legacy_shop"),this));

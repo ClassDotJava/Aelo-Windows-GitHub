@@ -4,15 +4,12 @@
 #include <string_view>
 namespace AurexaThemeClicks {
 struct Sound { const char* theme; const char* label; const char* uuid; const char* file; };
-inline constexpr std::array<Sound,36> sounds = {{
+inline constexpr std::array<Sound,33> sounds = {{
     {"modern", "Modern", "b5e5205f-8025-514c-a5a7-0097af47f1f4", "01_Modern_Soft_Pop.wav"},
     {"glass", "Glass", "ba347475-ccef-5a81-808e-d33ae8fda0a4", "02_Glass_Crystal_Tap.wav"},
     {"dashboard", "Dark Matte", "0f2472a8-71ba-54e6-9898-2e8760ef3e78", "03_Dark_Matte_Deep_Thock.wav"},
     {"white_matte", "White Matte", "8fc080db-eedd-5c06-9fc1-0440ea2b2a15", "04_White_Matte_Porcelain_Tick.wav"},
-    {"kitty", "Hello Kitty", "7279f8ad-1540-52ef-9e22-3b70f86792ed", "05_Hello_Kitty_Sugar_Pop.wav"},
-    {"kuromi", "Kuromi", "5d1ed725-87a0-5a53-ac44-c6052250b911", "06_Kuromi_Velvet_Chime.wav"},
     {"y2k", "Y2K", "75b7d1cc-1682-58a6-804c-b6f7a2f5dc51", "07_Y2K_Digital_Blip.wav"},
-    {"chrome_hearts", "Chrome Hearts", "26c70b22-92fe-5076-a7c3-6da2247a1d94", "08_Chrome_Hearts_Silver_Clink.wav"},
     {"sims", "Life", "93a49e0a-cdee-55bd-b908-d19320267b67", "09_Sims_Playful_Pluck.wav"},
     {"macos", "Desktop", "07a4ec6a-7ef7-5bf8-93a9-8c57b72201f0", "10_macOS_Soft_Haptic.wav"},
     {"lofi", "Lo-fi Cafe", "64b253f5-9e56-5b11-a7bd-d872665abc6e", "11_Lofi_Cafe_Wood_Tick.wav"},

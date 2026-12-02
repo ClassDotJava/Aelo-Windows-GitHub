@@ -33,6 +33,9 @@
 - Header groups fit the artwork's reading area and adapt around Roleplay
   controls. Menus and notifications keep the active theme's frame.
 - Kitty Hotline's pearl, blush and berry interface matches its pink artwork.
+- Refreshed all 33 official profile banners with fixed photographic scenes and
+  localized rain, shadows, steam, lights, water reflections and screen activity.
+  Shop previews match the scenes, with reduced-motion stills.
 - Searchable Settings, adjustable docks and better fallback icons for new tools.
 - Updated login, loading screens, release information and the beginner tour.
 

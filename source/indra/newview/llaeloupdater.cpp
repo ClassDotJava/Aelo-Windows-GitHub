@@ -10,6 +10,7 @@
 #include "llfile.h"
 #include "llfloateraurexarp.h" // AeloRPDraw
 #include "llfloaterreg.h"
+#include "llnotificationsutil.h"
 #include "llframetimer.h"
 #include "llprocess.h"
 #include "llrender2dutils.h"
@@ -182,7 +183,25 @@ void checkNow(bool show)
             return;
         }
         current = State::Available;
-        if (gSavedSettings.getBOOL("AeloUpdateAutoDownload")) download();
+        // Turning automatic downloads on in Settings is also a clear OK.
+        if (!gSavedSettings.getBOOL("AeloUpdateAutoAsked") && !gSavedSettings.getBOOL("AeloUpdateAutoDownload"))
+        {
+            // Second Life's viewer rules: automatic updating needs the user's clear OK.
+            // Ask once; until then nothing downloads or installs by itself.
+            LLSD args;
+            args["VERSION"] = version;
+            LLNotificationsUtil::add("AeloAutoUpdateConsent", args, LLSD(), [show](const LLSD& notice, const LLSD& response)
+            {
+                const bool yes = LLNotificationsUtil::getSelectedOption(notice, response) == 0;
+                gSavedSettings.setBOOL("AeloUpdateAutoAsked", true);
+                gSavedSettings.setBOOL("AeloUpdateAutoDownload", yes);
+                gSavedSettings.setBOOL("AeloUpdateInstallOnQuit", yes);
+                if (yes) download();
+                else if (!show) openWindow();
+                return false;
+            });
+        }
+        else if (gSavedSettings.getBOOL("AeloUpdateAutoDownload")) download();
         else if (!show) openWindow();
     });
 }

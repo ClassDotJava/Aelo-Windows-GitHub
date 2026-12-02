@@ -585,21 +585,6 @@ S32 toolGlyph(std::string_view name)
     return -1;
 }
 
-std::string_view characterArtworkName(std::string_view name)
-{
-    if (name == "snapshot_native") return "snapshot";
-    if (name == "classic_inventory") return "inventory";
-    if (name == "voice_controls") return "speak";
-    if (name == "aurexa_performance") return "performance";
-    constexpr std::array<std::string_view, 36> artwork{
-        "aurexa_home", "aurexa_environment", "aurexa_nearby", "aurexa_theme", "aurexa_ao_settings",
-        "aurexa_ao", "aurexa_shop", "aelo_now_playing", "performance", "360capture", "myenvironments", "gridstatus", "reporter",
-        "view", "speak", "snapshot", "search", "profile", "preferences", "places", "picks", "people",
-        "move", "minimap", "marketplacelistings", "marketplace", "map", "inventory", "gestures",
-        "destinations", "compass", "chat", "build", "avatar", "appearance", "aboutland"};
-    return std::find(artwork.begin(), artwork.end(), name) != artwork.end() ? name : std::string_view{};
-}
-
 void glyph(S32 mark, S32 x, S32 y, const LLColor4& ink, F32 zoom = 1.f)
 {
     const auto scale = LLUI::getScaleFactor();
@@ -1037,8 +1022,6 @@ private:
     const RPCompassStyle::Design* mCompassDesign = nullptr;
     unsigned mHudPackRevision = 0;
     S32 mActionSplit = 0;
-    std::string_view mCharacterTheme;
-    LLUIImagePtr mCharacterEmblem;
     std::array<LLUIImagePtr, RAIL_COUNT> mRailArtwork{};
     std::array<std::array<LLUIImagePtr, TOOL_SLOTS>, 3> mToolArtwork{}, mToolGlyphs{};
     RPHudLayout::Layout mManaged{};
@@ -1217,9 +1200,6 @@ void Orbit::refreshTools()
 
 void Orbit::refreshToolArtwork()
 {
-    const auto theme = AurexaThemePalette::current().compass->theme;
-    mCharacterTheme = theme == "kitty" || theme == "kuromi" ? theme : std::string_view{};
-    const std::string prefix = mCharacterTheme == "kitty" ? "AurexaKitty" : "AurexaKuromi";
     const bool cuteCollection = AurexaGlass::cuteCollection();
     // The Pupcore and Cutecore sets draw these tools; any other tool keeps its
     // own icon (asking for a picture the theme does not have gave a blank key).
@@ -1235,11 +1215,8 @@ void Orbit::refreshToolArtwork()
     {
         if (cuteCollection && !name.empty())
             return cuteGlyphs.count(name) ? AurexaGlass::themedImage("Glyph_" + std::string(name)) : LLUIImagePtr{};
-        const auto artwork = characterArtworkName(name);
-        return !mCharacterTheme.empty() && !artwork.empty()
-            ? LLUI::getUIImage(prefix + "Dock_" + std::string(artwork)) : LLUIImagePtr{};
+        return LLUIImagePtr{};
     };
-    mCharacterEmblem = mCharacterTheme.empty() ? LLUIImagePtr{} : LLUI::getUIImage(prefix + "Emblem");
     for (S32 i = 0; i < RAIL_COUNT; ++i) mRailArtwork[i] = image(railArtwork[i]);
     for (S32 dock = 0; dock < S32(mDockButtons.size()); ++dock)
         for (S32 i = 0; i < TOOL_SLOTS && i < S32(mDockNames[dock].size()); ++i)
@@ -2557,7 +2534,7 @@ void Orbit::layout()
     // their authored proportions and tooltips.
     static LLCachedControl<bool> dockLabels(gSavedSettings, "AeloDockLabels", true);
     // Halo shows names as tooltips above the keys instead of captions under them.
-    mCaptionBand = dockLabels() && !haloLayout() && !pack && !mCharacterEmblem && !compact && actions.span ? (nativeArtwork ? 15 : 13) : 0;
+    mCaptionBand = dockLabels() && !haloLayout() && !pack && !compact && actions.span ? (nativeArtwork ? 15 : 13) : 0;
     actions.height += mCaptionBand;
     mActionSplit = pack && actions.visible > RPHudLayout::splitAfter ? pack->split : 0;
     const S32 lift = pack && actions.visible >= 2 ? pack->arc : 0;
@@ -4514,10 +4491,10 @@ void Orbit::draw()
     // Standard themes use the redesign's dock: one calm tray in the theme's
     // own colours and flat labelled keys. Premium, scene, HUD-pack and
     // character themes keep their authored dock art.
-    const bool mockDock = !pack && !nativeTheme && premiumScene == AeloPremiumScenes::Style::None && !mCharacterEmblem;
+    const bool mockDock = !pack && !nativeTheme && premiumScene == AeloPremiumScenes::Style::None;
     // Halo owns its clean keys and icons. The theme still owns the surrounding
     // header, dock and rail artwork.
-    const bool haloPaint = haloLayout() && mBar && !pack && !mCharacterEmblem;
+    const bool haloPaint = haloLayout() && mBar && !pack;
     const bool reduced = AeloHudPack::reduceDockMotion();
     const F64 now=LLFrameTimer::getElapsedSeconds();
     static LLCachedControl<bool> premiumMotion(gSavedSettings, "AurexaPremiumMotion", true);
@@ -4785,32 +4762,6 @@ void Orbit::draw()
         if(auto art=RPSocial::badgeImage(mBadge.mark))
             art->draw(centered(portrait.mRight-gemSize/3,portrait.mTop-gemSize/3,gemSize,gemSize),LLColor4::white);
 
-    const auto characterButton = [&](const LLRect& box, const LLRect& iconBox, const LLUIImagePtr& artwork,
-        const LLUIImagePtr& fallback, S32 mark, F32 alpha, F32 hover, bool selected)
-    {
-        const F32 resting = mCharacterTheme == "kitty" ? .12f : .065f;
-        const auto face = AurexaProfileDraw::mix(paper, accent, selected ? .28f : resting + hover * .10f);
-        const auto outline = AurexaProfileDraw::mix(edge, accent, selected ? 1.f : hover * .65f) % alpha;
-        const auto shape = mCharacterTheme == "kitty" ? AurexaProfileDraw::Shape::Capsule : AurexaProfileDraw::Shape::Bevel;
-        AurexaProfileDraw::silhouette(box, shape, outline, paper % alpha, 7.f);
-        LLRect inside = box;
-        inside.stretch(-1);
-        AurexaProfileDraw::silhouette(inside, shape, face % alpha, paper % alpha, 6.f);
-        const S32 size = llmin(iconBox.getWidth(), iconBox.getHeight()) - 4;
-        const S32 x = iconBox.getCenterX(), y = iconBox.getCenterY();
-        if (artwork)
-        {
-            artwork->draw(centered(x, y, size, size), LLColor4::white % alpha);
-            return;
-        }
-        mCharacterEmblem->draw(centered(x - size / 9, y + size / 9, size, size), LLColor4::white % alpha);
-        const S32 badge = llmax(10, size * 5 / 11);
-        const auto stamp = centered(x + size / 4, y - size / 4, badge, badge);
-        AurexaProfileDraw::rounded(stamp, 3.f, paper % alpha, face % alpha);
-        if (mark >= 0) glyph(mark, stamp.getCenterX(), stamp.getCenterY(), ink % alpha, F32(badge) / 20.f);
-        else if (fallback)
-            fallback->draw(centered(stamp.getCenterX(), stamp.getCenterY(), badge - 2, badge - 2), ink % alpha);
-    };
     // Group backplates follow the same bounds used by the visible controls.
     {
         const auto include = [](LLRect& bounds, const LLButton* button)
@@ -4973,13 +4924,6 @@ void Orbit::draw()
         const LLRect circle=LLRect(box.mLeft,box.mTop,box.mLeft+diameter,box.mBottom);
         const F32 hover=llmax(mRailHover[i],button->aurexaReleaseGlow());
         const S32 labelWidth = box.mRight - circle.mRight - 8;
-        if (!pack && mCharacterEmblem)
-        {
-            characterButton(box, circle, mRailArtwork[i], {}, i, 1.f, hover,
-                button->hasFocus() || gFocusMgr.getMouseCapture() == button);
-            drawMinimizedMarker(button, circle);
-            continue;
-        }
         if (mockDock)
         {
             if (hover > 0.f || button->hasFocus() || gFocusMgr.getMouseCapture() == button)
@@ -5043,9 +4987,6 @@ void Orbit::draw()
             mMiniRail->hasMouseCapture(), mMiniRail->hasFocus(), hovered(mMiniRail) ? 1.f : 0.f);
         AeloAppearance::glyph(AeloAppearance::Glyph::More, bounds, ink);
     }
-    else if (!pack && mCharacterEmblem && mMiniRail->getVisible())
-        characterButton(mMiniRail->getRect(), mMiniRail->getRect(), {}, {}, 7, 1.f,
-            hovered(mMiniRail) ? 1.f : 0.f, mMiniRail->hasFocus() || mMiniRail->hasMouseCapture());
     else
     {
         if (pack && mMiniRail->getVisible()) packDockButton(mMiniRail, mMiniRail->getRect(),
@@ -5110,14 +5051,6 @@ void Orbit::draw()
                 AurexaProfileDraw::rounded(tip, 8.f, ink % a, ink % a);
                 AeloRPDraw::text(label, tip.getCenterX(), tip.getCenterY(), paper % a, true, w - 8, 1);
             }
-            return;
-        }
-        if (!pack && mCharacterEmblem)
-        {
-            const auto& box = button->getRect();
-            characterButton(box, box, artwork, fallback, toolGlyph(name), alpha, hover,
-                button->hasFocus() || button->getToggleState() || button->hasMouseCapture());
-            drawMinimizedMarker(button, box);
             return;
         }
         const auto& box = button->getRect();
@@ -5282,7 +5215,7 @@ void Orbit::draw()
     const F32 compassTextScale=nativeCompass?mCompassScale*llclamp(F32(nativeLayout.body.getHeight())/(76.f*mCompassScale),.65f,1.f):mCompassScale;
     const auto cp = [&](S32 pixels) { return ll_round(F32(pixels) * compassTextScale); };
     const F32 tapeHalf = nativeCompass?F32(compassText.getWidth())*.46f:
-        half * (!pack && mCharacterTheme == "kuromi" ? .52f : compassWidth >= 250 ? .66f : .72f);
+        half * (compassWidth >= 250 ? .66f : .72f);
     const LLColor4 compassTop = AurexaProfileDraw::mix(paper, accent, compass.track == Track::Arc ? .18f : .10f);
     const bool compassFocused = mDome->hasFocus() || mDome->hasMouseCapture();
     const F32 accentAmount = modern ? .17f + .10f * AeloAppearance::artworkPulse() : 0.f;
@@ -5323,7 +5256,6 @@ void Orbit::draw()
         else if (pack) RPCompassArt::diamond(xCenter, yTop - cp(15), cp(7), cp(4), accent);
         else if (modern) AeloAppearance::emblem(centered(xCenter, yTop - cp(15), cp(17), cp(17)),
             AeloAppearance::tokens.motif, accent);
-        else if (mCharacterEmblem) mCharacterEmblem->draw(centered(xCenter, yTop - cp(15), cp(24), cp(24)));
         else if (charm) charm->draw(centered(xCenter, yTop - cp(15), cp(22), cp(22)));
         else if (!customCompass) RPCompassArt::ornament(compass.ornament, xCenter, yTop - cp(15), accent, paper, mCompassScale);
     }
@@ -5349,8 +5281,7 @@ void Orbit::draw()
             else
             {
                 RPCompassArt::ornament(compass.ornament, left, y, accent, paper, mCompassScale);
-                if (mCharacterEmblem) mCharacterEmblem->draw(centered(right, y - cp(3), cp(29), cp(29)));
-                else RPCompassArt::ornament(compass.ornament, right, y, edge, paper, mCompassScale);
+                RPCompassArt::ornament(compass.ornament, right, y, edge, paper, mCompassScale);
             }
         }
         static const std::array<LLWString,8> directions{

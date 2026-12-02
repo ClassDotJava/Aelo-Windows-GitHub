@@ -98,9 +98,6 @@ std::string themePreset(const std::string& style)
     if (style == "pupcore") return "puppy_rose";
     if (style == "cutecore") return "sugar_lilac";
     if (style == "lofi") return "coffee";
-    if (style == "kitty") return "candy";
-    if (style == "kuromi") return "kuromi";
-    if (style == "chrome_hearts") return "chrome";
     return {};
 }
 
@@ -232,7 +229,7 @@ LLColor4 accent()
     if (preset == "desktop_blue") return LLColor4(.06f,.43f,.88f,1.f);
     if (preset == "chrome") return LLColor4(.86f,.89f,.94f,1.f);
     if (preset == "candy") return LLColor4(1.f,.45f,.70f,1.f);
-    if (preset == "kuromi") return LLColor4(.74f,.55f,.97f,1.f);
+    if (preset == "lavender") return LLColor4(.74f,.55f,.97f,1.f);
     if (preset == "cyber") return LLColor4(.32f,.89f,1.f,1.f);
     if (preset == "mint") return LLColor4(.27f,.83f,.69f,1.f);
     if (preset == "violet") return LLColor4(0.46f,0.30f,0.70f,1.f);
@@ -325,23 +322,6 @@ void AurexaTheme::apply()
     colors.setColor("AurexaText", glass ? LLColor4(.94f,.96f,1.f,1.f) : LLColor4(.08f,.10f,.14f,1.f));
     colors.setColor("AurexaMuted", glass ? LLColor4(.74f,.79f,.86f,1.f) : LLColor4(.32f,.35f,.40f,1.f));
     if (glass) colors.setColor("AurexaFocus", LLColor4(.55f+.45f*chosen.mV[0], .55f+.45f*chosen.mV[1], .55f+.45f*chosen.mV[2], 1.f));
-    if (AurexaGlass::kitty())
-    {
-        colors.setColor("AurexaControl", LLColor4(.99f,.88f,.94f,1.f));
-        colors.setColor("AurexaSurfaceTint", LLColor4::white);
-        colors.setColor("AurexaText", LLColor4(.30f,.08f,.22f,1.f));
-        colors.setColor("AurexaMuted", LLColor4(.43f,.20f,.34f,1.f));
-        colors.setColor("AurexaFocus", focus);
-        colors.setColor("InventoryMouseOverColor", LLColor4(.93f,.57f,.75f,.5f));
-        colors.setColor("InventoryFocusOutlineColor", focus);
-    }
-    if (AurexaGlass::chromeHearts())
-    {
-        colors.setColor("AurexaMuted", LLColor4(.73f,.76f,.82f,1.f));
-        colors.setColor("AurexaFocus", LLColor4(.9f,.94f,1.f,1.f));
-        colors.setColor("InventoryMouseOverColor", LLColor4(.28f,.30f,.35f,.85f));
-        colors.setColor("InventoryFocusOutlineColor", chosen);
-    }
     if (white)
     {
         colors.setColor("AurexaText", LLColor4(.12f,.15f,.19f,1.f));
@@ -439,7 +419,7 @@ void AurexaTheme::apply()
     for (const char* name : {"ScrollBGStripeColor", "ScrollBgWriteableColor", "ScrollBgReadOnlyColor"})
     {
         if (!originals.count(name)) originals[name] = colors.getColor(name).get();
-        colors.setColor(name, AurexaGlass::lofi() ? LLColor4(.58f,.41f,.26f,.12f) : white ? LLColor4(.79f,.83f,.87f,.20f) : AurexaGlass::kitty() ? LLColor4(.92f,.62f,.78f,.18f) : glass ? LLColor4(.12f,.15f,.21f,.12f) : originals[name]);
+        colors.setColor(name, AurexaGlass::lofi() ? LLColor4(.58f,.41f,.26f,.12f) : white ? LLColor4(.79f,.83f,.87f,.20f) : glass ? LLColor4(.12f,.15f,.21f,.12f) : originals[name]);
     }
     // Premium activation/revocation also switches the separately saved dock file.
     if (gToolBarView && !previewingTheme()) gToolBarView->switchThemeLayout();
@@ -448,7 +428,7 @@ void AurexaTheme::apply()
 
 void LLFloaterAurexaTheme::selectTheme(const std::string& mode)
 {
-        static const std::set<std::string> allowed={"modern","dashboard","white_matte","glass","kitty","kuromi","y2k","chrome_hearts","sims","macos","lofi","windows11","pupcore","cutecore","night_drive","porcelain","aelo_midnight","aelo_daylight"};
+        static const std::set<std::string> allowed={"modern","dashboard","white_matte","glass","y2k","sims","macos","lofi","windows11","pupcore","cutecore","night_drive","porcelain","aelo_midnight","aelo_daylight"};
         if(!allowed.count(mode))return;
         gSavedPerAccountSettings.setString("AeloNativeThemeSelection","");
         gSavedPerAccountSettings.setBOOL("AeloNativeThemeMigrated",true);
@@ -457,7 +437,7 @@ void LLFloaterAurexaTheme::selectTheme(const std::string& mode)
         const bool new_included = AeloIncludedThemes::style(mode) != AeloIncludedThemes::Style::None;
         const std::string previous_style = AurexaGlass::decorativeStyle();
         gSavedPerAccountSettings.setBOOL("AurexaUsePremiumTheme",false);gSavedSettings.setString("AurexaActivePremiumTheme","");
-        gSavedSettings.setString("AurexaDecorativeTheme", mode == "kitty" || mode == "y2k" || mode == "kuromi" || mode == "chrome_hearts" || mode == "sims" || mode == "macos" || mode == "lofi" || mode == "windows11" || mode == "pupcore" || mode == "cutecore" || new_included ? mode : "");
+        gSavedSettings.setString("AurexaDecorativeTheme", mode == "y2k" || mode == "sims" || mode == "macos" || mode == "lofi" || mode == "windows11" || mode == "pupcore" || mode == "cutecore" || new_included ? mode : "");
         const bool mockup = mode == "aelo_midnight" || mode == "aelo_daylight";
         gSavedSettings.setString("AeloMockupTheme", mockup ? mode : std::string());
         gSavedSettings.setBOOL("AurexaDashboardTheme", mode == "dashboard" || mode == "white_matte" || mockup);
@@ -524,10 +504,10 @@ bool LLFloaterAurexaTheme::postBuild()
     preset->add("Coffee / warm caramel", LLSD("coffee"));
     preset->add("Life green / Sims-inspired", LLSD("life_green"));
     preset->add("Desktop blue / macOS-inspired", LLSD("desktop_blue"));
-    preset->add("Candy pink / Hello Kitty", LLSD("candy"));
-    preset->add("Lavender / Kuromi", LLSD("kuromi"));
+    preset->add("Candy pink", LLSD("candy"));
+    preset->add("Lavender", LLSD("lavender"));
     preset->add("Cyber cyan / Y2K", LLSD("cyber"));
-    preset->add("Polished silver / Chrome Hearts", LLSD("chrome"));
+    preset->add("Polished silver", LLSD("chrome"));
     preset->add("Mint / Dashboard", LLSD("mint"));
     preset->add("Monochrome",LLSD("monochrome"));
     preset->add("Violet",LLSD("violet"));

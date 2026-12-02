@@ -83,7 +83,7 @@ void LLIconCtrl::draw()
         const F32 alpha = mUseDrawContextAlpha ? getDrawContext().mAlpha : getCurrentTransparency();
         LLColor4 color = mColor.get();
         // Tint only our monochrome UI glyphs, never photos, thumbnails or logos.
-        if ((AurexaGlass::lightSurface() || AurexaGlass::kitty()) && AurexaGlass::enabled(this) &&
+        if (AurexaGlass::lightSurface() && AurexaGlass::enabled(this) &&
             mImagep->getName().find("AurexaGlyph_") == 0)
             color = AurexaGlass::ink(color, this);
         mImagep->draw(getLocalRect(), color % alpha );

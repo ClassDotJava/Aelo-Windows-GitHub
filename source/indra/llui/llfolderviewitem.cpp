@@ -939,7 +939,7 @@ void LLFolderViewItem::drawHighlight(bool showContent, bool hasKeyboardFocus,
         LLSmoothInterpolation::getInterpolant(llclamp(F32(duration), .12f, .18f) / 3.f));
 
     // Determine which background color to use for highlighting
-    const LLUIColor bgColor = AurexaGlass::lightSurface() ? LLUIColor(LLColor4(.74f,.83f,.90f,1.f)) : AurexaGlass::kitty() ? LLUIColor(LLColor4(1.f,.68f,.84f,1.f)) : isFlashing() ? flashColor : selectColor;
+    const LLUIColor bgColor = AurexaGlass::lightSurface() ? LLUIColor(LLColor4(.74f,.83f,.90f,1.f)) : isFlashing() ? flashColor : selectColor;
 
     //--------------------------------------------------------------------------------//
     // Draw highlight for selected items

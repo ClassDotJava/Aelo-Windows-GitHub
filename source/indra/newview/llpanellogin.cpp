@@ -1720,7 +1720,6 @@ void LLPanelLogin::draw()
     const bool modern = AeloAppearance::enabled();
     // Native ambient light: three cached textured quads, no browser/video or
     // per-frame asset allocation. A 120-second period has no loop seam.
-    const bool gothic = AurexaGlass::chromeHearts();
     const std::string style = AurexaGlass::presentation();
     const bool usesFormArtwork = nativeTheme || style == "glasshouse" ||
         AeloPremiumScenes::style(style) != AeloPremiumScenes::Style::None;
@@ -1748,12 +1747,12 @@ void LLPanelLogin::draw()
     }
     if (auto* heading = findChild<LLTextBox>("login_heading"))
     {
-        const auto* font = LLFontGL::getFont(LLFontDescriptor(gothic ? "AurexaGothic" : AurexaGlass::lofi() ? "AurexaCafe" : "SansSerif", "LoginHeading", LLFontGL::NORMAL));
+        const auto* font = LLFontGL::getFont(LLFontDescriptor(AurexaGlass::lofi() ? "AurexaCafe" : "SansSerif", "LoginHeading", LLFontGL::NORMAL));
         if (font && heading->getFont() != font) heading->setFont(font);
     }
     LLLocalClipRect clip(getLocalRect());
     const F32 w = (F32)getRect().getWidth(), h = (F32)getRect().getHeight();
-    gl_rect_2d(0, (S32)h, (S32)w, 0, AurexaGlass::sims() ? LLColor4(.77f,.88f,.92f,1.f) : AurexaGlass::macOS() ? LLColor4(.10f,.14f,.25f,1.f) : gothic ? LLColor4(.018f,.018f,.022f,1.f) : LLColor4(.025f, .035f, .065f, 1.f));
+    gl_rect_2d(0, (S32)h, (S32)w, 0, AurexaGlass::sims() ? LLColor4(.77f,.88f,.92f,1.f) : AurexaGlass::macOS() ? LLColor4(.10f,.14f,.25f,1.f) : LLColor4(.025f, .035f, .065f, 1.f));
     AurexaLoginAnimation::update();
     const bool motion=AurexaLoginAnimation::enabled();
     const F32 phase=AurexaLoginAnimation::time()*F_TWO_PI/120.f;

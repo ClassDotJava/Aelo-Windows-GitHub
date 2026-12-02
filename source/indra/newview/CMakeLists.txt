@@ -275,6 +275,7 @@ set(viewer_SOURCE_FILES
     llaeloinventoryflow.cpp
     llaelosearcheverything.cpp
     llaeloupdater.cpp
+    llaeloartdownloads.cpp
     llaelonearbyribbon.cpp
     llfloateraelogroup.cpp
     llfloateraelosettings.cpp
@@ -902,6 +903,8 @@ set(viewer_HEADER_FILES
     llaelologinhome.h
     llaelolook.h
     llaeloholo.h
+    llaelobannerdata.h
+    llaelobannerscene.h
     llaeloloading.h
     llaelotour.h
     llaeloinventorysort.h
@@ -913,6 +916,7 @@ set(viewer_HEADER_FILES
     llaeloinventoryflow.h
     llaelosearcheverything.h
     llaeloupdater.h
+    llaeloartdownloads.h
     llaelonearbyribbon.h
     llaelomotion.h
     llaelohaloicons.h

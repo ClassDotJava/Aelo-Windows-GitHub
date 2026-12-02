@@ -364,25 +364,6 @@ void voiceTriangle(const LLVector3& center, const LLVector3& left, const LLVecto
     gGL.color4fv(color.mV);gGL.begin(LLRender::TRIANGLES);
     gGL.vertex3fv(a.mV);gGL.vertex3fv(b.mV);gGL.vertex3fv(c.mV);gGL.end();
 }
-void voiceCross(const LLVector3& center,const LLVector3& left,const LLVector3& up,const LLColor4& tint,bool metal)
-{
-    const F32 points[][2]={{-.20f,.20f},{-.20f,.65f},{-.42f,1.f},{.42f,1.f},{.20f,.65f},{.20f,.20f},
-        {.65f,.20f},{1.f,.42f},{1.f,-.42f},{.65f,-.20f},{.20f,-.20f},{.20f,-.65f},
-        {.42f,-1.f},{-.42f,-1.f},{-.20f,-.65f},{-.20f,-.20f},{-.65f,-.20f},{-1.f,-.42f},{-1.f,.42f},{-.65f,.20f}};
-    auto vertex=[&](F32 x,F32 y)
-    {
-        LLColor4 color=tint;
-        if(metal)
-        {
-            const F32 value=y>.05f ? .72f+.28f*y : (y>-.18f ? .35f : .80f+.15f*y);
-            for(S32 k=0;k<3;++k)color.mV[k]*=value;
-        }
-        gGL.color4fv(color.mV);const LLVector3 v=center+left*x+up*y;gGL.vertex3fv(v.mV);
-    };
-    gGL.begin(LLRender::TRIANGLES);
-    for(S32 i=0;i<20;++i){vertex(0.f,0.f);vertex(points[i][0],points[i][1]);vertex(points[(i+1)%20][0],points[(i+1)%20][1]);}
-    gGL.end();
-}
 
 }
 
@@ -432,7 +413,7 @@ void LLVoiceVisualizer::render()
             voiceColor = LLColor4(1.f,.2f,.2f,1.f);
         voiceColor.mV[3] = mCurrentlySpeaking ? 1.f : DOT_OPACITY;
         const bool diamond = AurexaGlass::sims();
-        const bool heart = AurexaGlass::cutecore() || AurexaGlass::kitty();
+        const bool heart = AurexaGlass::cutecore();
         const LLVector3 center = mSoundSymbol.mPosition;
         const bool muted=mAvatarID.notNull()&&(own?!LLVoiceClient::getInstance()->getUserPTTState():LLAvatarActions::isVoiceMuted(mAvatarID));
         if(muted&&gSavedPerAccountSettings.getBOOL("AurexaVoiceShowMutedIndicator"))
@@ -444,32 +425,6 @@ void LLVoiceVisualizer::render()
             voiceTriangle(center,l,u,-.8f,-1.f,1.f,.8f,.8f,1.f,LLColor4(1,.3f,.3f,1));
             return;
         }
-        if(AurexaGlass::chromeHearts())
-        {
-            voiceCross(center,l*1.18f,u*1.18f,LLColor4(.025f,.025f,.035f,.92f),false);
-            voiceCross(center,l*1.08f,u*1.08f,LLColor4(.98f,.99f,1.f,.98f),true);
-            voiceCross(center,l,u,voiceColor,true);
-            voiceDisc(center,l*.18f,u*.18f,LLColor4(.04f,.04f,.06f,.95f));
-        }
-        else if(AurexaGlass::kuromi())
-        {
-            // Pointed jester ears, dark hood and a tiny pale skull face.
-            const LLColor4 edge(.035f,.02f,.055f,.95f);
-            voiceTriangle(center,l,u,-.95f,.25f,-1.05f,1.45f,-.10f,.65f,edge);
-            voiceTriangle(center,l,u,.95f,.25f,1.05f,1.45f,.10f,.65f,edge);
-            voiceTriangle(center,l,u,-.79f,.45f,-.94f,1.20f,-.27f,.68f,voiceColor);
-            voiceTriangle(center,l,u,.79f,.45f,.94f,1.20f,.27f,.68f,voiceColor);
-            voiceDisc(center,l*1.12f,u*.96f,LLColor4(.95f,.86f,1.f,.95f));
-            voiceDisc(center,l,u*.84f,edge);
-            voiceDisc(center,l*.78f,u*.66f,voiceColor);
-            const LLColor4 face(.99f,.89f,.98f,voiceColor.mV[3]);
-            voiceDisc(center+u*.08f,l*.40f,u*.35f,face);
-            voiceDisc(center-l*.15f+u*.08f,l*.09f,u*.12f,edge);
-            voiceDisc(center+l*.15f+u*.08f,l*.09f,u*.12f,edge);
-            for(S32 tooth=-1;tooth<=1;++tooth)
-                voiceDisc(center+l*(F32(tooth)*.12f)-u*.28f,l*.05f,u*.10f,face);
-        }
-        else
         {
         // Dark outer edge plus pale inner edge separates the mark on any scene.
         voiceDisc(center,l*1.18f,u*1.18f,LLColor4(.025f,.025f,.04f,.85f),0.f,diamond,heart);

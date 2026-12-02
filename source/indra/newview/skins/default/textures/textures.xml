@@ -4499,4 +4499,37 @@
   <texture name="AeloDecorationV2Preview_sample_room_card" file_name="aurexa/decoration-art-v2/sample_room_card-preview.png" preload="false" />
   <texture name="AeloDecorationV2Preview_night_service_card" file_name="aurexa/decoration-art-v2/night_service_card-preview.png" preload="false" />
   <texture name="AeloDecorationV2Preview_kitty_hotline_card" file_name="aurexa/decoration-art-v2/kitty_hotline_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_puppy_cloud_banner" file_name="aurexa/profile-banners-2026/puppy_cloud_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_ribbon_daydream_banner" file_name="aurexa/profile-banners-2026/ribbon_daydream_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_love_letter_banner" file_name="aurexa/profile-banners-2026/love_letter_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_peach_paws_banner" file_name="aurexa/profile-banners-2026/peach_paws_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lilac_wishes_banner" file_name="aurexa/profile-banners-2026/lilac_wishes_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sugar_bows_banner" file_name="aurexa/profile-banners-2026/sugar_bows_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_gothic_eclipse_banner" file_name="aurexa/profile-banners-2026/gothic_eclipse_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_starlight_banner" file_name="aurexa/profile-banners-2026/sakura_starlight_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lofi_afterhours_banner" file_name="aurexa/profile-banners-2026/lofi_afterhours_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_cathedral_banner" file_name="aurexa/profile-banners-2026/velvet_cathedral_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_lunar_moth_banner" file_name="aurexa/profile-banners-2026/lunar_moth_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_crimson_reverie_banner" file_name="aurexa/profile-banners-2026/crimson_reverie_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_shrine_banner" file_name="aurexa/profile-banners-2026/sakura_shrine_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_kitsune_twilight_banner" file_name="aurexa/profile-banners-2026/kitsune_twilight_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_wisteria_dream_banner" file_name="aurexa/profile-banners-2026/wisteria_dream_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_rainy_day_records_banner" file_name="aurexa/profile-banners-2026/rainy_day_records_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_midnight_matcha_banner" file_name="aurexa/profile-banners-2026/midnight_matcha_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_crimson_court_banner" file_name="aurexa/profile-banners-2026/crimson_court_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sakura_daydream_banner" file_name="aurexa/profile-banners-2026/sakura_daydream_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_senpai_banner" file_name="aurexa/profile-banners-2026/velvet_senpai_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_static_hearts_banner" file_name="aurexa/profile-banners-2026/static_hearts_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_seaside_reverie_banner" file_name="aurexa/profile-banners-2026/seaside_reverie_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_mecha_pulse_banner" file_name="aurexa/profile-banners-2026/mecha_pulse_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_moonveil_banner" file_name="aurexa/profile-banners-2026/moonveil_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_contact_sheet_banner" file_name="aurexa/profile-banners-2026/contact_sheet_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_glasshouse_banner" file_name="aurexa/profile-banners-2026/glasshouse_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_deep_current_banner" file_name="aurexa/profile-banners-2026/deep_current_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_velvet_hour_banner" file_name="aurexa/profile-banners-2026/velvet_hour_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_arcade_cabinet_banner" file_name="aurexa/profile-banners-2026/arcade_cabinet_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_paper_district_banner" file_name="aurexa/profile-banners-2026/paper_district_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sample_room_banner" file_name="aurexa/profile-banners-2026/sample_room_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_night_service_banner" file_name="aurexa/profile-banners-2026/night_service_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_kitty_hotline_banner" file_name="aurexa/profile-banners-2026/kitty_hotline_banner-preview.png" preload="false" />
 </textures>

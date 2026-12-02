@@ -478,7 +478,7 @@ void LLFloaterAeloProfile::draw()
     const S32 nameRight = getChild<LLButton>(mAvatar == gAgentID ? "prof_decorate" : "prof_message")->getRect().mLeft - 12;
     // Name effects and the account badge, as on the older profile.
     LLColor4 nameInk = c.text;
-    if (artwork) AurexaShop::nameEffect(mAvatar, nameInk, AurexaGlass::lightSurface() || AurexaGlass::kitty());
+    if (artwork) AurexaShop::nameEffect(mAvatar, nameInk, AurexaGlass::lightSurface());
     AeloRPDraw::text(name, L + 144, base - 16, nameInk, true, nameRight - L - 144, 0, false);
     const auto badge = RPSocial::primaryBadge(AurexaShop::accountBadges(mAvatar), RPSocial::BadgePlacement::Profile);
     if (badge && named)

@@ -109,7 +109,7 @@ LLRect profileRelative(LLView* view,LLView* parent)
 }
 LLColor4 profileSurface()
 {
-    return AurexaGlass::kitty() ? AurexaProfileDraw::mix(LLColor4::white,profileColor("AurexaSelected"),.08f) : profileColor("AurexaControl");
+    return profileColor("AurexaControl");
 }
 void profileCard(const LLRect& rect, bool solid = false)
 {
@@ -3235,7 +3235,7 @@ void LLPanelProfileSecondLife::draw()
         - badge.space());
     if (nameRect.getWidth() != nameWidth) displayName->reshape(nameWidth, nameRect.getHeight());
     LLColor4 nameInk=LLUIColorTable::instance().getColor("AurexaText").get();
-    if (showArtwork) AurexaShop::nameEffect(getAvatarId(),nameInk,AurexaGlass::lightSurface()||AurexaGlass::kitty());
+    if (showArtwork) AurexaShop::nameEffect(getAvatarId(),nameInk,AurexaGlass::lightSurface());
     const bool decoratedBackdrop = showArtwork && AurexaShop::drawEquippedCardBackground(getAvatarId(), this, appearance == 1 ? .35f : 1.f);
     const bool showStickers = showArtwork && appearance == 0 && !mHideProfileStickers;
     const bool freeStickers = showStickers && AurexaStickers::freePlacement();

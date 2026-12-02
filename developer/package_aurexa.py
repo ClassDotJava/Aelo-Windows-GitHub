@@ -144,6 +144,50 @@ def validate_skin_payload(stage, source=None):
             raise RuntimeError('Installer UI differs from source (missing or damaged files): '+', '.join(sorted(mismatched)[:8]))
         print('Verified exact UI payload: '+str(len(expected))+' artwork, layout and font files.',flush=True)
 
+def leave_out_downloaded_art(textures,source,nsis_script=None):
+    """Full-size shop art downloads the first time it's shown (see
+    tools/publish_shop_art.py), so the installers leave it out. The small
+    previews stay: they show until the full picture arrives. Returns bytes saved."""
+    newview=source/'indra/newview'
+    listing=newview/'app_settings/aurexa_shop_art_downloads.json'
+    if not listing.is_file():return 0
+    files=json.loads(listing.read_text(encoding='utf-8'))['files']
+    art=newview/'skins/default/textures'
+    folders={name.rsplit('/',1)[0] for name in files}
+    unlisted=sorted(folder+'/'+path.name for folder in folders for path in (art/folder).glob('*.png')
+                    if not path.stem.endswith('-preview') and folder+'/'+path.name not in files)
+    changed=sorted(name for name,entry in files.items()
+                   if not (art/name).is_file() or file_sha256(art/name)!=entry['sha256'])
+    if unlisted or changed:
+        raise RuntimeError('Shop art changed since it was put online ('+(unlisted+changed)[0]+'). '
+                           'Run: python tools/publish_shop_art.py --upload, register the source, then build again.')
+    saved=0
+    for name in files:
+        path=textures/name
+        if path.is_file():saved+=path.stat().st_size;path.unlink()
+    if nsis_script is not None:
+        paths={('skins/default/textures/'+name).replace('/','\\') for name in files}
+        packed={'File "'+path+'"' for path in paths}
+        checked={'FileOpen $0 "$INSTDIR\\'+path+'" r' for path in paths}
+        lines=nsis_script.read_text(encoding='utf-8',errors='surrogateescape').splitlines(keepends=True)
+        kept=[];index=0;removed=0
+        while index<len(lines):
+            line=lines[index].strip()
+            if line in packed:index+=1;removed+=1;continue
+            if line in checked:
+                # The setup's after-install size check for this file: ClearErrors,
+                # FileOpen, IfErrors, FileSeek, IfErrors, FileClose, StrCmp.
+                block=[l.strip() for l in lines[index:index+6]]
+                if len(block)<6 or block[1]!='IfErrors install_failed' or not block[5].startswith('StrCmp $1 '):
+                    raise RuntimeError('Unexpected installer check layout near '+line)
+                if kept and kept[-1].strip()=='ClearErrors':kept.pop()
+                index+=6;removed+=1;continue
+            kept.append(lines[index]);index+=1
+        if removed!=2*len(files):
+            raise RuntimeError('Installer script lists '+str(removed)+' entries for '+str(len(files))+' downloaded pictures; expected two each.')
+        nsis_script.write_text(''.join(kept),encoding='utf-8',errors='surrogateescape')
+    return saved
+
 def build_installer(kit,source,work,python,environment,run,nsis,quick=False):
     options=cache_options(source/'build-vc170-64/CMakeCache.txt')
     if options.get('VIEWER_CHANNEL')!='Aelo Viewer':raise RuntimeError('Refusing to package a non-Aelo build.')
@@ -156,6 +200,8 @@ def build_installer(kit,source,work,python,environment,run,nsis,quick=False):
                  'app_settings/aurexa_audio/soft-pop.wav','skins/default/textures/textures.xml','licenses.txt'):
         if not (stage/name).is_file():raise RuntimeError('Installer payload is missing '+name)
     validate_skin_payload(stage,source)
+    saved=leave_out_downloaded_art(stage/'skins/default/textures',source,stage/'aurexa_setup.nsi')
+    if saved:print('Shop art downloads when first shown: '+format(saved/(1<<20),'.0f')+' MB left out of the installer.',flush=True)
     if quick:
         # Testing builds: zlib packs several times faster than solid LZMA; the
         # setup file is larger. Public releases keep the smallest download.

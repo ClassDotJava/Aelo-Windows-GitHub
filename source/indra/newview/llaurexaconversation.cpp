@@ -202,7 +202,7 @@ public:
         if(mCompact)ink=AurexaThemePalette::current().text;
         else if(styled)ink=AurexaShop::chatInk();
         else if (mOrbit) ink = AurexaProfileDraw::mix(AurexaConversation::messageInk(), ink, .24f);
-        else ink=(AurexaGlass::lightSurface()||AurexaGlass::kitty())?AurexaGlass::ink(ink):AurexaChat::floatingInk(ink);
+        else ink=AurexaGlass::lightSurface()?AurexaGlass::ink(ink):AurexaChat::floatingInk(ink);
         if(!mHasInk || ink!=mInk)
         {
             mInk=ink;mHasInk=true;

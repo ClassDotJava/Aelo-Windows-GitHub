@@ -443,7 +443,7 @@ void LLHUDNameTag::renderText()
         const bool marked=!speech && segment.mAccountName && mAccountBadge!=RPSocial::BadgeMark::None;
         const F32 line_width=segment.getWidth(font)+(marked?F32(mAccountBadgePixels+RPSocial::BADGE_GAP):0.f);
         const F32 x=speech ? -layout.speech_width*.5f+14.f : name_content.text_center-line_width*.5f;
-        LLColor4 ink=(AurexaGlass::lightSurface() || AurexaGlass::kitty()) ? AurexaGlass::ink(segment.mColor) : AurexaChat::floatingInk(segment.mColor);
+        LLColor4 ink=AurexaGlass::lightSurface() ? AurexaGlass::ink(segment.mColor) : AurexaChat::floatingInk(segment.mColor);
         if(!speech && decorated_name)ink=LLColor4(1.f,.97f,1.f,ink.mV[VALPHA]);
         if(!speech && mSourceObject && mSourceObject->isAvatar())AurexaShop::nameEffect(mSourceObject->getID(),ink,!decorated_name && AurexaGlass::lightSurface());
         ink.mV[VALPHA]=label ? fade : ink.mV[VALPHA]*alpha_factor;
@@ -457,7 +457,7 @@ void LLHUDNameTag::renderText()
                 AeloAppearance::materialTint(AeloAppearance::Material::Toast)) :
             AurexaShop::chatGlyphEffect(decorated_speech?mSourceObject->getID():LLUUID::null,!AurexaGlass::lightSurface()));
         AurexaTextFX::GlyphScope speech_glyphs(decorated_speech);
-        LLFontGL::ShadowType textShadow=(!decorated_name && (AurexaGlass::lightSurface() || AurexaGlass::kitty()))?LLFontGL::NO_SHADOW:LLFontGL::DROP_SHADOW_SOFT;
+        LLFontGL::ShadowType textShadow=(!decorated_name && AurexaGlass::lightSurface())?LLFontGL::NO_SHADOW:LLFontGL::DROP_SHADOW_SOFT;
         if(!speech && mSourceObject && mSourceObject->isAvatar()){
             const auto avatar=mSourceObject->getID();const auto text=wstring_to_utf8str(segment.getText());
             if(text==AurexaShop::roleLabel(avatar) && !text.empty()){

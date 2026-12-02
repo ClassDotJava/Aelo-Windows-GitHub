@@ -717,7 +717,7 @@ void LLFloaterAeloProfileEdit::drawPreview()
 
         // Name with its effect and badge, then who and how you are.
         LLColor4 ink = c.text;
-        if (art) AurexaShop::nameEffect(gAgentID, ink, AurexaGlass::lightSurface() || AurexaGlass::kitty());
+        if (art) AurexaShop::nameEffect(gAgentID, ink, AurexaGlass::lightSurface());
         const S32 nameX = 140, nameY = H - 150;
         AeloRPDraw::text(name, nameX, nameY, ink, true, W - nameX - 16, 0, false);
         const auto badge = RPSocial::primaryBadge(AurexaShop::accountBadges(gAgentID), RPSocial::BadgePlacement::Profile);

@@ -59,8 +59,9 @@ inline std::string decorativeStyle()
     const auto premium=premiumStyle();if(!premium.empty())return premium;
     static LLUICachedControl<std::string> value("AurexaDecorativeTheme", "");
     const std::string style = previewTheme.empty() ? std::string(value) : previewTheme;
-    if (AeloAppearance::enabled() || style == "kitty" || style == "kuromi" || style == "chrome_hearts") return "";
-    return style == "kitty" || style == "y2k" || style == "kuromi" || style == "chrome_hearts" || style == "sims" || style == "macos" || style == "lofi" || style == "windows11" || style == "pupcore" || style == "cutecore" ||
+    if (AeloAppearance::enabled()) return "";
+    // Older settings may still name a removed theme; anything not listed falls back to the default.
+    return style == "y2k" || style == "sims" || style == "macos" || style == "lofi" || style == "windows11" || style == "pupcore" || style == "cutecore" ||
         AeloIncludedThemes::style(style) != AeloIncludedThemes::Style::None ? style : "";
 }
 inline AeloIncludedThemes::Style includedStyle() { return AeloIncludedThemes::style(decorativeStyle()); }
@@ -92,9 +93,6 @@ inline bool cuteCollection() { const auto style = decorativeStyle(); return styl
 inline bool desktopStyle() { return sims() || macOS() || windows11(); }
 inline bool lightSurface() { if(AeloAppearance::enabled())return !AeloAppearance::tokens.dark;if(!premiumStyle().empty())return AurexaPremium::light(premiumStyle());return whiteMatte() || desktopStyle() || lofi() || pupcore() || cutecore() || includedStyle() == AeloIncludedThemes::Style::Porcelain; }
 inline bool loginStyle() { return true; }
-inline bool chromeHearts() { return decorativeStyle() == "chrome_hearts"; }
-inline bool kuromi() { return decorativeStyle() == "kuromi"; }
-inline bool kitty() { return decorativeStyle() == "kitty"; }
 inline bool decorative() { return !decorativeStyle().empty(); }
 inline LLUIImagePtr themedImage(const std::string& part)
 {
@@ -114,7 +112,7 @@ inline LLUIImagePtr themedImage(const std::string& part)
     }
     // Resource IDs are stable across the Aelo rebrand; only display labels change.
     return LLUI::getUIImage(std::string("Aurexa") +
-        (style == "kitty" ? "Kitty" : style == "y2k" ? "Y2K" : style == "kuromi" ? "Kuromi" : style == "chrome_hearts" ? "ChromeHearts" : style == "sims" ? "Sims" : style == "macos" ? "MacOS" : style == "lofi" ? "Lofi" : style == "windows11" ? "Windows11" : style == "pupcore" ? "Pupcore" : style == "cutecore" ? "Cutecore" : whiteMatte() ? "WhiteMatte" : modern() ? "Modern" : "Dashboard") + part);
+        (style == "y2k" ? "Y2K" : style == "sims" ? "Sims" : style == "macos" ? "MacOS" : style == "lofi" ? "Lofi" : style == "windows11" ? "Windows11" : style == "pupcore" ? "Pupcore" : style == "cutecore" ? "Cutecore" : whiteMatte() ? "WhiteMatte" : modern() ? "Modern" : "Dashboard") + part);
 }
 // One complete presentation key: also distinguishes the non-decorative themes.
 inline std::string presentation()
@@ -230,20 +228,6 @@ inline LLColor4 ink(LLColor4 color, const LLView* view = nullptr)
         }
         else if (high > .39f)
             for (S32 i = 0; i < 3; ++i) color.mV[i] *= .39f / high;
-        return color;
-    }
-    if (enabled(view) && kitty())
-    {
-        // Light candy surfaces need dark ink. Keep the hue of semantic colors,
-        // but cap luminance; native selection renderers supply their own ink.
-        const F32 high = llmax(color.mV[0], llmax(color.mV[1], color.mV[2]));
-        const F32 low = llmin(color.mV[0], llmin(color.mV[1], color.mV[2]));
-        if (high - low < .20f && high > .45f)
-        {
-            color.mV[0] = .30f; color.mV[1] = .08f; color.mV[2] = .22f;
-        }
-        else if (high > .60f)
-            for (S32 i = 0; i < 3; ++i) color.mV[i] *= .55f / high;
         return color;
     }
     if (enabled(view) && llmax(color.mV[0], llmax(color.mV[1], color.mV[2])) < .55f &&

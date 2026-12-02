@@ -1102,7 +1102,6 @@ void LLToolBarButton::draw()
     else if (mDockStyle && mDockGlyphArt && mDockColorArt && !AeloAppearance::enabled())
     {
         const bool decorative = AurexaGlass::decorative();
-        const bool character = AurexaGlass::kitty() || AurexaGlass::kuromi();
         const auto included = AurexaGlass::includedStyle();
         // Decorative outlines follow the artwork, not a rectangular tile.
         mImageSelected = mImagePressed = mImagePressedSelected = mImageHoverSelected =
@@ -1128,12 +1127,9 @@ void LLToolBarButton::draw()
         }
         const bool layered = dashboard || decorative || glass || match;
         mImageOverlay = layered ? mDockGlyphArt : mDockColorArt;
-        if (character)
-            if (LLCommand* command = LLCommandManager::instance().getCommand(mId))
-                if (LLUIImagePtr face = AurexaGlass::themedImage("Dock_" + command->name())) mImageOverlay = face;
         const bool cuteCollection = AurexaGlass::cuteCollection();
         bool themedGlyph = false;
-        if (cuteCollection || AurexaGlass::chromeHearts())
+        if (cuteCollection)
             if (LLCommand* command = LLCommandManager::instance().getCommand(mId))
                 if (LLUIImagePtr glyph = AurexaGlass::themedImage("Glyph_" + command->name()))
                 {
@@ -1141,7 +1137,7 @@ void LLToolBarButton::draw()
                     themedGlyph = true;
                 }
         mImageOverlayColor = AurexaGlass::lofi() ? LLColor4(.27f,.17f,.12f,1.f) : AurexaGlass::lightSurface() ? LLColor4(.19f,.23f,.28f,1.f) : dashboard ? LLColor4(.78f,.82f,.85f,1.f) : LLColor4::white;
-        mImageOverlaySelectedColor = !AurexaGlass::artStyle().empty() ? AurexaAtelier::controlInk(AurexaGlass::artStyle()) : AurexaGlass::kitty() ? LLColor4(.30f,.08f,.22f,1.f) : AurexaGlass::lofi() ? LLColor4(.27f,.17f,.12f,1.f) : AurexaGlass::desktopStyle() ? LLColor4(.19f,.23f,.28f,1.f) : dashboard ? LLUIColorTable::instance().getColor("AurexaSelectedInk").get() : LLColor4::white;
+        mImageOverlaySelectedColor = !AurexaGlass::artStyle().empty() ? AurexaAtelier::controlInk(AurexaGlass::artStyle()) : AurexaGlass::lofi() ? LLColor4(.27f,.17f,.12f,1.f) : AurexaGlass::desktopStyle() ? LLColor4(.19f,.23f,.28f,1.f) : dashboard ? LLUIColorTable::instance().getColor("AurexaSelectedInk").get() : LLColor4::white;
         if (!AurexaGlass::artStyle().empty()) mImageOverlayColor = mImageOverlaySelectedColor = AurexaAtelier::controlInk(AurexaGlass::artStyle());
         if(outline_dock)mImageOverlaySelectedColor=mImageOverlayColor;
         if (AurexaGlass::macOS()) mImageOverlayColor = mImageOverlaySelectedColor = LLColor4(.08f,.25f,.55f,1.f);
@@ -1152,14 +1148,7 @@ void LLToolBarButton::draw()
                 LLUIColorTable::instance().getColor("AurexaText").get();
             mImageOverlaySelectedColor = mImageOverlayColor;
         }
-        if (AurexaGlass::chromeHearts())
-        {
-            // Keep the silver material while allowing a subtle chosen HUD tint.
-            mImageOverlayColor = match ? LLColor4(.70f+.30f*accent.get().mV[0],
-                .70f+.30f*accent.get().mV[1],.70f+.30f*accent.get().mV[2],1.f) : LLColor4::white;
-            mImageOverlaySelectedColor = mImageOverlayColor;
-        }
-        if (layered && !dashboard && !character)
+        if (layered && !dashboard)
         {
             static LLUIImagePtr glass_tile = LLUI::getUIImage("AurexaDockGlassTile");
             static LLUIImagePtr color_tile = LLUI::getUIImage("AurexaDockColorTile");
@@ -1179,7 +1168,7 @@ void LLToolBarButton::draw()
             if (glass_theme) color = LLColor4(.80f+.20f*accent.get().mV[0],.80f+.20f*accent.get().mV[1],.80f+.20f*accent.get().mV[2],1.f);
             if (decorative) color = match ? LLColor4(.75f + .25f * accent.get().mV[0],
                 .75f + .25f * accent.get().mV[1], .75f + .25f * accent.get().mV[2], 1.f) : LLColor4::white;
-            if (AurexaGlass::lofi() || cuteCollection || AurexaGlass::chromeHearts()) color = LLColor4::white;
+            if (AurexaGlass::lofi() || cuteCollection) color = LLColor4::white;
             if (included != AeloIncludedThemes::Style::None)
                 AeloIncludedThemes::button(getLocalRect(), included, getDrawContext().mAlpha * (isInEnabledChain() ? 1.f : .45f),
                     getToggleState(), hasMouseCapture(), hasFocus() ? 1.f : mAurexaHover);
@@ -1219,7 +1208,7 @@ void LLToolBarButton::draw()
         const F32 opacity = pulse && !getFlashTimer()->isCurrentlyHighlighted() ? .25f : 1.f;
         static LLUIImagePtr ring = LLUI::getUIImage("AurexaSlotSelected");
         static LLUIImagePtr dot = LLUI::getUIImage("AurexaNotificationDot");
-        const LLColor4 light = AurexaGlass::lofi() ? LLColor4(.61f,.27f,.13f,1.f) : AurexaGlass::lightSurface() ? LLColor4(.10f,.36f,.42f,1.f) : AurexaGlass::kitty() ? LLColor4(.65f,.04f,.30f,1.f) : LLColor4(.82f,.92f,1.f,1.f);
+        const LLColor4 light = AurexaGlass::lofi() ? LLColor4(.61f,.27f,.13f,1.f) : AurexaGlass::lightSurface() ? LLColor4(.10f,.36f,.42f,1.f) : LLColor4(.82f,.92f,1.f,1.f);
         if (AeloAppearance::enabled())
         {
             const auto rect = getLocalRect();

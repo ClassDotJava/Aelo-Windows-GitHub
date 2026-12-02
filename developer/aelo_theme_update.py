@@ -65,6 +65,19 @@ def apply_upstream_overlay(source, root, manifest, target):
         replace_file(path, payload.read_bytes(), payload.stat().st_mode)
         if digest(path) != expected:
             raise RuntimeError('Aelo source verification failed: ' + str(path))
+    # Files Aelo delivered last time but no longer ships (for example removed
+    # themes) are deleted, unless someone changed them by hand since.
+    removed = 0
+    for name, old in previous.items():
+        if name in target or name in upstream:
+            continue
+        path = source / name
+        if (path.is_file() and not any(is_blocked(parent) for parent in path.parents)
+                and digest(path) == old):
+            path.unlink()
+            removed += 1
+    if removed:
+        print(f'Removed {removed} files Aelo no longer ships.')
     if previous != target:
         updated = {'viewer_commit': revision, 'files': target}
         replace_file(stamp, (json.dumps(updated, sort_keys=True) + '\n').encode('utf-8'))

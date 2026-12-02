@@ -704,12 +704,12 @@ void LLFloaterAurexaHome::updateWorkspaceLayout()
     {
         auto* label=getChild<LLTextBox>(name);
         if (!mAuthoredFonts.count(name)) mAuthoredFonts[name]=label->getFont();
-        const char* face=(AurexaGlass::lofi() || AurexaGlass::cutecore())?"AurexaCafe":AurexaGlass::chromeHearts()?"AurexaGothic":"SansSerif";
+        const char* face=(AurexaGlass::lofi() || AurexaGlass::cutecore())?"AurexaCafe":"SansSerif";
         const auto* font=LLFontGL::getFont(LLFontDescriptor(face,std::string(name)=="greeting"?"Huge":"Large",LLFontGL::NORMAL));
         if (font) label->setFont(font);
     }
     auto* emblem = getChild<LLIconCtrl>("cute_home_emblem");
-    emblem->setVisible(AurexaGlass::pupcore() || AurexaGlass::cutecore() || AurexaGlass::chromeHearts());
+    emblem->setVisible(AurexaGlass::pupcore() || AurexaGlass::cutecore());
     if (emblem->getVisible()) emblem->setImage(AurexaGlass::themedImage("Emblem"));
     static std::map<std::string, std::string> original_labels;
     for (const auto& entry : std::map<std::string, std::string>{{"quick_graphics", "Graphics"}, {"quick_sky", "Environment"}, {"open_map", "World map"}, {"quick_nearby", "Nearby chat"}, {"quick_chat", "Conversations"}, {"open_people", "People"}})
@@ -718,9 +718,9 @@ void LLFloaterAurexaHome::updateWorkspaceLayout()
         if (!original_labels.count(entry.first)) original_labels[entry.first] = button->getLabelUnselected();
         button->setLabel((AurexaGlass::pupcore() || AurexaGlass::cutecore()) ? entry.second : original_labels[entry.first]);
     }
-    setTitle(AurexaGlass::pupcore() ? "Aelo - Strawberry Puppy Club" : AurexaGlass::cutecore() ? "Aelo - Lilac Letter Desk" : AurexaGlass::chromeHearts() ? "Aelo - Silver Atelier" : "Aelo - Home");
+    setTitle(AurexaGlass::pupcore() ? "Aelo - Strawberry Puppy Club" : AurexaGlass::cutecore() ? "Aelo - Lilac Letter Desk" : "Aelo - Home");
     // These labels are visual only. Native actions and resident data remain unchanged.
-    getChild<LLTextBox>("workspace_caption")->setText(std::string(AurexaGlass::pupcore() ? "STRAWBERRY PUPPY CLUB" : AurexaGlass::cutecore() ? "LILAC LETTER DESK" : AurexaGlass::chromeHearts() ? "POLISHED SILVER / THE ATELIER" : "YOUR WORLD, WITH ROOM TO CREATE"));
+    getChild<LLTextBox>("workspace_caption")->setText(std::string(AurexaGlass::pupcore() ? "STRAWBERRY PUPPY CLUB" : AurexaGlass::cutecore() ? "LILAC LETTER DESK" : "YOUR WORLD, WITH ROOM TO CREATE"));
     if (gFloaterView) gFloaterView->adjustToFitScreen(this,false);
 }
 void LLFloaterAurexaHome::draw()
