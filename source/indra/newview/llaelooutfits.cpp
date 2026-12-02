@@ -411,14 +411,31 @@ void LLFloaterAeloOutfits::pictureNow()
     mNowQueued = false;
     const auto* cof = gInventory.getCategory(LLAppearanceMgr::instance().getCOF());
     if (!cof || !AeloAvatarPhoto::available()) return;
+    if (!mNowLoading)
+    {
+        // Load your attachments in the background (nothing disappears meanwhile).
+        mNowLoading = std::make_unique<AeloAvatarPhoto::Preload>();
+        mNowSince = LLFrameTimer::getElapsedSeconds();
+    }
+    // Your attachments load fully first, then one picture; check again next frame.
+    if (!AeloAvatarPhoto::texturesReady(mNowSince))
+    {
+        mNowQueued = true;
+        doOnIdleOneTime([handle = getHandle()]
+        {
+            if (auto* self = dynamic_cast<LLFloaterAeloOutfits*>(handle.get())) self->pictureNow();
+        });
+        return;
+    }
     mNowVersion = cof->getVersion();
     LLPointer<LLImageRaw> raw;
     {
-        AeloAvatarPhoto::Studio studio; // only you, for this one shot
+        AeloAvatarPhoto::Studio studio; // holds your textures sharp for this shot
         AeloAvatarPhoto::View view;
         view.width = 360; view.height = 480;
         raw = AeloAvatarPhoto::shoot(view);
     }
+    mNowLoading.reset();
     if (raw.isNull()) return;
     mNow.width = raw->getWidth();
     mNow.height = raw->getHeight();

@@ -451,17 +451,21 @@ bool AeloLoginHome::drawLive(const std::string& key, const LLRect& box, F32 radi
     if (key != mLiveKey)
     {
         mLiveKey = key;
+        mLiveExact = seamless(motionFile(key));
+        mIdleFrame = 0;
         mIdleTime = 0.;
         mWaveStart = -1.;
         mWaveWanted = false;
         mNextWave = now + .9; // hello, shortly after the card comes up
     }
-    const auto idleAt = [](F64 time)
+    const bool exact = mLiveExact;
+    const auto idleAt = [exact](F64 time)
     {
-        // The first time through starts at rest (after a wave too); later turns
-        // dissolve the end into the start, so the restart never jumps.
+        // A new sheet's idle loop ends where it begins: it plays straight round.
+        // An older recording starts at rest the first time through, and later
+        // turns dissolve its end into its start, so the restart never jumps.
         const bool first = time < Sheet::idleSeconds * (Sheet::idleFrames - 6) / Sheet::idleFrames;
-        const auto loop = Sheet::loopAt(time, Sheet::idleSeconds, Sheet::idleFrames, 6, first);
+        const auto loop = Sheet::loopAt(time, Sheet::idleSeconds, Sheet::idleFrames, exact ? 0 : 6, first);
         Frame frame;
         frame.a = loop.a; frame.b = loop.b; frame.t = loop.t;
         frame.tailA = loop.tailA; frame.tailB = loop.tailB; frame.tail = loop.tail;
@@ -470,8 +474,14 @@ bool AeloLoginHome::drawLive(const std::string& key, const LLRect& box, F32 radi
     if (mWaveStart < 0.)
     {
         mIdleTime += dt;
-        if (now >= mNextWave || mWaveWanted)
+        // A new sheet's wave starts from the idle loop's rest frame, so it waits
+        // for the loop to come round to it: nothing jumps or dissolves.
+        const int idleFrame = idleAt(mIdleTime).a;
+        const bool atRest = !exact || idleFrame < mIdleFrame;
+        mIdleFrame = idleFrame;
+        if ((now >= mNextWave || mWaveWanted) && atRest)
         {
+            if (exact) mIdleTime = 0.;
             mWaveWanted = false;
             mWaveFrom = idleAt(mIdleTime);
             mWaveStart = now;
@@ -490,6 +500,16 @@ bool AeloLoginHome::drawLive(const std::string& key, const LLRect& box, F32 radi
     if (mWaveStart >= 0.)
     {
         const F64 progress = (now - mWaveStart) / Sheet::waveSeconds;
+        if (progress < 1. && exact)
+        {
+            // Straight through and on into the idle loop's first frame, which is
+            // where the wave ends.
+            const F32 f = F32(progress) * Sheet::waveFrames;
+            const int a = llclamp(int(f), 0, Sheet::waveFrames - 1);
+            layer(Sheet::idleFrames + a, 1.f);
+            layer(a + 1 < Sheet::waveFrames ? Sheet::idleFrames + a + 1 : 0, crisp(f - F32(a)));
+            return true;
+        }
         if (progress < 1.)
         {
             const F32 f = F32(progress) * (Sheet::waveFrames - 1);
@@ -505,7 +525,8 @@ bool AeloLoginHome::drawLive(const std::string& key, const LLRect& box, F32 radi
         // The wave ends at rest, where the idle loop begins; ease into it.
         mWaveStart = -1.;
         mIdleTime = 0.;
-        mWaveEnded = now;
+        mIdleFrame = 0;
+        mWaveEnded = exact ? 0. : now; // a new sheet needs no fade back
         mNextWave = now + 14. + 10. * ll_frand();
     }
     const auto frame = idleAt(mIdleTime);

@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<floater name="aelo_volume_mixer" title="Volume mixer" width="380" height="351" can_resize="false" can_minimize="true" save_rect="true" layout="topleft">
-  <check_box name="mute" label="Mute all viewer audio" control_name="MuteAudio" left="20" top="38" width="340" height="24" layout="topleft" />
-  <slider name="master" label="Master" control_name="AudioLevelMaster" left="20" top="77" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
-  <slider name="voice" label="Voice" control_name="AudioLevelVoice" left="20" top="114" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
-  <slider name="effects" label="Sound effects" control_name="AudioLevelSFX" left="20" top="151" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
-  <slider name="interface" label="Interface" control_name="AudioLevelUI" left="20" top="188" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
-  <slider name="ambient" label="Ambient" control_name="AudioLevelAmbient" left="20" top="225" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
-  <slider name="music" label="Music" control_name="AudioLevelMusic" left="20" top="262" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
-  <slider name="media" label="Media" control_name="AudioLevelMedia" left="20" top="299" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
+<floater name="aelo_volume_mixer" title="Music, media &amp; volume" width="380" height="472" can_resize="false" can_minimize="true" save_rect="true" layout="topleft">
+  <text name="music_heading" left="20" top="34" width="340" height="18" font="SansSerifBold" layout="topleft">Music &amp; radio</text>
+  <text name="music_status" left="20" top="54" width="340" height="18" layout="topleft">This parcel has no music stream.</text>
+  <button name="music_toggle" label="Play music" tool_tip="Start or stop this parcel's music: a DJ's stream or a radio station" left="20" top="78" width="150" height="26" layout="topleft" />
+  <combo_box name="music_mode" tool_tip="When parcel music starts" left="180" top="78" width="180" height="26" layout="topleft">
+    <combo_box.item label="Play automatically" value="auto" />
+    <combo_box.item label="Ask in new places" value="ask" />
+    <combo_box.item label="Only when I press Play" value="manual" />
+  </combo_box>
+  <text name="media_heading" left="20" top="116" width="340" height="18" font="SansSerifBold" layout="topleft">Media</text>
+  <button name="media_toggle" label="Play all media" tool_tip="Pause or play all parcel and shared media: videos, web screens and their sound" left="20" top="138" width="150" height="26" layout="topleft" />
+  <check_box name="mute" label="Mute all viewer audio" control_name="MuteAudio" left="20" top="178" width="340" height="24" layout="topleft" />
+  <slider name="master" label="Master" control_name="AudioLevelMaster" left="20" top="214" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
+  <slider name="music" label="Music &amp; radio" control_name="AudioLevelMusic" left="20" top="250" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
+  <slider name="media" label="Media" control_name="AudioLevelMedia" left="20" top="286" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
+  <slider name="voice" label="Voice" control_name="AudioLevelVoice" left="20" top="322" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
+  <slider name="effects" label="Sound effects" control_name="AudioLevelSFX" left="20" top="358" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
+  <slider name="ambient" label="Ambient" control_name="AudioLevelAmbient" left="20" top="394" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
+  <slider name="interface" label="Interface" control_name="AudioLevelUI" left="20" top="430" width="340" height="24" label_width="122" min_val="0" max_val="1" increment="0.01" show_text="true" layout="topleft" />
 </floater>

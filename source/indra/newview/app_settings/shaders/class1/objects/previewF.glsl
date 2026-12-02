@@ -37,5 +37,6 @@ void main()
 {
     vec4 color = texture(diffuseMap,vary_texcoord0.xy) * vertex_color;
     if (color.a < aelo_alpha_cutoff) discard;
-    frag_color = max(color, vec4(0));
+    // Solid once it passes the cutoff: pictures read the alpha as coverage.
+    frag_color = vec4(max(color.rgb, vec3(0)), 1.0);
 }

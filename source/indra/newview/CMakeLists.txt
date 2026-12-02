@@ -278,6 +278,7 @@ set(viewer_SOURCE_FILES
     llaelonearbyribbon.cpp
     llfloateraelogroup.cpp
     llfloateraelosettings.cpp
+    llfloateraelovolumemixer.cpp
     llfloateraeloareasearch.cpp
     llaelologinportrait.cpp
     llaeloposepreferences.cpp
@@ -921,6 +922,7 @@ set(viewer_HEADER_FILES
     llaelotourscript.h
     llfloateraelogroup.h
     llfloateraelosettings.h
+    llfloateraelovolumemixer.h
     llfloateraeloareasearch.h
     llaelologinportrait.h
     llaelowatchtogether.h

@@ -17,6 +17,9 @@
 
 class LLLineEditor;
 
+#include "llaeloavatarphoto.h"
+#include <memory>
+
 class LLFloaterAeloOutfits final : public LLFloater
 {
 public:
@@ -79,6 +82,9 @@ private:
     Picture mNow;
     S32 mNowVersion = -1;
     bool mNowQueued = false;
+    // The picture of you waits, with its Studio open, until your attachments load.
+    std::unique_ptr<AeloAvatarPhoto::Preload> mNowLoading;
+    F64 mNowSince = 0.;
     S32 mCofSeen = -1;      // outfit version last seen changing
     F64 mCofChangedAt = 0.;  // when it last changed
     void pictureNow();

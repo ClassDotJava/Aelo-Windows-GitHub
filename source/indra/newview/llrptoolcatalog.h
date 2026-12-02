@@ -105,6 +105,7 @@ inline constexpr std::array tools{
     Tool{"rp_activity", "Edit Profile Activity", Group::Social, "activity card status discord allow list", "rp_activity", "Command_Profile_Icon"},
     Tool{"notification_well_window", "Notification History", Group::Social, "alerts notification center notices IM offers wallet", "notification_well_window", "Command_Chat_Icon"},
     Tool{"aelo_now_playing", "Spotify & Now Playing", Group::Social, "music playback spotify"},
+    Tool{"aelo_volume_mixer", "Music, media & volume", Group::Social, "music radio stream dj parcel media volume mute sound"},
     Tool{"rp_creator_stores", "Creator Stores", Group::Social, "shop stores directory creators favorites following", "rp_creator_stores", "Command_Inventory_Icon"},
     Tool{"rp_store_editor", "Store Studio", Group::Create, "creator storefront builder branding design editor", "rp_store_editor", "Command_Build_Icon"},
     Tool{"aurexa_shop", "Decoration Shop", Group::Social, "creator stores themes badges nametag shop marketplace"},

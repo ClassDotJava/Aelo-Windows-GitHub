@@ -18,6 +18,7 @@
 #include "llgltfmaterial.h"
 #include "llmodel.h"
 #include "llskinningutil.h"
+#include <map>
 #include "llmatrix4a.h"
 #include "lljoint.h"
 #include "llworld.h"
@@ -39,6 +40,7 @@ LLUUID owner;bool running=false;F32 original=0.f,last=0.f;F64 next=0.,last_send=
 F32 lockedBase=std::numeric_limits<F32>::quiet_NaN();
 size_t lockedSignature=0,pendingSignature=0;
 std::vector<F32> pending;
+F64 loadingSince=0.;
 
 // What you are wearing: attachments and the outfit folder's version.
 size_t outfitSignature(LLVOAvatar& avatar)
@@ -86,6 +88,34 @@ struct FootwearProbe
 };
 
 FootwearProbe selfProbe, hoverProbe;
+
+// 0: mostly moves with the feet (shoes, mesh feet), 1: loose objects near them,
+// 2: little of it on the feet (bodies, clothes), 3: nothing on the feet.
+S32 shoeRank(LLViewerObject* object,LLVOAvatar* avatar)
+{
+    auto* mesh=dynamic_cast<LLVOVolume*>(object);if(!mesh||!mesh->getVolume())return 1;
+    const auto* skin=mesh->getSkinInfo();if(!skin)return 1;
+    const U32 joints=LLSkinningUtil::getMeshJointCount(skin);
+    if(joints==0||joints>LL_MAX_JOINTS_PER_MESH_OBJECT||skin->mJointNames.size()<joints)return 3;
+    int jointFeet[LL_MAX_JOINTS_PER_MESH_OBJECT];bool moves=false;
+    for(U32 joint=0;joint<joints;++joint){jointFeet[joint]=AurexaShoeContact::jointFoot(skin->mJointNames[joint]);moves|=jointFeet[joint]>=0;}
+    if(!moves)return 3;
+    const LLVolume* volume=mesh->getVolume();
+    S32 valid=0,onFeet=0;
+    for(S32 face=0;face<volume->getNumVolumeFaces()&&valid<96;++face){
+        const auto& geometry=volume->getVolumeFace(face);if(!geometry.mWeights||geometry.mNumVertices<=0)continue;
+        const S32 count=llmin(geometry.mNumVertices,24);
+        for(S32 sample=0;sample<count;++sample){
+            const S32 i=AurexaShoeContact::sampleVertex(geometry.mNumVertices,sample,count);if(i<0)continue;
+            auto* weights=geometry.mWeights[i].getF32ptr();
+            if(!AurexaShoeContact::validSkinWeights(weights,S32(joints)))continue;
+            ++valid;onFeet+=AurexaShoeContact::weightedFoot(weights,jointFeet)>=0;
+        }
+    }
+    (void)avatar;
+    if(valid==0)return 2;
+    return onFeet*2>=valid?0:2;
+}
 
 bool footFrame(LLVOAvatar& avatar, const char* footName, const char* toeName, FootFrame& frame)
 {
@@ -146,11 +176,20 @@ AurexaFootwear::Scan stageFootwear(LLVOAvatar& avatar)
         for (const auto& object : point->mAttachedObjects) addPart(object.get(), anchor);
     }
 
-    int budget = 2600;
     for (std::size_t index = 0; index < partCount; ++index)
+        for (const auto& child : parts[index].object->getChildren()) addPart(child.get(), parts[index].anchor);
+    // Shoes first, whatever body they're made for: a body's pieces would
+    // otherwise use the whole budget before its shoes were read.
+    S32 ranks[64];
+    for (std::size_t index = 0; index < partCount; ++index) ranks[index] = shoeRank(parts[index].object, &avatar);
+    std::size_t order[64];
+    for (std::size_t index = 0; index < partCount; ++index) order[index] = index;
+    std::stable_sort(order, order + partCount, [&](std::size_t a, std::size_t b) { return ranks[a] < ranks[b]; });
+
+    int budget = 2600;
+    for (std::size_t step = 0; step < partCount; ++step)
     {
-        const auto [object, anchor] = parts[index];
-        for (const auto& child : object->getChildren()) addPart(child.get(), anchor);
+        const auto [object, anchor] = parts[order[step]];
         const auto* mesh = dynamic_cast<LLVOVolume*>(object);
         if (!mesh || mesh->getControlAvatar()) continue;
         if (!mesh->mDrawable || !mesh->getVolume() || (mesh->isMesh() && !mesh->getVolume()->isMeshAssetLoaded()))
@@ -303,17 +342,6 @@ void updateFootwearProbe(LLVOAvatar& avatar, FootwearProbe& probe)
                 ? labels[0] : "Left " + labels[0] + " · Right " + labels[1]);
         });
 }
-// Attachment anchors are not a rigged shoe's rendered position. Prefer meshes
-// with a small lower-leg joint palette before spending the bounded sample budget
-// on full bodies and other attachments.
-S32 priority(LLViewerObject* object){
-    const auto* mesh=dynamic_cast<LLVOVolume*>(object);if(!mesh)return 2;
-    const auto* skin=mesh->getSkinInfo();if(!skin)return 1;
-    for(const auto& name:skin->mJointNames)
-        if(AurexaShoeContact::jointFoot(name)>=0)
-            return skin->mJointNames.size()<=24?0:2;
-    return 2;
-}
 }
 const std::string& AurexaShoes::status(){return message;}
 const std::string& AurexaShoes::footwearSummary()
@@ -387,6 +415,7 @@ void AurexaShoes::update()
     bool riggedSoles[2]={false,false};
     S32 counts[2]={0,0};
     S32 budget=60000,inspected=0,nearby=0;
+    bool loading=false;
     std::vector<F32> samples[2];
     std::vector<LLViewerObject*> objects;
     for(const auto& attachment:av->mAttachmentPoints)
@@ -394,12 +423,22 @@ void AurexaShoes::update()
             for(const auto& object:attachment.second->mAttachedObjects)objects.push_back(object.get());
     std::set<LLViewerObject*> seen(objects.begin(),objects.end());
     for(size_t index=0;index<objects.size()&&index<128;++index)if(objects[index])for(const auto& child:objects[index]->getChildren())if(objects.size()<128&&child&&seen.insert(child.get()).second)objects.push_back(child.get());
-    std::stable_sort(objects.begin(),objects.end(),[&](LLViewerObject* a,LLViewerObject* b){if(!a)return false;if(!b)return true;const S32 pa=priority(a),pb=priority(b);if(pa!=pb)return pa<pb;return (a->getRenderPosition()-feet[0]).lengthSquared()<(b->getRenderPosition()-feet[0]).lengthSquared();});
+    // Shoes first: what share of a mesh moves with the feet, from a quick look
+    // at its vertices. Shoes made for any mesh body are rigged to the whole skeleton like the body itself, so the joint list
+    // alone can't tell them apart; a body's many pieces would use the whole
+    // sample budget before its shoes were ever read.
+    std::map<LLViewerObject*,S32> rank;
+    for(auto* object:objects)if(object)rank[object]=shoeRank(object,av);
+    std::stable_sort(objects.begin(),objects.end(),[&](LLViewerObject* a,LLViewerObject* b){if(!a)return false;if(!b)return true;const S32 pa=rank[a],pb=rank[b];if(pa!=pb)return pa<pb;return (a->getRenderPosition()-feet[0]).lengthSquared()<(b->getRenderPosition()-feet[0]).lengthSquared();});
     for(size_t index=0;index<objects.size() && index<128 && budget>0;++index){
         auto* object=objects[index];if(!object || object->isDead())continue;
 
         auto* mesh=dynamic_cast<LLVOVolume*>(object);if(!mesh || !mesh->mDrawable)continue;
-        LLVolume* volume=mesh->getVolume();if(!volume)continue;++inspected;
+        LLVolume* volume=mesh->getVolume();if(!volume)continue;
+        // A mesh still downloading, or whose rigging hasn't arrived, would be
+        // read as a placeholder or as unrigged: wait instead of locking that in.
+        if(mesh->isMesh()&&(!volume->isMeshAssetLoaded()||(!mesh->getSkinInfo()&&!mesh->isSkinInfoUnavaliable()))){loading=true;continue;}
+        ++inspected;
         std::size_t vertices=0;for(S32 face=0;face<volume->getNumVolumeFaces();++face)vertices+=std::size_t(llmax(0,volume->getVolumeFace(face).mNumVertices));
         if(vertices<3)continue;
         const auto* skin=mesh->getSkinInfo();
@@ -471,6 +510,12 @@ void AurexaShoes::update()
             counts[f]+=S32(samples[f].size());
             if(AurexaShoeContact::lowerSole(samples[f],soles[f]))riggedSoles[f]=rigged;
         }
+    }
+    if(!loading)loadingSince=0.;
+    else{
+        if(loadingSince==0.)loadingSince=now;
+        // A download that never finishes doesn't hold you up forever.
+        if(now-loadingSince<15.){message="Waiting for your shoes to finish loading...";next=now+.5;return;}
     }
     // Ground on whichever feet were measured and stand over a readable floor.
     // The foot that needs the most lift is the planted one: a raised foot

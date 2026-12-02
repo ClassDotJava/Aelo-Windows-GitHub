@@ -5,11 +5,12 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <string_view>
 
 // The picture on each account card at the login screen: you, as you looked
-// when you last logged off. It is recorded as you log out, with the viewer's
-// own renderer, so it looks exactly like you do in-world, and kept only on
-// this computer. Nothing is uploaded and nothing you wear is changed.
+// when you last logged off. It is drawn as you log out by the Rig Preview
+// renderer, and kept only on this computer. Nothing is uploaded and nothing
+// you wear is changed.
 namespace AeloLoginPortrait
 {
 // Every UI frame from the viewer window. Does nothing before login.
@@ -80,6 +81,13 @@ inline Loop loopAt(double time, double seconds, int frames, int overlap, bool fi
 }
 // The saved sheet for an account, or empty.
 std::string motionFile(const std::string& user_key);
+// True for a sheet whose clips loop exactly (each ends where it begins):
+// play it straight through, with no dissolve over the restart.
+inline bool seamless(const std::string& motion_file)
+{
+    constexpr std::string_view tail = ".motion4.png";
+    return motion_file.size() >= tail.size() && motion_file.compare(motion_file.size() - tail.size(), tail.size(), tail) == 0;
+}
 // {user_key: {name, user, region, time, grid}} for every account that has
 // logged in on this computer.
 LLSD accounts();

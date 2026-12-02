@@ -51,12 +51,30 @@ bool bodyJoint(std::string_view name)
 
 bool Renderer::resolveTexture(DrawSurface& surface)
 {
-    if (surface.skinLayer >= 0)
+    if (surface.skinLayer >= 0 || surface.bakedTexture >= 0)
     {
-        const auto* wearable = gAgentWearables.getViewerWearable(LLWearableType::WT_SKIN, 0);
-        const auto* layer = wearable ? wearable->getLocalTextureObject(surface.skinLayer) : nullptr;
-        if (layer) surface.skinImage = layer->getImage();
-        if (useBakedSkin && isAgentAvatarValid())
+        // The skin you show in-world first: it has your tattoo layers, which is
+        // where many skins keep the actual skin tone, and covers every skin
+        // channel (ears and bodies on the extra ones too).
+        if (surface.bakedTexture >= 0 && isAgentAvatarValid() &&
+            gAgentAvatarp->isTextureDefined(static_cast<LLAvatarAppearanceDefines::ETextureIndex>(surface.bakedTexture), 0))
+            if (auto* baked = gAgentAvatarp->getTEImage(static_cast<U8>(surface.bakedTexture)); baked && baked->hasGLTexture())
+            {
+                surface.skinImage = baked;
+                return surface.ready = true;
+            }
+        if (surface.skinLayer < 0)
+        {
+            if (surface.bakedTexture >= 0 && isAgentAvatarValid()) surface.skinImage = gAgentAvatarp->getTEImage(static_cast<U8>(surface.bakedTexture));
+        }
+        else
+        {
+            // Until the in-world skin is ready: the skin layer on its own.
+            const auto* wearable = gAgentWearables.getViewerWearable(LLWearableType::WT_SKIN, 0);
+            const auto* layer = wearable ? wearable->getLocalTextureObject(surface.skinLayer) : nullptr;
+            if (layer) surface.skinImage = layer->getImage();
+        }
+        if (useBakedSkin && surface.skinLayer >= 0 && isAgentAvatarValid())
         {
             using namespace LLAvatarAppearanceDefines;
             const auto baked = surface.skinLayer == TEX_HEAD_BODYPAINT ? TEX_HEAD_BAKED :
@@ -156,6 +174,7 @@ bool Renderer::prepare(const ImportedModel& model, std::vector<DrawSurface>& des
         DrawSurface surface;
         surface.skin = source.skin;
         surface.skinLayer = source.skinLayer;
+        surface.bakedTexture = source.bakedTexture;
         surface.textureObject = source.textureObject;
         surface.textureFace = source.textureFace;
         resolveTexture(surface);
@@ -443,6 +462,38 @@ void Renderer::turn(float fraction)
 {
     mYaw = std::remainder(fraction * F_TWO_PI, F_TWO_PI);
     invalidate();
+}
+
+void Renderer::setCamera(float yaw, float pitch, float distance, const glm::vec3& center)
+{
+    mView = View::Front;
+    mFitModel = false;
+    mYaw = std::remainder(yaw, F_TWO_PI);
+    mPitch = llclamp(pitch, -1.56f, 1.56f);
+    mDistance = llmax(.05f, distance);
+    mPan = center - glm::vec3(0.f, 0.f, 1.f); // the front view looks at (0, 0, 1)
+    invalidate();
+}
+
+LLPointer<LLImageRaw> Renderer::pixelsNow()
+{
+    if (!mTarget.isComplete() || mWidth <= 0 || mHeight <= 0) return {};
+    LLPointer<LLImageRaw> raw = new LLImageRaw(static_cast<U16>(mWidth), static_cast<U16>(mHeight), 4);
+    if (raw->isBufferInvalid()) return {};
+    GLint read = 0, pack = 0, alignment = 0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+    glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
+    mTarget.bindTarget();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, LLRenderTarget::sCurFBO);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, mWidth, mHeight, GL_RGBA, GL_UNSIGNED_BYTE, raw->getData());
+    mTarget.flush();
+    glPixelStorei(GL_PACK_ALIGNMENT, alignment);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(pack));
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(read));
+    return raw;
 }
 
 void Renderer::cancelPixels()

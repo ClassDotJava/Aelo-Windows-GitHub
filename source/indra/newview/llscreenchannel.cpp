@@ -629,6 +629,7 @@ void LLScreenChannel::redrawToasts()
             if (const auto& notification = toast->getNotification();
                 notification && (RPTopBar::nativeToastPreference(notification->getName()) >= 2 ||
                     RPTopBar::isNoticeRead(notification->getID()) ||
+                    RPTopBar::haloShowsNotice(notification) ||
                     (toast->getCanBeStored() && RPTopBar::hasPictureNotice(notification->getID()))))
             {
                 toast->setVisible(false);

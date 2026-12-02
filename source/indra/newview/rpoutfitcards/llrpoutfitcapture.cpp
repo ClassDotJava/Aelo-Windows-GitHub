@@ -43,7 +43,10 @@ public:
             const S32 W = getRect().getWidth(), H = getRect().getHeight();
             S32 h = H - 8, w = h * 3 / 4;
             if (w > W - 8) { w = W - 8; h = w * 4 / 3; }
-            gl_draw_scaled_image((W - w) / 2, (H - h) / 2, w, h, picture);
+            const F32 blend = mOwner.previewBlend();
+            if (auto* before = mOwner.previewBefore(); before && blend < 1.f)
+                gl_draw_scaled_image((W - w) / 2, (H - h) / 2, w, h, before);
+            gl_draw_scaled_image((W - w) / 2, (H - h) / 2, w, h, picture, LLColor4::white % blend);
         }
         LLPanel::draw();
     }
@@ -124,6 +127,19 @@ void openStill(const LLUUID& outfit, Captured done)
 }
 Capture::~Capture() { freeze() = nullptr; }
 LLViewerTexture* Capture::preview() const { return mPreview.get(); }
+F32 Capture::previewBlend() const
+{
+    if (mPreviewBefore.isNull()) return 1.f;
+    const F32 t = llclamp(F32((LLFrameTimer::getElapsedSeconds() - mPreviewAt) / llmax(.05, mPreviewFade)), 0.f, 1.f);
+    return t * t * (3.f - 2.f * t);
+}
+bool Capture::moving() const
+{
+    // The stage inside this window holds the mouse while you drag to turn.
+    const auto* capture = dynamic_cast<LLView*>(gFocusMgr.getMouseCapture());
+    const bool dragging = capture && (capture == this || capture->hasAncestor(this));
+    return dragging || mPlaying.notNull() || mDroppedActiveAt > 0.;
+}
 bool Capture::handleDragAndDrop(S32 x, S32 y, MASK mask, bool drop, EDragAndDropType type, void* cargo,
     EAcceptance* accept, std::string& tooltip)
 {
@@ -220,7 +236,7 @@ void Capture::cancel()
 void Capture::onClose(bool quitting)
 {
     cancel(); stopPose(); stopDropped();
-    mStudio.reset(); mPreview = nullptr; mReady = false; mDone = {};
+    mStudio.reset(); mPreview = nullptr; mPreviewBefore = nullptr; mReady = false; mDone = {};
     LLFloater::onClose(quitting);
 }
 
@@ -247,7 +263,7 @@ void Capture::prepare()
     if (!mReady) { mStudio.reset(); status("Your look can't be pictured right now. Choose Reload my look to try again."); return; }
     playPose();
     if (attached >= worn)
-        status("Your look, drawn exactly as Second Life draws it \xC2\xB7 drag to turn, scroll to zoom. Only you are shown while this is open.");
+        status("Your look \xC2\xB7 drag to turn, scroll to zoom.");
 }
 AeloAvatarPhoto::View Capture::view(S32 width, S32 height, int angle) const
 {
@@ -264,15 +280,21 @@ LLPointer<LLImageRaw> Capture::finish(const LLPointer<LLImageRaw>& clear) const
 void Capture::refreshPreview()
 {
     if (!canPreview() || !mStudio || mShooting) return;
-    // While you drag, a smaller preview keeps the viewer smooth; the full-size
-    // one follows as soon as you let go.
-    const bool dragging = hasMouseCapture();
-    auto raw = dragging ? AeloAvatarPhoto::shoot(view(192, 256)) : AeloAvatarPhoto::shoot(view(300, 400));
+    // While you drag or a pose plays, smaller pictures come often so the motion
+    // flows; the full-size one follows as soon as everything is still.
+    const bool dragging = moving();
+    auto raw = dragging ? AeloAvatarPhoto::shoot(view(240, 320)) : AeloAvatarPhoto::shoot(view(300, 400));
     if (raw.isNull()) return;
     raw = finish(raw);
     // Local textures need a power-of-two size; the stage draws it back at 3:4.
     LLPointer<LLImageRaw> square = new LLImageRaw(raw->getData(), static_cast<U16>(raw->getWidth()), static_cast<U16>(raw->getHeight()), raw->getComponents());
     if (!square->scale(512, 512) || square->isBufferInvalid()) return;
+    // The old picture stays underneath while the new one dissolves in, over
+    // most of the time until the next one, so moving poses never jump.
+    const F64 clock = LLFrameTimer::getElapsedSeconds();
+    mPreviewFade = llclamp(clock - mPreviewAt, .03, .35);
+    mPreviewBefore = mPreview;
+    mPreviewAt = clock;
     mPreview = LLViewerTextureManager::getLocalTexture(square.get(), false);
     mPreviewDirty = dragging;
 }
@@ -291,6 +313,7 @@ void Capture::start()
     // A moving pose starts over, so the picture is taken at its best moment.
     if (mPlaying.notNull()) playPose();
     mCapturing = true;
+    mReadySince = LLFrameTimer::getElapsedSeconds();
     status(mStill ? "Taking your picture\xE2\x80\xA6" : "Recording your 360\xC2\xB0 turn\xE2\x80\xA6 Nothing is uploaded from here.");
 }
 void Capture::orbit(S32 dx,S32 dy)
@@ -308,6 +331,8 @@ void Capture::shootNext()
     mShooting = false;
     if (!mCapturing || mEncoding || !mStudio) return;
     if(AurexaRLV::active()) { cancel();status("Recording stopped because RLV restrictions changed.");return; }
+    // Wait until your attachments have fully loaded: no broken textures or missing pieces.
+    if (!AeloAvatarPhoto::texturesReady(mReadySince)) { status("Loading your attachmentsâ¦"); return; }
     if (freeze().isNull() && isAgentAvatarValid()) freeze() = gAgentAvatarp->requestPause();
     auto clear = AeloAvatarPhoto::shoot(view(mWidth, mHeight, mStill ? 0 : mAngle));
     if (clear.isNull()) { cancel(); status("The picture couldn't be taken. Try again, or use Photo Studio."); return; }
@@ -551,10 +576,11 @@ void Capture::draw()
     else if (canPreview() && !mShooting && now >= mNextPreview)
     {
         // Moving poses refresh a few times a second; a still one only when something changes.
-        const bool moving = mPlaying.notNull() || mDroppedActiveAt > 0. || hasMouseCapture();
-        if (mPreviewDirty || moving || now - mNextPreview > 1.5)
+        const bool motion = moving();
+        if (mPreviewDirty || motion || now - mNextPreview > 1.5)
         {
-            mNextPreview = now + (moving ? .33 : .5);
+            // Six small pictures a second while things move, crossfaded.
+            mNextPreview = now + (motion ? .05 : .5); // cheap to draw now: about 20 a second while moving
             mShooting = true;
             doOnIdleOneTime([handle]
             {

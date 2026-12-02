@@ -218,7 +218,10 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRi
             if (te)
             {
                 using namespace LLAvatarAppearanceDefines;
-                switch (LLAvatarAppearanceDictionary::assetIdToBakedTextureIndex(te->getID()))
+                const auto bake = LLAvatarAppearanceDictionary::assetIdToBakedTextureIndex(te->getID());
+                if (bake != BAKED_NUM_INDICES && LLAvatarAppearance::getDictionary())
+                    surface.bakedTexture = LLAvatarAppearance::getDictionary()->bakedToLocalTextureIndex(bake);
+                switch (bake)
                 {
                 case BAKED_HEAD: surface.skinLayer = TEX_HEAD_BODYPAINT; break;
                 case BAKED_UPPER: surface.skinLayer = TEX_UPPER_BODYPAINT; break;

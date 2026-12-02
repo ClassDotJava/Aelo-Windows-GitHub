@@ -94,6 +94,9 @@ struct Surface
     std::vector<std::uint16_t> indices;
     std::vector<SkinJoint> skin;
     int skinLayer = -1;
+    // The finished skin the avatar shows in-world (skin, tattoos and all), as
+    // its baked texture slot; -1 when the face isn't skin.
+    int bakedTexture = -1;
     LLUUID textureObject;
     int textureFace = -1;
     // Vertices with no weights at all (shown in amber in the weights view).

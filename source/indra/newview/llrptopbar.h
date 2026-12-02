@@ -6,6 +6,7 @@
 #include "llsd.h"
 #include "llrphudlayout.h"
 
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -60,6 +61,8 @@ int nativeToastLimit();
 int nativeToastPreference(const std::string& name);
 bool hasPictureNotice(const LLUUID& notification);
 bool isNoticeRead(const LLUUID& notification);
+// Halo shows this notice as its own card: the old-style popup stays hidden.
+bool haloShowsNotice(const std::shared_ptr<class LLNotification>& notification);
 void setToastOverflow(int count, int screenBottom);
 void playPopupSound();
 const char* inventoryFloater();

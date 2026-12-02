@@ -1067,6 +1067,7 @@ private:
     std::array<std::vector<NoticeRow>, noticeNames.size()> mNoticeItems;
     std::array<std::string, 3> mPerfLines;
     std::array<Caption, 3> mPerfCaptions;
+    Caption mHaloParcelCaption;
     Caption mRegionCaption, mParcelCaption, mAccessCaption, mFlagsCaption, mClockCaption,
         mBalanceCaption, mDeltaCaption, mPerfCaption, mBadgeCaption, mTitleCaption, mConfirmCaption,
         mProfileCaption;
@@ -1080,6 +1081,7 @@ private:
     RPSocial::BadgeAppearance mBadge;
     std::string mTitle, mSearch, mBalanceLabel, mClock, mRegion, mParcel, mProfileTip;
     std::string mRegionAccess, mPerfLabel, mNoticeBadge, mParcelFlags;
+    std::string mParcelLimits; // "no fly · no build", only what this parcel restricts
     S32 mParcelID = -1, mBalance = 0, mShownBalance = 0, mPriorBalance = 0;
     S64 mBalanceDelta = 0;
     S32 mFPS = 0, mPing = 0, mBandwidth = 0, mHour = 0, mMinute = 0, mNoticeCount = 0, mStyle = 0;
@@ -1479,7 +1481,7 @@ Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
         mGauges[i] = control(names[i], [this,page=pages[i]]{show(page);});
     mAudioMute = control("Mute or unmute all viewer audio", []
         { gSavedSettings.setBOOL("MuteAudio", !gSavedSettings.getBOOL("MuteAudio")); });
-    mAudioMixer = control("Volume mixer", []{ LLFloaterReg::toggleInstance("aelo_volume_mixer"); });
+    mAudioMixer = control("Music, media & volume: DJ streams, radio, media and every volume level", []{ LLFloaterReg::toggleInstance("aelo_volume_mixer"); });
     mNoticeMore = control("Open Notification Center", [this]{show(Page::Notifications);});
     mNoticeMore->setVisible(false);
     mPictureNoticeMore = control("More notifications", [this]{show(Page::Notifications);});
@@ -2782,23 +2784,35 @@ void Orbit::layout()
         // Alerts, on the right: search, sound and the bell.
         S32 x = width - 16 - pad;
         const auto put = [&](LLButton* control, S32 w, S32 hh) { x -= w; place(control, row(x, w, hh), true); x -= 4; };
-        // Alerts: two round buttons, search and the bell (sound lives in Preferences).
+        // Alerts: round buttons, right to left: the bell, sound on/off, the
+        // volume mixer (on wider windows) and search. Everything the classic
+        // bar offers stays one click away in Halo.
         x = width - 16;
-        place(mGauges[3], LLRect(x - h, y + h / 2, x, y - h / 2), true);
-        x -= h + 8;
-        place(mBarSearch, LLRect(x - h, y + h / 2, x, y - h / 2), true);
-        place(mAudioMute, LLRect(), false);
-        place(mAudioMixer, LLRect(), false);
-        mHaloAlerts = LLRect(x - h, y + h / 2, width - 16, y - h / 2);
+        const auto roundKey = [&](LLButton* control, bool shown)
+        {
+            if (!shown) { place(control, LLRect(), false); return; }
+            place(control, LLRect(x - h, y + h / 2, x, y - h / 2), true);
+            x -= h + 8;
+        };
+        roundKey(mGauges[3], true);
+        roundKey(mAudioMute, true);
+        roundKey(mAudioMixer, true);
+        roundKey(mBarSearch, true);
+        mHaloAlerts = LLRect(x + 8, y + h / 2, width - 16, y - h / 2);
         // Where you are, in the middle: place, then time and frame rate.
         const bool roleplay = mRPLabel->getVisible();
         const S32 placeW = llclamp(width / 6, 200, 300);
         const S32 timeW = llmax(124, mGauges[1]->getRect().getWidth());
-        const S32 total = pad + placeW + 6 + timeW + 4 + 56 + (roleplay ? 4 + 112 + 4 + 104 : 0) + pad;
+        // Back and forward through places you've been, before the place name.
+        const bool arrows = width >= 1200;
+        const S32 arrowW = arrows ? 2 * 32 + 6 : 0;
+        const S32 total = pad + arrowW + placeW + 6 + timeW + 4 + 56 + (roleplay ? 4 + 112 + 4 + 104 : 0) + pad;
         const S32 lowest = mHaloYou.mRight + 12, highest = llmax(lowest, mHaloAlerts.mLeft - 12 - total);
         const S32 start = llclamp((width - total) / 2, lowest, highest);
         mHaloWhere = LLRect(start, y + h / 2, start + total, y - h / 2);
-        mCompass = LLRect(start + pad, y + h / 2 - 2, start + pad + placeW, y - h / 2 + 2);
+        place(mPlaceBack, centered(start + pad + 16, y, 30, 30), arrows);
+        place(mPlaceForward, centered(start + pad + 50, y, 30, 30), arrows);
+        mCompass = LLRect(start + pad + arrowW, y + h / 2 - 2, start + pad + arrowW + placeW, y - h / 2 + 2);
         place(mDome, mCompass, true);
         place(mFavoriteHere, centered(mCompass.mRight - 16, y, 28, 28), true);
         S32 cx = mCompass.mRight + 6;
@@ -2811,10 +2825,13 @@ void Orbit::layout()
             place(mRPLabel, row(cx, 112, 30), true);
             place(mRPPause, row(cx + 116, 104, 30), true);
         }
-        // Back, forward and Find a place live in Search everything and the place menu.
-        place(mPlaceBack, LLRect(), false);
-        place(mPlaceForward, LLRect(), false);
+        // Find a place lives in Search everything and the place menu.
         place(mPlaceSearch, LLRect(), false);
+        // Land for sale and RLV release hang just under the place capsule.
+        place(mParcelSale, centered(mCompass.getCenterX(), mHaloWhere.mBottom - 16, 124, 24),
+              !mIdle && mParcelSalePrice >= 0);
+        place(mRlvRelease, centered(mCompass.getCenterX(),
+              mHaloWhere.mBottom - (!mIdle && mParcelSalePrice >= 0 ? 44 : 16), 148, 24), mRlvActive);
         // Waiting script menus sit under the alerts.
         mManaged.chiclets = {mHaloAlerts.mLeft, mHaloAlerts.mBottom - 38, mHaloAlerts.mRight, mHaloAlerts.mBottom - 8};
     }
@@ -3135,6 +3152,15 @@ void Orbit::snapshot()
             mParcelFlags=std::string("Fly ")+(parcelMgr->allowAgentFly(region,parcel)?"✓":"×")+
                 "   Scripts "+(scripts?"✓":"×")+"   Voice "+(parcelMgr->allowAgentVoice(region,parcel)?"✓":"×")+
                 "   Build "+(parcelMgr->allowAgentBuild()?"✓":"×")+"   Push "+(!push?"✓":"×");
+            // Halo shows the parcel's limits at a glance, beside its name.
+            mParcelLimits.clear();
+            const auto limit = [this](bool restricted, const char* text)
+            { if (restricted) mParcelLimits += (mParcelLimits.empty() ? "" : " · ") + std::string(text); };
+            limit(!parcelMgr->allowAgentFly(region, parcel), "no fly");
+            limit(!parcelMgr->allowAgentBuild(), "no build");
+            limit(!scripts, "no scripts");
+            limit(!parcelMgr->allowAgentVoice(region, parcel), "no voice");
+            limit(push, "no push");
         }
         mDome->setToolTip(mRegion+" · "+mParcel+" · "+mRegionAccess+"\n"+mParcelFlags);
     }
@@ -3711,13 +3737,14 @@ void Orbit::refreshCaptions()
     mParcelCaption.set(mParcel);
     mAccessCaption.set(mRegionAccess);
     mFlagsCaption.set(mParcelFlags);
+    mHaloParcelCaption.set(mParcelLimits.empty() ? mParcel : mParcel + " · " + mParcelLimits);
     mClockCaption.set(mClock);
     if (AurexaRP::active())
     {
         // Life-sim captions: where you are, the room you are in, and the day.
         mRPPlace.set(mParcel.empty() ? mRegion : mParcel);
         const auto room = AurexaRPObjects::room();
-        mRPRoom.set(AurexaRPObjects::homeHere() ? (room.empty() ? std::string("Home") : "Home Â· " + room)
+        mRPRoom.set(AurexaRPObjects::homeHere() ? (room.empty() ? std::string("Home") : "Home · " + room)
                                                  : std::string("Roleplay"));
         const F64 seconds = F64(time_corrected());
         if (!AurexaRP::savedData().has("life_started"))
@@ -3728,7 +3755,7 @@ void Orbit::refreshCaptions()
         const S32 day = 1 + S32(llmax(0., seconds - AurexaRP::savedData()["life_started"].asReal()) / 86400.);
         const std::string time = gSavedSettings.getBOOL("Use24HourClock") ? llformat("%d:%02d", mHour, mMinute) :
             llformat("%d:%02d %s", (mHour + 11) % 12 + 1, mMinute, mHour < 12 ? "AM" : "PM");
-        mRPClock.set("Day " + std::to_string(day) + " Â· " + time);
+        mRPClock.set("Day " + std::to_string(day) + " · " + time);
     }
     mBalanceCaption.set(mBalanceLabel);
     mDeltaCaption.set(mDeltaLabel);
@@ -4606,14 +4633,17 @@ void Orbit::draw()
             // own colours (premium themes keep their header art on each capsule).
             const LLRect searchRound = mBarSearch->getVisible() ? mBarSearch->getRect() : LLRect();
             const LLRect bellRound = mGauges[3]->getVisible() ? mGauges[3]->getRect() : LLRect();
-            const std::array<const LLRect*, 5> capsules{&mHaloYou, &mHaloWhere, &searchRound, &bellRound, &mHaloRail};
+            const LLRect muteRound = mAudioMute->getVisible() ? mAudioMute->getRect() : LLRect();
+            const LLRect mixerRound = mAudioMixer->getVisible() ? mAudioMixer->getRect() : LLRect();
+            const std::array<const LLRect*, 7> capsules{&mHaloYou, &mHaloWhere, &searchRound, &bellRound, &muteRound, &mixerRound, &mHaloRail};
             for (const LLRect* shape : capsules)
             {
                 const LLRect& capsule = *shape;
                 if (capsule.isEmpty()) continue;
                 const F32 radius = F32(llmin(capsule.getWidth(), capsule.getHeight())) * .5f;
                 // The rail pill is upright: header art is made for wide strips only.
-                if (nativeTheme && shape != &mHaloRail && shape != &searchRound && shape != &bellRound)
+                if (nativeTheme && shape != &mHaloRail && shape != &searchRound && shape != &bellRound &&
+                    shape != &muteRound && shape != &mixerRound)
                     AurexaGlass::nativeSurface(AeloNativePremium::Surface::TopBar, capsule, 1.f, 0.f, !mLightEffects);
                 else
                 {
@@ -4678,8 +4708,8 @@ void Orbit::draw()
             const bool roleplay = mRPLabel->getVisible();
             print(roleplay ? mRPPlace.wide : mRegionCaption.wide, textLeft, middle + 8, ink, textWidth, 1.08f,
                 LLFontGL::LEFT, LLFontGL::getFontSansSerifBold());
-            print(roleplay ? mRPRoom.wide : mParcelCaption.wide, textLeft, middle - 9, mutedInk, textWidth, 1.f,
-                LLFontGL::LEFT);
+            print(roleplay ? mRPRoom.wide : halo ? mHaloParcelCaption.wide : mParcelCaption.wide, textLeft, middle - 9,
+                mutedInk, textWidth, 1.f, LLFontGL::LEFT);
         }
         if (mBarSearch->getVisible() && halo)
         {
@@ -5524,7 +5554,9 @@ void Orbit::draw()
             if (audio->getVisible() && feedback > 0.f)
             {
                 const LLColor4 wash = ink % (.10f * feedback);
-                AurexaProfileDraw::rounded(audio->getRect(), 8.f, wash, wash);
+                // Halo keys are round; the classic bar's are soft squares.
+                if (haloLayout()) AurexaProfileDraw::ellipse(audio->getRect(), wash);
+                else AurexaProfileDraw::rounded(audio->getRect(), 8.f, wash, wash);
             }
         }
         else if (pack && audio->getVisible()) packPlate(audio->getRect(), PackArt::Button, pack->button, 1.f,
@@ -6250,7 +6282,7 @@ void Orbit::draw()
             AurexaProfileDraw::rounded(face, 15.f, paper % (.97f * a), paper % (.97f * a));
             AeloRPDraw::icon(AeloHaloIcons::forTool("bell"), LLRect(card.mLeft + 14, card.mTop - 12, card.mLeft + 34, card.mTop - 32), accent % a, 2.f);
             AeloRPDraw::text(AeloChatHeads::previewLine(n->getMessage(), 160), card.mLeft + 44, card.mTop - 22, ink % a, true, w - 90);
-            AeloRPDraw::text(n->getType() == "offer" ? "Offer Â· just now" : "Notice Â· just now", card.mLeft + 44, card.mTop - 42, mutedInk % a, false, w - 90);
+            AeloRPDraw::text(n->getType() == "offer" ? "Offer · just now" : "Notice · just now", card.mLeft + 44, card.mTop - 42, mutedInk % a, false, w - 90);
             const LLRect close(card.mRight - 30, card.mTop - 10, card.mRight - 10, card.mTop - 30);
             AeloRPDraw::icon("close", close, mutedInk % a, 2.f);
             const LLUUID id = n->id();
@@ -6687,6 +6719,11 @@ LLView* RPTopBar::voiceAnchor()
 int RPTopBar::actionHeight()
 {
     return presented() ? deck->managedLayout().actions.top + 8 : 0;
+}
+
+bool RPTopBar::haloShowsNotice(const LLNotificationPtr& notification)
+{
+    return notification && notificationCenter() && presented() && haloLayout() && haloCard(notification);
 }
 
 int RPTopBar::noticeColumn()

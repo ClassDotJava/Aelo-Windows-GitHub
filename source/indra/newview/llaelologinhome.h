@@ -102,7 +102,8 @@ private:
     std::string mLiveKey;
     F64 mLiveLast = 0., mIdleTime = 0., mWaveStart = -1., mNextWave = 0., mWaveEnded = 0.;
     Frame mWaveFrom;
-    bool mWaveWanted = false, mLiveOver = false;
+    bool mWaveWanted = false, mLiveOver = false, mLiveExact = false;
+    int mIdleFrame = 0;
     std::vector<Hit> mHits;
     std::function<void(S32)> mDrag;
     S32 mMouseX = -1, mMouseY = -1;

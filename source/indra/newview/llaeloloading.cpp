@@ -212,8 +212,10 @@ bool draw(const LLRect& r, F32 alpha)
             const S32 tw = fw / 6 - i * 3, ty = bottom + fh / 3 - i * fh / 9;
             Draw::ellipse(LLRect(x - tw / 2, ty + 5, x + tw / 2, ty - 5), fade(accent % (.12f - .02f * F32(i))));
         }
-        // A seamless loop: the flight's last frames dissolve over its first ones.
-        const auto loop = Sheet::loopAt(still ? 0. : F64(now), Sheet::flightSeconds, Sheet::flightFrames, 4, still);
+        // A seamless loop. A new sheet's flight ends where it begins, so it
+        // plays straight round; an older recording dissolves its end over its start.
+        const bool exact = AeloLoginPortrait::seamless(AeloLoginPortrait::motionFile(s.key));
+        const auto loop = Sheet::loopAt(still ? 0. : F64(now), Sheet::flightSeconds, Sheet::flightFrames, exact ? 0 : 4, still);
         const S32 a = loop.a, b = loop.b;
         // Hold each frame, then dissolve over its last half, so the figure reads
         // crisp rather than doubled.

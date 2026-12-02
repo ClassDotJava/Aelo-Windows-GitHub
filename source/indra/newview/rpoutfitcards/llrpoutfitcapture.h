@@ -60,6 +60,16 @@ private:
     LLSD mSpin;
     LLPointer<LLImageRaw> mPoster;
     LLPointer<LLViewerTexture> mPreview;
+    // The picture before it, dissolving into the new one so motion reads smooth.
+    LLPointer<LLViewerTexture> mPreviewBefore;
+    F64 mPreviewAt = 0., mPreviewFade = .2;
+public:
+    // The previous preview, and how far the new one has faded in (0..1).
+    LLViewerTexture* previewBefore() const { return mPreviewBefore.get(); }
+    F32 previewBlend() const;
+    // You are dragging to turn the view, or a pose is playing.
+    bool moving() const;
+private:
     Captured mDone;
     std::string mStatus;
     U64 mTicket = 0;
@@ -69,6 +79,7 @@ private:
     bool mReady = false, mCapturing = false, mEncoding = false, mShooting = false;
     bool mLikeness = false, mStill = false, mPreviewDirty = true;
     F64 mPoseAt = 0., mNextPreview = 0.;
+    F64 mReadySince = 0.; // when a capture began waiting for your attachments to load
     // The dropped animation: what plays, since when it plays, and its name.
     LLUUID mDroppedAnimation;
     std::string mDroppedName;

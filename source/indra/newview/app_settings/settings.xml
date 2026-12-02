@@ -529,7 +529,7 @@
       <key>Type</key>
       <string>String</string>
       <key>Value</key>
-      <string>manual</string>
+      <string>auto</string>
     </map>
     <key>AurexaEffectsBackup</key>
     <map>

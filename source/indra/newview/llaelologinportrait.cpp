@@ -47,8 +47,15 @@ std::string fileFor(const std::string& user_key)
 
 std::string motionFor(const std::string& user_key)
 {
-    // ".motion3": recorded by the viewer's own renderer as you log out.
-    // Older sheets (drawn by the preview model) are left unused.
+    // ".motion4": drawn by the Rig Preview renderer from its own looping
+    // motions, so every clip ends where it begins and plays with no jump.
+    auto path = fileFor(user_key);
+    return path.substr(0, path.size() - 4) + ".motion4.png";
+}
+
+std::string recordedMotionFor(const std::string& user_key)
+{
+    // The older in-world recordings, kept until a new one replaces them.
     auto path = fileFor(user_key);
     return path.substr(0, path.size() - 4) + ".motion3.png";
 }
@@ -81,9 +88,9 @@ bool enabled()
 }
 
 
-// Recorded as you log out, with the viewer's own renderer: you exactly as
-// Second Life draws you, standing, waving, then flying away from the camera.
-// Only you see the wave and the flight, for the few seconds it takes.
+// Recorded as you log out: you and what you wear, drawn by the Rig Preview
+// renderer standing, waving, then flying away from the camera. Nothing
+// in-world is hidden or played, and the frames take a moment, not seconds.
 struct State
 {
     LLUUID session;
@@ -92,37 +99,13 @@ struct State
     LLPointer<LLImageRaw> still, sheet;
     std::string user;
     int frame = -1;          // -1 is the still picture, then the sheet's frames
-    F64 phaseAt = 0., deadline = 0.;
-    LLUUID playing;
+    F64 deadline = 0., readySince = 0.; // readySince: when your outfit started loading
     bool active = false, busy = false, done = false, quitAfter = true;
-    bool waiting = false; // the wave or flight is still loading
 };
 State& state()
 {
     static State* value = new State;
     return *value;
-}
-
-void play(const LLUUID& motion)
-{
-    auto& s = state();
-    if (s.playing.notNull() && isAgentAvatarValid()) gAgentAvatarp->stopMotion(s.playing, true);
-    s.playing = motion;
-    if (motion.notNull() && isAgentAvatarValid()) gAgentAvatarp->startMotion(motion);
-    s.phaseAt = secondsNow();
-    // Frames wait until it really plays (it may still be downloading).
-    s.waiting = motion.notNull();
-}
-
-// When the next shot is due: the idle loop over four seconds, the wave across
-// its length, the flight once it is under way.
-F64 due()
-{
-    const auto& s = state();
-    if (s.frame < 0) return 0.;
-    if (s.frame < Sheet::idleFrames) return s.phaseAt + s.frame * (Sheet::idleSeconds / Sheet::idleFrames);
-    if (s.frame < Sheet::flightStart) return s.phaseAt + .15 + (s.frame - Sheet::idleFrames) * (2.4 / Sheet::waveFrames);
-    return s.phaseAt + .4 + (s.frame - Sheet::flightStart) * (Sheet::flightSeconds / Sheet::flightFrames);
 }
 
 // Last-seen details: refreshed every minute, so the card is right however you leave.
@@ -157,6 +140,7 @@ void note(const std::string& user_key)
         if (oldest.empty() || oldest == user_key) break;
         LLFile::remove(fileFor(oldest));
         LLFile::remove(motionFor(oldest));
+        LLFile::remove(recordedMotionFor(oldest));
         LLFile::remove(oldMotionFor(oldest));
         all.erase(oldest);
     }
@@ -178,7 +162,6 @@ bool writePNG(const LLPointer<LLImageRaw>& raw, const std::string& target)
 void finish(bool saved)
 {
     auto& s = state();
-    play(LLUUID::null);
     s.studio.reset();
     if (saved && s.still.notNull() && !s.user.empty())
     {
@@ -187,6 +170,7 @@ void finish(bool saved)
         const bool picture = writePNG(s.still, fileFor(s.user));
         const bool frames = picture && s.sheet.notNull() && s.frame >= Sheet::frames && writePNG(s.sheet, motionFor(s.user));
         if (picture && !frames) LLFile::remove(motionFor(s.user));
+        if (frames) LLFile::remove(recordedMotionFor(s.user)); // the new loop replaces the old recording
         LLSD all = gSavedSettings.getLLSD("AeloLoginAccounts");
         if (picture && all.isMap() && all.has(s.user))
         {
@@ -203,47 +187,66 @@ void finish(bool saved)
     if (s.quitAfter) doOnIdleOneTime([] { LLAppViewer::instance()->requestQuit(); });
 }
 
+// One frame of the sheet: the idle loop, the wave, then the flight seen from
+// behind and a little above, heading into the horizon. Each clip is one full
+// turn of its motion, so its last frame leads straight back into its first.
+AeloAvatarPhoto::View frameView(int frame)
+{
+    AeloAvatarPhoto::View view;
+    view.width = Sheet::frameWidth;
+    view.height = Sheet::frameHeight;
+    if (frame < Sheet::idleFrames)
+    {
+        view.pose = AeloAvatarPhoto::Pose::Idle;
+        view.phase = float(frame) / Sheet::idleFrames;
+    }
+    else if (frame < Sheet::flightStart)
+    {
+        view.pose = AeloAvatarPhoto::Pose::Wave;
+        view.phase = float(frame - Sheet::idleFrames) / Sheet::waveFrames;
+    }
+    else
+    {
+        view.pose = AeloAvatarPhoto::Pose::Fly;
+        view.phase = float(frame - Sheet::flightStart) / Sheet::flightFrames;
+        view.yaw = 180.f;
+        view.pitch = 12.f;
+        view.zoom = .95f;
+    }
+    return view;
+}
+
 void shoot()
 {
     auto& s = state();
     s.busy = false;
     if (!s.active) return;
     if (secondsNow() > s.deadline || !s.studio || !s.studio->open()) { finish(s.still.notNull()); return; }
-    AeloAvatarPhoto::View view;
-    if (s.frame < 0) { view.width = pictureWidth; view.height = pictureHeight; }
-    else { view.width = Sheet::frameWidth; view.height = Sheet::frameHeight; }
-    // The flight is seen from behind and a little above, heading into the horizon.
-    if (s.frame >= Sheet::flightStart) { view.yaw = 180.f; view.pitch = 12.f; view.zoom = .95f; }
-    // Animations hold still while each picture renders, so the slow capture
-    // doesn't skip ahead: the wave and flight are recorded at their own pace.
-    LLAnimPauseRequest hold;
-    if (isAgentAvatarValid()) hold = gAgentAvatarp->requestPause();
-    auto raw = AeloAvatarPhoto::shoot(view);
-    hold = nullptr;
-    if (raw.isNull()) { finish(s.still.notNull()); return; }
+    // The first picture waits until your body, outfit and textures have
+    // loaded, so it never shows a broken texture or a missing piece.
     if (s.frame < 0)
     {
-        s.still = raw;
+        if (!AeloAvatarPhoto::texturesReady(s.readySince)) return;
+        AeloAvatarPhoto::View view = frameView(0); // the pose the living picture starts from
+        view.width = pictureWidth;
+        view.height = pictureHeight;
+        s.still = AeloAvatarPhoto::shoot(view);
+        if (s.still.isNull()) { finish(false); return; }
         if (!liveEnabled()) { finish(true); return; }
         s.sheet = new LLImageRaw(static_cast<U16>(Sheet::width), static_cast<U16>(Sheet::height), 4);
         if (s.sheet->isBufferInvalid()) { s.sheet = nullptr; finish(true); return; }
         s.sheet->clear(0, 0, 0, 0);
         s.frame = 0;
-        s.phaseAt = secondsNow();
-        // Start loading the wave and flight now, so they are ready in time.
-        if (isAgentAvatarValid())
-            for (const auto& motion : {ANIM_AGENT_HELLO, ANIM_AGENT_FLY}) gAgentAvatarp->createMotion(motion);
         return;
     }
-    place(*s.sheet, *raw, s.frame);
-    ++s.frame;
-    if (s.frame == Sheet::idleFrames) play(ANIM_AGENT_HELLO);
-    else if (s.frame == Sheet::flightStart)
+    // A few frames each update, so the viewer never stops responding.
+    for (int i = 0; i < 8 && s.frame < Sheet::frames; ++i, ++s.frame)
     {
-        play(ANIM_AGENT_FLY);
-        if (s.studio) s.studio->reframe(); // flying lifts you: measure the figure again
+        auto raw = AeloAvatarPhoto::shoot(frameView(s.frame));
+        if (raw.isNull()) { finish(true); return; }
+        place(*s.sheet, *raw, s.frame);
     }
-    else if (s.frame >= Sheet::frames) finish(true);
+    if (s.frame >= Sheet::frames) finish(true);
 }
 }
 
@@ -263,6 +266,7 @@ bool recordBeforeQuit()
     s.active = true;
     s.busy = false;
     s.deadline = secondsNow() + 40.;
+    s.readySince = LLFrameTimer::getElapsedSeconds();
     return true;
 }
 
@@ -290,22 +294,8 @@ void update()
     }
     const auto user_key = LLStartUp::getUserId();
     if (!user_key.empty()) note(user_key);
-    if (s.active && s.waiting && isAgentAvatarValid())
-    {
-        if (gAgentAvatarp->isMotionActive(s.playing))
-        {
-            // Above any AO stand, so the whole wave or flight shows.
-            if (auto* motion = dynamic_cast<LLKeyframeMotion*>(gAgentAvatarp->findMotion(s.playing)))
-                motion->setPriority(LLJoint::HIGHEST_PRIORITY);
-            s.waiting = false;
-            s.phaseAt = secondsNow();
-            if (s.studio) s.studio->reframe(); // aim again: you may have turned
-        }
-        else if (secondsNow() - s.phaseAt > 8.) s.waiting = false; // never arrived: record what there is
-        else return;
-    }
     // Pictures are taken from idle, never inside drawing.
-    if (s.active && !s.busy && secondsNow() >= due())
+    if (s.active && !s.busy)
     {
         s.busy = true;
         doOnIdleOneTime([] { shoot(); });
@@ -328,8 +318,8 @@ std::string motionFile(const std::string& user_key)
 {
     // The real-renderer recording; until the first one exists, the older
     // preview-model recording keeps the login and loading screens moving.
-    const auto path = motionFor(user_key);
-    if (LLFile::isfile(path)) return path;
+    for (const auto& path : {motionFor(user_key), recordedMotionFor(user_key)})
+        if (LLFile::isfile(path)) return path;
     const auto older = oldMotionFor(user_key);
     return LLFile::isfile(older) ? older : std::string();
 }
@@ -338,6 +328,7 @@ void forget(const std::string& user_key)
 {
     LLFile::remove(fileFor(user_key));
     LLFile::remove(motionFor(user_key));
+    LLFile::remove(recordedMotionFor(user_key));
     LLFile::remove(oldMotionFor(user_key));
     LLSD all = gSavedSettings.getLLSD("AeloLoginAccounts");
     if (all.isMap() && all.has(user_key))

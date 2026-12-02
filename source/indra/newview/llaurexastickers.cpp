@@ -355,7 +355,8 @@ void AurexaStickers::draw(const LLUUID& avatar,LLView* panel,std::span<const LLR
   const auto id=row["item"].asString();
   const auto meta=metadata.find(id);
   const bool animated=meta!=metadata.end()&&meta->second["frames"].asInteger()>1;
-  const bool animate=layer==Layer::Legacy || (animated&&animations++<3);
+  // Moving a sticker to its next frame is cheap: a profile can play up to 12 at once.
+  const bool animate=layer==Layer::Legacy || (animated&&animations++<12);
   const bool top=row["layer"].asString()=="top";
   if((layer==Layer::Top&&!top)||(layer==Layer::Behind&&top))continue;
   const auto art=image(id,animate,row["variant"].asInteger());if(!art)continue;

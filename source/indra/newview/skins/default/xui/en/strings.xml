@@ -4014,6 +4014,8 @@ and report the problem.
   <string name="Command_aelo_flycam_Tooltip">Move your camera independently with keyboard and mouse.</string>
   <string name="Command_aelo_now_playing_Label">Now playing</string>
   <string name="Command_aelo_now_playing_Tooltip">Local Spotify song and artist. Only visible to you.</string>
+  <string name="Command_aelo_volume_mixer_Label">Music &amp; volume</string>
+  <string name="Command_aelo_volume_mixer_Tooltip">Play or stop parcel music (DJ streams and radio) and media, and set every volume</string>
   <string name="AurexaRPLabel">Roleplay</string>
   <string name="AurexaRPTooltip">Toggle local Roleplay Mode; use World &gt; Roleplay settings for home objects and needs</string>
     <string name="UseGameControlInputs">Use gamepad inputs.</string>

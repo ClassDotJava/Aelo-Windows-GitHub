@@ -33,6 +33,11 @@ public:
     void zoom(int clicks);
     bool draw(int width, int height, const Rig& rig, Motion motion, Hand hand, float phase, bool composite = true, bool physicalPixels = false);
     void turn(float fraction);
+    // A camera placed exactly: yaw and pitch in radians (yaw 0 faces the
+    // avatar's front), its distance and the point it looks at, in rig space.
+    void setCamera(float yaw, float pitch, float distance, const glm::vec3& center);
+    // The last drawn picture, read back straight away (waits for the GPU).
+    LLPointer<LLImageRaw> pixelsNow();
     bool queuePixels();
     void cancelPixels();
     LLPointer<LLImageRaw> collectPixels(bool& failed);
@@ -62,7 +67,7 @@ private:
         LLPointer<LLGLTexture> skinImage;
         // Where the picture comes from, so it can be fetched again until it loads.
         LLUUID textureObject;
-        S32 textureFace = -1, skinLayer = -1;
+        S32 textureFace = -1, skinLayer = -1, bakedTexture = -1;
         LLColor4 tint = LLColor4::white;
         // Pixels below this alpha are cut away, as masked and blended faces look in-world.
         float cutoff = 0.f;

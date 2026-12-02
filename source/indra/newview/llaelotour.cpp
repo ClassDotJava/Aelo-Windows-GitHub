@@ -14,6 +14,7 @@
 #include "llfloaterreg.h"
 #include "llfontgl.h"
 #include "llframetimer.h"
+#include "llmodaldialog.h"
 #include "llpanel.h"
 #include "llprogressview.h"
 #include "llrender.h"
@@ -195,37 +196,31 @@ public:
 
     void draw() override;
     bool handleMouseDown(S32 x, S32 y, MASK) override { return press(x, y); }
-    bool handleMouseUp(S32 x, S32 y, MASK) override { return inBubble(x, y) || blocks(x, y); }
-    bool handleRightMouseDown(S32 x, S32 y, MASK) override { return inBubble(x, y) || blocks(x, y); }
-    bool handleRightMouseUp(S32 x, S32 y, MASK) override { return inBubble(x, y) || blocks(x, y); }
-    bool handleDoubleClick(S32 x, S32 y, MASK) override { return inBubble(x, y) || blocks(x, y); }
-    bool handleScrollWheel(S32 x, S32 y, S32) override { return inBubble(x, y) || blocks(x, y); }
-    bool handleToolTip(S32 x, S32 y, MASK) override { return inBubble(x, y) || blocks(x, y); }
+    bool handleMouseUp(S32 x, S32 y, MASK) override { return inBubble(x, y); }
+    bool handleRightMouseDown(S32 x, S32 y, MASK) override { return inBubble(x, y); }
+    bool handleRightMouseUp(S32 x, S32 y, MASK) override { return inBubble(x, y); }
+    bool handleDoubleClick(S32 x, S32 y, MASK) override { return inBubble(x, y); }
+    bool handleScrollWheel(S32 x, S32 y, S32) override { return inBubble(x, y); }
+    bool handleToolTip(S32 x, S32 y, MASK) override { return inBubble(x, y); }
     bool handleHover(S32 x, S32 y, MASK) override
     {
         for (const auto& hit : mHits)
             if (hit.rect.pointInRect(x, y)) { getWindow()->setCursor(UI_CURSOR_HAND); return true; }
-        if (inBubble(x, y) || blocks(x, y)) { getWindow()->setCursor(UI_CURSOR_ARROW); return true; }
+        if (inBubble(x, y)) { getWindow()->setCursor(UI_CURSOR_ARROW); return true; }
         return false;
     }
 
 private:
     struct Hit { LLRect rect; std::function<void()> click; };
     bool inBubble(S32 x, S32 y) const { return mShown && (mBubble.pointInRect(x, y) || mMascot.pointInRect(x, y)); }
-    // Outside the bubble, clicks reach the viewer only through the spotlight,
-    // on lessons without one, and while a menu is open.
-    bool blocks(S32 x, S32 y) const
-    {
-        if (!mShown || !mHasHole || menuOpen()) return false;
-        return !mHole.pointInRect(x, y);
-    }
-    static bool menuOpen() { return gMenuHolder && gMenuHolder->hasVisibleMenu(); }
+    // Outside the bubble every click reaches the viewer: the spotlight only
+    // shows where to look, it never locks the rest of the screen.
     bool press(S32 x, S32 y)
     {
         for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
             if (it->rect.pointInRect(x, y)) { const auto click = it->click; click(); return true; }
         if (mShown && mMascot.pointInRect(x, y)) { mHopFrom = mFeet; mHopAt = secondsNow(); return true; } // a happy hop
-        return inBubble(x, y) || blocks(x, y);
+        return inBubble(x, y);
     }
     void enter();
     void placeMascot(const LLVector2& feet, F64 now);
@@ -284,6 +279,10 @@ void Overlay::draw()
         });
     }
     if (auto* progress = gViewerWindow->getProgressView(); progress && progress->getVisible()) return;
+    // A dialog that must be answered first (new accounts often get one at
+    // login) takes every click until it is. Drawn over it, the tour would hide
+    // it and nothing could be clicked: wait until it's answered.
+    if (LLModalDialog::activeCount() > 0) return;
     step = clampStep(step);
     if (mEntered != step) enter();
     const auto& lesson = lessons[step];
@@ -488,7 +487,15 @@ void Overlay::draw()
         std::string kicker = lesson.section;
         LLStringUtil::toUpper(kicker);
         write(smallBold, kicker + "  \xC2\xB7  " + std::to_string(inSection) + " of " + std::to_string(sectionSize), x, y, accent % .95f);
-        write(font("Small", false), std::to_string(step + 1) + " / " + std::to_string(count), mBubble.mRight - pad, y, soft, LLFontGL::RIGHT);
+        // Close, top right: the same as Skip tour.
+        {
+            S32 cx = -1, cy = -1;
+            LLUI::getInstance()->getMousePositionLocal(this, &cx, &cy);
+            const LLRect close(mBubble.mRight - pad - 18, y + 11, mBubble.mRight - pad + 4, y - 11);
+            write(font("Medium", true), "\xC3\x97", close.getCenterX(), y, close.pointInRect(cx, cy) ? ink : soft, LLFontGL::HCENTER);
+            mHits.push_back({close, [] { doOnIdleOneTime([] { stop(); }); }});
+        }
+        write(font("Small", false), std::to_string(step + 1) + " / " + std::to_string(count), mBubble.mRight - pad - 26, y, soft, LLFontGL::RIGHT);
         y -= 8 + 14;
         write(titleFont, lesson.title, x, y, ink);
         y -= 8 + 18;

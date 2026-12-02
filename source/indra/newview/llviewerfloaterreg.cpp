@@ -45,6 +45,7 @@
 #include "llfloateraelogroup.h"
 #include "llfloateraeloareasearch.h"
 #include "llfloateraelosettings.h"
+#include "llfloateraelovolumemixer.h"
 #include "llfloateraelopeople.h"
 #include "llfloateraeloprofile.h"
 #include "llfloateraeloprofileedit.h"
@@ -472,7 +473,7 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aurexa_packer", "floater_aurexa_packer.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaPacker>);
     LLFloaterReg::add("aurexa_creator", "floater_aurexa_creator.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaCreator>);
     LLFloaterReg::add("aurexa_login_background", "floater_aurexa_login_background.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaLoginBackground>);
-    LLFloaterReg::add("aelo_volume_mixer", "floater_aelo_volume_mixer.xml", &LLFloaterReg::build<LLFloater>);
+    LLFloaterReg::add("aelo_volume_mixer", "floater_aelo_volume_mixer.xml", &LLFloaterReg::build<LLFloaterAeloVolumeMixer>);
     LLFloaterReg::add("aurexa_home", "floater_aurexa_home.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaHome>);
     LLFloaterReg::add("aurexa_environment", "floater_aurexa_environment.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaEnvironment>);
     LLFloaterReg::add("aurexa_overhead", "floater_aurexa_overhead.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloater>);
