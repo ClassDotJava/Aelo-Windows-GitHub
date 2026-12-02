@@ -29,6 +29,10 @@
 
 ### Interface
 
+- Halo uses premium top-bar, dock and rail artwork, with clean readable keys.
+- Header groups fit the artwork's reading area and adapt around Roleplay
+  controls. Menus and notifications keep the active theme's frame.
+- Kitty Hotline's pearl, blush and berry interface matches its pink artwork.
 - Searchable Settings, adjustable docks and better fallback icons for new tools.
 - Updated login, loading screens, release information and the beginner tour.
 

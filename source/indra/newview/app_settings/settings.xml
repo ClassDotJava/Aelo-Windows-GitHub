@@ -674,6 +674,17 @@
       <key>Value</key>
       <string>medium</string>
     </map>
+    <key>AeloLivePreviewFollow</key>
+    <map>
+      <key>Comment</key>
+      <string>Blender Live Preview: the preview stands at your feet and moves and turns with you.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AurexaLivePreviewFile</key>
     <map>
       <key>Comment</key>

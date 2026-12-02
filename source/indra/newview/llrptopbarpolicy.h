@@ -22,6 +22,39 @@ inline Layout layout(int width, int height, bool idle)
         slotGap, std::min(35, slotGap - 2), std::clamp(std::min(width, height) / 2 - 8, 90, 170)};
 }
 
+struct HaloHeader
+{
+    int youLeft, youWidth, alertsLeft, alertsWidth, whereLeft, whereWidth;
+    int keySize, placeWidth, timeWidth;
+    bool arrows, performance;
+};
+
+// Use the header's reading well, rather than the viewport edge: illustrated
+// end caps and ornaments must never share space with the live Halo controls.
+inline HaloHeader haloHeader(int left, int right, int preferredPlace, int clockWidth,
+                             bool roleplay, bool illustrated)
+{
+    constexpr int gap = 12, pad = 6, youWidth = 162;
+    const int key = illustrated ? 36 : 44;
+    const int alertsWidth = 4 * key + 3 * 8;
+    const int available = std::max(0, right - left - youWidth - alertsWidth - 2 * gap);
+    const int time = std::clamp(clockWidth, 124, 160);
+    const int roleplayWidth = roleplay ? 224 : 0;
+    const int fixed = 2 * pad + 6 + time + roleplayWidth;
+    // Drop the optional heading-history arrows and performance label before
+    // shrinking the place name. RP actions, the clock and alerts stay reachable.
+    const bool performance = available >= fixed + 160 + 60;
+    const bool arrows = available >= fixed + 200 + (performance ? 60 : 0) + 70;
+    const int extras = (performance ? 60 : 0) + (arrows ? 70 : 0);
+    const int place = std::min(std::clamp(preferredPlace, 160, 300), std::max(0, available - fixed - extras));
+    const int whereWidth = fixed + extras + place;
+    const int lowest = left + youWidth + gap;
+    const int highest = std::max(lowest, right - alertsWidth - gap - whereWidth);
+    const int whereLeft = std::clamp((left + right - whereWidth) / 2, lowest, highest);
+    return {left, youWidth, right - alertsWidth, alertsWidth, whereLeft, whereWidth,
+            key, place, time, arrows, performance};
+}
+
 inline int travelSlot(bool arcOpen, bool controlOnly, bool textFocus, int key)
 {
     return arcOpen && controlOnly && !textFocus && key >= '1' && key <= '9' ? key - '1' : -1;

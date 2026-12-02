@@ -9,7 +9,7 @@
 #include <cmath>
 #include <string>
 namespace AurexaPremium {
-inline bool light(const std::string& s){return s=="contact_sheet" || AeloCoastal::supported(s) || s=="sakura_daydream" || s=="seaside_reverie" || s=="macos";}
+inline bool light(const std::string& s){return s=="contact_sheet" || s=="kitty_hotline" || AeloCoastal::supported(s) || s=="sakura_daydream" || s=="seaside_reverie" || s=="macos";}
 inline LLColor4 accent(const std::string& s){
  if(const auto* theme=AeloAppearance::findTheme(AeloAppearance::collectionThemes,s))
   return AeloAppearance::rgb(light(s)?theme->lightAccent:theme->darkAccent);

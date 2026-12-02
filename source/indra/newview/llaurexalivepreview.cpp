@@ -4,6 +4,8 @@
 #include "llaurexaliveprotocol.h"
 #include "llaurexapose.h"
 #include "llagent.h"
+#include "llvoavatarself.h"
+#include "llcheckboxctrl.h"
 #include "llbutton.h"
 #include "llcallbacklist.h"
 #include "lllineeditor.h"
@@ -25,7 +27,7 @@
 extern bool gCubeSnapshot;
 namespace {
 struct Face {LLPointer<LLVertexBuffer> buffer;LLPointer<LLViewerTexture> texture;LLColor4 color;};
-struct Scene {std::vector<Face> faces;std::vector<LLPointer<LLViewerTexture>> textures;LLVector3d anchor;LLVector3 offset;F32 scale=1.f,yaw=0.f;};
+struct Scene {std::vector<Face> faces;std::vector<LLPointer<LLViewerTexture>> textures;LLVector3d anchor;LLVector3 offset;F32 scale=1.f,yaw=0.f;bool follow=false;};
 Scene& scene(){static Scene value;return value;}
 std::filesystem::path fromUTF8(const std::string& value)
 {
@@ -142,11 +144,21 @@ bool displayMesh(const MeshFrame& frame)
 void AurexaLivePreview::render(){
  auto& s=scene();
  if(s.faces.empty()||!gAgent.getRegion()||LLPipeline::sRenderingHUDs||LLPipeline::sReflectionRender||LLPipeline::sShadowRender||gCubeSnapshot)return;
- LLVector3 origin=gAgent.getPosAgentFromGlobal(s.anchor)+s.offset;
+ LLVector3 origin;F32 yaw=s.yaw;
+ if(s.follow&&isAgentAvatarValid())
+ {
+  // Follow me: the preview stands at your feet and turns with you, drawn from the
+  // avatar's smoothed render position so it never lags or jitters behind you.
+  LLVector3 at=LLVector3::x_axis*gAgentAvatarp->getRenderRotation();at.mV[VZ]=0.f;
+  const F32 heading=at.lengthSquared()>1e-6f?atan2f(at.mV[VY],at.mV[VX]):0.f;
+  origin=gAgentAvatarp->getRenderPosition()-LLVector3(0.f,0.f,gAgentAvatarp->getPelvisToFoot())+s.offset*LLQuaternion(heading,LLVector3::z_axis);
+  yaw+=heading*RAD_TO_DEG;
+ }
+ else origin=gAgent.getPosAgentFromGlobal(s.anchor)+s.offset;
  LLGLDepthTest depth(GL_TRUE,GL_TRUE);LLGLDisable cull(GL_CULL_FACE);LLGLDisable blend(GL_BLEND);
  gGL.flush();gObjectPreviewProgram.bind();gPipeline.enableLightsPreview();
  gGL.matrixMode(LLRender::MM_MODELVIEW);gGL.pushMatrix();
- gGL.translatef(origin.mV[0],origin.mV[1],origin.mV[2]);gGL.rotatef(s.yaw,0.f,0.f,1.f);gGL.scalef(s.scale,s.scale,s.scale);
+ gGL.translatef(origin.mV[0],origin.mV[1],origin.mV[2]);gGL.rotatef(yaw,0.f,0.f,1.f);gGL.scalef(s.scale,s.scale,s.scale);
  gGL.matrixMode(LLRender::MM_TEXTURE);gGL.pushMatrix();gGL.loadIdentity();gGL.matrixMode(LLRender::MM_MODELVIEW);
  // Opaque studio-lit preview; not SL PBR material equivalence.
  for(auto& face:s.faces){
@@ -209,7 +221,7 @@ void LLFloaterAurexaLivePreview::acknowledge(){
 void LLFloaterAurexaLivePreview::idle(void* data)
 {
  auto& self=*static_cast<LLFloaterAurexaLivePreview*>(data);
- if(self.mPoll.getElapsedTimeF32()>=(self.mAnimation?.08f:.15f))self.poll();
+ if(self.mPoll.getElapsedTimeF32()>=(self.mAnimation?.08f:.1f))self.poll();
 }
 void LLFloaterAurexaLivePreview::poll(){
  mPoll.reset();if(!mConnected)return;
@@ -268,11 +280,16 @@ bool LLFloaterAurexaLivePreview::postBuild(){
  });
  getChild<LLButton>("clear")->setClickedCallback([this](LLUICtrl*,const LLSD&){clear();});
  getChild<LLButton>("place")->setClickedCallback([this](LLUICtrl*,const LLSD&){place();});
+ getChild<LLCheckBoxCtrl>("follow")->setCommitCallback([this](LLUICtrl* ctrl,const LLSD&){
+  scene().follow=ctrl->getValue().asBoolean();
+  gSavedSettings.setBOOL("AeloLivePreviewFollow",scene().follow);
+  getChild<LLButton>("place")->setEnabled(!scene().follow);
+ });
  for(const char* id:{"x","y","z","scale","yaw"})getChild<LLSpinCtrl>(id)->setCommitCallback([this](LLUICtrl*,const LLSD&){
   auto& s=scene();s.offset=LLVector3(static_cast<F32>(getChild<LLSpinCtrl>("x")->getValue().asReal()),static_cast<F32>(getChild<LLSpinCtrl>("y")->getValue().asReal()),static_cast<F32>(getChild<LLSpinCtrl>("z")->getValue().asReal()));
   s.scale=static_cast<F32>(getChild<LLSpinCtrl>("scale")->getValue().asReal());s.yaw=static_cast<F32>(getChild<LLSpinCtrl>("yaw")->getValue().asReal());
  });
  return true;
 }
-void LLFloaterAurexaLivePreview::onOpen(const LLSD&){getChild<LLLineEditor>("path")->setText(gSavedSettings.getString("AurexaLivePreviewFile"));if(gFloaterView)gFloaterView->adjustToFitScreen(this,false);}
+void LLFloaterAurexaLivePreview::onOpen(const LLSD&){getChild<LLLineEditor>("path")->setText(gSavedSettings.getString("AurexaLivePreviewFile"));scene().follow=gSavedSettings.getBOOL("AeloLivePreviewFollow");getChild<LLCheckBoxCtrl>("follow")->set(scene().follow);getChild<LLButton>("place")->setEnabled(!scene().follow);if(gFloaterView)gFloaterView->adjustToFitScreen(this,false);}
 void LLFloaterAurexaLivePreview::draw(){getChild<LLTextBox>("status")->setText(mStatus);getChild<LLButton>("pause")->setToggleState(mPaused);getChild<LLButton>("pause")->setEnabled(mConnected);LLFloater::draw();}

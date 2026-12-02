@@ -410,6 +410,17 @@ void AurexaTheme::apply()
         colors.setColor("InventoryMouseOverColor",AeloContactSheet::accent()%.20f);
         colors.setColor("InventoryFocusOutlineColor",AeloContactSheet::accent());
     }
+    if(AurexaGlass::premiumStyle()=="kitty_hotline") {
+        // Pearl ceramic and blush enamel, with berry ink and rose selection.
+        // Keep stock fields and inventory in the same palette as native chrome.
+        const auto rose = AurexaPremium::accent("kitty_hotline");
+        colors.setColor("AurexaMuted",AeloAppearance::rgb(0x8A5868));
+        colors.setColor("AurexaSelected",rose);
+        colors.setColor("AurexaSelectedInk",AeloAppearance::rgb(0xFFF1F3));
+        colors.setColor("AurexaFocus",rose);
+        colors.setColor("InventoryMouseOverColor",rose%.14f);
+        colors.setColor("InventoryFocusOutlineColor",rose);
+    }
     if(AurexaGlass::premiumStyle()=="moonveil") {
         colors.setColor("AurexaMuted",LLColor4(.68f,.68f,.68f,1.f));
         colors.setColor("AurexaSelected",LLColor4(.26f,.26f,.26f,1.f));
