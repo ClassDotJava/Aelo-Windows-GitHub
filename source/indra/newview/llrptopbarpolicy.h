@@ -34,7 +34,10 @@ struct HaloHeader
 inline HaloHeader haloHeader(int left, int right, int preferredPlace, int clockWidth,
                              bool roleplay, bool illustrated)
 {
-    constexpr int gap = 12, pad = 6, youWidth = 162;
+    // Premium art frames each bar on its own: its caps take 16px either side
+    // of the bar and its rim overhangs 6px, so illustrated bars sit further apart.
+    const int gap = illustrated ? 44 : 12;
+    constexpr int pad = 6, youWidth = 162;
     const int key = illustrated ? 36 : 44;
     const int alertsWidth = 4 * key + 3 * 8;
     const int available = std::max(0, right - left - youWidth - alertsWidth - 2 * gap);

@@ -348,7 +348,7 @@ void LLFloaterAeloOutfits::draw()
         if (close->getRect() != box) close->setShape(box);
     }
     {
-        const LLRect field(250, H - 14, llmin(W - 320, 770), H - 50);
+        const LLRect field(250, H - 14, llmin(W - 430, 770), H - 50);
         if (mSearch->getRect() != field) mSearch->setShape(field);
     }
     LLFloater::draw();
@@ -359,6 +359,8 @@ void LLFloaterAeloOutfits::draw()
     if (mSearch->getText().empty() && !mSearch->hasFocus())
         AeloRPDraw::text("Search your outfits and what you are wearing", mSearch->getRect().mLeft + 10, mSearch->getRect().getCenterY(), c.muted, false,
             mSearch->getRect().getWidth() - 20);
+    // Try On: drag clothing folders in and step through them.
+    button(LLRect(W - 418, H - 14, W - 318, H - 50), "Try On", false, [] { LLFloaterReg::showInstance("aelo_tryon_queue"); });
     button(LLRect(W - 310, H - 14, W - 186, H - 50), "Outfit Catalog", false, [] { LLFloaterReg::showInstance("aelo_outfit_catalog"); });
     button(LLRect(W - 178, H - 14, W - 60, H - 50), "Classic window", false, [] { LLFloaterReg::showInstance("appearance"); });
     if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && close->getVisible())
@@ -417,8 +419,10 @@ void LLFloaterAeloOutfits::pictureNow()
         mNowLoading = std::make_unique<AeloAvatarPhoto::Preload>();
         mNowSince = LLFrameTimer::getElapsedSeconds();
     }
-    // Your attachments load fully first, then one picture; check again next frame.
-    if (!AeloAvatarPhoto::texturesReady(mNowSince))
+    // Your whole outfit arrives and loads fully first, then one picture; check
+    // again next frame. A piece that never arrives stops the wait after 20s.
+    const bool waited = LLFrameTimer::getElapsedSeconds() - mNowSince > 20.;
+    if ((!waited && !AeloAvatarPhoto::outfitSettled()) || !AeloAvatarPhoto::texturesReady(mNowSince))
     {
         mNowQueued = true;
         doOnIdleOneTime([handle = getHandle()]
@@ -428,6 +432,7 @@ void LLFloaterAeloOutfits::pictureNow()
         return;
     }
     mNowVersion = cof->getVersion();
+    mNowKey = AeloAvatarPhoto::outfitKey();
     LLPointer<LLImageRaw> raw;
     {
         AeloAvatarPhoto::Studio studio; // holds your textures sharp for this shot
@@ -461,7 +466,9 @@ void LLFloaterAeloOutfits::drawYou(const LLRect& area)
     const auto* cof = gInventory.getCategory(LLAppearanceMgr::instance().getCOF());
     const F64 clock = LLFrameTimer::getElapsedSeconds();
     if (cof && cof->getVersion() != mCofSeen) { mCofSeen = cof->getVersion(); mCofChangedAt = clock; }
-    if (cof && cof->getVersion() != mNowVersion && !mNowQueued && clock - mCofChangedAt >= 1.5 &&
+    // A late attachment changes the key too, so the picture is taken again.
+    const bool changed = cof && (cof->getVersion() != mNowVersion || (mNowKey && AeloAvatarPhoto::outfitKey() != mNowKey));
+    if (changed && !mNowQueued && clock - mCofChangedAt >= 1.5 &&
         !LLAppearanceMgr::instance().isOutfitLocked() && AeloAvatarPhoto::available())
     {
         mNowQueued = true;

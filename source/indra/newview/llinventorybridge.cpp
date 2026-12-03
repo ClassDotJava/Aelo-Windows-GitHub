@@ -28,6 +28,8 @@
 #include "llaurexarpwardrobe.h"
 #include "llaurexainventoryactivate.h"
 #include "llinventorybridge.h"
+#include "llaelotryon.h"
+#include "llaeloshapemixer.h"
 #include "llaurexarp.h"
 #include "llaurexarpfood.h"
 
@@ -3583,6 +3585,12 @@ void LLInventoryCopyAndWearObserver::changed(U32 mask)
 
 void LLFolderBridge::performAction(LLInventoryModel* model, std::string action)
 {
+    // Aelo Try-On Queue: each selected folder joins the queue.
+    if ("aelo_tryon_queue" == action)
+    {
+        LLFloaterAeloTryOn::add(mUUID);
+        return;
+    }
     if ("open" == action)
     {
         LLFolderViewFolder *f = dynamic_cast<LLFolderViewFolder   *>(mInventoryPanel.get()->getItemByID(mUUID));
@@ -4932,6 +4940,8 @@ void LLFolderBridge::buildContextMenuFolderOptions(U32 flags,   menuentry_vec_t&
             {
                 disabled_items.push_back(std::string("Replace Outfit"));
             }
+            // Clothing folders (not saved outfits' system folders) can be tried in turn.
+            if (is_agent_inventory) items.push_back(std::string("Aelo Try On Queue"));
         }
         if (is_agent_inventory)
         {
@@ -7845,6 +7855,11 @@ LLUIImagePtr LLWearableBridge::getIcon() const
 // virtual
 void LLWearableBridge::performAction(LLInventoryModel* model, std::string action)
 {
+    if ("aelo_shape_mixer" == action)
+    {
+        LLFloaterAeloShapeMixer::borrowFrom(getItem() ? getItem()->getLinkedUUID() : mUUID);
+        return;
+    }
     if (isAddAction(action))
     {
         wearOnAvatar();
@@ -7924,6 +7939,9 @@ void LLWearableBridge::buildContextMenu(LLMenuGL& menu, U32 flags)
 
         items.push_back(std::string("Wearable And Object Separator"));
         items.push_back(std::string("Wearable Edit"));
+        // Shape Mixer: borrow parts of this shape onto the one you wear.
+        if (mWearableType == LLWearableType::WT_SHAPE && isAgentInventory() && !isCOFFolder())
+            items.push_back(std::string("Aelo Shape Mixer"));
 
         if (((flags & FIRST_SELECTED_ITEM) == 0) || (item && !gAgentWearables.isWearableModifiable(item->getUUID())))
         {

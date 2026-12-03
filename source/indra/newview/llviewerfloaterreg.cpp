@@ -29,6 +29,10 @@
 #include "llaeloinventorysort.h"
 #include "llaelochatswitcher.h"
 #include "llaelooutfits.h"
+#include "llaelotryon.h"
+#include "llaeloshapemixer.h"
+#include "llaelosmartcamera.h"
+#include "llaelotogether.h"
 #include "llaeloinventoryflow.h"
 #include "llaelosearcheverything.h"
 #include "llaeloupdater.h"
@@ -568,6 +572,10 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aelo_inventory_sort", "floater_aelo_inventory_sort.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloInventorySort>);
     LLFloaterReg::add("aelo_chat_switcher", "floater_aelo_chat_switcher.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloChatSwitcher>);
     LLFloaterReg::add("aelo_outfits", "floater_aelo_outfits.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloOutfits>);
+    LLFloaterReg::add("aelo_shape_mixer", "floater_aelo_shape_mixer.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloShapeMixer>);
+    LLFloaterReg::add("aelo_together", "floater_aelo_together.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloTogether>);
+    LLFloaterReg::add("aelo_smart_camera", "floater_aelo_smart_camera.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloSmartCamera>);
+    LLFloaterReg::add("aelo_tryon_queue", "floater_aelo_tryon_queue.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloTryOn>);
     LLFloaterReg::add("aelo_inventory_flow", "floater_aelo_inventory_flow.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloInventoryFlow>);
     LLFloaterReg::add("aelo_updater", "floater_aelo_updater.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloUpdater>);
     LLFloaterReg::add("aelo_search_everything", "floater_aelo_search_everything.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloSearchEverything>);

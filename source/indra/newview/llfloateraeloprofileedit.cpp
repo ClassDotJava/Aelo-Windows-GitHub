@@ -4,6 +4,7 @@
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaurexaprofiledraw.h"
 #include "llaurexashop.h"
+#include "llaelodecorationart.h"
 #include "llaurexastickers.h"
 #include "llaurexaglass.h"
 #include "rpsocial.h"
@@ -653,6 +654,7 @@ void LLFloaterAeloProfileEdit::drawPreview()
     auto* card = getChildView("preview_card");
     const auto& box = card->getRect();
     const S32 W = box.getWidth(), H = box.getHeight();
+    if (W <= 0 || H <= 0) return;
     const auto c = AeloRPDraw::colors();
     const bool art = gSavedSettings.getBOOL("AurexaProfileDecorations");
     LLAvatarName avatar;
@@ -691,6 +693,23 @@ void LLFloaterAeloProfileEdit::drawPreview()
             gGL.vertex2i(W, H);
             gGL.end();
         }
+        // Keep the passive profile sample inside the actual frame opening.
+        // Stickers keep their original full-card coordinates and are drawn last.
+        LLRect frameBounds(0, H, W, 0);
+        frameBounds.stretch(-3);
+        const auto rim = art ? AurexaShop::profileFrameInsets(gAgentID, &frameBounds) : std::array<S32, 4>{};
+        const F32 innerWidth = F32(llmax(1, W - rim[0] - rim[2]));
+        const F32 innerHeight = F32(llmax(1, H - rim[1] - rim[3]));
+        const F32 scale = llmin(1.f, llmin(innerWidth / F32(W), innerHeight / F32(H)));
+        LLUI::pushMatrix();
+        LLUI::translate(F32(rim[0]) + (innerWidth - F32(W) * scale) * .5f,
+                        F32(rim[3]) + (innerHeight - F32(H) * scale) * .5f);
+        // Shrink the sample inside the frame with the UI scale, which the pop
+        // below puts back. A plain gGL.scalef leaked into the rest of the
+        // window: with a framed card every tab and button drew at half size.
+        const LLVector3 origin = gGL.getUITranslation();
+        gGL.scaleUI(scale, scale, 1.f);
+        gGL.translateUI(origin.mV[VX] / scale - origin.mV[VX], origin.mV[VY] / scale - origin.mV[VY], 0.f);
         if (art) AurexaShop::drawProfile(gAgentID, card, getChildView("preview_banner"), nullptr);
 
         // Picture, inside an equipped border when there is one.
@@ -743,6 +762,7 @@ void LLFloaterAeloProfileEdit::drawPreview()
             y -= 18;
         }
     }
+    LLUI::popMatrix();
     if (art) AurexaShop::drawCardFrame(gAgentID, card);
     if (AurexaStickers::freePlacement())
         AurexaStickers::draw(gAgentID, card, {}, AurexaStickers::Layer::Foreground);
@@ -959,14 +979,34 @@ void LLFloaterAeloProfileEdit::draw()
             face.stretch(tryingThis ? -2 : -1);
             const auto fill = tryingThis ? AurexaProfileDraw::mix(c.surface, c.accent, .12f) : AurexaProfileDraw::mix(c.surface, c.text, .04f);
             AurexaProfileDraw::rounded(face, 11.f, fill, fill);
-            const LLRect art(b.getCenterX() - 36, b.mTop - 16, b.getCenterX() + 36, b.mTop - 88);
+            const LLRect art = kind == "banner"
+                ? LLRect(b.mLeft + 6, b.mTop - 16, b.mRight - 6, b.mTop - 88)
+                : LLRect(b.getCenterX() - 36, b.mTop - 16, b.getCenterX() + 36, b.mTop - 88);
             if (id.empty())
             {
                 AurexaProfileDraw::rounded(art, 36.f, c.text % .25f, c.surface);
                 AeloRPDraw::icon("close", LLRect(art.getCenterX() - 10, art.getCenterY() + 10, art.getCenterX() + 10, art.getCenterY() - 10), c.muted);
             }
+            else if (kind == "banner" && AeloDecorationArt::bannerPreview(id, art, getDrawContext().mAlpha))
+            {
+                // Use the equipped banner's scene renderer, with its original proportions.
+            }
+            else if ((kind == "frame" || kind == "border") && AeloDecorationArt::profilePreview(id, art, getDrawContext().mAlpha))
+            {
+                // The actual rim animation, contained to the original art aspect.
+            }
             else if (auto image = AurexaShop::storeItemPreview(id))
-                image->draw(art, LLColor4::white);
+            {
+                LLRect fitted(art);
+                if (kind == "banner" && image->getWidth() > 0 && image->getHeight() > 0)
+                {
+                    const F32 scale = llmin(F32(art.getWidth()) / F32(image->getWidth()), F32(art.getHeight()) / F32(image->getHeight()));
+                    const S32 width = llmax(1, ll_round(F32(image->getWidth()) * scale));
+                    const S32 height = llmax(1, ll_round(F32(image->getHeight()) * scale));
+                    fitted.setOriginAndSize(art.mLeft + (art.getWidth() - width) / 2, art.mBottom + (art.getHeight() - height) / 2, width, height);
+                }
+                image->draw(fitted, LLColor4::white);
+            }
             AeloRPDraw::text(item["name"].asString(), b.getCenterX(), b.mBottom + 18, c.text, false, b.getWidth() - 10, 1);
             if (tryingThis || wearingThis)
             {

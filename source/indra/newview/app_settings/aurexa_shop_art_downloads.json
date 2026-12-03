@@ -2,9 +2,9 @@
  "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art/",
  "files": {
   "aurexa/decoration-art-v2/arcade_cabinet_border.png": {
-   "asset": "decoration-art-v2__arcade_cabinet_border.9ce1f178254c.png",
-   "sha256": "9ce1f178254c6a2cad8a7acce7d57197beb2deb058f6cb7fc20e4e4aa26a1b1b",
-   "size": 1650202
+   "asset": "decoration-art-v2__arcade_cabinet_border.487d823da6ce.png",
+   "sha256": "487d823da6cec5378133a7abc21b8dfc563a6ec684e6ce0b93e6f21f6a4955cc",
+   "size": 1603313
   },
   "aurexa/decoration-art-v2/arcade_cabinet_card.png": {
    "asset": "decoration-art-v2__arcade_cabinet_card.f7745c640ebe.png",
@@ -17,9 +17,9 @@
    "size": 1023334
   },
   "aurexa/decoration-art-v2/arcade_cabinet_frame.png": {
-   "asset": "decoration-art-v2__arcade_cabinet_frame.93867c8bc4cb.png",
-   "sha256": "93867c8bc4cbafdafe4139aa869977ed6578c1d238cf27bc4961d7aebcf7e957",
-   "size": 2118594
+   "asset": "decoration-art-v2__arcade_cabinet_frame.8a71480e558c.png",
+   "sha256": "8a71480e558c37767a823128f8311d813383838a30e9f621bf41d2c86e370f07",
+   "size": 2168232
   },
   "aurexa/decoration-art-v2/arcade_cabinet_nametag.png": {
    "asset": "decoration-art-v2__arcade_cabinet_nametag.e8fb32f73fb5.png",
@@ -27,9 +27,9 @@
    "size": 1588954
   },
   "aurexa/decoration-art-v2/contact_sheet_border.png": {
-   "asset": "decoration-art-v2__contact_sheet_border.7391fe62193f.png",
-   "sha256": "7391fe62193fae333592c9d27ccc51489cdbe2c74fc5b4127fee7a0d7ebf1a5a",
-   "size": 1833221
+   "asset": "decoration-art-v2__contact_sheet_border.28f6faa30d29.png",
+   "sha256": "28f6faa30d29bae100ab743b30345bf6b2d9b49f56281fd31707c5eec8de4801",
+   "size": 1531809
   },
   "aurexa/decoration-art-v2/contact_sheet_card.png": {
    "asset": "decoration-art-v2__contact_sheet_card.df4d24d1bee4.png",
@@ -42,9 +42,9 @@
    "size": 1072978
   },
   "aurexa/decoration-art-v2/contact_sheet_frame.png": {
-   "asset": "decoration-art-v2__contact_sheet_frame.2be066dc9dab.png",
-   "sha256": "2be066dc9dabac7457d7a08379bf97bee22ff082f9fc77edc8860f3cf1a3d852",
-   "size": 2436833
+   "asset": "decoration-art-v2__contact_sheet_frame.b720503950fb.png",
+   "sha256": "b720503950fbcd04545b23b85cbb17377369906c290e9898386a825c7144443c",
+   "size": 2068035
   },
   "aurexa/decoration-art-v2/contact_sheet_nametag.png": {
    "asset": "decoration-art-v2__contact_sheet_nametag.0e67ae2425a7.png",
@@ -52,9 +52,9 @@
    "size": 1618366
   },
   "aurexa/decoration-art-v2/crimson_court_border.png": {
-   "asset": "decoration-art-v2__crimson_court_border.5d6b0b98a0a8.png",
-   "sha256": "5d6b0b98a0a831dbb40e1c16632d13c30b43e04d70fca9f1f97ffc2d425bf01b",
-   "size": 2315768
+   "asset": "decoration-art-v2__crimson_court_border.69b9c5fc78e4.png",
+   "sha256": "69b9c5fc78e43b3b11ebdcd5118f3b0bc90ff3b7225968adfe913c592634318e",
+   "size": 1599792
   },
   "aurexa/decoration-art-v2/crimson_court_card.png": {
    "asset": "decoration-art-v2__crimson_court_card.8ae6ece8170a.png",
@@ -67,9 +67,9 @@
    "size": 1172838
   },
   "aurexa/decoration-art-v2/crimson_court_frame.png": {
-   "asset": "decoration-art-v2__crimson_court_frame.17df69d5cde9.png",
-   "sha256": "17df69d5cde93737b192347f235a715383764760c0203fc31c507acfc675c05c",
-   "size": 2429829
+   "asset": "decoration-art-v2__crimson_court_frame.09dd1d4d10e5.png",
+   "sha256": "09dd1d4d10e5252e6f76e5a2877d9c3e48ec5f01260a5322233c4e7000c8c50d",
+   "size": 2073168
   },
   "aurexa/decoration-art-v2/crimson_court_nametag.png": {
    "asset": "decoration-art-v2__crimson_court_nametag.6fe5c00070cf.png",
@@ -77,9 +77,9 @@
    "size": 1709466
   },
   "aurexa/decoration-art-v2/crimson_reverie_border.png": {
-   "asset": "decoration-art-v2__crimson_reverie_border.47c354b04470.png",
-   "sha256": "47c354b04470847e693b39ef79126c6a3e7c0dd923eb0e61370cbe9855acef2e",
-   "size": 2063853
+   "asset": "decoration-art-v2__crimson_reverie_border.febc9006a5f0.png",
+   "sha256": "febc9006a5f036c04c85579fcd371de718a6cc9ac47ebe7dbabf4d97151cb145",
+   "size": 1332171
   },
   "aurexa/decoration-art-v2/crimson_reverie_card.png": {
    "asset": "decoration-art-v2__crimson_reverie_card.ba61e041a9f5.png",
@@ -87,9 +87,9 @@
    "size": 2826813
   },
   "aurexa/decoration-art-v2/crimson_reverie_frame.png": {
-   "asset": "decoration-art-v2__crimson_reverie_frame.969259640fa8.png",
-   "sha256": "969259640fa8d346ab9e712dc8ba525238a1363f36b220b98f914f735e9e83a9",
-   "size": 2558293
+   "asset": "decoration-art-v2__crimson_reverie_frame.7359acd328ba.png",
+   "sha256": "7359acd328bad4abdd557b9f275f77f6732f911443b136c062afe46bb437e88e",
+   "size": 2077042
   },
   "aurexa/decoration-art-v2/crimson_reverie_nametag.png": {
    "asset": "decoration-art-v2__crimson_reverie_nametag.125e2e7abaa9.png",
@@ -97,9 +97,9 @@
    "size": 1780287
   },
   "aurexa/decoration-art-v2/deep_current_border.png": {
-   "asset": "decoration-art-v2__deep_current_border.2c5b02427b41.png",
-   "sha256": "2c5b02427b413ee8a7b793adb308c3e76b9ec92c628411dd160c81c5ca2ffd9a",
-   "size": 2367205
+   "asset": "decoration-art-v2__deep_current_border.fbe051292698.png",
+   "sha256": "fbe0512926987e83a0cd29f8c9e64906ed3495b8acdf71b705e2387600ec0920",
+   "size": 1417105
   },
   "aurexa/decoration-art-v2/deep_current_chat.png": {
    "asset": "decoration-art-v2__deep_current_chat.a98cff6cf343.png",
@@ -112,9 +112,9 @@
    "size": 1533889
   },
   "aurexa/decoration-art-v2/glasshouse_border.png": {
-   "asset": "decoration-art-v2__glasshouse_border.e008f7d95a3c.png",
-   "sha256": "e008f7d95a3c54dfcbf2356ea4324ca2e06f56760951e19bacbad0aacff6616b",
-   "size": 2400218
+   "asset": "decoration-art-v2__glasshouse_border.07b590e17bd0.png",
+   "sha256": "07b590e17bd0a54ee04644bc77c041f2c2c4804c0eb83703d0a6ec484d6a083d",
+   "size": 1359144
   },
   "aurexa/decoration-art-v2/glasshouse_nametag.png": {
    "asset": "decoration-art-v2__glasshouse_nametag.a86ab3a6a4c5.png",
@@ -122,9 +122,9 @@
    "size": 1755957
   },
   "aurexa/decoration-art-v2/gothic_eclipse_border.png": {
-   "asset": "decoration-art-v2__gothic_eclipse_border.c0e9f8dc60c2.png",
-   "sha256": "c0e9f8dc60c2c2261a4ef6664434b93eb752db6eb8f3829b49bdc028b741e831",
-   "size": 2077705
+   "asset": "decoration-art-v2__gothic_eclipse_border.18fc8bce6cb6.png",
+   "sha256": "18fc8bce6cb6cbdb66d90060511c821990cae2a632f32b266307677faa55f20f",
+   "size": 937435
   },
   "aurexa/decoration-art-v2/gothic_eclipse_card.png": {
    "asset": "decoration-art-v2__gothic_eclipse_card.d6ff02af60c6.png",
@@ -137,9 +137,9 @@
    "size": 1326185
   },
   "aurexa/decoration-art-v2/gothic_eclipse_frame.png": {
-   "asset": "decoration-art-v2__gothic_eclipse_frame.f707138db651.png",
-   "sha256": "f707138db6514d47cc68627c3a7aaeed6e916705ca42c9cf9ed862be9e5884c6",
-   "size": 2626608
+   "asset": "decoration-art-v2__gothic_eclipse_frame.82ab357648a8.png",
+   "sha256": "82ab357648a83c46c4b54f9d4cf5fa2ed75ad1c40f94422e41ad45da144e028c",
+   "size": 1561957
   },
   "aurexa/decoration-art-v2/gothic_eclipse_nametag.png": {
    "asset": "decoration-art-v2__gothic_eclipse_nametag.ad63b091d6cb.png",
@@ -147,9 +147,9 @@
    "size": 1710125
   },
   "aurexa/decoration-art-v2/kitsune_twilight_border.png": {
-   "asset": "decoration-art-v2__kitsune_twilight_border.4167e0a1eac1.png",
-   "sha256": "4167e0a1eac13adfa2f1da90f32c8d8b26a84659e3c2ccdf64dceceb2d373253",
-   "size": 2120325
+   "asset": "decoration-art-v2__kitsune_twilight_border.42ac8b2944c8.png",
+   "sha256": "42ac8b2944c8d9adefba0cc36d156042d47f53bfaa18f0b9b6e2d5fdc438ef60",
+   "size": 1303098
   },
   "aurexa/decoration-art-v2/kitsune_twilight_card.png": {
    "asset": "decoration-art-v2__kitsune_twilight_card.c81210e44c53.png",
@@ -157,9 +157,9 @@
    "size": 3012133
   },
   "aurexa/decoration-art-v2/kitsune_twilight_frame.png": {
-   "asset": "decoration-art-v2__kitsune_twilight_frame.f8fa3b762a87.png",
-   "sha256": "f8fa3b762a87667040976385ce67893d9de1417e92d78a87091b9601cfbcd905",
-   "size": 2590936
+   "asset": "decoration-art-v2__kitsune_twilight_frame.a0fb47f98f97.png",
+   "sha256": "a0fb47f98f97b296c1451b5732daeb29d4e2e310eba3eb48a4f97eac8f90553c",
+   "size": 1966308
   },
   "aurexa/decoration-art-v2/kitsune_twilight_nametag.png": {
    "asset": "decoration-art-v2__kitsune_twilight_nametag.23d53d596da8.png",
@@ -167,9 +167,9 @@
    "size": 1728670
   },
   "aurexa/decoration-art-v2/kitty_hotline_border.png": {
-   "asset": "decoration-art-v2__kitty_hotline_border.6caea1b2297a.png",
-   "sha256": "6caea1b2297a1733127532dea87e88041e544c2723b5132037ea7a0a51dae25b",
-   "size": 1981202
+   "asset": "decoration-art-v2__kitty_hotline_border.ccafb4fc91d7.png",
+   "sha256": "ccafb4fc91d7b4d77309059c2b19e03d32637aaf8482ba82af26e2cd40fae0aa",
+   "size": 1429479
   },
   "aurexa/decoration-art-v2/kitty_hotline_card.png": {
    "asset": "decoration-art-v2__kitty_hotline_card.a2b53a7fa67d.png",
@@ -182,9 +182,9 @@
    "size": 1167728
   },
   "aurexa/decoration-art-v2/kitty_hotline_frame.png": {
-   "asset": "decoration-art-v2__kitty_hotline_frame.7d58b6eda74d.png",
-   "sha256": "7d58b6eda74dc520d8c65afd618e308684bfb67ae9094459ec7ff4b4f6670c42",
-   "size": 2486092
+   "asset": "decoration-art-v2__kitty_hotline_frame.800607223a8e.png",
+   "sha256": "800607223a8e87ab46767e31362e2719450f7f86248ac8ea9c9e2ec0d2dd418f",
+   "size": 2033622
   },
   "aurexa/decoration-art-v2/kitty_hotline_nametag.png": {
    "asset": "decoration-art-v2__kitty_hotline_nametag.19874243b54f.png",
@@ -192,9 +192,9 @@
    "size": 1684869
   },
   "aurexa/decoration-art-v2/lilac_wishes_border.png": {
-   "asset": "decoration-art-v2__lilac_wishes_border.f84ed889e95f.png",
-   "sha256": "f84ed889e95fe28e1ab9857c6d58c1e52ce0723bea3a56022da85a6faf247c2a",
-   "size": 1825684
+   "asset": "decoration-art-v2__lilac_wishes_border.f30b0239cfea.png",
+   "sha256": "f30b0239cfea6b2dab569795f81c2d246b899f58929a67356448a8315b098606",
+   "size": 1808767
   },
   "aurexa/decoration-art-v2/lilac_wishes_nametag.png": {
    "asset": "decoration-art-v2__lilac_wishes_nametag.871cd493819e.png",
@@ -202,9 +202,9 @@
    "size": 1655258
   },
   "aurexa/decoration-art-v2/lofi_afterhours_border.png": {
-   "asset": "decoration-art-v2__lofi_afterhours_border.f7aee906d492.png",
-   "sha256": "f7aee906d492a272a3de1216ef411050934cbd13093e96cb5a8f5c5c01a3203f",
-   "size": 2059970
+   "asset": "decoration-art-v2__lofi_afterhours_border.fe6df5eb2ad5.png",
+   "sha256": "fe6df5eb2ad50afde772920a402668c5ae309831f0f8064db37348337ba358da",
+   "size": 1560751
   },
   "aurexa/decoration-art-v2/lofi_afterhours_card.png": {
    "asset": "decoration-art-v2__lofi_afterhours_card.d6d7b5cabb23.png",
@@ -217,9 +217,9 @@
    "size": 1021119
   },
   "aurexa/decoration-art-v2/lofi_afterhours_frame.png": {
-   "asset": "decoration-art-v2__lofi_afterhours_frame.b0c142259c83.png",
-   "sha256": "b0c142259c83657676cb92f08f769d4ca1546f90491963e613fc1d2d3b8e1c58",
-   "size": 2403049
+   "asset": "decoration-art-v2__lofi_afterhours_frame.1759bde4b562.png",
+   "sha256": "1759bde4b562f6d96382cacf7b084ede8b3713a5088b34bc814921ade4f2866c",
+   "size": 2121400
   },
   "aurexa/decoration-art-v2/lofi_afterhours_nametag.png": {
    "asset": "decoration-art-v2__lofi_afterhours_nametag.6cf5e51636dc.png",
@@ -227,29 +227,49 @@
    "size": 1489799
   },
   "aurexa/decoration-art-v2/love_letter_border.png": {
-   "asset": "decoration-art-v2__love_letter_border.4824fc79c32c.png",
-   "sha256": "4824fc79c32c67d4622e2ba2b904e55c4e57ee79d7e6f425baeb6a435c022028",
-   "size": 1998910
+   "asset": "decoration-art-v2__love_letter_border.2fd28686b6a7.png",
+   "sha256": "2fd28686b6a7c16e55a027fe2afb1e7a25b6502bf0678158e719f73e6e0845a1",
+   "size": 1136829
   },
   "aurexa/decoration-art-v2/love_letter_nametag.png": {
    "asset": "decoration-art-v2__love_letter_nametag.f1ed86d3c1e7.png",
    "sha256": "f1ed86d3c1e7b3cd6399ce8cad48fdbe16066f4b57488a16bbc682ece4362c3a",
    "size": 1720548
   },
+  "aurexa/decoration-art-v2/lunar_moth_border-clean.png": {
+   "asset": "decoration-art-v2__lunar_moth_border-clean.021c79bd7ae5.png",
+   "sha256": "021c79bd7ae50a4f0ad23070de91ff6e24b4daf9594296ef43df0d82254d3c48",
+   "size": 1054841
+  },
+  "aurexa/decoration-art-v2/lunar_moth_border-subject.png": {
+   "asset": "decoration-art-v2__lunar_moth_border-subject.62ef53befc43.png",
+   "sha256": "62ef53befc433ab84aff1309dca058314ffcb4d7a08072e6858f9314f3e26788",
+   "size": 337316
+  },
   "aurexa/decoration-art-v2/lunar_moth_border.png": {
-   "asset": "decoration-art-v2__lunar_moth_border.fefcdef9260c.png",
-   "sha256": "fefcdef9260c0774866ae5adfc421553242f56916e5bc637186ccf5d9d0a75ce",
-   "size": 1819773
+   "asset": "decoration-art-v2__lunar_moth_border.3f137454e076.png",
+   "sha256": "3f137454e076d132915ee8d439d1b74ae3b449781ad59084ac6de6252534884b",
+   "size": 1235580
   },
   "aurexa/decoration-art-v2/lunar_moth_card.png": {
    "asset": "decoration-art-v2__lunar_moth_card.5f627fbc233e.png",
    "sha256": "5f627fbc233e2600d61c0a4e4ac409d89de4ded75cfcd38c06e734474185e58b",
    "size": 3401133
   },
+  "aurexa/decoration-art-v2/lunar_moth_frame-clean.png": {
+   "asset": "decoration-art-v2__lunar_moth_frame-clean.e940682993d2.png",
+   "sha256": "e940682993d232c63ae089b036165bef3636f36f9a60c71d212132acd3b2957a",
+   "size": 1715252
+  },
+  "aurexa/decoration-art-v2/lunar_moth_frame-subject.png": {
+   "asset": "decoration-art-v2__lunar_moth_frame-subject.84a8c74ed107.png",
+   "sha256": "84a8c74ed107a94ade4c442be9210a060cd1b538ce4d761624db3a8861759420",
+   "size": 634922
+  },
   "aurexa/decoration-art-v2/lunar_moth_frame.png": {
-   "asset": "decoration-art-v2__lunar_moth_frame.fe256f161f04.png",
-   "sha256": "fe256f161f0498afbe3edbd677cec9927ac6765ed62be0d9e49d239af07fe410",
-   "size": 2591262
+   "asset": "decoration-art-v2__lunar_moth_frame.3d0d9b1e5abc.png",
+   "sha256": "3d0d9b1e5abc453bbad104960319f301cc38390891a5843c7eec9b5a562a8228",
+   "size": 1850169
   },
   "aurexa/decoration-art-v2/lunar_moth_nametag.png": {
    "asset": "decoration-art-v2__lunar_moth_nametag.edf468c01454.png",
@@ -257,9 +277,9 @@
    "size": 1506150
   },
   "aurexa/decoration-art-v2/mecha_pulse_border.png": {
-   "asset": "decoration-art-v2__mecha_pulse_border.8a228d9e1544.png",
-   "sha256": "8a228d9e15445980854e4809c7af9420bd2dce79c9ff40574b161dd16f9b07d3",
-   "size": 1828168
+   "asset": "decoration-art-v2__mecha_pulse_border.6d95c6d355e2.png",
+   "sha256": "6d95c6d355e2057f3f212a0807e4c563da91ebbe0084645c98a4ba381b62e09c",
+   "size": 1428117
   },
   "aurexa/decoration-art-v2/mecha_pulse_card.png": {
    "asset": "decoration-art-v2__mecha_pulse_card.ce0c88330bae.png",
@@ -272,9 +292,9 @@
    "size": 978859
   },
   "aurexa/decoration-art-v2/mecha_pulse_frame.png": {
-   "asset": "decoration-art-v2__mecha_pulse_frame.819bfa607696.png",
-   "sha256": "819bfa60769625628bbcd3035abb5a065a974c6a3edb8f237115c3670ae10171",
-   "size": 2202728
+   "asset": "decoration-art-v2__mecha_pulse_frame.f7fd44c5c8d8.png",
+   "sha256": "f7fd44c5c8d8c82171956e171d1f320ba1cc7d93c9cdf43f2d0452fa342a8d3b",
+   "size": 1854810
   },
   "aurexa/decoration-art-v2/mecha_pulse_nametag.png": {
    "asset": "decoration-art-v2__mecha_pulse_nametag.ba9fe2254c04.png",
@@ -282,9 +302,9 @@
    "size": 1453489
   },
   "aurexa/decoration-art-v2/midnight_matcha_border.png": {
-   "asset": "decoration-art-v2__midnight_matcha_border.2c7c8b6313c9.png",
-   "sha256": "2c7c8b6313c992dc743a2231d689d4bbbf6d18610aa8671aade575cb1a658b12",
-   "size": 1845200
+   "asset": "decoration-art-v2__midnight_matcha_border.9eda9ec3673d.png",
+   "sha256": "9eda9ec3673d5c0ef3474da77adc5a0b48a4e29cc9fcbd1ea3aa20796e54eb74",
+   "size": 1364532
   },
   "aurexa/decoration-art-v2/midnight_matcha_card.png": {
    "asset": "decoration-art-v2__midnight_matcha_card.ccd859b5df26.png",
@@ -292,9 +312,9 @@
    "size": 2599686
   },
   "aurexa/decoration-art-v2/midnight_matcha_frame.png": {
-   "asset": "decoration-art-v2__midnight_matcha_frame.6e07a9add6ab.png",
-   "sha256": "6e07a9add6abbf8e2c71f01f5db7e698313e98c7d89de2865c24302d24b29b4a",
-   "size": 2246257
+   "asset": "decoration-art-v2__midnight_matcha_frame.3a9988137434.png",
+   "sha256": "3a99881374344f6458c9ce0246b18389098746d291ad250d027527d62b119329",
+   "size": 1777091
   },
   "aurexa/decoration-art-v2/midnight_matcha_nametag.png": {
    "asset": "decoration-art-v2__midnight_matcha_nametag.15558a3c4772.png",
@@ -302,9 +322,9 @@
    "size": 1452405
   },
   "aurexa/decoration-art-v2/moonveil_border.png": {
-   "asset": "decoration-art-v2__moonveil_border.e18cff51b2e7.png",
-   "sha256": "e18cff51b2e75e6d5e6559c9f91ca9d398d19cd4594b6293153c2317d3914fdb",
-   "size": 1926131
+   "asset": "decoration-art-v2__moonveil_border.084bd31df1d3.png",
+   "sha256": "084bd31df1d3948af58979dfa95fc86b518d6b615f76d532c78397133a8db150",
+   "size": 1427340
   },
   "aurexa/decoration-art-v2/moonveil_card.png": {
    "asset": "decoration-art-v2__moonveil_card.b6ff2d75f403.png",
@@ -317,9 +337,9 @@
    "size": 959575
   },
   "aurexa/decoration-art-v2/moonveil_frame.png": {
-   "asset": "decoration-art-v2__moonveil_frame.95ce741d8a79.png",
-   "sha256": "95ce741d8a790b47edad453e400bf905c051b4ed4a3b628e5182c37fb68abf54",
-   "size": 2322133
+   "asset": "decoration-art-v2__moonveil_frame.daf4af0b101c.png",
+   "sha256": "daf4af0b101c60c83e6fa1fa7654f71fc0a8a12997526680b934d142206737d2",
+   "size": 1925393
   },
   "aurexa/decoration-art-v2/moonveil_nametag.png": {
    "asset": "decoration-art-v2__moonveil_nametag.d27954318280.png",
@@ -327,9 +347,9 @@
    "size": 1519204
   },
   "aurexa/decoration-art-v2/night_service_border.png": {
-   "asset": "decoration-art-v2__night_service_border.9c5aabe8b0b4.png",
-   "sha256": "9c5aabe8b0b44e658be4cba21ec09b852bd13afd8d3673676419cab16a94a948",
-   "size": 2170979
+   "asset": "decoration-art-v2__night_service_border.88da472cb0d6.png",
+   "sha256": "88da472cb0d69aa027e400dcd4db2d4bcaccec7036c83743c4a267fc7e01066e",
+   "size": 1529391
   },
   "aurexa/decoration-art-v2/night_service_card.png": {
    "asset": "decoration-art-v2__night_service_card.bc37aea41001.png",
@@ -342,9 +362,9 @@
    "size": 1052941
   },
   "aurexa/decoration-art-v2/night_service_frame.png": {
-   "asset": "decoration-art-v2__night_service_frame.9d280acea615.png",
-   "sha256": "9d280acea6153f4f343a997aef4b7e0520f7980a482a18d828477ec85245411f",
-   "size": 2493140
+   "asset": "decoration-art-v2__night_service_frame.88b3625e975b.png",
+   "sha256": "88b3625e975b004bd84545c32bb2b84d4ab8cd9ef46a4317e2a0a9ccef4896b1",
+   "size": 2027747
   },
   "aurexa/decoration-art-v2/night_service_nametag.png": {
    "asset": "decoration-art-v2__night_service_nametag.48646db0c5b9.png",
@@ -352,9 +372,9 @@
    "size": 1376861
   },
   "aurexa/decoration-art-v2/paper_district_border.png": {
-   "asset": "decoration-art-v2__paper_district_border.2e0ead163385.png",
-   "sha256": "2e0ead1633855a61095e01ba7f1c6367b8d72c3fb9226c969e3b12599d9459e6",
-   "size": 1974694
+   "asset": "decoration-art-v2__paper_district_border.d7f3e5fdc2d8.png",
+   "sha256": "d7f3e5fdc2d8127e28c1b82e8f880d2011ffb2f65c5bf404dbd15eba268ae68a",
+   "size": 1466610
   },
   "aurexa/decoration-art-v2/paper_district_card.png": {
    "asset": "decoration-art-v2__paper_district_card.b58822b3b094.png",
@@ -367,9 +387,9 @@
    "size": 998493
   },
   "aurexa/decoration-art-v2/paper_district_frame.png": {
-   "asset": "decoration-art-v2__paper_district_frame.b9b2c2b54603.png",
-   "sha256": "b9b2c2b54603bed48b77e5d6fa25c6532c2e8d7c2858bbce1655c65ad31e6b38",
-   "size": 2371511
+   "asset": "decoration-art-v2__paper_district_frame.dedc433be785.png",
+   "sha256": "dedc433be785ea62ee3e7685da7ec6e48dfdb76449f54ab1e7c71d472163c9ec",
+   "size": 2054852
   },
   "aurexa/decoration-art-v2/paper_district_nametag.png": {
    "asset": "decoration-art-v2__paper_district_nametag.396e0375c64a.png",
@@ -377,9 +397,9 @@
    "size": 1455409
   },
   "aurexa/decoration-art-v2/peach_paws_border.png": {
-   "asset": "decoration-art-v2__peach_paws_border.1b493456b3ed.png",
-   "sha256": "1b493456b3ed6a21b6c02c9743fb24734e3ce647f554d2e81bb5287e8dda2a9f",
-   "size": 2027400
+   "asset": "decoration-art-v2__peach_paws_border.30a5df62e63a.png",
+   "sha256": "30a5df62e63a017a50cf9fadff7462312e8ec0a02f3c7b77c38f8b58fe84eab1",
+   "size": 1221803
   },
   "aurexa/decoration-art-v2/peach_paws_nametag.png": {
    "asset": "decoration-art-v2__peach_paws_nametag.a7025377919d.png",
@@ -387,9 +407,9 @@
    "size": 1565513
   },
   "aurexa/decoration-art-v2/puppy_cloud_border.png": {
-   "asset": "decoration-art-v2__puppy_cloud_border.53d86a2a7c11.png",
-   "sha256": "53d86a2a7c1188690a25e794cb541e3e2aac95925d51787d19e2672e000e3164",
-   "size": 1860720
+   "asset": "decoration-art-v2__puppy_cloud_border.4f4237412498.png",
+   "sha256": "4f423741249886d6672efca3b64f62481f2042ed0cd34bc93c2e1d410fee5d2e",
+   "size": 1663060
   },
   "aurexa/decoration-art-v2/puppy_cloud_nametag.png": {
    "asset": "decoration-art-v2__puppy_cloud_nametag.91bd91892ce4.png",
@@ -397,9 +417,9 @@
    "size": 1550642
   },
   "aurexa/decoration-art-v2/rainy_day_records_border.png": {
-   "asset": "decoration-art-v2__rainy_day_records_border.d2a11be640fb.png",
-   "sha256": "d2a11be640fb567233f13dfb653e6f7b076bd453d33618680183965c1e22e8b2",
-   "size": 2146427
+   "asset": "decoration-art-v2__rainy_day_records_border.639f64939d3a.png",
+   "sha256": "639f64939d3adac54129e8927bcbeab4ff42c45dd2679987705765603d9b6a02",
+   "size": 1407528
   },
   "aurexa/decoration-art-v2/rainy_day_records_card.png": {
    "asset": "decoration-art-v2__rainy_day_records_card.ec157e59e096.png",
@@ -407,9 +427,9 @@
    "size": 3128673
   },
   "aurexa/decoration-art-v2/rainy_day_records_frame.png": {
-   "asset": "decoration-art-v2__rainy_day_records_frame.3a2164465953.png",
-   "sha256": "3a2164465953ed89961291b7823d446d35d1391c971bfd2211fb46a72127db67",
-   "size": 2389704
+   "asset": "decoration-art-v2__rainy_day_records_frame.1a177709e4f1.png",
+   "sha256": "1a177709e4f1f107884fdc4647a58aa368cbd5ecceeb0566cbabc8413aff49ee",
+   "size": 1741230
   },
   "aurexa/decoration-art-v2/rainy_day_records_nametag.png": {
    "asset": "decoration-art-v2__rainy_day_records_nametag.354c1d726473.png",
@@ -417,9 +437,9 @@
    "size": 1634670
   },
   "aurexa/decoration-art-v2/ribbon_daydream_border.png": {
-   "asset": "decoration-art-v2__ribbon_daydream_border.3eca2bc9364c.png",
-   "sha256": "3eca2bc9364c2b4b6092fb9a9b0e2c81bc3e6796dae5016b5d58f2bd3f87effd",
-   "size": 2140444
+   "asset": "decoration-art-v2__ribbon_daydream_border.ffc20f78b7df.png",
+   "sha256": "ffc20f78b7dfb271cdfe51eab325172ab9aad19f798eae9a9f57854bd5bf7546",
+   "size": 1292210
   },
   "aurexa/decoration-art-v2/ribbon_daydream_nametag.png": {
    "asset": "decoration-art-v2__ribbon_daydream_nametag.09eae449e4c2.png",
@@ -427,9 +447,9 @@
    "size": 1565648
   },
   "aurexa/decoration-art-v2/sakura_daydream_border.png": {
-   "asset": "decoration-art-v2__sakura_daydream_border.98cff7d8b656.png",
-   "sha256": "98cff7d8b656c1825dd7e9c2e22b96cec0b55393fb2003661d2f3b28b424e557",
-   "size": 1970565
+   "asset": "decoration-art-v2__sakura_daydream_border.439e7b39aae8.png",
+   "sha256": "439e7b39aae8bb1de9070305a226a84b5ed30d5cb306ffde16d573b55fe3dc8b",
+   "size": 1542661
   },
   "aurexa/decoration-art-v2/sakura_daydream_card.png": {
    "asset": "decoration-art-v2__sakura_daydream_card.06fd58f798d9.png",
@@ -442,9 +462,9 @@
    "size": 946917
   },
   "aurexa/decoration-art-v2/sakura_daydream_frame.png": {
-   "asset": "decoration-art-v2__sakura_daydream_frame.80d7b20bd6c0.png",
-   "sha256": "80d7b20bd6c0ab4002631a1a76ecd775eddcf4f86843ab32c81f2d4c854186e9",
-   "size": 2537089
+   "asset": "decoration-art-v2__sakura_daydream_frame.369d503e68a2.png",
+   "sha256": "369d503e68a2deb9089e0d6c02e67b3a43edff15e4941ebfba1ab527b3ccb28b",
+   "size": 1758006
   },
   "aurexa/decoration-art-v2/sakura_daydream_nametag.png": {
    "asset": "decoration-art-v2__sakura_daydream_nametag.6967254279b5.png",
@@ -452,9 +472,9 @@
    "size": 1653416
   },
   "aurexa/decoration-art-v2/sakura_shrine_border.png": {
-   "asset": "decoration-art-v2__sakura_shrine_border.d441b35b8b7f.png",
-   "sha256": "d441b35b8b7f12fdcee14d3811fb488670d0a90c054b86552a61380713eb030f",
-   "size": 2129574
+   "asset": "decoration-art-v2__sakura_shrine_border.a159b0b0d107.png",
+   "sha256": "a159b0b0d107d55c8ebd991bcc8ce3414b4c1c1f4f4aa43e3d62dda3ec9102f0",
+   "size": 1269038
   },
   "aurexa/decoration-art-v2/sakura_shrine_card.png": {
    "asset": "decoration-art-v2__sakura_shrine_card.75862f736674.png",
@@ -462,9 +482,9 @@
    "size": 3631803
   },
   "aurexa/decoration-art-v2/sakura_shrine_frame.png": {
-   "asset": "decoration-art-v2__sakura_shrine_frame.7e617f375c6d.png",
-   "sha256": "7e617f375c6d4d369ec4af90ce12dfc6a7a3beb662fe14bacd1c960ab7267e7a",
-   "size": 2590787
+   "asset": "decoration-art-v2__sakura_shrine_frame.125bc599d5f0.png",
+   "sha256": "125bc599d5f0253a23f77a13c033227d221326126c50c227c1719fb54300fbfa",
+   "size": 1958529
   },
   "aurexa/decoration-art-v2/sakura_shrine_nametag.png": {
    "asset": "decoration-art-v2__sakura_shrine_nametag.53f5b001540f.png",
@@ -472,9 +492,9 @@
    "size": 1556675
   },
   "aurexa/decoration-art-v2/sakura_starlight_border.png": {
-   "asset": "decoration-art-v2__sakura_starlight_border.cc90cc688eb8.png",
-   "sha256": "cc90cc688eb87e4c0c5a4432501d9babbc021695559cb7df942e510cc6ef61d3",
-   "size": 2050414
+   "asset": "decoration-art-v2__sakura_starlight_border.20b05bf9537d.png",
+   "sha256": "20b05bf9537daa7ad578d9a9f31334bb699f48903c2d37699bc79d4a540fc354",
+   "size": 1431299
   },
   "aurexa/decoration-art-v2/sakura_starlight_card.png": {
    "asset": "decoration-art-v2__sakura_starlight_card.b8f384f65ee4.png",
@@ -482,9 +502,9 @@
    "size": 3311491
   },
   "aurexa/decoration-art-v2/sakura_starlight_frame.png": {
-   "asset": "decoration-art-v2__sakura_starlight_frame.e40c24e2291d.png",
-   "sha256": "e40c24e2291d84df49dcc19c6ad060abd6b26c663f67fc488f0afa0c2e91ca2c",
-   "size": 2419618
+   "asset": "decoration-art-v2__sakura_starlight_frame.fc5596d5a328.png",
+   "sha256": "fc5596d5a328ca04bebc23e1ad86210e64208b5b7af0566163711761a4f695d2",
+   "size": 1842176
   },
   "aurexa/decoration-art-v2/sakura_starlight_nametag.png": {
    "asset": "decoration-art-v2__sakura_starlight_nametag.c79cce12f8eb.png",
@@ -492,9 +512,9 @@
    "size": 1824063
   },
   "aurexa/decoration-art-v2/sample_room_border.png": {
-   "asset": "decoration-art-v2__sample_room_border.3b650a12fbc0.png",
-   "sha256": "3b650a12fbc0c4568be8f4c1b90f5050f6e3724158339ebbb806783cd6bbf567",
-   "size": 2314551
+   "asset": "decoration-art-v2__sample_room_border.e084a6d540a8.png",
+   "sha256": "e084a6d540a8cd94ba5f967ae0236c93558d463ff2083a05d3c64bf856fec9c6",
+   "size": 1699928
   },
   "aurexa/decoration-art-v2/sample_room_card.png": {
    "asset": "decoration-art-v2__sample_room_card.972868340b1a.png",
@@ -507,9 +527,9 @@
    "size": 1277928
   },
   "aurexa/decoration-art-v2/sample_room_frame.png": {
-   "asset": "decoration-art-v2__sample_room_frame.9e008cfb9342.png",
-   "sha256": "9e008cfb9342f55599f98086fe66c8fc4cbeb8d5cbc59817ba6783592222bc60",
-   "size": 2646376
+   "asset": "decoration-art-v2__sample_room_frame.580a26505ac5.png",
+   "sha256": "580a26505ac561a74f7339ef6cd72b661b922d3b09f4752ad360f3dbee0726dc",
+   "size": 2259001
   },
   "aurexa/decoration-art-v2/sample_room_nametag.png": {
    "asset": "decoration-art-v2__sample_room_nametag.2da962ed8fd3.png",
@@ -517,9 +537,9 @@
    "size": 1879665
   },
   "aurexa/decoration-art-v2/seaside_reverie_border.png": {
-   "asset": "decoration-art-v2__seaside_reverie_border.4f6ada22fc94.png",
-   "sha256": "4f6ada22fc94b580823f4efef709c9f5007cbc1ce3d9811d8b509d39be706544",
-   "size": 1903293
+   "asset": "decoration-art-v2__seaside_reverie_border.017f5e811ebe.png",
+   "sha256": "017f5e811ebed8a97f15cd2d84be7c3b8b57ad69c7eeffe4402ce64d770b9966",
+   "size": 1485180
   },
   "aurexa/decoration-art-v2/seaside_reverie_card.png": {
    "asset": "decoration-art-v2__seaside_reverie_card.05857f677cc5.png",
@@ -532,9 +552,9 @@
    "size": 936302
   },
   "aurexa/decoration-art-v2/seaside_reverie_frame.png": {
-   "asset": "decoration-art-v2__seaside_reverie_frame.1ffbdeeb9d0d.png",
-   "sha256": "1ffbdeeb9d0d74534eec9a89fa504ef248b888d6ab11123973a1c8573e0908e7",
-   "size": 2291339
+   "asset": "decoration-art-v2__seaside_reverie_frame.aef227a3f8e7.png",
+   "sha256": "aef227a3f8e73b59fcf05d1444c6bfeaafedb6f111f94bd4244828fbac5a465a",
+   "size": 1942291
   },
   "aurexa/decoration-art-v2/seaside_reverie_nametag.png": {
    "asset": "decoration-art-v2__seaside_reverie_nametag.7f1adbffb7cf.png",
@@ -542,9 +562,9 @@
    "size": 1463906
   },
   "aurexa/decoration-art-v2/static_hearts_border.png": {
-   "asset": "decoration-art-v2__static_hearts_border.59e942a26e22.png",
-   "sha256": "59e942a26e22f1a7c51a5e60b60ae65f457f96f0ab345a8f74d06a9a92cb35c8",
-   "size": 2035818
+   "asset": "decoration-art-v2__static_hearts_border.6b1e3f6667c8.png",
+   "sha256": "6b1e3f6667c8a60e611f28ba9585ed9270b86b3fefd2f4632825a9b79b3f4888",
+   "size": 1575155
   },
   "aurexa/decoration-art-v2/static_hearts_card.png": {
    "asset": "decoration-art-v2__static_hearts_card.64850c5a93b3.png",
@@ -557,9 +577,9 @@
    "size": 1034563
   },
   "aurexa/decoration-art-v2/static_hearts_frame.png": {
-   "asset": "decoration-art-v2__static_hearts_frame.1472187c01a9.png",
-   "sha256": "1472187c01a9f500a8487988230bf16c7895abfcde9f3edbabf9cd04db1d5e0a",
-   "size": 2599902
+   "asset": "decoration-art-v2__static_hearts_frame.3fd5722a9389.png",
+   "sha256": "3fd5722a93891e7dac410d97b8af644e8b4c22863feb34e94782e3c46d110b88",
+   "size": 2147114
   },
   "aurexa/decoration-art-v2/static_hearts_nametag.png": {
    "asset": "decoration-art-v2__static_hearts_nametag.8af468d9f75e.png",
@@ -567,9 +587,9 @@
    "size": 1495066
   },
   "aurexa/decoration-art-v2/sugar_bows_border.png": {
-   "asset": "decoration-art-v2__sugar_bows_border.8c9d93cda853.png",
-   "sha256": "8c9d93cda8535324b4f44927accb8be1a78ae5186c7d45efca4abc8eea7940df",
-   "size": 2301334
+   "asset": "decoration-art-v2__sugar_bows_border.762cdde5e2a9.png",
+   "sha256": "762cdde5e2a9262039bce22ad0446ea0ae790bbcca259f35b5060e893d8dee7a",
+   "size": 1167817
   },
   "aurexa/decoration-art-v2/sugar_bows_nametag.png": {
    "asset": "decoration-art-v2__sugar_bows_nametag.e342a7d267b0.png",
@@ -577,9 +597,9 @@
    "size": 1691666
   },
   "aurexa/decoration-art-v2/velvet_cathedral_border.png": {
-   "asset": "decoration-art-v2__velvet_cathedral_border.043cdb9f27f1.png",
-   "sha256": "043cdb9f27f1c5ef97c6e7893295df14704f9894e9e08aa70a74b4b5b869dfe0",
-   "size": 2164570
+   "asset": "decoration-art-v2__velvet_cathedral_border.f7d69c088a0c.png",
+   "sha256": "f7d69c088a0c2a1031e1054a93455a0e8431a0b4319681a1fff783f7e04c366e",
+   "size": 1452953
   },
   "aurexa/decoration-art-v2/velvet_cathedral_card.png": {
    "asset": "decoration-art-v2__velvet_cathedral_card.771bb70c1513.png",
@@ -587,9 +607,9 @@
    "size": 3472135
   },
   "aurexa/decoration-art-v2/velvet_cathedral_frame.png": {
-   "asset": "decoration-art-v2__velvet_cathedral_frame.beb4e922d13e.png",
-   "sha256": "beb4e922d13e1a5cae43b734a108ee68a1b719d9c908f028cd458b5410047d88",
-   "size": 3144105
+   "asset": "decoration-art-v2__velvet_cathedral_frame.a6ab3d164158.png",
+   "sha256": "a6ab3d16415877afd302258678a5c17bfeae951336b287def291aea217a973c1",
+   "size": 2022959
   },
   "aurexa/decoration-art-v2/velvet_cathedral_nametag.png": {
    "asset": "decoration-art-v2__velvet_cathedral_nametag.3e6519a8c838.png",
@@ -597,9 +617,9 @@
    "size": 1916422
   },
   "aurexa/decoration-art-v2/velvet_hour_border.png": {
-   "asset": "decoration-art-v2__velvet_hour_border.1cfa88db84b1.png",
-   "sha256": "1cfa88db84b1d08dd9d9f1ef07644bc9b1a6d90ef16cc9ab0c4958abbca2cc43",
-   "size": 1828354
+   "asset": "decoration-art-v2__velvet_hour_border.79e11a0fcc3f.png",
+   "sha256": "79e11a0fcc3f33ec5b2358df47a5a4a6f2f05b034ff7a6ab7645f468fa2c6469",
+   "size": 1224072
   },
   "aurexa/decoration-art-v2/velvet_hour_chat.png": {
    "asset": "decoration-art-v2__velvet_hour_chat.e8e0b3933e2b.png",
@@ -612,9 +632,9 @@
    "size": 1388712
   },
   "aurexa/decoration-art-v2/velvet_senpai_border.png": {
-   "asset": "decoration-art-v2__velvet_senpai_border.f03ed9516f8a.png",
-   "sha256": "f03ed9516f8a04d433140627d81418fcf40a7c8b7f0845e688a1545e5ae3f2f7",
-   "size": 2331089
+   "asset": "decoration-art-v2__velvet_senpai_border.810715154927.png",
+   "sha256": "81071515492703c9072056fc90310439d7989bcc6e433abbc89e13148ab60a83",
+   "size": 1817426
   },
   "aurexa/decoration-art-v2/velvet_senpai_card.png": {
    "asset": "decoration-art-v2__velvet_senpai_card.0b198e201db6.png",
@@ -627,19 +647,44 @@
    "size": 1289243
   },
   "aurexa/decoration-art-v2/velvet_senpai_frame.png": {
-   "asset": "decoration-art-v2__velvet_senpai_frame.39111bb6aa2e.png",
-   "sha256": "39111bb6aa2e0c2f8557c6a6f82c79bf3e99f9f30b3e5f3345aa59a89588ebda",
-   "size": 2737066
+   "asset": "decoration-art-v2__velvet_senpai_frame.a14da9e3368c.png",
+   "sha256": "a14da9e3368cb00901329d0e8ee8b5932ba77f12310c72d2f1a3b6984b8bcbf0",
+   "size": 2472426
   },
   "aurexa/decoration-art-v2/velvet_senpai_nametag.png": {
    "asset": "decoration-art-v2__velvet_senpai_nametag.72c2d982b7e3.png",
    "sha256": "72c2d982b7e3d64af29dcc4ce542e65d130410fd770b74079d92cb1181cef4b1",
    "size": 1950854
   },
+  "aurexa/decoration-art-v2/white_leopard_border.png": {
+   "asset": "decoration-art-v2__white_leopard_border.1e7f9ea97849.png",
+   "sha256": "1e7f9ea97849e818816fae2c84fab2132f1545451593c60a4b529c9dd36ff9bc",
+   "size": 1408251
+  },
+  "aurexa/decoration-art-v2/white_leopard_card.png": {
+   "asset": "decoration-art-v2__white_leopard_card.761fe8efb0f3.png",
+   "sha256": "761fe8efb0f367db742dccf096d3418da4b152d41977e0717556c43de37c3556",
+   "size": 2722288
+  },
+  "aurexa/decoration-art-v2/white_leopard_chat.png": {
+   "asset": "decoration-art-v2__white_leopard_chat.b18ef2d4603c.png",
+   "sha256": "b18ef2d4603c976e29e14133995191113484c0b8b12ba7f38fd5274cc696cf29",
+   "size": 1164517
+  },
+  "aurexa/decoration-art-v2/white_leopard_frame.png": {
+   "asset": "decoration-art-v2__white_leopard_frame.eb6a8e58b76b.png",
+   "sha256": "eb6a8e58b76b9f0be2876b9f5a978f4a1dc75d9937d627b543510bccc9b996f0",
+   "size": 1599686
+  },
+  "aurexa/decoration-art-v2/white_leopard_nametag.png": {
+   "asset": "decoration-art-v2__white_leopard_nametag.5394f333c34c.png",
+   "sha256": "5394f333c34cbbe50cd00f5dab2ddda690eb308f0c82f80ccc43cec0b418c0d2",
+   "size": 1141936
+  },
   "aurexa/decoration-art-v2/wisteria_dream_border.png": {
-   "asset": "decoration-art-v2__wisteria_dream_border.b27a595d8c6e.png",
-   "sha256": "b27a595d8c6e697da0eb415ca99ddd87433fa9de04be16d68bb34ee52137b860",
-   "size": 2265026
+   "asset": "decoration-art-v2__wisteria_dream_border.445bfc7f51ed.png",
+   "sha256": "445bfc7f51edad4ba05c2f91a6e0e41c0568a64ff1db557136b5a5166daeb395",
+   "size": 1484720
   },
   "aurexa/decoration-art-v2/wisteria_dream_card.png": {
    "asset": "decoration-art-v2__wisteria_dream_card.407f23605ecb.png",
@@ -647,9 +692,9 @@
    "size": 3350762
   },
   "aurexa/decoration-art-v2/wisteria_dream_frame.png": {
-   "asset": "decoration-art-v2__wisteria_dream_frame.f80864439fff.png",
-   "sha256": "f80864439ffff92ed82c73c2af8d01d767d45aedd7e8759b04350fd8dc77a933",
-   "size": 2600331
+   "asset": "decoration-art-v2__wisteria_dream_frame.8bdc1b7c493c.png",
+   "sha256": "8bdc1b7c493c3a95355c6d127adc5e34b0a5f72531e54e865b65293650bf7e77",
+   "size": 1931058
   },
   "aurexa/decoration-art-v2/wisteria_dream_nametag.png": {
    "asset": "decoration-art-v2__wisteria_dream_nametag.7f5a0afb4532.png",
@@ -815,6 +860,11 @@
    "asset": "nametag-interiors__velvet_senpai_nametag.cb5a5fb8d636.png",
    "sha256": "cb5a5fb8d6361ad46a6f59a5870918a70d79631cd7077001794fddd6294ace39",
    "size": 3715901
+  },
+  "aurexa/nametag-interiors/white_leopard_nametag.png": {
+   "asset": "nametag-interiors__white_leopard_nametag.35c296c9c40a.png",
+   "sha256": "35c296c9c40a481880f851cfbd80b838a01a5b94f2d186e83338ca9dabf21dd7",
+   "size": 1760776
   },
   "aurexa/nametag-interiors/wisteria_dream_nametag.png": {
    "asset": "nametag-interiors__wisteria_dream_nametag.d840c2320b00.png",

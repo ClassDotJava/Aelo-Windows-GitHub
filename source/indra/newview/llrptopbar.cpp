@@ -4635,9 +4635,14 @@ void Orbit::draw()
         // The native painter repeats only its quiet center, preserving end caps.
         if (halo && nativeTheme)
         {
-            // Draw the authored top-bar border once at its intended width.
-            // Splitting it across tiny capsules crushed the caps and crests.
-            AurexaGlass::nativeSurface(AeloNativePremium::Surface::TopBar,mBarRect,1.f,0.f,!mLightEffects);
+            // Each Halo bar (you, where you are, the alerts) wears its own
+            // complete header, so the art never stretches across the gaps.
+            // The caps sit in 16px beside each bar, keeping its calm well
+            // exactly under the bar's controls; round keys share one frame.
+            for (const LLRect* bar : {&mHaloYou, &mHaloWhere, &mHaloAlerts})
+                if (!bar->isEmpty())
+                    AurexaGlass::nativeSurface(AeloNativePremium::Surface::TopBar,
+                        LLRect(bar->mLeft - 16, mBarRect.mTop, bar->mRight + 16, mBarRect.mBottom), 1.f, 0.f, !mLightEffects);
         }
         else if (halo)
         {

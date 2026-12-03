@@ -46,6 +46,7 @@
 #include "llcheckboxctrl.h"
 #include "lliconctrl.h"
 #include "lllocalcliprect.h"
+#include "llscrollcontainer.h"
 #include "llmediactrl.h"
 #include "llcombobox.h"
 #include "llcommandhandler.h"
@@ -99,7 +100,7 @@ std::string collection(const std::string& item) {
   if(AeloHudPack::remoteCollection(stem))return std::string(stem);
   break;
  }
- for(const auto* name:{"crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem","moonveil","contact_sheet","glasshouse","deep_current","velvet_hour"}){const std::string stem=name;if(item==stem+"_bundle"||item==stem+"_chat"||item==stem+"_theme"||item==stem+"_text_effect"||item==stem+"_font_effect"||item==stem+"_banner"||item==stem+"_border"||item==stem+"_card"||item==stem+"_frame"||item==stem+"_nametag")return stem;}return "";
+ for(const auto* name:{"white_leopard","crimson_court","gothic_eclipse","lofi_afterhours","sakura_daydream","velvet_senpai","static_hearts","seaside_reverie","mecha_pulse","cozy_breeze","dreem","moonveil","contact_sheet","glasshouse","deep_current","velvet_hour"}){const std::string stem=name;if(item==stem+"_bundle"||item==stem+"_chat"||item==stem+"_theme"||item==stem+"_text_effect"||item==stem+"_font_effect"||item==stem+"_banner"||item==stem+"_border"||item==stem+"_card"||item==stem+"_frame"||item==stem+"_nametag")return stem;}return "";
 }
 bool known(const std::string& item) {
  if(AurexaStickers::isSticker(item))return true;
@@ -124,7 +125,7 @@ LLUIImagePtr artwork(const std::string& item,bool animate=true,F32 pixels=104857
  const auto remote=artEndpoint==endpoint()?remoteArt.find(item):remoteArt.end();
  if(remote==remoteArt.end()) {
   struct Frames {std::array<LLUIImagePtr,12> image;std::array<F64,12> retry{};};static std::map<std::string,Frames> cache;
-  const bool scene = item.starts_with("deep_current_") || item.starts_with("velvet_hour_");
+  const bool scene = item.starts_with("deep_current_") || item.starts_with("velvet_hour_") || item.starts_with("white_leopard_");
   const bool poster = scene && (item.ends_with("_theme") || item.ends_with("_bundle"));
   const bool motion = animate && (!scene || gSavedSettings.getBOOL("AurexaPremiumMotion"));
   const int frame=AurexaShopPerf::frame(now,poster ? 1 : 12,8.,motion,reduced);auto& entry=cache[item];
@@ -451,6 +452,7 @@ LLUIImagePtr AurexaShop::chatImage(){return activeChat.empty()?LLUIImagePtr():ar
 bool AurexaShop::chatStyled(){return !activeChat.empty();}
 bool AurexaShop::chatUsesArtwork(){return AeloDecorationArt::known(activeChat+"_chat");}
 LLColor4 AurexaShop::chatSurface(bool mine){
+ if(activeChat=="white_leopard")return mine?LLColor4(.91f,.92f,.94f,1.f):LLColor4(.97f,.97f,.98f,1.f);
  if(activeChat=="arcade_cabinet")return mine ? LLColor4(.10f,.07f,.17f,1.f) : LLColor4(.06f,.07f,.13f,1.f);
  if(activeChat=="paper_district")return mine ? LLColor4(.13f,.22f,.49f,1.f) : LLColor4(.07f,.13f,.32f,1.f);
  if(activeChat=="sample_room")return mine ? LLColor4(.19f,.16f,.14f,1.f) : LLColor4(.10f,.10f,.12f,1.f);
@@ -512,6 +514,7 @@ void AurexaShop::drawChatBubble(const LLRect& rect,F32 age,bool own,F32 alpha,bo
  AurexaPremium::bubble(activeChat,rect,age,own,motion,gSavedSettings.getF32("AurexaChatEffectIntensity"),alpha,topCap,bottomCap);
 }
 LLColor4 AurexaShop::chatInk(){
+ if(activeChat=="white_leopard")return LLColor4(.09f,.10f,.12f,1.f);
  if(activeChat=="kitty_hotline")return LLColor4(1.f,.94f,.98f,1.f);
  if(activeChat=="contact_sheet")return AeloContactSheet::ink();
  if(activeChat=="moonveil")return AeloMoonveil::ink();
@@ -720,12 +723,18 @@ bool drawUploadedProfileFrame(const std::string& item,const LLRect& rect,F32 alp
 }
 }
 
-std::array<S32,4> AurexaShop::profileFrameInsets(const LLUUID& avatar){
+std::array<S32,4> AurexaShop::profileFrameInsets(const LLUUID& avatar,const LLRect* bounds){
  std::array<S32,4> result{};
  if(!gSavedSettings.getBOOL("AurexaProfileDecorations"))return result;
  const auto id=profileItems(avatar)["frame"].asString();
  if(id.empty())return result;
- if(AeloDecorationArt::known(id))return AeloDecorationArt::insets(id);
+ if(AeloDecorationArt::known(id)){
+  if(bounds){
+   const auto inner=AeloDecorationArt::readingRect(id,*bounds);
+   return {inner.mLeft-bounds->mLeft,bounds->mTop-inner.mTop,bounds->mRight-inner.mRight,inner.mBottom-bounds->mBottom};
+  }
+  return AeloDecorationArt::insets(id);
+ }
  const auto found=remoteArt.find(id);
  if(found!=remoteArt.end()){
   const auto& manifest=found->second.item["profile_frame"];
@@ -829,6 +838,34 @@ void billboard(LLTexture* texture,const LLRectf& uv,const LLRect& rect,
  for(S32 i=0;i<=pointCount;++i){edge(i,false);edge(i,true);}
  gGL.end();gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.color4f(1.f,1.f,1.f,1.f);
 }
+// Name tag artwork at its own shape: no rounded clip (its transparency is its
+// shape) and never squashed. A longer name stretches only the middle, so the
+// ornaments at both ends keep their proportions.
+void nameTagArt(LLTexture* texture,const LLRectf& uv,const LLRect& rect,
+                const LLVector3& origin,const LLVector3& xAxis,const LLVector3& yAxis,F32 alpha,F32 aspect) {
+ if(!texture || rect.getWidth()<=0 || rect.getHeight()<=0)return;
+ const F32 width=F32(rect.getWidth()),height=F32(rect.getHeight());
+ // How wide each end is on screen, and how much of the artwork it holds.
+ constexpr F32 capShare=.3f;
+ const F32 natural=aspect>0.f?height*aspect:width;
+ const F32 cap=width>natural+.5f?natural*capShare:width*.5f;
+ const F32 capUV=width>natural+.5f?capShare:.5f;
+ gGL.getTexUnit(0)->bind(texture);
+ gGL.color4f(1.f,1.f,1.f,alpha);
+ gGL.begin(LLRender::TRIANGLES);
+ const auto quad=[&](F32 x0,F32 x1,F32 u0,F32 u1){
+  const F32 y0=F32(rect.mBottom),y1=F32(rect.mTop);
+  const F32 tu0=uv.mLeft+u0*uv.getWidth(),tu1=uv.mLeft+u1*uv.getWidth();
+  const auto at=[&](F32 x,F32 y,F32 u,F32 v){gGL.texCoord2f(u,v);const LLVector3 p=origin+xAxis*x+yAxis*y;gGL.vertex3fv(p.mV);};
+  at(x0,y0,tu0,uv.mBottom);at(x1,y0,tu1,uv.mBottom);at(x1,y1,tu1,uv.mTop);
+  at(x0,y0,tu0,uv.mBottom);at(x1,y1,tu1,uv.mTop);at(x0,y1,tu0,uv.mTop);
+ };
+ const F32 left=F32(rect.mLeft),right=F32(rect.mRight);
+ quad(left,left+cap,0.f,capUV);
+ if(right-cap>left+cap)quad(left+cap,right-cap,capUV,1.f-capUV);
+ quad(right-cap,right,1.f-capUV,1.f);
+ gGL.end();gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.color4f(1.f,1.f,1.f,1.f);
+}
 }
 bool AurexaShop::nameTagsEnabled() {
  return gSavedSettings.getBOOL("AurexaProfileDecorations") && gSavedSettings.getBOOL("AurexaNameTagDecorations") && !AurexaRLV::blocked("shownames");
@@ -836,15 +873,43 @@ bool AurexaShop::nameTagsEnabled() {
 bool AurexaShop::nameTagPortraitEnabled() {
  return nameTagsEnabled() && gSavedSettings.getBOOL("AurexaNameTagPortrait");
 }
+F32 AurexaShop::nameTagArtAspect(const LLUUID& avatar) {
+ if(!nameTagsEnabled() || avatar.isNull())return 0.f;
+ const auto tag=profileItems(avatar)["nametag"].asString();
+ if(tag.empty() || AeloDecorationArt::known(tag))return 0.f;
+ const auto image=artwork(tag);
+ if(!image || image->getWidth()<=0 || image->getHeight()<=0)return 0.f;
+ return llclamp(F32(image->getWidth())/F32(image->getHeight()),1.f,8.f);
+}
+bool AurexaShop::nameTagPlate(const LLUUID& avatar,F32& width,F32& height) {
+ if(!nameTagsEnabled() || avatar.isNull())return false;
+ std::array<S32,4> padding;std::array<S32,2> plate;
+ if(!AeloDecorationArt::nameTagLayout(profileItems(avatar)["nametag"].asString(),padding,plate))return false;
+ width=F32(plate[0]);height=F32(plate[1]);
+ return true;
+}
 std::array<S32,4> AurexaShop::nameTagInsets(const LLUUID& avatar) {
  if(!nameTagsEnabled() || avatar.isNull())return {12,8,12,8};
  const auto equipped=profileItems(avatar);const auto tag=equipped["nametag"].asString();
- if(!AeloDecorationArt::known(tag))return {12,8,12,8};
+ if(!AeloDecorationArt::known(tag)){
+  // Uploaded artwork: keep the name off the ornaments at each end.
+  const F32 aspect=nameTagArtAspect(avatar);
+  if(aspect<=0.f)return {12,8,12,8};
+  const S32 side=llclamp(ll_round(10.f*aspect),12,44);
+  return {side,8,side,8};
+ }
+ // Built-in artwork: the name sits inside the artwork's own opening.
+ std::array<S32,4> padding;std::array<S32,2> plate;
+ if(AeloDecorationArt::nameTagLayout(tag,padding,plate))
+  return {llmax(12,padding[0]),llmax(8,padding[1]),llmax(12,padding[2]),llmax(8,padding[3])};
  // Read the same optical margins used by the renderer. Four pixels keep text
  // clear of the rim; normal tag padding is a floor, not a second added layer.
  const LLRect box(0,256,512,0);const auto well=AeloDecorationArt::readingRect(tag,box);
  return {llmax(12,well.mLeft+4),llmax(8,box.mTop-well.mTop+4),
          llmax(12,box.mRight-well.mRight+4),llmax(8,well.mBottom+4)};
+}
+bool AurexaShop::nameTagLightSurface(const LLUUID& avatar){
+ return nameTagsEnabled() && avatar.notNull() && profileItems(avatar)["nametag"].asString()=="white_leopard_nametag";
 }
 bool AurexaShop::nameTagEquipped(const LLUUID& avatar) {
  if(!nameTagsEnabled() || avatar.isNull())return false;
@@ -858,16 +923,21 @@ bool AurexaShop::drawNameTag(const LLUUID& avatar,const LLVector3& origin,const 
  auto image=native?LLUIImagePtr{}:artwork(tag);
  if(native){
   const auto well=AeloDecorationArt::readingRect(tag,rect);
-  LLRect body=rect;body.stretch(-7);AeloDecorationArt::worldInterior(tag,body,origin,xAxis,yAxis,alpha);
+  // The inside scene stays within the rim of the artwork.
+  AeloDecorationArt::worldInterior(tag,AeloDecorationArt::nameTagInterior(tag,rect),origin,xAxis,yAxis,alpha);
   // A soft reading wash follows the actual text well; the scene remains fully
   // visible around it and the names do not move with the animation.
-  gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.color4f(.025f,.03f,.045f,alpha*.58f);gGL.begin(LLRender::TRIANGLES);
+  gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+  if(tag=="white_leopard_nametag")gGL.color4f(.96f,.96f,.97f,alpha*.48f);
+  else gGL.color4f(.025f,.03f,.045f,alpha*.58f);
+  gGL.begin(LLRender::TRIANGLES);
   for(const auto xy:std::array<std::array<S32,2>,6>{{{well.mLeft,well.mBottom},{well.mRight,well.mBottom},{well.mRight,well.mTop},
       {well.mLeft,well.mBottom},{well.mRight,well.mTop},{well.mLeft,well.mTop}}}){
    const auto p=origin+xAxis*F32(xy[0])+yAxis*F32(xy[1]);gGL.vertex3fv(p.mV);
   }gGL.end();gGL.color4f(1.f,1.f,1.f,1.f);
   AeloDecorationArt::world(tag,rect,origin,xAxis,yAxis,alpha);
- }else if(image)billboard(image->getImage(),image->getClipRegion(),rect,origin,xAxis,yAxis,alpha);
+ }else if(image)nameTagArt(image->getImage(),image->getClipRegion(),rect,origin,xAxis,yAxis,alpha,
+   image->getHeight()>0?F32(image->getWidth())/F32(image->getHeight()):0.f);
  if(nameTagPortraitEnabled()) {
   const auto content=AurexaChat::nameTagContent(F32(rect.mLeft),F32(rect.mBottom),F32(rect.getWidth()),F32(rect.getHeight()),nameTagInsets(avatar),true);
   const S32 left=ll_round(content.portrait_left),bottom=ll_round(content.portrait_bottom);
@@ -1110,6 +1180,11 @@ public:
  AurexaShopMessagePreview():LLPanel(LLPanel::Params()){setMouseOpaque(false);}
  void draw() override {
   const F32 age=F32(LLFrameTimer::getElapsedSeconds()-birth);
+  if(style=="white_leopard" && age<8.f){
+   LLRect body=getLocalRect();body.stretch(-7);const F32 alpha=getDrawContext().mAlpha;
+   AeloDecorationArt::interior(style+"_chat",body,alpha,LLColor4(.97f,.97f,.98f,.68f*alpha));
+   AeloDecorationArt::draw(style+"_chat",getLocalRect(),alpha);return;
+  }
   if(!style.empty() && age<8.f && AeloDecorationArt::known(style+"_chat")){
    gl_rect_2d(AeloDecorationArt::readingRect(style+"_chat",getLocalRect()),AurexaPremium::surface(style,true)%getDrawContext().mAlpha,true);
    AeloDecorationArt::draw(style+"_chat",getLocalRect(),getDrawContext().mAlpha);return;
@@ -1439,7 +1514,9 @@ void LLFloaterAurexaShop::refreshPreviews(F64 now){
   const bool missing=!image||(fetched&&fetched->isMissingAsset()),loading=fetched&&discard<0;
   slot.status->setVisible(!text&&(missing||loading));
   if(!text&&(missing||loading))shopText(slot.status,missing?"Preview unavailable. Refresh or check installed artwork.":"Loading preview...");
-  slot.icon->setVisible(!missing&&!text);
+  const auto kind=mVisible[i]["kind"].asString();
+  const bool scene=(kind=="banner"||kind=="frame"||kind=="border")&&AeloDecorationArt::known(slot.id);
+  slot.icon->setVisible(!missing&&!text&&!scene);
  }
 }
 void LLFloaterAurexaShop::draw() {
@@ -1480,7 +1557,7 @@ void LLFloaterAurexaShop::draw() {
  preview->setVisible(!mPreviewStyle.empty() && previewAge<8.f);
  getChild<LLTextBox>("description")->setVisible(!preview->getVisible());
  if(preview->getVisible()){
-  const auto ink=selected()["kind"].asString()=="chat"?AurexaPremium::ink(mPreviewStyle):AurexaShop::chatInk();preview->setColor(ink);preview->setReadOnlyColor(ink);
+  const auto ink=selected()["kind"].asString()=="chat"?(mPreviewStyle=="white_leopard"?LLColor4(.09f,.10f,.12f,1.f):AurexaPremium::ink(mPreviewStyle)):AurexaShop::chatInk();preview->setColor(ink);preview->setReadOnlyColor(ink);
  }
  const auto chosen=selected();
  if(mActionsDirty||now>=mNextActions)refreshActions();
@@ -1488,8 +1565,20 @@ void LLFloaterAurexaShop::draw() {
  AurexaTextFX::Scope preview_ink(gSavedSettings.getBOOL("AurexaChatTextEffects") && chosen["kind"].asString()=="text_effect" ?
    AurexaShop::previewGlyphEffect(mPreviewStyle,activeChat.empty()?!AurexaGlass::lightSurface():!AurexaPremium::light(activeChat)) : AurexaTextFX::Settings{});
  LLFloater::draw();
- const auto clip=getChild<LLView>("legacy_shop")->calcScreenRect();
- LLLocalClipRect tileClip(relative(getChild<LLView>("legacy_shop"),this));
+ auto* scroller=getChild<LLScrollContainer>("legacy_shop");
+ auto content=scroller->getContentWindowRect();const auto origin=relative(scroller,this);
+ content.translate(origin.mLeft,origin.mBottom);
+ auto clip=scroller->getContentWindowRect();const auto screenOrigin=scroller->calcScreenRect();
+ clip.translate(screenOrigin.mLeft,screenOrigin.mBottom);
+ LLLocalClipRect tileClip(content);
+ for(S32 i=0;i<S32(mVisible.size());++i)if(mVisible[i]["kind"].asString()=="banner"||mVisible[i]["kind"].asString()=="frame"||mVisible[i]["kind"].asString()=="border"){
+  const auto screen=mSlots[i].area->calcScreenRect();
+  if(screen.mRight<=clip.mLeft||screen.mLeft>=clip.mRight||screen.mTop<=clip.mBottom||screen.mBottom>=clip.mTop)continue;
+  const bool allowMotion=!gSavedSettings.getBOOL("AurexaShopLowPower")||mSlots[i].id==mSelected;
+  const auto box=relative(mSlots[i].icon,this);
+  if(!AeloDecorationArt::bannerPreview(mSlots[i].id,box,getDrawContext().mAlpha,allowMotion))
+   AeloDecorationArt::profilePreview(mSlots[i].id,box,getDrawContext().mAlpha,allowMotion);
+ }
  for(int i=0;i<int(mVisible.size());++i)if(mVisible[i]["kind"].asString()=="text_effect"){
   const auto screen=mSlots[i].area->calcScreenRect();
   if(screen.mRight<=clip.mLeft||screen.mLeft>=clip.mRight||screen.mTop<=clip.mBottom||screen.mBottom>=clip.mTop)continue;
@@ -1512,7 +1601,26 @@ class ShopDetail final:public LLFloater {
 public:explicit ShopDetail(const LLSD& key):LLFloater(key){}
  bool postBuild() override{getChild<LLButton>("buy")->setClickedCallback([this](LLUICtrl*,const LLSD&){AurexaShopAccount::buy(item["id"].asString());});getChild<LLButton>("use")->setClickedCallback([this](LLUICtrl*,const LLSD&){const auto id=item["id"].asString();if(!AurexaShopAccount::owns(id)&&!(item["kind"].asString()=="hud_pack"&&item["price"].asInteger()==0))return;if(item["kind"].asString()=="hud_pack")openHudPack(id);else if(item["kind"].asString()=="sticker")AurexaStickers::open(id);else if(auto* shop=LLFloaterReg::showTypedInstance<LLFloaterAurexaShop>("aurexa_shop"))shop->marketplaceAction("equip",id);});return true;}
  void onOpen(const LLSD& value) override{LLFloater::onOpen(value);item=value;getChild<LLTextBox>("name")->setText(item["name"].asString());getChild<LLTextBox>("description")->setText(item["description"].asString());}
- void draw() override{const auto id=item["id"].asString();const bool freeHud=item["kind"].asString()=="hud_pack"&&item["price"].asInteger()==0;const bool owned=AurexaShopAccount::owns(id),offline=!AurexaShopAccount::capabilities()["payments_available"].asBoolean();getChild<LLButton>("buy")->setEnabled(!freeHud&&!owned&&!offline);getChild<LLButton>("buy")->setLabel(freeHud?"Free":owned?"Owned":offline?"Shop offline":AurexaShopAccount::linked()?"Buy L$"+item["price"].asString():"Connect to buy");getChild<LLButton>("use")->setEnabled(owned||freeHud);getChild<LLTextBox>("price")->setText("L$"+item["price"].asString()+" · "+item["store_name"].asString()+"\nUnlocks in your decoration collection.");LLFloater::draw();if(auto image=artwork(id,!gSavedSettings.getBOOL("AurexaReducedMotion"))){const auto box=getChild<LLPanel>("preview")->getRect();const auto cell=image->getClipRegion();const F32 width=F32(image->getImage()->getWidth())*cell.getWidth(),height=F32(image->getImage()->getHeight())*cell.getHeight();const F32 scale=llmin(F32(box.getWidth())/llmax(1.f,width),F32(box.getHeight())/llmax(1.f,height));const S32 w=ll_round(width*scale),h=ll_round(height*scale);const S32 x=box.mLeft+(box.getWidth()-w)/2,y=box.mBottom+(box.getHeight()-h)/2;image->draw(LLRect(x,y+h,x+w,y),LLColor4::white);}}
+ void draw() override{
+  const auto id=item["id"].asString();
+  const bool freeHud=item["kind"].asString()=="hud_pack"&&item["price"].asInteger()==0;
+  const bool owned=AurexaShopAccount::owns(id),offline=!AurexaShopAccount::capabilities()["payments_available"].asBoolean();
+  getChild<LLButton>("buy")->setEnabled(!freeHud&&!owned&&!offline);
+  getChild<LLButton>("buy")->setLabel(freeHud?"Free":owned?"Owned":offline?"Shop offline":AurexaShopAccount::linked()?"Buy L$"+item["price"].asString():"Connect to buy");
+  getChild<LLButton>("use")->setEnabled(owned||freeHud);
+  getChild<LLTextBox>("price")->setText("L$"+item["price"].asString()+" · "+item["store_name"].asString()+"\nUnlocks in your decoration collection.");
+  LLFloater::draw();
+  const auto box=getChild<LLPanel>("preview")->getRect();
+  if(AeloDecorationArt::bannerPreview(id,box,getDrawContext().mAlpha)||AeloDecorationArt::profilePreview(id,box,getDrawContext().mAlpha))return;
+  if(auto image=artwork(id,!gSavedSettings.getBOOL("AurexaReducedMotion"))){
+   const auto cell=image->getClipRegion();
+   const F32 width=F32(image->getImage()->getWidth())*cell.getWidth(),height=F32(image->getImage()->getHeight())*cell.getHeight();
+   const F32 scale=llmin(F32(box.getWidth())/llmax(1.f,width),F32(box.getHeight())/llmax(1.f,height));
+   const S32 w=ll_round(width*scale),h=ll_round(height*scale);
+   const S32 x=box.mLeft+(box.getWidth()-w)/2,y=box.mBottom+(box.getHeight()-h)/2;
+   image->draw(LLRect(x,y+h,x+w,y),LLColor4::white);
+  }
+ }
 private:LLSD item;
 };
 }

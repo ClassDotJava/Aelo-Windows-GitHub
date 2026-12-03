@@ -10,6 +10,7 @@ enum class Kind { Cloud, Cloth, Paper, Leaves, Petals, Rain, Steam, Mist, Moth, 
 inline constexpr float tau=6.283185307179586f;
 struct Bounds { float left=0.f,top=0.f,right=0.f,bottom=0.f; };
 struct Lamp { float x=0.f,y=0.f,rx=0.f,ry=0.f,amount=0.f,offset=0.f; };
+struct Surface { Bounds bounds; float dx=0.f,dy=0.f; };
 struct Activity {
     Bounds shadow; float shadowStrength=0.f; int shadowStyle=0;
     std::array<Lamp,3> lamps;
@@ -19,6 +20,7 @@ struct Activity {
     Bounds water; float waterStrength=0.f;
     Bounds petals; int petalCount=0;
     std::array<float,8> display{}; int displayMode=0;
+    std::array<Surface,2> surfaces{};
 };
 struct Particle { float x=0.f,y=0.f,radius=0.f,alpha=0.f,angle=0.f; };
 inline float smooth(float a,float b,float value){const float p=std::clamp((value-a)/(b-a),0.f,1.f);return p*p*(3.f-2.f*p);}
@@ -71,13 +73,37 @@ inline float displayWake(double time,float period,bool motion){
     return smooth(.10f,.17f,p)*(1.f-smooth(.65f,.73f,p));
 }
 inline float fract(float x){return x-std::floor(x);}
+inline std::array<float,2> surfaceUV(const Activity& a,float u,float v,double time,float period,bool motion){
+    if(!motion)return {u,v};
+    const float p=phase(time,period,true);float x=u,y=v;
+    // Only authored cloth, foliage or water regions move. Fixed edges and
+    // feathered masks keep furniture, walls and the camera completely steady.
+    for(const auto& surface:a.surfaces){
+        const float mask=edge(surface.bounds,u,v);
+        x+=surface.dx*mask*std::sin(p+v*5.f);
+        y+=surface.dy*mask*std::sin(p+u*6.f);
+    }
+    return {std::clamp(x,0.f,1.f),std::clamp(y,0.f,1.f)};
+}
+// The extracted moth folds its wings around the photographed body's axis.
+// Coordinates use the 4:1 source's physical aspect; the camera never moves.
+inline std::array<float,2> mothPoint(float u,float v,double time,float period,bool motion){
+    if(!motion)return {u,v};
+    constexpr float cx=.654f,cy=.42f,ax=.431f,ay=-.902f;
+    const float x=(u-cx)*4.f,y=v-cy,along=x*ax+y*ay,across=-x*ay+y*ax;
+    const float p=phase(time,period,true);
+    const float fold=.38f*(.5f-.5f*std::cos(2.f*p));
+    const float weight=smooth(.018f,.075f,std::abs(across));
+    const float wing=across*(1.f-fold*weight);
+    return {cx+(along*ax-wing*ay)/4.f,cy+along*ay+wing*ax};
+}
 inline Particle rainDrop(const Activity& a,double time,float period,int index,bool motion){
     if(!motion||index<0||index>=a.rainCount)return {};
     const Bounds b=valid(a.rain[1])?a.rain[std::size_t(index%2)]:a.rain[0];if(!valid(b))return {};
     const float p=phase(time,period,true)/tau,n=float(index),travel=fract(p*(3.f+float(index%2))+n*.61803399f);
     const float u=fract(n*.173f+.19f)-travel*.035f,v=travel;
     const float x=b.left+u*(b.right-b.left),y=b.top+v*(b.bottom-b.top),fade=std::sin(travel*tau*.5f);
-    return {x,y,.0015f+.001f*fract(n*.37f),(.22f+.16f*fract(n*.23f))*fade*fade*edge(b,x,y),-.10f};
+    return {x,y,.0015f+.001f*fract(n*.37f),(.34f+.22f*fract(n*.23f))*fade*fade*edge(b,x,y),-.10f};
 }
 inline Particle petal(const Activity& a,double time,float period,int index,bool motion){
     if(!motion||index<0||index>=a.petalCount||!valid(a.petals))return {};

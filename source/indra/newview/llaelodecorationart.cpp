@@ -4,6 +4,8 @@
 #include "llaeloartdownloads.h"
 #include "llaelodecorationartdata.h"
 #include "llaelobannerdata.h"
+#include "llaeloprofileframedata.h"
+#include "llaelowhiteleoparddata.h"
 #include "llaelodecorationgeometry.h"
 #include "llaurexaprofiledraw.h"
 #include "llaeloportraitapertures.h"
@@ -26,9 +28,18 @@
 
 namespace AeloDecorationArt {
 namespace {
+const AeloBannerData::Entry* bannerRecord(std::string_view id){
+ if(const auto* entry=AeloWhiteLeopardData::findBanner(id))return entry;
+ return AeloBannerData::find(id);
+}
+const AeloProfileFrames::Scene* profileSceneRecord(std::string_view id){
+ if(const auto* entry=AeloWhiteLeopardData::profile(id))return entry;
+ return AeloProfileFrameData::find(id);
+}
 const AeloDecorationData::Entry* artworkRecord(std::string_view id)
 {
- if(const auto* banner=AeloBannerData::find(id))return &banner->art;
+ if(const auto* entry=AeloWhiteLeopardData::find(id))return entry;
+ if(const auto* banner=bannerRecord(id))return &banner->art;
  return AeloDecorationData::find(id);
 }
 constexpr size_t maxBytes=96u*1024u*1024u;
@@ -123,6 +134,14 @@ std::array<S32,4> insets(std::string_view id){
  if(const auto* entry=artworkRecord(id))return entry->insets;
  return {};
 }
+bool nameTagLayout(std::string_view id,std::array<S32,4>& padding,std::array<S32,2>& plate){
+ const auto* art=artworkRecord(id);
+ if(!art||std::string_view(art->kind)!="nametag")return false;
+ const auto p=AeloDecorationGeometry::nameTagPadding(*art);
+ const auto s=AeloDecorationGeometry::nameTagPlate(*art);
+ padding={p[0],p[1],p[2],p[3]};plate={s[0],s[1]};
+ return true;
+}
 LLUIImagePtr preview(std::string_view id){
  if(!known(id))return {};
  return LLUI::getUIImage("AeloDecorationV2Preview_"+std::string(id));
@@ -147,20 +166,50 @@ S32 optical(const AeloDecorationData::Entry& art,const LLRect& box){
  // Nameplate rims are sliced too: retain enough source detail after compacting.
  return kind=="frame"||kind=="chat"?2048:llclamp(pixels,kind=="nametag"?512:128,2048);
 }
-struct Picture {LLTexture* texture=nullptr;F32 u=1.f,v=1.f;};
+struct Picture {LLTexture* texture=nullptr;F32 u=1.f,v=1.f;bool premultiplied=true;LLPointer<LLViewerTexture> resident;};
 Picture picture(const AeloDecorationData::Entry& art,const LLRect& box){
- if(auto* image=resource(art,optical(art,box)))return {image->texture.get(),image->u,image->v};
+ if(auto* image=resource(art,optical(art,box)))return {image->texture.get(),image->u,image->v,true,image->texture};
  // Still downloading: the bundled preview has the same shape, so it stands in
  // (a little soft) until the full picture arrives.
  if(const auto still=preview(art.id);still&&still->getImage().notNull()){
-  const auto clip=still->getClipRegion();return {still->getImage().get(),clip.mRight,clip.mTop};
+  const auto clip=still->getClipRegion();return {still->getImage().get(),clip.mRight,clip.mTop,false};
  }
  return {};
 }
 
-void bannerScene(const AeloBannerData::Entry& banner,const LLRect& box,const Picture& image,F32 alpha)
+struct BannerPictures { Picture background,subject; };
+BannerPictures bannerPictures(const AeloBannerData::Entry& banner,const LLRect& box){
+ const auto fallback=picture(banner.art,box);
+ if(banner.kind!=AeloBannerScenes::Kind::Moth)return {fallback,{}};
+ const AeloDecorationData::Entry plate{"lunar_moth_clean","aurexa/profile-banners-2026/lunar_moth-clean.png","",false,2048,512,{},{},"banner"};
+ const AeloDecorationData::Entry subject{"lunar_moth_subject","aurexa/profile-banners-2026/lunar_moth-subject.png","",false,2048,512,{},{},"banner"};
+ auto* clean=resource(plate,optical(plate,box));
+ const Picture background=clean?Picture{clean->texture.get(),clean->u,clean->v,true,clean->texture}:Picture();
+ auto* moth=resource(subject,optical(subject,box));
+ // Keep the complete original visible until both layers are ready.
+ if(!clean||!moth)return {fallback,{}};
+ return {background,{moth->texture.get(),moth->u,moth->v,true,moth->texture}};
+}
+
+BannerPictures profilePictures(const AeloDecorationData::Entry& art,const AeloProfileFrames::Scene& scene,const Picture& fallback,S32 pixels){
+ bool layered=false;for(const auto& part:scene.parts)layered=layered||part.mode==2;
+ if(!layered)return {fallback,{}};
+ const std::string id(art.id),cleanKey=id+"_clean",subjectKey=id+"_subject";
+ const std::string cleanFile="aurexa/decoration-art-v2/"+id+"-clean.png",subjectFile="aurexa/decoration-art-v2/"+id+"-subject.png";
+ const AeloDecorationData::Entry cleanArt{cleanKey.c_str(),cleanFile.c_str(),"",false,art.width,art.height,{},{},art.kind};
+ const AeloDecorationData::Entry subjectArt{subjectKey.c_str(),subjectFile.c_str(),"",false,art.width,art.height,{},{},art.kind};
+ auto* clean=resource(cleanArt,pixels);
+ const Picture plate=clean?Picture{clean->texture.get(),clean->u,clean->v,true,clean->texture}:Picture();
+ auto* subject=resource(subjectArt,pixels);
+ // Hold the first texture while requesting its companion. Cache trimming may
+ // otherwise evict it before this draw finishes on machines with less memory.
+ if(!plate.texture||!subject)return {fallback,{}};
+ return {plate,{subject->texture.get(),subject->u,subject->v,true,subject->texture}};
+}
+
+void bannerScene(const AeloBannerData::Entry& banner,const LLRect& box,const Picture& image,F32 alpha,bool allowMotion=true,const Picture& subject=Picture())
 {
- const bool moving=animated();const F64 now=LLFrameTimer::getElapsedSeconds();
+ const bool moving=allowMotion&&animated();const F64 now=LLFrameTimer::getElapsedSeconds();
  const auto& activity=banner.activity;
  const auto crop=AeloBannerScenes::cover(F32(box.getWidth()),F32(box.getHeight()),banner.focusX,banner.focusY);
  const F32 width=F32(box.getWidth()),height=F32(box.getHeight()),radius=llmin(14.f,height*.16f);
@@ -173,8 +222,8 @@ void bannerScene(const AeloBannerData::Entry& banner,const LLRect& box,const Pic
  if(!gGL.getTexUnit(0)->bind(image.texture))return;
  gGL.getTexUnit(0)->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
  gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
- // The source coordinates never change with time. Only light falling on a
- // surface changes; doors, portraits, hardware and architecture remain rigid.
+ // The camera and mesh stay fixed. Texture flow is confined to explicitly
+ // authored cloth, leaves and water; rigid photographic features do not move.
  const S32 columns=width<=384.f?24:48,rows=width<=384.f?12:24;
  std::array<F32,49*25> lights{};bool hasHighlights=false,highlightPass=false;
  for(S32 row=0;row<=rows;++row)for(S32 col=0;col<=columns;++col){
@@ -189,7 +238,8 @@ void bannerScene(const AeloBannerData::Entry& banner,const LLRect& box,const Pic
   const F32 light=lights[size_t(row*49+col)];
   const F32 gain=highlightPass?llmax(0.f,light-1.f):llmin(1.f,light);
   gGL.color4f(alpha*gain,alpha*gain,alpha*gain,alpha);
-  gGL.texCoord2f(u*image.u,(1.f-v)*image.v);gGL.vertex2f(F32(box.mLeft)+x,F32(box.mTop)-y);};
+  const auto uv=AeloBannerScenes::surfaceUV(activity,u,v,now,banner.period,moving);
+  gGL.texCoord2f(uv[0]*image.u,(1.f-uv[1])*image.v);gGL.vertex2f(F32(box.mLeft)+x,F32(box.mTop)-y);};
  const auto paintSurface=[&]{
   gGL.begin(LLRender::TRIANGLES);
   for(S32 row=0;row<rows;++row)for(S32 col=0;col<columns;++col){
@@ -210,7 +260,7 @@ void bannerScene(const AeloBannerData::Entry& banner,const LLRect& box,const Pic
    const auto drop=AeloBannerScenes::rainDrop(activity,now,banner.period,i,true);
    if(drop.alpha<=0.f)continue;
    const auto& area=AeloBannerScenes::valid(activity.rain[1])?activity.rain[size_t(i%2)]:activity.rain[0];
-   const auto tip=point(drop.x,drop.y),tail=point(drop.x+.0014f,llmax(area.top,drop.y-.06f));
+   const auto tip=point(drop.x,drop.y),tail=point(drop.x+.0014f,llmax(area.top,drop.y-.095f));
    const F32 r=llmax(.35f,height*drop.radius);
    const auto rv=[&](F32 x,F32 y,F32 opacity){gGL.color4f(.73f,.83f,.90f,alpha*drop.alpha*opacity);gGL.vertex2f(x,y);};
    rv(tip[0]-r,tip[1],1.f);rv(tip[0]+r,tip[1],1.f);rv(tail[0]+r*.3f,tail[1],0.f);
@@ -232,7 +282,7 @@ void bannerScene(const AeloBannerData::Entry& banner,const LLRect& box,const Pic
      const F32 v=activity.steam[1]-t*activity.steam[2];
      const F32 spread=(.0015f+.004f*t)*q;
      const auto pos=point(u+side*spread,v);
-     const F32 opacity=llmax(0.f,.075f*std::sin(t*F_PI)*(.72f+.28f*std::sin(phase-t*4.f+F32(strand)))*(1.f-q*.65f));
+     const F32 opacity=llmax(0.f,.19f*std::sin(t*F_PI)*(.72f+.28f*std::sin(phase-t*4.f+F32(strand)))*(1.f-q*.65f));
      gGL.color4f(.92f,.89f,.84f,alpha*opacity);gGL.vertex2f(pos[0],pos[1]);};
     sv(n,-1.f);sv(n+1,-1.f);sv(n+1,1.f);sv(n,-1.f);sv(n+1,1.f);sv(n,1.f);
    }
@@ -269,11 +319,125 @@ void bannerScene(const AeloBannerData::Entry& banner,const LLRect& box,const Pic
   }
   gGL.end();
  }
+ if(subject.texture&&gGL.getTexUnit(0)->bind(subject.texture)){
+  gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+  for(S32 pass=0;pass<3;++pass){
+   gGL.begin(LLRender::TRIANGLES);
+   const auto wingVertex=[&](S32 col,S32 row){
+    const F32 u=F32(col)/32.f,v=F32(row)/16.f;
+    const auto uv=AeloBannerScenes::mothPoint(u,v,now,banner.period,moving),pos=point(uv[0],uv[1]);
+    const F32 light=llmin(1.f,AeloBannerScenes::shade(activity,now,banner.period,uv[0],uv[1],moving));
+    if(pass<2)gGL.color4f(0.f,0.f,0.f,alpha*.12f);
+    else gGL.color4f(alpha*light,alpha*light,alpha*light,alpha);
+    gGL.texCoord2f(u*subject.u,(1.f-v)*subject.v);
+    const F32 offset=pass<2?F32(2+pass*3)*height/512.f:0.f;
+    gGL.vertex2f(pos[0]+offset,pos[1]-offset);
+   };
+   for(S32 row=0;row<16;++row)for(S32 col=0;col<32;++col){
+    wingVertex(col,row);wingVertex(col,row+1);wingVertex(col+1,row+1);
+    wingVertex(col,row);wingVertex(col+1,row+1);wingVertex(col+1,row);
+   }
+   gGL.end();
+  }
+ }
  gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.setSceneBlendType(LLRender::BT_ALPHA);gGL.color4f(1.f,1.f,1.f,1.f);
 }
 }
+namespace {
+void profileArtwork(const AeloDecorationData::Entry& art,const AeloProfileFrames::Scene& scene,
+                    const LLRect& box,const Picture& image,F32 alpha,bool motion,bool complete,
+                    const LLVector3* origin=nullptr,const LLVector3* xAxis=nullptr,const LLVector3* yAxis=nullptr,const Picture& subject=Picture())
+{
+ const F64 now=LLFrameTimer::getElapsedSeconds();const auto& activity=scene.activity;
+ const auto layout=AeloProfileFrames::layout(art,{box.mLeft,box.mTop,box.mRight,box.mBottom},scene.fit);
+ if(!complete&&layout.scale<=0.f)return;
+ const auto point=[&](F32 u,F32 v){return complete?
+  std::array<F32,2>{F32(box.mLeft)+u*F32(box.getWidth()),F32(box.mTop)-v*F32(box.getHeight())}:
+  AeloProfileFrames::point(layout,u,v);};
+ const auto position=[&](F32 x,F32 y){
+  if(origin){const auto p=*origin+*xAxis*x+*yAxis*y;gGL.vertex3fv(p.mV);}else gGL.vertex2f(x,y);};
+ if(!image.texture)return;
+ auto baseScene=scene,subjectScene=scene;
+ for(auto& part:baseScene.parts)if(part.mode==2)part={};
+ for(auto& part:subjectScene.parts)if(part.mode!=2)part={};
+ bool highlights=motion&&activity.waterStrength>0.f;
+ for(const auto& lamp:activity.lamps)highlights=highlights||(motion&&lamp.amount>0.f);
+ for(S32 layer=0;layer<(subject.texture?2:1);++layer){
+ const auto& texture=layer?subject:image;const auto& movingScene=layer?subjectScene:baseScene;
+ if(!gGL.getTexUnit(0)->bind(texture.texture))continue;
+ gGL.getTexUnit(0)->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
+ for(S32 pass=0;pass<(highlights?2:1);++pass){
+  const auto sourceBlend=texture.premultiplied?LLRender::BF_ONE:LLRender::BF_SOURCE_ALPHA;
+  if(pass==0)gGL.blendFunc(sourceBlend,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+  else gGL.blendFunc(sourceBlend,LLRender::BF_ONE,LLRender::BF_ZERO,LLRender::BF_ONE);
+  const auto paint=[&](F32 left,F32 top,F32 right,F32 bottom,F32 u0,F32 v0,F32 u1,F32 v1){
+   const S32 columns=llclamp(llceil(std::abs(u1-u0)*24.f),2,24),rows=llclamp(llceil(std::abs(v1-v0)*32.f),2,32);
+   const auto vertex=[&](S32 c,S32 r){
+    const F32 x=F32(c)/F32(columns),y=F32(r)/F32(rows),u=u0+x*(u1-u0),v=v0+y*(v1-v0);
+    const F32 px=left+x*(right-left),py=top+y*(bottom-top);
+    const auto logical=complete?std::array<F32,2>{u,v}:AeloProfileFrames::sourcePoint(layout,px,py);
+    const auto uv=AeloProfileFrames::sample(movingScene,logical[0],logical[1],now,motion,F32(art.width)/F32(art.height));
+    const F32 light=AeloBannerScenes::shade(activity,now,8.f,logical[0],logical[1],motion),gain=pass?llmax(0.f,light-1.f):llmin(1.f,light);
+    const F32 color=texture.premultiplied?alpha*gain:gain;
+    gGL.color4f(color,color,color,alpha);gGL.texCoord2f(llclamp(u+uv[0]-logical[0],0.f,1.f)*texture.u,(1.f-llclamp(v+uv[1]-logical[1],0.f,1.f))*texture.v);
+    position(px,py);
+   };
+   gGL.begin(LLRender::TRIANGLES);
+   for(S32 r=0;r<rows;++r)for(S32 c=0;c<columns;++c){
+    vertex(c,r);vertex(c,r+1);vertex(c+1,r+1);vertex(c,r);vertex(c+1,r+1);vertex(c+1,r);
+   }gGL.end();
+  };
+  if(complete)paint(F32(box.mLeft),F32(box.mTop),F32(box.mRight),F32(box.mBottom),0.f,0.f,1.f,1.f);
+  else AeloProfileFrames::compose(layout,paint,std::string_view(art.kind)!="card");
+ }}
+ gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.setSceneBlendType(LLRender::BT_ALPHA);
+ if(motion){
+  const F32 phase=AeloBannerScenes::phase(now,8.f,true);
+  const auto vertex=[&](F32 u,F32 v){const auto p=point(u,v);position(p[0],p[1]);};
+  gGL.begin(LLRender::TRIANGLES);
+  for(S32 i=0;i<activity.rainCount;++i){
+   const auto drop=AeloBannerScenes::rainDrop(activity,now,8.f,i,true);if(drop.alpha<=0.f)continue;
+   const auto& area=AeloBannerScenes::valid(activity.rain[1])?activity.rain[size_t(i%2)]:activity.rain[0];
+   const F32 r=.0013f,tail=llmax(area.top,drop.y-.045f);
+   const auto rv=[&](F32 u,F32 v,F32 weight){gGL.color4f(.73f,.83f,.90f,alpha*drop.alpha*weight);vertex(u,v);};
+   rv(drop.x-r,drop.y,1.f);rv(drop.x+r,drop.y,1.f);rv(drop.x+r*.3f,tail,0.f);
+   rv(drop.x-r,drop.y,1.f);rv(drop.x+r*.3f,tail,0.f);rv(drop.x-r*.3f,tail,0.f);
+  }
+  if(activity.steam[2]>0.f)for(S32 strand=0;strand<3;++strand)for(S32 ring=3;ring>0;--ring){
+   const auto sv=[&](S32 step,F32 side){
+    const F32 t=F32(step)/20.f,q=F32(ring)/3.f;
+    const F32 u=activity.steam[0]+F32(strand-1)*.003f+.009f*std::sin(phase+t*6.f+F32(strand))*t;
+    const F32 v=activity.steam[1]-t*activity.steam[2],spread=(.0015f+.003f*t)*q;
+    const F32 opacity=llmax(0.f,.19f*std::sin(t*F_PI)*(.72f+.28f*std::sin(phase-t*4.f+F32(strand)))*(1.f-q*.65f));
+    gGL.color4f(.92f,.89f,.84f,alpha*opacity);vertex(u+side*spread,v);
+   };
+   for(S32 n=0;n<20;++n){sv(n,-1.f);sv(n+1,-1.f);sv(n+1,1.f);sv(n,-1.f);sv(n+1,1.f);sv(n,1.f);}
+  }
+  if(activity.displayMode==1){
+   const F32 wake=AeloBannerScenes::displayWake(now,8.f,true);
+   const auto dv=[&](F32 u,F32 v){const auto p=AeloBannerScenes::displayPoint(activity,u,v);vertex(p[0],p[1]);};
+   const auto rect=[&](F32 l,F32 t,F32 r,F32 b){dv(l,t);dv(l,b);dv(r,b);dv(l,t);dv(r,b);dv(r,t);};
+   gGL.color4f(.68f,.84f,.69f,alpha*wake*.60f);rect(.04f,.08f,.96f,.92f);
+   gGL.color4f(.12f,.23f,.15f,alpha*wake*.88f);
+   rect(.36f,.28f,.64f,.32f);rect(.36f,.68f,.64f,.72f);rect(.36f,.28f,.39f,.72f);rect(.61f,.28f,.64f,.72f);
+   rect(.20f,.46f,.29f,.54f);rect(.71f,.46f,.80f,.54f);
+  }
+  gGL.end();
+ }
+ gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.setSceneBlendType(LLRender::BT_ALPHA);gGL.color4f(1.f,1.f,1.f,1.f);
+}
+}
+LLRect nameTagInterior(std::string_view id,const LLRect& outer){
+ LLRect body=outer;body.stretch(-7);
+ const auto* art=artworkRecord(id);
+ if(!art||std::string_view(art->kind)!="nametag")return body;
+ return rectangle(AeloDecorationGeometry::nameTagInterior(*art,geometry(outer)));
+}
 LLRect readingRect(std::string_view id,const LLRect& outer,bool topCap,bool bottomCap){
  const auto* art=artworkRecord(id);if(!art)return outer;
+ if(const auto* scene=profileSceneRecord(id);scene&&std::string_view(art->kind)=="frame"){
+  const auto r=AeloProfileFrames::reading(*art,{outer.mLeft,outer.mTop,outer.mRight,outer.mBottom},scene->fit);return LLRect(r.left,r.top,r.right,r.bottom);
+ }
  return rectangle(AeloDecorationGeometry::reading(*art,geometry(outer),topCap,bottomCap));
 }
 LLRect portraitRect(std::string_view id,const LLRect& outer){
@@ -281,7 +445,8 @@ LLRect portraitRect(std::string_view id,const LLRect& outer){
  return rectangle(AeloDecorationGeometry::borderBounds(*art,geometry(outer)));
 }
 bool portrait(std::string_view id,const LLRect& box,LLTexture* image,F32 alpha){
- const auto* shape=AeloPortraitApertures::find(id);
+ const auto* shape=AeloWhiteLeopardData::portrait(id);
+ if(!shape)shape=AeloPortraitApertures::find(id);
  if(!shape||box.isEmpty())return false;
  // Claim a known opening during texture loading too. Falling back to the
  // whole image widget would briefly paint a square outside the curved rim.
@@ -317,7 +482,7 @@ bool sceneInterior(std::string_view id,const LLRect& box,F32 alpha,
 {
  if(box.isEmpty()||alpha<=0.f)return false;
  std::string tag(id);if(tag.ends_with("_chat"))tag.replace(tag.size()-5,5,"_nametag");
- const auto* scene=AeloNameTagScenes::find(tag);if(!scene)return false;
+ const auto* scene=AeloWhiteLeopardData::interior(tag);if(!scene)scene=AeloNameTagScenes::find(tag);if(!scene)return false;
  const std::string key=tag+"_scene";
  const AeloDecorationData::Entry asset{key.c_str(),scene->file,"",false,2048,1024,{},{},"atlas"};
  const F32 density=llmax(LLRender::sUIGLScaleFactor.mV[0],LLRender::sUIGLScaleFactor.mV[1]);
@@ -368,12 +533,55 @@ bool worldInterior(std::string_view id,const LLRect& box,const LLVector3& origin
  return sceneInterior(id,box,alpha,&origin,&xAxis,&yAxis,nullptr,true,true);
 }
 
+bool bannerPreview(std::string_view id,const LLRect& outer,F32 alpha,bool allowMotion)
+{
+ const auto* banner=bannerRecord(id);if(!banner||outer.isEmpty())return false;
+ const F32 scale=llmin(F32(outer.getWidth())/F32(banner->art.width),F32(outer.getHeight())/F32(banner->art.height));
+ const S32 width=llmax(1,ll_round(F32(banner->art.width)*scale)),height=llmax(1,ll_round(F32(banner->art.height)*scale));
+ const S32 left=outer.mLeft+(outer.getWidth()-width)/2,bottom=outer.mBottom+(outer.getHeight()-height)/2;
+ const LLRect fitted(left,bottom+height,left+width,bottom);const LLLocalClipRect clip(outer);
+ const auto images=bannerPictures(*banner,fitted);
+ if(images.background.texture)bannerScene(*banner,fitted,images.background,alpha,allowMotion,images.subject);
+ return true;
+}
+bool profilePreview(std::string_view id,const LLRect& outer,F32 alpha,bool allowMotion)
+{
+ const auto* scene=profileSceneRecord(id);const auto* art=artworkRecord(id);
+ if(!scene||!art||outer.isEmpty())return false;
+ const F32 scale=llmin(F32(outer.getWidth())/F32(art->width),F32(outer.getHeight())/F32(art->height));
+ const S32 width=llmax(1,ll_round(F32(art->width)*scale)),height=llmax(1,ll_round(F32(art->height)*scale));
+ const S32 left=outer.mLeft+(outer.getWidth()-width)/2,bottom=outer.mBottom+(outer.getHeight()-height)/2;
+ const LLRect fitted(left,bottom+height,left+width,bottom);const LLLocalClipRect clip(outer);
+ const F32 density=llmax(LLRender::sUIGLScaleFactor.mV[0],LLRender::sUIGLScaleFactor.mV[1]);
+ Picture image;
+ // Preview tiles have their own optical budget; twelve small frame previews
+ // must not each allocate a full-resolution profile texture.
+ const S32 pixels=llceil(F32(llmax(width,height))*density*1.25f);
+ if(auto* loaded=resource(*art,pixels))image={loaded->texture.get(),loaded->u,loaded->v,true,loaded->texture};
+ else if(const auto still=preview(id);still&&still->getImage().notNull()){
+  const auto uv=still->getClipRegion();image={still->getImage().get(),uv.mRight,uv.mTop,false};
+ }
+ const auto images=profilePictures(*art,*scene,image,pixels);
+ if(images.background.texture)profileArtwork(*art,*scene,fitted,images.background,alpha,allowMotion&&animated(),true,nullptr,nullptr,nullptr,images.subject);
+ return true;
+}
 bool draw(std::string_view id,const LLRect& outer,F32 alpha,bool topCap,bool bottomCap)
 {
  const auto* art=artworkRecord(id);if(!art||outer.isEmpty())return false;
- const auto image=picture(*art,outer);if(!image.texture)return true;
  const LLLocalClipRect clip(outer);
- if(const auto* banner=AeloBannerData::find(id)){bannerScene(*banner,outer,image,alpha);return true;}
+ if(const auto* banner=bannerRecord(id)){
+  const auto images=bannerPictures(*banner,outer);
+  if(images.background.texture)bannerScene(*banner,outer,images.background,alpha,true,images.subject);
+  return true;
+ }
+ const auto image=picture(*art,outer);if(!image.texture)return true;
+ if(const auto* scene=profileSceneRecord(id)){
+  const bool border=std::string_view(art->kind)=="border";
+  const auto images=profilePictures(*art,*scene,image,optical(*art,outer));
+  LLRect fitted=border?rectangle(AeloDecorationGeometry::borderBounds(*art,geometry(outer))):outer;
+  if(std::string_view(art->kind)=="card")fitted.stretch(6);
+  profileArtwork(*art,*scene,fitted,images.background,alpha,animated(),border,nullptr,nullptr,nullptr,images.subject);return true;
+ }
  AeloNativePremium::MotionScope material(art->motion,outer,LLFrameTimer::getElapsedSeconds(),animated(),true,art->chat?.35f:.6f);
  if(!gGL.getTexUnit(0)->bind(image.texture))return true;
  gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
@@ -388,6 +596,11 @@ bool world(std::string_view id,const LLRect& outer,const LLVector3& origin,const
 {
  const auto* art=artworkRecord(id);if(!art||outer.isEmpty())return false;
  const auto image=picture(*art,outer);if(!image.texture)return true;
+ if(const auto* scene=profileSceneRecord(id)){
+  const bool border=std::string_view(art->kind)=="border";
+  const auto images=profilePictures(*art,*scene,image,optical(*art,outer));
+  profileArtwork(*art,*scene,border?rectangle(AeloDecorationGeometry::borderBounds(*art,geometry(outer))):outer,images.background,alpha,animated(),border,&origin,&xAxis,&yAxis,images.subject);return true;
+ }
  const bool motion=animated();
  AeloNativePremium::MotionScope material(art->motion,outer,LLFrameTimer::getElapsedSeconds(),motion,false,.6f);
  if(!gGL.getTexUnit(0)->bind(image.texture))return true;

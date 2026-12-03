@@ -265,7 +265,9 @@ void LLFloaterAeloProfile::layout()
     // An equipped frame has a decorated edge; the profile sits inside it,
     // as on the older profile, so nothing is drawn under the ornaments.
     {
-        const auto insets = appearance() == 0 ? AurexaShop::profileFrameInsets(mAvatar) : std::array<S32, 4>{};
+        auto frameBounds = getLocalRect();
+        frameBounds.stretch(-3);
+        const auto insets = appearance() == 0 ? AurexaShop::profileFrameInsets(mAvatar, &frameBounds) : std::array<S32, 4>{};
         const bool framed = insets[0] > 0 || insets[1] > 0 || insets[2] > 0 || insets[3] > 0;
         const S32 pad = framed ? 6 : 0;
         mInL = llclamp(insets[0] + pad, 0, width / 4);

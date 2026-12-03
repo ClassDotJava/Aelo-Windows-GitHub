@@ -53,6 +53,7 @@
 #include "lluictrlfactory.h"
 #include "llpanellogin.h"
 #include "llaeloloading.h"
+#include "llaeloportal.h"
 
 LLProgressView* LLProgressView::sInstance = NULL;
 
@@ -207,9 +208,13 @@ void LLProgressView::setVisible(bool visible)
 
 void LLProgressView::drawStartTexture(F32 alpha)
 {
+    // Aelo Portals: a teleport closes the world into a portal and travels through it.
+    const bool portal = AeloPortal::drawTravel(getLocalRect(), alpha, F32(mProgressBar->getValue().asReal()),
+        mProgressText->getValue().asString());
     // Aelo: the walking scene replaces the start picture and the centred card.
-    const bool scene = AeloLoading::enabled();
+    const bool scene = portal || AeloLoading::enabled();
     if (auto* card = findChild<LLView>("horizontal_centering"); card && card->getVisible() == scene) card->setVisible(!scene);
+    if (portal) return;
     if (scene && AeloLoading::draw(getLocalRect(), alpha)) return;
     gGL.pushMatrix();
     if (gStartTexture)

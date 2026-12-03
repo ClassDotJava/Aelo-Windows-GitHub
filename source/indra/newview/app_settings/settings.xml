@@ -1158,6 +1158,50 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
+    <key>AeloPortals</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Portals: teleports close the world into a glowing portal and open onto where you arrive.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloPortalQuick</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Portals: a shorter teleport transition.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloPortalSound</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Portals: a soft sound when you arrive.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>UISndAeloPortalArrive</key>
+    <map>
+      <key>Comment</key>
+      <string>Sound file for arriving through an Aelo portal (uuid for sound asset)</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>d7a9a565-a013-2a69-797d-5332baa1a947</string>
+    </map>
     <key>RPPhotoStudioAutoFocus</key>
     <map>
       <key>Comment</key>
@@ -1355,6 +1399,226 @@
       <string>F32</string>
       <key>Value</key>
       <real>0.15</real>
+    </map>
+    <key>AeloSmartCamera</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Smart Camera: shoulder framing, walking/sitting/driving views, moving in for walls and returning after free look.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloSmartCameraWalls</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera moves closer when walls or ceilings block the view.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloSmartCameraWallGap</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera space kept from walls and ceilings, in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.3</real>
+    </map>
+    <key>AeloSmartCameraEaseOut</key>
+    <map>
+      <key>Comment</key>
+      <string>Seconds the Smart Camera takes to ease back out after a wall.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.6</real>
+    </map>
+    <key>AeloSmartCameraFollow</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera follow softness in seconds; lower is tighter.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.25</real>
+    </map>
+    <key>AeloSmartCameraReturn</key>
+    <map>
+      <key>Comment</key>
+      <string>After you look around with Alt-camera, the Smart Camera glides back to your view.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloSmartCameraReturnDelay</key>
+    <map>
+      <key>Comment</key>
+      <string>Seconds the camera waits, untouched, before returning from free look.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>3.0</real>
+    </map>
+    <key>AeloSmartCameraMirror</key>
+    <map>
+      <key>Comment</key>
+      <string>Mirror the Smart Camera shoulder (left and right swap). Ctrl+Alt+V.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloSmartCamWalkShoulder</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera walking shoulder: 0 centered, 1 left, 2 right.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>2</integer>
+    </map>
+    <key>AeloSmartCamWalkSide</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera walking shoulder offset in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.45</real>
+    </map>
+    <key>AeloSmartCamWalkDistance</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera walking distance, times your normal zoom.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
+    </map>
+    <key>AeloSmartCamWalkHeight</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera walking height in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.1</real>
+    </map>
+    <key>AeloSmartCamSitShoulder</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera sitting shoulder: 0 centered, 1 left, 2 right.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloSmartCamSitSide</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera sitting shoulder offset in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.35</real>
+    </map>
+    <key>AeloSmartCamSitDistance</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera sitting distance, times your normal zoom.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.85</real>
+    </map>
+    <key>AeloSmartCamSitHeight</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera sitting height in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.0</real>
+    </map>
+    <key>AeloSmartCamDriveShoulder</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera driving shoulder: 0 centered, 1 left, 2 right.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloSmartCamDriveSide</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera driving shoulder offset in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.0</real>
+    </map>
+    <key>AeloSmartCamDriveDistance</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera driving distance, times your normal zoom.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.6</real>
+    </map>
+    <key>AeloSmartCamDriveHeight</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera driving height in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.6</real>
     </map>
     <key>AurexaTrackingResponse</key>
     <map>

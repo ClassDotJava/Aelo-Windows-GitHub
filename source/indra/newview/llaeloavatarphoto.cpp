@@ -5,6 +5,7 @@
 #include "rprigpreview/llrprigbodycomposition.h"
 #include "rprigpreview/llrprigrenderer.h"
 #include "llagent.h"
+#include "llagentwearables.h"
 #include "llappearancemgr.h"
 #include "llcallbacklist.h"
 #include "llfetchedgltfmaterial.h"
@@ -347,6 +348,25 @@ LLPointer<LLImageRaw> shoot(const View& view)
 
 Preload::Preload() { startLoading(); }
 Preload::~Preload() { stopLoading(); }
+
+std::size_t outfitKey() { return outfitSignature(); }
+
+bool outfitSettled()
+{
+    if (!isAgentAvatarValid() || !gAgentWearables.areWearablesLoaded() ||
+        LLAppearanceMgr::instance().isOutfitLocked()) return false;
+    LLInventoryModel::cat_array_t folders;
+    LLInventoryModel::item_array_t links;
+    gInventory.collectDescendents(LLAppearanceMgr::instance().getCOF(), folders, links, LLInventoryModel::EXCLUDE_TRASH);
+    for (const auto& link : links)
+        if (link && link->getType() == LLAssetType::AT_OBJECT && !gAgentAvatarp->isWearingAttachment(link->getLinkedUUID()))
+            return false; // still attaching
+    for (const auto& [index, point] : gAgentAvatarp->mAttachmentPoints)
+        if (point && !point->getIsHUDAttachment())
+            for (const auto& object : point->mAttachedObjects)
+                if (object && object->mDrawable.isNull()) return false; // arrived, not drawn yet
+    return true;
+}
 
 bool texturesReady(F64 since)
 {

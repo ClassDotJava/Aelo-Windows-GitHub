@@ -34,6 +34,7 @@
 #include "llaeloappearance.h"
 #include "llaelophotostudio.h"
 #include "llaeloreplay.h"
+#include "llaeloportal.h"
 #include "rpphotostudio/rpphotocapture.h"
 #include "llaurexavisibility.h"
 #include "llrptopbar.h"
@@ -1707,6 +1708,7 @@ void render_ui(F32 zoom_factor, int subfield)
         AeloAppearance::sampleScene = nullptr;
 
         gViewerWindow->setup2DRender();
+        if (!gSnapshot) AeloPortal::drawArrival(); // the portal opening onto where you arrived
         if (!gSnapshot) AeloReplay::drawIndicator();
         gViewerWindow->updateDebugText();
         gViewerWindow->drawDebugText();

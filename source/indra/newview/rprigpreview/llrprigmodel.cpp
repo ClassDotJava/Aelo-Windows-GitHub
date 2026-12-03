@@ -127,6 +127,22 @@ bool Rig::captureLivePose()
         }
         mLivePose.push_back(rotation);
     }
+    // With no animation playing (between outfits, or when a stand stops) every
+    // joint rests at zero: the T-pose. Then the caller uses the renderer's stand.
+    int arms = 0, resting = 0;
+    for (std::size_t i = 0; i < mJoints.size(); ++i)
+    {
+        const std::string_view name(mJoints[i].name);
+        if (name != "mShoulderLeft" && name != "mShoulderRight" && name != "mElbowLeft" && name != "mElbowRight") continue;
+        ++arms;
+        auto* live = gAgentAvatarp->getJoint(mJoints[i].name);
+        if (live && std::abs(live->getRotation().mQ[VW]) > .995f) ++resting;
+    }
+    if (arms == 4 && resting == 4)
+    {
+        mLivePose.clear();
+        return false;
+    }
     return true;
 }
 

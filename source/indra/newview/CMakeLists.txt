@@ -271,6 +271,11 @@ set(viewer_SOURCE_FILES
     llaelochatheads.cpp
     llaelochatswitcher.cpp
     llaelooutfits.cpp
+    llaelotryon.cpp
+    llaeloshapemixer.cpp
+    llaelosmartcamera.cpp
+    llaelotogether.cpp
+    llaeloportal.cpp
     llaeloavatarphoto.cpp
     llaeloinventoryflow.cpp
     llaelosearcheverything.cpp
@@ -905,6 +910,9 @@ set(viewer_HEADER_FILES
     llaeloholo.h
     llaelobannerdata.h
     llaelobannerscene.h
+    llaeloprofileframes.h
+    llaeloprofileframedata.h
+    llaelowhiteleoparddata.h
     llaeloloading.h
     llaelotour.h
     llaeloinventorysort.h
@@ -912,6 +920,11 @@ set(viewer_HEADER_FILES
     llaelochatheads.h
     llaelochatswitcher.h
     llaelooutfits.h
+    llaelotryon.h
+    llaeloshapemixer.h
+    llaelosmartcamera.h
+    llaelotogether.h
+    llaeloportal.h
     llaeloavatarphoto.h
     llaeloinventoryflow.h
     llaelosearcheverything.h

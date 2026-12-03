@@ -72,6 +72,14 @@ public:
 // says true, so a stuck download never blocks a picture.
 bool texturesReady(F64 since);
 
+// True once your outfit has really arrived on you: wearables loaded, no outfit
+// change in progress, and every attachment in your outfit attached and drawn.
+// Check it before a picture, or it can miss pieces that are still attaching.
+bool outfitSettled();
+// Changes whenever what you're wearing changes, including an attachment that
+// arrives late. Compare it with the one a picture was taken at.
+std::size_t outfitKey();
+
 // Backgrounds for a finished picture.
 enum class Backdrop { Clear, Studio, Solid, Grid };
 // Lays a clear picture over a backdrop; Clear returns it unchanged.

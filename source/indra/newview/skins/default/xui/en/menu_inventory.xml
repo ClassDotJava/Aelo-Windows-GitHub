@@ -289,6 +289,22 @@
          parameter="replaceoutfit" />
     </menu_item_call>
     <menu_item_call
+     label="Mix with my shape"
+     layout="topleft"
+     name="Aelo Shape Mixer">
+        <menu_item_call.on_click
+         function="Inventory.DoToSelected"
+         parameter="aelo_shape_mixer" />
+    </menu_item_call>
+    <menu_item_call
+     label="Try on queue"
+     layout="topleft"
+     name="Aelo Try On Queue">
+        <menu_item_call.on_click
+         function="Inventory.DoToSelected"
+         parameter="aelo_tryon_queue" />
+    </menu_item_call>
+    <menu_item_call
      label="Add folder items"
      layout="topleft"
      name="Add To Outfit">

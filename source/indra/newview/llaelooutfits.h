@@ -81,6 +81,7 @@ private:
     // You, now: pictured by the viewer's own renderer whenever your outfit changes.
     Picture mNow;
     S32 mNowVersion = -1;
+    std::size_t mNowKey = 0; // what you wore when the picture was taken
     bool mNowQueued = false;
     // The picture of you waits, with its Studio open, until your attachments load.
     std::unique_ptr<AeloAvatarPhoto::Preload> mNowLoading;

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_tryon_queue" title="" width="1100" height="720" min_width="900" min_height="600"
+         header_height="64" legacy_header_height="64" background_visible="false"
+         can_resize="true" can_minimize="true" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft">
+  <!-- Drawn in code: the look you have on, Previous/Next, Keep/Favourite/Skip, compare, and the queue. -->
+</floater>
