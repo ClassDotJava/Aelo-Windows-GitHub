@@ -4431,6 +4431,10 @@ void LLViewerWindow::updateLayout()
             (LLToolMgr::getInstance()->getCurrentTool() != LLToolPie::getInstance());
 
         LLMouseHandler *captor = gFocusMgr.getMouseCapture();
+        // A tool holds the mouse for every click while it checks for a drag.
+        // Leave Edit Studio as it is then, so clicking another object never
+        // makes it vanish and reopen.
+        const bool tool_dragging = captor && dynamic_cast<LLView*>(captor) == NULL;
         // With the null, inspect, or drag and drop tool, don't muck
         // with visibility.
 
@@ -4451,7 +4455,7 @@ void LLViewerWindow::updateLayout()
             MASK    mask = gKeyboard->currentMask(true);
             gFloaterTools->updatePopup( select_center_screen, mask );
         }
-        else
+        else if (!(tool_dragging && gFloaterTools->getVisible()))
         {
             gFloaterTools->setVisible(false);
         }

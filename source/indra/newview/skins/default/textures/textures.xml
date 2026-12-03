@@ -4532,4 +4532,52 @@
   <texture name="AeloDecorationV2Preview_sample_room_banner" file_name="aurexa/profile-banners-2026/sample_room_banner-preview.png" preload="false" />
   <texture name="AeloDecorationV2Preview_night_service_banner" file_name="aurexa/profile-banners-2026/night_service_banner-preview.png" preload="false" />
   <texture name="AeloDecorationV2Preview_kitty_hotline_banner" file_name="aurexa/profile-banners-2026/kitty_hotline_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_white_leopard_border" file_name="aurexa/decoration-art-v2/white_leopard_border-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_white_leopard_banner" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_white_leopard_frame" file_name="aurexa/decoration-art-v2/white_leopard_frame-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_white_leopard_card" file_name="aurexa/decoration-art-v2/white_leopard_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_white_leopard_nametag" file_name="aurexa/decoration-art-v2/white_leopard_nametag-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_white_leopard_chat" file_name="aurexa/decoration-art-v2/white_leopard_chat-preview.png" preload="false" />
+  <texture name="AurexaSticker_white_leopard_sticker_bow" file_name="aurexa/stickers/white_leopard_sticker_bow.png" preload="false" />
+  <texture name="AurexaSticker_white_leopard_sticker_heart" file_name="aurexa/stickers/white_leopard_sticker_heart.png" preload="false" />
+  <texture name="AurexaSticker_white_leopard_sticker_mini_bag" file_name="aurexa/stickers/white_leopard_sticker_mini_bag.png" preload="false" />
+  <texture name="AurexaSticker_white_leopard_sticker_claw_charm" file_name="aurexa/stickers/white_leopard_sticker_claw_charm.png" preload="false" />
+  <texture name="AurexaSticker_white_leopard_sticker_star" file_name="aurexa/stickers/white_leopard_sticker_star.png" preload="false" />
+  <texture name="AurexaSticker_white_leopard_sticker_scrunchie" file_name="aurexa/stickers/white_leopard_sticker_scrunchie.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_0" file_name="aurexa/white_leopard/font_effect_0.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_1" file_name="aurexa/white_leopard/font_effect_1.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_2" file_name="aurexa/white_leopard/font_effect_2.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_3" file_name="aurexa/white_leopard/font_effect_3.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_4" file_name="aurexa/white_leopard/font_effect_4.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_5" file_name="aurexa/white_leopard/font_effect_5.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_6" file_name="aurexa/white_leopard/font_effect_6.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_7" file_name="aurexa/white_leopard/font_effect_7.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_8" file_name="aurexa/white_leopard/font_effect_8.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_9" file_name="aurexa/white_leopard/font_effect_9.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_10" file_name="aurexa/white_leopard/font_effect_10.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_font_effect_11" file_name="aurexa/white_leopard/font_effect_11.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_0" file_name="aurexa/white_leopard/text_effect_0.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_1" file_name="aurexa/white_leopard/text_effect_1.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_2" file_name="aurexa/white_leopard/text_effect_2.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_3" file_name="aurexa/white_leopard/text_effect_3.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_4" file_name="aurexa/white_leopard/text_effect_4.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_5" file_name="aurexa/white_leopard/text_effect_5.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_6" file_name="aurexa/white_leopard/text_effect_6.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_7" file_name="aurexa/white_leopard/text_effect_7.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_8" file_name="aurexa/white_leopard/text_effect_8.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_9" file_name="aurexa/white_leopard/text_effect_9.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_10" file_name="aurexa/white_leopard/text_effect_10.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_text_effect_11" file_name="aurexa/white_leopard/text_effect_11.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_0" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_1" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_2" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_3" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_4" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_5" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_6" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_7" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_8" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_9" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_10" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AurexaDecor_white_leopard_bundle_11" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
 </textures>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_shape_mixer" title="" width="1040" height="700"
+         header_height="64" legacy_header_height="64" background_visible="false"
+         can_resize="false" can_minimize="true" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft">
+  <!-- Drawn in code (llaeloshapemixer.cpp): base, borrow from, the figure, blends, before/after, undo and save. -->
+  <line_editor name="shape_name" left="690" top="550" width="326" height="40" max_length_bytes="63" />
+</floater>

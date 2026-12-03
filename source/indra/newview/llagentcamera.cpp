@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaeloflycam.h"
 #include "llaelophotostudio.h"
+#include "llaelosmartcamera.h"
 #include "llagentcamera.h"
 #include "llaurexaviewcontrols.h"
 
@@ -1550,6 +1551,21 @@ void LLAgentCamera::updateCamera()
     mCameraCurrentFOVZoomFactor = lerp(mCameraCurrentFOVZoomFactor, mCameraFOVZoomFactor, LLSmoothInterpolation::getInterpolant(FOV_ZOOM_HALF_LIFE));
 
 //  LL_INFOS() << "Current FOV Zoom: " << mCameraCurrentFOVZoomFactor << " Target FOV Zoom: " << mCameraFOVZoomFactor << " Object penetration: " << mFocusObjectDist << LL_ENDL;
+
+    // Aelo Smart Camera (off until turned on): shoulder framing, walking /
+    // sitting / driving views, moving in for walls and returning after free look.
+    {
+        AeloSmartCamera::Frame frame;
+        frame.thirdPerson = mCameraMode == CAMERA_MODE_THIRD_PERSON && !cameraCustomizeAvatar();
+        frame.onAvatar = mFocusOnAvatar && mFocusObject.isNull() && !isAurexaTracking();
+        frame.freeLook = !mFocusOnAvatar && !isAurexaTracking();
+        frame.blocked = gDisconnected || gAgent.getTeleportState() != LLAgent::TELEPORT_NONE ||
+            LLViewerJoystick::instance().getOverrideCamera() || LLToolMgr::instance().inBuildMode() ||
+            AeloPhoto::cameraMode() || AeloFlycam::active() ||
+            (mSitCameraEnabled && isAgentAvatarValid() && gAgentAvatarp->isSitting());
+        frame.leftAxis = gAgent.getLeftAxis();
+        AeloSmartCamera::apply(frame, camera_pos_global, mFocusGlobal);
+    }
 
     smoothAurexaCamera(camera_pos_global, hit_limit);
 

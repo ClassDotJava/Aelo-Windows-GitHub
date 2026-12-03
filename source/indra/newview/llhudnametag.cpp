@@ -63,6 +63,7 @@ const F32 SPRING_STRENGTH = 0.7f;
 const F32 HORIZONTAL_PADDING = 16.f;
 const F32 VERTICAL_PADDING = 12.f;
 const F32 LINE_PADDING = 3.f;           // aka "leading"
+const F32 NAME_FRAME_GAP = 4.f;         // between a name tag frame and the lines outside it
 const F32 BUFFER_SIZE = 2.f;
 const S32 NUM_OVERLAP_ITERATIONS = 10;
 const F32 POSITION_DAMPING_TC = 0.2f;
@@ -366,16 +367,19 @@ void LLHUDNameTag::renderText()
         if (accent_line) accent_line->draw3D(render_position,x_pixel_vec,y_pixel_vec,
             rect(llmin(32.f,layout.name_width-24.f),layout.name_height-3.f,2.f),highlight % (fade*.7f));
     }
+    // A framed tag draws its artwork around the name line only.
+    const bool framed=decorated_name && mFramed;
+    const auto name_rect=framed?rect(mFrameWidth,mFrameBelow,mFrameHeight):rect(layout.name_width,0,layout.name_height);
     if (name_avatar)
     {
         AurexaShop::drawNameTag(mSourceObject->getID(),render_position,x_pixel_vec,y_pixel_vec,
-            rect(layout.name_width,0,layout.name_height),fade);
+            name_rect,fade);
         const auto loading = AeloMaterialize::tagProgress(*static_cast<const LLVOAvatar*>(mSourceObject.get()));
         if (loading.fill >= 0.f)
         {
             constexpr S32 steps = 24;
-            const auto center = render_position + (layout.name_width * .5f + 9.f) * x_pixel_vec +
-                (base + layout.name_height * .5f) * y_pixel_vec;
+            const auto center = render_position + (name_rect.getWidth() * .5f + 9.f) * x_pixel_vec +
+                F32(name_rect.getCenterY()) * y_pixel_vec;
             const auto& circle = AurexaProfileDraw::unitCircle();
             constexpr S32 samples = AurexaProfileDraw::circleSegments;
             const auto ring = [&](S32 segments, const LLColor4& color)
@@ -401,7 +405,6 @@ void LLHUDNameTag::renderText()
     }
     const bool portrait_name=mSourceObject && mSourceObject->isAvatar() && AurexaShop::nameTagPortraitEnabled();
     const auto name_padding=name_avatar?AurexaShop::nameTagInsets(mSourceObject->getID()):std::array<S32,4>{12,8,12,8};
-    const auto name_rect=rect(layout.name_width,0,layout.name_height);
     const auto name_content=AurexaChat::nameTagContent(F32(name_rect.mLeft),F32(name_rect.mBottom),F32(name_rect.getWidth()),F32(name_rect.getHeight()),name_padding,portrait_name);
     if (layout.speech_height > 0 && modern)
     {
@@ -431,21 +434,24 @@ void LLHUDNameTag::renderText()
         for(S32 i=begin;i<S32(mTextSegments.size());++i)text_height+=name_line_height(mTextSegments[i])+LINE_PADDING;
     }
     if(text_height>0.f)text_height-=LINE_PADDING;
-    F32 name_y=(name_content.bottom+name_content.top+text_height)*.5f;
+    F32 name_y=framed?F32(name_rect.mTop)+mFrameAbove:(name_content.bottom+name_content.top+text_height)*.5f;
     F32 speech_y=base+layout.speech_bottom+layout.speech_height-12.f+speech_lift;
+    const bool light_name=decorated_name && mSourceObject && AurexaShop::nameTagLightSurface(mSourceObject->getID());
     auto draw_line=[&](LLHUDTextSegment& segment,bool speech,bool label=false) {
         const LLFontGL* font=segment.mFont;
         F32& y=speech ? speech_y : name_y;
         const F32 font_height=F32(font->getLineHeight());
         const F32 row_height=speech?font_height:name_line_height(segment);
+        const bool in_frame=!speech && framed && segment.mAccountName;
+        if(in_frame)y=(name_content.bottom+name_content.top+row_height)*.5f;
         y-=row_height;
         const F32 text_y=y+(row_height-font_height)*.5f;
         const bool marked=!speech && segment.mAccountName && mAccountBadge!=RPSocial::BadgeMark::None;
         const F32 line_width=segment.getWidth(font)+(marked?F32(mAccountBadgePixels+RPSocial::BADGE_GAP):0.f);
-        const F32 x=speech ? -layout.speech_width*.5f+14.f : name_content.text_center-line_width*.5f;
+        const F32 x=speech ? -layout.speech_width*.5f+14.f : framed && !in_frame ? -line_width*.5f : name_content.text_center-line_width*.5f;
         LLColor4 ink=AurexaGlass::lightSurface() ? AurexaGlass::ink(segment.mColor) : AurexaChat::floatingInk(segment.mColor);
-        if(!speech && decorated_name)ink=LLColor4(1.f,.97f,1.f,ink.mV[VALPHA]);
-        if(!speech && mSourceObject && mSourceObject->isAvatar())AurexaShop::nameEffect(mSourceObject->getID(),ink,!decorated_name && AurexaGlass::lightSurface());
+        if(!speech && decorated_name && (!framed || in_frame))ink=light_name?LLColor4(.09f,.10f,.12f,ink.mV[VALPHA]):LLColor4(1.f,.97f,1.f,ink.mV[VALPHA]);
+        if(!speech && mSourceObject && mSourceObject->isAvatar())AurexaShop::nameEffect(mSourceObject->getID(),ink,(light_name && (!framed || in_frame)) || (!decorated_name && AurexaGlass::lightSurface()));
         ink.mV[VALPHA]=label ? fade : ink.mV[VALPHA]*alpha_factor;
         if(speech)ink.mV[VALPHA]*=speech_alpha;
         const bool decorated_speech=speech && mSourceObject && mSourceObject->isAvatar();
@@ -485,6 +491,7 @@ void LLHUDNameTag::renderText()
             }
         }
         y-=LINE_PADDING;
+        if(in_frame)y=F32(name_rect.mBottom)-NAME_FRAME_GAP;
     };
     for (auto& segment:mLabelSegments) draw_line(segment,false,true);
     const S32 max_lines=getMaxLines();
@@ -847,6 +854,51 @@ void LLHUDNameTag::updateSize()
         name_width+=F32(AurexaChat::namePortraitAdvance);
         name_height=llmax(name_height,F32(AurexaChat::namePortraitPixels+2*AurexaChat::namePortraitBorder));
     }
+    // Uploaded name tag artwork keeps its own shape: the tag is at least as wide
+    // as the artwork is at this height, so short names never squash it.
+    F32 plate_width=0.f,plate_height=0.f;
+    const F32 art_aspect=name_avatar?AurexaShop::nameTagArtAspect(mSourceObject->getID()):0.f;
+    mFramed=false;
+    if(name_avatar && AurexaShop::nameTagPlate(mSourceObject->getID(),plate_width,plate_height))
+    {
+        // Built-in artwork frames only the name line. The opening is too small
+        // for more, so the other lines float as plain text above and below it.
+        F32 above=0.f,below=0.f,outer=0.f,row=0.f,row_width=0.f;
+        bool found=false;
+        auto measure=[&](LLHUDTextSegment& segment) {
+            const F32 width=llmin(segment.getWidth(segment.mFont),NAMETAG_MAX_WIDTH);
+            const F32 height=F32(segment.mFont->getLineHeight());
+            if(!found && segment.mAccountName) {
+                found=true;
+                row=badge?llmax(height,F32(badge.pixels)):height;
+                row_width=width+(badge?F32(badge.space()):0.f);
+                return;
+            }
+            outer=llmax(outer,width);
+            (found?below:above)+=height+LINE_PADDING;
+        };
+        for(auto& segment:mLabelSegments)measure(segment);
+        if(!speech)for(S32 i=start;i<S32(mTextSegments.size());++i)measure(mTextSegments[i]);
+        const F32 pads_h=F32(name_padding[0]+name_padding[2]),pads_v=F32(name_padding[1]+name_padding[3]);
+        if(found) {
+            const bool portrait=AurexaShop::nameTagPortraitEnabled();
+            const F32 content_width=row_width+(portrait?F32(AurexaChat::namePortraitAdvance):0.f);
+            const F32 content_height=portrait?llmax(row,F32(AurexaChat::namePortraitPixels+2*AurexaChat::namePortraitBorder)):row;
+            mFrameWidth=llmax(plate_width,content_width+pads_h);
+            mFrameHeight=llmax(plate_height,content_height+pads_v);
+            mFrameAbove=above>0.f?above-LINE_PADDING+NAME_FRAME_GAP:0.f;
+            mFrameBelow=below>0.f?below-LINE_PADDING+NAME_FRAME_GAP:0.f;
+            name_width=llmax(0.f,llmax(mFrameWidth,outer)-pads_h);
+            name_height=llmax(0.f,mFrameAbove+mFrameHeight+mFrameBelow-pads_v);
+            mFramed=true;
+        } else {
+            // No name line: show the artwork whole around what is there.
+            name_width=llmax(name_width,plate_width-pads_h);
+            name_height=llmax(name_height,plate_height-pads_v);
+        }
+    }
+    else if(art_aspect>0.f)
+        name_width=llmax(name_width,(name_height+F32(name_padding[1]+name_padding[3]))*art_aspect-F32(name_padding[0]+name_padding[2]));
     mOverheadLayout=AurexaChat::overheadLayout(name_width,name_height,speech_width,speech_height,F32(gap),name_padding);
     // Collision avoidance, viewport clamping and drawing use the same full bounds.
     mWidth=mOverheadLayout.width;

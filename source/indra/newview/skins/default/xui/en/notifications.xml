@@ -6520,4 +6520,11 @@ Publish [FOOD] with automatic pickup to Trash when its shared uses run out? This
       <button index="1" name="cancel" text="Cancel" default="true" />
     </form>
   </notification>
+  <notification name="AeloTogetherSwitch" type="alertmodal">
+    Leave [PARTY] and join the new party?
+    <form name="form">
+      <button index="0" name="join" text="Switch party" />
+      <button index="1" name="cancel" text="Stay" default="true" />
+    </form>
+  </notification>
 </notifications>

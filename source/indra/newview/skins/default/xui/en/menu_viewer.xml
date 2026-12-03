@@ -16,6 +16,9 @@
     <menu_item_call label="RLV (experimental)…" name="AurexaRLV">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_rlv" />
     </menu_item_call>
+    <menu_item_call name="AeloShapeMixer" label="Shape Mixer…">
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_shape_mixer" />
+    </menu_item_call>
     <menu_item_call name="AurexaShapeImport" label="Import shape XML...">
       <menu_item_call.on_click function="Floater.Toggle" parameter="aurexa_shape_import" />
     </menu_item_call>
@@ -90,6 +93,17 @@
     </menu_item_call>
     <menu_item_call label="Camera Controls…" name="Camera Controls" shortcut="control|K">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="camera" />
+    </menu_item_call>
+    <menu_item_check label="Smart Camera" name="AeloSmartCamera">
+      <menu_item_check.on_click function="ToggleControl" parameter="AeloSmartCamera" />
+      <menu_item_check.on_check function="CheckControl" parameter="AeloSmartCamera" />
+    </menu_item_check>
+    <menu_item_check label="Swap camera shoulder" name="AeloSmartCameraMirror" shortcut="control|alt|V">
+      <menu_item_check.on_click function="ToggleControl" parameter="AeloSmartCameraMirror" />
+      <menu_item_check.on_check function="CheckControl" parameter="AeloSmartCameraMirror" />
+    </menu_item_check>
+    <menu_item_call label="Smart Camera settings…" name="AeloSmartCameraSettings">
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_smart_camera" />
     </menu_item_call>
     <menu_item_call label="Notifications..." name="Notifications" shortcut="alt|shift|N">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="notification_well_window" />
@@ -506,6 +520,9 @@
       <menu_item_check.on_click function="AurexaRP.Toggle" />
       <menu_item_check.on_check function="AurexaRP.Enabled" />
     </menu_item_check>
+    <menu_item_call name="AeloTogether" label="Aelo Together (party)…">
+      <menu_item_call.on_click function="Floater.Show" parameter="aelo_together" />
+    </menu_item_call>
     <menu_item_call name="AeloWatchTogether" label="Watch Together…">
       <menu_item_call.on_click function="Floater.Show" parameter="aelo_watch_together" />
     </menu_item_call>

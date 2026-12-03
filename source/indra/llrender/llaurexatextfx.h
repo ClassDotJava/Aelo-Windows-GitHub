@@ -63,7 +63,7 @@ inline Kind kind(std::string_view style){
     if(style=="static_hearts")return Kind::Static;
     if(style=="seaside_reverie")return Kind::Water;
     if(style=="contact_sheet")return Kind::ContactSheet;
-    if(style=="moonveil")return Kind::Moonveil;
+    if(style=="moonveil" || style=="white_leopard")return Kind::Moonveil;
     if(style=="mecha_pulse")return Kind::Mecha;
     if(style=="deep_current")return Kind::Bioluminescent;
     if(style=="velvet_hour")return Kind::Footlights;

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_together" title="" width="420" height="640"
+         header_height="32" legacy_header_height="32" background_visible="false"
+         can_resize="false" can_minimize="true" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft">
+  <!-- Drawn in code (llaelotogether.cpp): start a party, the party (heads, follow the leader, watch together, chat) and invite friends.
+       These boxes are moved into place by the code for each screen. -->
+  <line_editor name="party_name" left="20" top="168" width="380" height="36" max_length_chars="40" />
+  <line_editor name="chat_input" left="16" top="588" width="314" height="34" max_length_chars="300" commit_on_focus_lost="false" visible="false" />
+  <line_editor name="friend_search" left="16" top="88" width="388" height="34" max_length_chars="40" visible="false" />
+</floater>

@@ -181,6 +181,7 @@
         <combo_box.item label="Anime inspired" value="anime" />
         <combo_box.item label="Lofi" value="lofi" />
         <combo_box.item label="Cute originals" value="cute" />
+        <combo_box.item label="Monochrome &amp; prints" value="monochrome" />
       </combo_box>
       <check_box name="show_decor" left="800" top="166" width="256" height="24" layout="topleft" label="Show profile decorations" control_name="AurexaProfileDecorations" />
       <combo_box name="slot" left="280" top="166" width="245" height="28" layout="topleft">

@@ -172,6 +172,9 @@ private:
     AurexaChat::OverheadLayout mOverheadLayout;
     RPSocial::BadgeMark mAccountBadge{};
     S32             mAccountBadgePixels=0;
+    // Built-in name tag art frames only the name line; these place it.
+    bool            mFramed=false;
+    F32             mFrameWidth=0.f, mFrameHeight=0.f, mFrameAbove=0.f, mFrameBelow=0.f;
     F32             mWidth;
     F32             mHeight;
 //  LLColor4U       mPickColor;

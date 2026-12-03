@@ -6,6 +6,7 @@
 #include "llagent.h"
 #include "llagentcamera.h"
 #include "llaurexaprofiledraw.h"
+#include "llaurexashop.h" // chat packs
 #include "llchat.h"
 #include "llfloateraurexarp.h" // AeloRPDraw
 #include "llfloaterimnearbychat.h"
@@ -105,11 +106,18 @@ void draw(S32 left, S32 bottom, S32 maxWidth)
         const S32 nameWidth = AeloRPDraw::textWidth(name, true) + 8;
         const S32 lift = ll_round(line.presence.lift(10.f));
         const LLRect bubble(left, y + 34 - lift, left + width, y - lift);
-        AurexaProfileDraw::rounded(bubble, 12.f, c.surface % (.62f * a), c.surface % (.62f * a));
-        const LLColor4 nameInk = line.self ? c.accent : line.object ? c.muted : AurexaProfileDraw::mix(c.text, c.accent, .45f);
-        AeloRPDraw::text(name, bubble.mLeft + 12, bubble.getCenterY(), nameInk % a, true, llmin(140, nameWidth));
-        AeloRPDraw::text(line.text, bubble.mLeft + 12 + llmin(140, nameWidth) + 4, bubble.getCenterY(), c.text % a, false,
-            width - 28 - llmin(140, nameWidth));
+        // An equipped chat pack draws its own bubbles here too, like in the chat window.
+        const bool pack = AurexaShop::chatStyled();
+        if (pack) AurexaShop::drawChatBubble(bubble, F32(now - line.arrived), line.self, a);
+        else AurexaProfileDraw::rounded(bubble, 12.f, c.surface % (.62f * a), c.surface % (.62f * a));
+        const LLColor4 bodyInk = pack ? AurexaShop::chatInk() : c.text;
+        const LLColor4 nameInk = line.self ? (pack ? bodyInk : c.accent) : line.object ? AurexaProfileDraw::mix(bodyInk, c.muted, .5f) :
+            AurexaProfileDraw::mix(bodyInk, c.accent, pack ? .3f : .45f);
+        // Chat pack artwork has a rim, so the words start inside it.
+        const S32 inset = pack ? 20 : 12;
+        AeloRPDraw::text(name, bubble.mLeft + inset, bubble.getCenterY(), nameInk % a, true, llmin(140, nameWidth));
+        AeloRPDraw::text(line.text, bubble.mLeft + inset + llmin(140, nameWidth) + 4, bubble.getCenterY(), bodyInk % a, false,
+            width - 2 * inset - 4 - llmin(140, nameWidth));
         y += 40;
     }
 }
