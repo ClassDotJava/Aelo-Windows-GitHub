@@ -6240,7 +6240,7 @@
     "indra/newview/llaelochatswitcher.cpp": "250f60d036cad27c2acd5601352327bf18f05a0802484418ff2e6e1d41d1c8e7",
     "indra/newview/llaelochatswitcher.h": "811f3176cf025fceba66ff9a140a5c9c39eb843a3c763138694f11cd92076a18",
     "indra/newview/skins/default/xui/en/floater_aelo_chat_switcher.xml": "a59fc95b21b9550241232d67d453939e654ce4e6c2894b41a6f7a8d31a52f194",
-    "indra/newview/llaelowhatsnew.h": "8966cf91663fa2014875806e5233a64a242617c89dac4e2737ecfab9ef3ae8aa",
+    "indra/newview/llaelowhatsnew.h": "64d80688943cab0f71e83fce37fea434d08d9aff1c2b8bf89676810c62669309",
     "indra/newview/llaelooutfits.cpp": "c7526bd7a101585ca98336f9f8017defaf120938cd1e0731fc065b4438fbc371",
     "indra/newview/llaelooutfits.h": "24391a3badce7daa3b3563fad0b514749d26be16d0b24e39d3863384e68c72a3",
     "indra/newview/skins/default/xui/en/floater_aelo_outfits.xml": "b39e73c3359030e9e440567452f65347781f0f4c138e1a283b9c80d03f8d879d",
