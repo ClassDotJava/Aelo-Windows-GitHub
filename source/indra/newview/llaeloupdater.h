@@ -14,7 +14,7 @@
 #include <vector>
 
 // The Aelo release this viewer is (bump with each release on the website).
-inline constexpr const char* AELO_RELEASE_VERSION = "1.3";
+inline constexpr const char* AELO_RELEASE_VERSION = "1.4";
 
 namespace AeloUpdater
 {
