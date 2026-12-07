@@ -178,10 +178,15 @@ bool LLStatusBar::postBuild()
 
     mBtnVolume = getChild<LLButton>( "volume_btn" );
     mBtnVolume->setClickedCallback( onClickVolume, this );
+    mBtnVolume->setAeloAppearanceRole("toolbar");
+    mBtnVolume->setAeloLayoutIcon("speaker");
     mBtnVolume->setMouseEnterCallback(boost::bind(&LLStatusBar::onMouseEnterVolume, this));
 
     mMediaToggle = getChild<LLButton>("media_toggle_btn");
     mMediaToggle->setClickedCallback( &LLStatusBar::onClickMediaToggle, this );
+    mMediaToggle->setAeloAppearanceRole("toolbar");
+    mMediaToggle->setAeloLayoutIcon("pause");
+    getChild<LLButton>("goShop")->setAeloLayoutIcon("shop");
     mMediaToggle->setMouseEnterCallback(boost::bind(&LLStatusBar::onMouseEnterNearbyMedia, this));
 
     LLHints::getInstance()->registerHintTarget("linden_balance", getChild<LLView>("balance_bg")->getHandle());
@@ -193,7 +198,7 @@ bool LLStatusBar::postBuild()
     if (!gSavedSettings.getBOOL("EnableVoiceChat") && LLAppViewer::instance()->isSecondInstance())
     {
         // Indicate that second instance started without sound
-        mBtnVolume->setImageUnselected(LLUI::getUIImage("VoiceMute_Off"));
+        mBtnVolume->setAeloLayoutIcon("mute");
     }
     mObscureBalance = gSavedSettings.getBOOL("ObscureBalanceInStatusBar");
 
@@ -341,6 +346,7 @@ void LLStatusBar::refresh()
     // update the master volume button state
     bool mute_audio = LLAppViewer::instance()->getMasterSystemAudioMute();
     mBtnVolume->setToggleState(mute_audio);
+    mBtnVolume->setAeloLayoutIcon(mute_audio ? "mute" : "speaker");
 
     LLViewerMedia* media_inst = LLViewerMedia::getInstance();
 
@@ -354,6 +360,7 @@ void LLStatusBar::refresh()
                               media_inst->isParcelMediaPlaying() ||
                               media_inst->isParcelAudioPlaying());
     mMediaToggle->setValue(!any_media_playing);
+    mMediaToggle->setAeloLayoutIcon(any_media_playing ? "pause" : "play");
 }
 
 void LLStatusBar::setVisibleForMouselook(bool visible)
@@ -685,7 +692,7 @@ void LLStatusBar::onVoiceChanged(const LLSD& newvalue)
     if (newvalue.asBoolean())
     {
         // Second instance starts with "VoiceMute_Off" icon, fix it
-        mBtnVolume->setImageUnselected(LLUI::getUIImage("Audio_Off"));
+        mBtnVolume->setAeloLayoutIcon("speaker");
     }
     refresh();
 }

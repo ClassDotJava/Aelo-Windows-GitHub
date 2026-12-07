@@ -27,6 +27,7 @@
 #include "llstatusbar.h"
 #include "llsdjson.h"
 #include "llsdutil.h"
+#include <utility>
 namespace {
 LLUUID avatar,session;std::string origin,sessionToken,message="Browse freely. Connect to buy.";LLSD me,caps;
 struct Watched {std::string id;std::function<void(LLSD)> done;F64 next=0;bool pending=false;};std::vector<Watched> orders;std::set<std::string> confirming;
@@ -98,6 +99,21 @@ void AurexaShopAccount::update(){
  if(sessionToken.empty()&&isAgentAvatarValid()&&gAgentAvatarp->isFullyLoaded()&&welcomed.insert(key()).second)LLFloaterReg::showInstance("aurexa_shop_connect");
  for(auto& watched:orders)if(!watched.pending&&now>=watched.next){watched.pending=true;watched.next=now+3.;const auto id=watched.id;const auto serial=generation;AurexaShopAPI::request(origin,"/v1/orders/"+id,sessionToken,LLSD(),[serial,id](LLSD value){if(!identity(serial))return;auto found=std::find_if(orders.begin(),orders.end(),[&](const Watched& row){return row.id==id;});if(found==orders.end())return;found->pending=false;if(value.has("error")){message=value["error"].asString();found->next=LLFrameTimer::getElapsedSeconds()+15.;return;}const auto state=value["status"].asString();if(state=="fulfilled"){const auto confirmed=value["entitlements"];if(AurexaShopAPI::validAccount(confirmed,avatar.asString())){me=confirmed;ownedIDs.clear();for(const auto& id:llsd::inArray(confirmed["owned"]))ownedIDs.insert(id.asString());AurexaShop::acceptThemeAccount(me);}message="Purchase verified. Owned status updated.";LLFloaterReg::showInstance("aurexa_shop_receipt",value);AurexaShopCredentials::erase(key()+"/payment/"+id);auto callback=found->done;orders.erase(found);if(callback)callback(value);}else if(state=="expired"||state=="failed"||state=="refunded"){message="Payment requires review. Do not send a second payment for this order.";auto callback=found->done;orders.erase(found);if(callback)callback(value);}});break;}
  if(!sessionToken.empty()&&!busy&&now>=next)refresh();
+}
+void AurexaShopAccount::claim(const std::string& item){
+ ensure();if(sessionToken.empty()){connect(false);return;}
+ if(quote.busy||!confirming.empty()){message="Finish the current shop request first.";return;}
+ quote.busy=true;quote.deadline=LLFrameTimer::getElapsedSeconds()+45.;const auto request=++quote.revision;const auto serial=generation;
+ message="Adding this free item to your collection…";LLSD body;body["item"]=item;
+ AurexaShopAPI::request(origin,"/v1/items/claim",sessionToken,body,[serial,request,item](LLSD value){
+  if(!identity(serial)||!quote.busy||quote.revision!=request)return;
+  clearQuote();if(value.has("error")){message=value["error"].asString();return;}
+  const LLSD& result=value;const LLSD& account=result["entitlements"];
+  if(result["status"].asString()!="fulfilled"||result["avatar"].asString()!=avatar.asString()||result["item"].asString()!=item||!result["amount"].isInteger()||result["amount"].asInteger()!=0||!AurexaShopAPI::validAccount(account,avatar.asString())){message="The free-item response could not be verified. Refresh your collection.";return;}
+  std::set<std::string> confirmed;for(const auto& id:llsd::inArray(account["owned"]))confirmed.insert(id.asString());
+  if(!confirmed.count(item)){message="The free item was not confirmed in your collection. Please refresh.";return;}
+  me=account;ownedIDs=std::move(confirmed);AurexaShop::acceptThemeAccount(me);next=0.;message="Free item added to your collection.";
+ });
 }
 void AurexaShopAccount::buy(const std::string& item){
  ensure();if(sessionToken.empty()){connect(false);return;}

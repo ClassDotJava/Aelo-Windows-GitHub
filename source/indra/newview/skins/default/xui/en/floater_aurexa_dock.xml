@@ -7,11 +7,15 @@
     <combo_box.item label="Layout: Orbit" name="orbit" value="Orbit" />
     <combo_box.item label="Layout: Classic" name="classic" value="Classic" />
   </combo_box>
+  <spinner name="halo_header_scale" label="Illustrated top bar (%)" control_name="AeloHaloHeaderScale" left="24" top="128" width="412" height="26" label_width="310" decimal_digits="0" increment="5" min_val="65" max_val="130" text_enabled_color="AurexaText" tool_tip="Resize the three Halo cards together. Your size applies to every premium theme. The default is 100%." follows="left|top" visible="false" />
+  <spinner name="action_bar_scale" label="Action bar scale (%)" control_name="AeloActionBarScale" left="24" top="156" width="195" height="24" label_width="125" decimal_digits="0" increment="5" min_val="65" max_val="130" text_enabled_color="AurexaText" tool_tip="Resize the bottom bar and its buttons. Halo and Orbit keep this size across premium themes. The default is 100%." follows="left|top" visible="false" />
+  <spinner name="left_rail_scale" label="Left rail scale (%)" control_name="AeloLeftRailScale" left="236" top="156" width="200" height="24" label_width="125" decimal_digits="0" increment="5" min_val="65" max_val="130" text_enabled_color="AurexaText" tool_tip="Resize the complete left rail, including its artwork and buttons. 100% is the standard size." follows="left|top" visible="false" />
+  <button name="choose_tools" label="Choose and arrange tools…" left="24" top="184" width="412" height="26" follows="left|top" label_shadow="false" draw_focus_border="true" />
   <spinner name="dock_size" label="Dock / wheel button size" label_width="310" control_name="AurexaDockSize" decimal_digits="0" increment="2" min_val="32" max_val="72" left="24" top="314" width="412" height="24" text_enabled_color="AurexaText" follows="left|top" />
   <panel name="orbit_sizes" left="24" top="216" width="412" height="241" layout="topleft" follows="left|top" visible="false" background_visible="false">
-    <spinner name="orbit_left_size" label="Left rail (px)" label_width="125" left="0" top="0" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />
-    <spinner name="orbit_right_size" label="Right rail (px)" label_width="125" left="212" top="0" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />
-    <spinner name="orbit_action_size" label="Action bar (px)" label_width="125" left="0" top="32" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />
+    <spinner name="orbit_left_size" label="Left buttons (px)" label_width="125" left="0" top="0" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />
+    <spinner name="orbit_right_size" label="Right buttons (px)" label_width="125" left="212" top="0" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />
+    <spinner name="orbit_action_size" label="Action buttons (px)" label_width="125" left="0" top="32" width="195" height="24" decimal_digits="0" increment="4" min_val="24" max_val="64" text_enabled_color="AurexaText" follows="left|top" />
     <spinner name="orbit_compass_size" label="Compass (%)" label_width="125" left="212" top="32" width="195" height="24" decimal_digits="0" increment="5" min_val="75" max_val="150" text_enabled_color="AurexaText" follows="left|top" />
     <spinner name="orbit_profile_size" label="Profile badge (%)" label_width="125" left="0" top="64" width="195" height="24" decimal_digits="0" increment="5" min_val="65" max_val="145" text_enabled_color="AurexaText" follows="left|top" />
     <spinner name="orbit_balance_size" label="Balance (%)" label_width="125" left="212" top="64" width="195" height="24" decimal_digits="0" increment="5" min_val="75" max_val="145" text_enabled_color="AurexaText" follows="left|top" />
@@ -24,7 +28,7 @@
   </panel>
   <check_box name="orbit_idle" label="Compact Orbit when idle" control_name="RPOrbitIdle" left="24" top="460" width="199" height="24" follows="left|top" visible="false" />
   <check_box name="orbit_sounds" label="Play Orbit click sounds" control_name="RPOrbitSounds" left="236" top="460" width="200" height="24" follows="left|top" visible="false" />
-  <check_box name="orbit_topbar" label="Slim top bar" control_name="AeloTopBar" left="236" top="484" width="200" height="22" tool_tip="Location, balance, time, notifications and your profile in one bar across the top" follows="left|top" visible="false" />
+  <check_box name="orbit_topbar" label="Show top bar" control_name="AeloTopBar" left="236" top="484" width="200" height="22" tool_tip="Show the top bar for your current HUD layout." follows="left|top" visible="false" />
   <check_box name="orbit_labels" label="Names under action bar" control_name="AeloDockLabels" left="24" top="484" width="204" height="22" tool_tip="Standard themes only. Illustrated premium docks keep their artwork and show names on hover." follows="left|top" visible="false" />
   <check_box name="dock_auto_hide" label="Automatically hide edge docks" control_name="AurexaDockAutoHide" left="24" top="378" width="412" height="24" follows="left|top">
     <check_box.label_text text_color="AurexaText" />
@@ -54,5 +58,4 @@
     <item label="Radial tools wheel • every theme" value="radial" />
     <item label="Edge docks • every theme" value="docks" />
   </combo_box>
-  <button name="choose_tools" label="Choose and arrange tools…" left="24" top="170" width="412" height="32" follows="left|top" label_shadow="false" draw_focus_border="true" />
 </floater>

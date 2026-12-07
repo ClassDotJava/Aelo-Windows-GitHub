@@ -3118,28 +3118,28 @@
   <texture name="AurexaLogin70_cutecore_Card" file_name="aurexa/login70/cutecore_Card.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
   <texture name="AurexaLogin70_crimson_court_Surface" file_name="aurexa/login70/crimson_court_Surface.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
   <texture name="AurexaLogin70_crimson_court_Card" file_name="aurexa/login70/crimson_court_Card.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
-  <texture name="AurexaStudio70_crimson_court" file_name="aurexa/login70/crimson_court_Studio.png" />
+  <texture name="AurexaStudio70_crimson_court" file_name="aurexa/premium-reference-2026/crimson_court-preview.png" />
   <texture name="AurexaLogin70_gothic_eclipse_Surface" file_name="aurexa/login70/gothic_eclipse_Surface.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
   <texture name="AurexaLogin70_gothic_eclipse_Card" file_name="aurexa/login70/gothic_eclipse_Card.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
-  <texture name="AurexaStudio70_gothic_eclipse" file_name="aurexa/login70/gothic_eclipse_Studio.png" />
+  <texture name="AurexaStudio70_gothic_eclipse" file_name="aurexa/premium-reference-2026/gothic_eclipse-preview.png" />
   <texture name="AurexaLogin70_lofi_afterhours_Surface" file_name="aurexa/login70/lofi_afterhours_Surface.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
   <texture name="AurexaLogin70_lofi_afterhours_Card" file_name="aurexa/login70/lofi_afterhours_Card.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
-  <texture name="AurexaStudio70_lofi_afterhours" file_name="aurexa/login70/lofi_afterhours_Studio.png" />
+  <texture name="AurexaStudio70_lofi_afterhours" file_name="aurexa/premium-reference-2026/lofi_afterhours-preview.png" />
   <texture name="AurexaLogin70_sakura_daydream_Surface" file_name="aurexa/login70/sakura_daydream_Surface.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
   <texture name="AurexaLogin70_sakura_daydream_Card" file_name="aurexa/login70/sakura_daydream_Card.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
-  <texture name="AurexaStudio70_sakura_daydream" file_name="aurexa/login70/sakura_daydream_Studio.png" />
+  <texture name="AurexaStudio70_sakura_daydream" file_name="aurexa/premium-reference-2026/sakura_daydream-preview.png" />
   <texture name="AurexaLogin70_velvet_senpai_Surface" file_name="aurexa/login70/velvet_senpai_Surface.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
   <texture name="AurexaLogin70_velvet_senpai_Card" file_name="aurexa/login70/velvet_senpai_Card.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
-  <texture name="AurexaStudio70_velvet_senpai" file_name="aurexa/login70/velvet_senpai_Studio.png" />
+  <texture name="AurexaStudio70_velvet_senpai" file_name="aurexa/premium-reference-2026/velvet_senpai-preview.png" />
   <texture name="AurexaLogin70_static_hearts_Surface" file_name="aurexa/login70/static_hearts_Surface.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
   <texture name="AurexaLogin70_static_hearts_Card" file_name="aurexa/login70/static_hearts_Card.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
-  <texture name="AurexaStudio70_static_hearts" file_name="aurexa/login70/static_hearts_Studio.png" />
+  <texture name="AurexaStudio70_static_hearts" file_name="aurexa/premium-reference-2026/static_hearts-preview.png" />
   <texture name="AurexaLogin70_seaside_reverie_Surface" file_name="aurexa/login70/seaside_reverie_Surface.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
   <texture name="AurexaLogin70_seaside_reverie_Card" file_name="aurexa/login70/seaside_reverie_Card.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
-  <texture name="AurexaStudio70_seaside_reverie" file_name="aurexa/login70/seaside_reverie_Studio.png" />
+  <texture name="AurexaStudio70_seaside_reverie" file_name="aurexa/premium-reference-2026/seaside_reverie-preview.png" />
   <texture name="AurexaLogin70_mecha_pulse_Surface" file_name="aurexa/login70/mecha_pulse_Surface.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
   <texture name="AurexaLogin70_mecha_pulse_Card" file_name="aurexa/login70/mecha_pulse_Card.png" scale.left="16" scale.right="112" scale.top="112" scale.bottom="16" />
-  <texture name="AurexaStudio70_mecha_pulse" file_name="aurexa/login70/mecha_pulse_Studio.png" />
+  <texture name="AurexaStudio70_mecha_pulse" file_name="aurexa/premium-reference-2026/mecha_pulse-preview.png" />
   <texture name="AurexaLogin70_crimson_court_Backdrop" file_name="aurexa/premium-refresh/crimson_court/wallpaper.png" preload="false" />
   <texture name="AeloCrimsonCourtRefreshThumbnail" file_name="aurexa/premium-refresh/crimson_court/thumbnail.png" preload="false" />
   <texture name="AurexaLogin70_gothic_eclipse_Backdrop" file_name="aurexa/premium-refresh/gothic_eclipse/wallpaper.png" preload="false" />
@@ -3545,7 +3545,7 @@
   <texture name="AurexaOrnament69_cozy_breeze" file_name="aurexa/coastal/cozy_breeze/Ornament.png" preload="false" />
   <texture name="AurexaLogin70_cozy_breeze_Surface" file_name="aurexa/coastal/cozy_breeze/Surface.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
   <texture name="AurexaLogin70_cozy_breeze_Card" file_name="aurexa/coastal/cozy_breeze/Card.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
-  <texture name="AurexaStudio70_cozy_breeze" file_name="aurexa/coastal/cozy_breeze/Studio.png" preload="false" />
+  <texture name="AurexaStudio70_cozy_breeze" file_name="aurexa/premium-reference-2026/cozy_breeze-preview.png" preload="false" />
   <texture name="AurexaLogin70_cozy_breeze_Backdrop" file_name="aurexa/coastal/cozy_breeze/Backdrop.png" preload="false" />
   <texture name="AeloCoastal_dreem_Frame" file_name="aurexa/coastal/dreem/IllustratedAtlas.png" preload="false" />
   <texture name="AeloCoastal_dreem_Cradle" file_name="aurexa/coastal/dreem/IllustratedAtlas.png" preload="false" />
@@ -3629,7 +3629,7 @@
   <texture name="AurexaOrnament69_dreem" file_name="aurexa/coastal/dreem/Ornament.png" preload="false" />
   <texture name="AurexaLogin70_dreem_Surface" file_name="aurexa/coastal/dreem/Surface.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
   <texture name="AurexaLogin70_dreem_Card" file_name="aurexa/coastal/dreem/Card.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
-  <texture name="AurexaStudio70_dreem" file_name="aurexa/coastal/dreem/Studio.png" preload="false" />
+  <texture name="AurexaStudio70_dreem" file_name="aurexa/premium-reference-2026/dreem-preview.png" preload="false" />
   <texture name="AurexaLogin70_dreem_Backdrop" file_name="aurexa/coastal/dreem/Backdrop.png" preload="false" />
   <texture name="AeloModernOutline" file_name="aurexa/coastal/ModernOutline.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
   <texture name="AeloModernHover" file_name="aurexa/coastal/ModernHover.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
@@ -3678,7 +3678,7 @@
   <texture name="AurexaOrnament69_moonveil" file_name="aurexa/moonveil/Ornament.png" preload="false" />
   <texture name="AurexaLogin70_moonveil_Surface" file_name="aurexa/moonveil/Surface.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
   <texture name="AurexaLogin70_moonveil_Card" file_name="aurexa/moonveil/Card.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
-  <texture name="AurexaStudio70_moonveil" file_name="aurexa/moonveil/Studio.png" preload="false" />
+  <texture name="AurexaStudio70_moonveil" file_name="aurexa/premium-reference-2026/moonveil-preview.png" preload="false" />
   <texture name="AurexaLogin70_moonveil_Backdrop" file_name="aurexa/moonveil/moonveil.png" preload="false" />
   <texture name="AurexaDecor_moonveil_banner_0" file_name="aurexa/moonveil/moonveil.png" preload="false" />
   <texture name="AurexaDecor_moonveil_banner_1" file_name="aurexa/moonveil/moonveil.png" preload="false" />
@@ -3934,7 +3934,7 @@
   <texture name="AurexaPremium_contact_sheet_Emblem_10" file_name="aurexa/contact_sheet/Emblem.png" preload="false" />
   <texture name="AurexaPremium_contact_sheet_Backdrop_11" file_name="aurexa/contact_sheet/ProofWall.png" preload="false" />
   <texture name="AurexaPremium_contact_sheet_Emblem_11" file_name="aurexa/contact_sheet/Emblem.png" preload="false" />
-  <texture name="AurexaStudio70_contact_sheet" file_name="aurexa/contact_sheet/ThemeTile.png" preload="false" />
+  <texture name="AurexaStudio70_contact_sheet" file_name="aurexa/contact-editorial/preview.png" preload="false" />
   <texture name="AurexaSticker_contact_sheet_stickers" file_name="aurexa/stickers/contact_sheet_stickers.png" preload="false" />
   <texture name="AurexaDecor_contact_sheet_theme_0" file_name="aurexa/contact_sheet/theme_0.png" preload="false" />
   <texture name="AurexaDecor_contact_sheet_theme_1" file_name="aurexa/contact_sheet/theme_0.png" preload="false" />
@@ -4078,7 +4078,7 @@
   <texture name="AurexaLogin70_glasshouse_Backdrop" file_name="aurexa/glasshouse/Backdrop.png" preload="false" />
   <texture name="AurexaPremium_glasshouse_Backdrop_0" file_name="aurexa/glasshouse/Backdrop.png" preload="false" />
   <texture name="AurexaPremium_glasshouse_Emblem_0" file_name="aurexa/glasshouse/Orchid.png" preload="false" />
-  <texture name="AurexaStudio70_glasshouse" file_name="aurexa/glasshouse/ThemeTile.png" preload="false" />
+  <texture name="AurexaStudio70_glasshouse" file_name="aurexa/premium-reference-2026/glasshouse-preview.png" preload="false" />
   <texture name="AurexaSticker_glasshouse_stickers" file_name="aurexa/glasshouse/stickers.png" preload="false" />
   <texture name="AurexaDecor_glasshouse_banner_0" file_name="aurexa/glasshouse/banner_0.png" preload="false" />
   <texture name="AurexaDecor_glasshouse_banner_1" file_name="aurexa/glasshouse/banner_1.png" preload="false" />
@@ -4207,7 +4207,7 @@
   <texture name="AurexaPremium_deep_current_SpeechPointer" file_name="aurexa/deep_current/SpeechPointer.png" preload="false" />
   <texture name="AurexaLogin70_deep_current_Surface" file_name="aurexa/deep_current/LoginPanel.png" preload="false" scale.left="32" scale.right="224" scale.bottom="32" scale.top="224" />
   <texture name="AurexaLogin70_deep_current_Card" file_name="aurexa/deep_current/Card.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
-  <texture name="AurexaStudio70_deep_current" file_name="aurexa/deep_current/ThemeTile.png" preload="false" />
+  <texture name="AurexaStudio70_deep_current" file_name="aurexa/premium-reference-2026/deep_current-preview.png" preload="false" />
   <texture name="AurexaDecor_deep_current_theme_0" file_name="aurexa/deep_current/ThemeTile.png" preload="false" />
   <texture name="AurexaDecor_deep_current_banner_0" file_name="aurexa/deep_current/banner_0.png" preload="false" />
   <texture name="AurexaDecor_deep_current_banner_1" file_name="aurexa/deep_current/banner_1.png" preload="false" />
@@ -4271,15 +4271,15 @@
   <texture name="AurexaPremium_velvet_hour_SpeechPointer" file_name="aurexa/velvet_hour/SpeechPointer.png" preload="false" />
   <texture name="AurexaLogin70_velvet_hour_Surface" file_name="aurexa/velvet_hour/LoginPanel.png" preload="false" scale.left="32" scale.right="224" scale.bottom="32" scale.top="224" />
   <texture name="AurexaLogin70_velvet_hour_Card" file_name="aurexa/velvet_hour/Card.png" preload="false" scale.left="16" scale.right="112" scale.bottom="16" scale.top="112" />
-  <texture name="AurexaStudio70_velvet_hour" file_name="aurexa/velvet_hour/ThemeTile.png" preload="false" />
-  <texture name="AurexaStudio70_arcade_cabinet" file_name="aurexa/decoration-art-v2/arcade_cabinet_card-preview.png" preload="false" />
-  <texture name="AurexaStudio70_paper_district" file_name="aurexa/decoration-art-v2/paper_district_card-preview.png" preload="false" />
-  <texture name="AurexaStudio70_sample_room" file_name="aurexa/decoration-art-v2/sample_room_card-preview.png" preload="false" />
-  <texture name="AurexaStudio70_night_service" file_name="aurexa/decoration-art-v2/night_service_card-preview.png" preload="false" />
-  <texture name="AurexaStudio70_kitty_hotline" file_name="aurexa/decoration-art-v2/kitty_hotline_card-preview.png" preload="false" />
-  <texture name="AurexaStudio70_chromaforge" file_name="aurexa/native-premium-v1/chromaforge-backdrop.png" preload="false" />
-  <texture name="AurexaStudio70_lumen_grove" file_name="aurexa/native-premium-v1/lumen_grove-backdrop.png" preload="false" />
-  <texture name="AurexaStudio70_sunstone_relay" file_name="aurexa/native-premium-v1/sunstone_relay-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_velvet_hour" file_name="aurexa/premium-reference-2026/velvet_hour-preview.png" preload="false" />
+  <texture name="AurexaStudio70_arcade_cabinet" file_name="aurexa/premium-reference-2026/arcade_cabinet-preview.png" preload="false" />
+  <texture name="AurexaStudio70_paper_district" file_name="aurexa/premium-reference-2026/paper_district-preview.png" preload="false" />
+  <texture name="AurexaStudio70_sample_room" file_name="aurexa/crafted-themes/sample-room-preview.png" preload="false" />
+  <texture name="AurexaStudio70_night_service" file_name="aurexa/crafted-themes/night-service-preview.png" preload="false" />
+  <texture name="AurexaStudio70_kitty_hotline" file_name="aurexa/premium-reference-2026/kitty_hotline-preview.png" preload="false" />
+  <texture name="AurexaStudio70_chromaforge" file_name="aurexa/premium-reference-2026/chromaforge-preview.png" preload="false" />
+  <texture name="AurexaStudio70_lumen_grove" file_name="aurexa/premium-reference-2026/lumen_grove-preview.png" preload="false" />
+  <texture name="AurexaStudio70_sunstone_relay" file_name="aurexa/premium-reference-2026/sunstone_relay-preview.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_theme_0" file_name="aurexa/velvet_hour/ThemeTile.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_banner_0" file_name="aurexa/velvet_hour/banner_0.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_banner_1" file_name="aurexa/velvet_hour/banner_1.png" preload="false" />
@@ -4496,8 +4496,8 @@
   <texture name="AeloDecorationV2Preview_contact_sheet_card" file_name="aurexa/decoration-art-v2/contact_sheet_card-preview.png" preload="false" />
   <texture name="AeloDecorationV2Preview_arcade_cabinet_card" file_name="aurexa/decoration-art-v2/arcade_cabinet_card-preview.png" preload="false" />
   <texture name="AeloDecorationV2Preview_paper_district_card" file_name="aurexa/decoration-art-v2/paper_district_card-preview.png" preload="false" />
-  <texture name="AeloDecorationV2Preview_sample_room_card" file_name="aurexa/decoration-art-v2/sample_room_card-preview.png" preload="false" />
-  <texture name="AeloDecorationV2Preview_night_service_card" file_name="aurexa/decoration-art-v2/night_service_card-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_sample_room_card" file_name="aurexa/crafted-themes/sample-room-preview.png" preload="false" />
+  <texture name="AeloDecorationV2Preview_night_service_card" file_name="aurexa/crafted-themes/night-service-preview.png" preload="false" />
   <texture name="AeloDecorationV2Preview_kitty_hotline_card" file_name="aurexa/decoration-art-v2/kitty_hotline_card-preview.png" preload="false" />
   <texture name="AeloDecorationV2Preview_puppy_cloud_banner" file_name="aurexa/profile-banners-2026/puppy_cloud_banner-preview.png" preload="false" />
   <texture name="AeloDecorationV2Preview_ribbon_daydream_banner" file_name="aurexa/profile-banners-2026/ribbon_daydream_banner-preview.png" preload="false" />
@@ -4580,4 +4580,8 @@
   <texture name="AurexaDecor_white_leopard_bundle_9" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
   <texture name="AurexaDecor_white_leopard_bundle_10" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
   <texture name="AurexaDecor_white_leopard_bundle_11" file_name="aurexa/profile-banners-2026/white_leopard_banner-preview.png" preload="false" />
+  <texture name="AeloPixelBlushLoginBackdrop" file_name="aurexa/pixel-blush/bedroom.png" preload="false" />
+  <texture name="AurexaLogin70_pixel_blush_Backdrop" file_name="aurexa/pixel-blush/bedroom.png" preload="false" />
+  <texture name="AurexaStudio70_pixel_blush" file_name="aurexa/pixel-blush/preview.png" preload="false" />
+  <texture name="AeloNative_pixel_blush_Backdrop" file_name="aurexa/pixel-blush/bedroom.png" preload="false" />
 </textures>

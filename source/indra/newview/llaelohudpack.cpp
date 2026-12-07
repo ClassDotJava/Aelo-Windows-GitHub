@@ -1320,6 +1320,7 @@ const char* posterImage(std::string_view id)
     if (id == "chromaforge") return "AeloNative_chromaforge_Backdrop";
     if (id == "lumen_grove") return "AeloNative_lumen_grove_Backdrop";
     if (id == "sunstone_relay") return "AeloNative_sunstone_relay_Backdrop";
+    if (id == "ink_mischief") return "AurexaStudio70_ink_mischief";
     if (id == "deep_current") return "AeloDeepCurrentRefreshThumbnail";
     if (id == "velvet_hour") return "AeloVelvetHourRefreshThumbnail";
     if (id == "crimson_court") return "AeloCrimsonCourtRefreshThumbnail";

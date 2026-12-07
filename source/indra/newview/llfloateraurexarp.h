@@ -2,6 +2,7 @@
 #include <functional>
 #include <vector>
 #include "llfloater.h"
+#include "llaeloicons.h"
 #include "lluuid.h"
 #include "llaurexarpstats.h"
 #include "v4color.h"
@@ -70,6 +71,7 @@ struct Colors
 Colors colors();
 void card(const LLRect& box, bool highlight, F32 radius = 14.f, F32 alpha = 1.f);
 void icon(const std::string& key, const LLRect& box, const LLColor4& color, F32 stroke = 1.75f);
+void icon(AeloIcons::Icon key, const LLRect& box, const LLColor4& color, F32 stroke = 1.75f);
 void text(const std::string& value, S32 x, S32 y, const LLColor4& color, bool bold, S32 maxWidth,
     S32 align = 0, bool small = true); // align: 0 left, 1 centre, 2 right; y is the vertical centre
 S32 textWidth(const std::string& value, bool bold, bool small = true);

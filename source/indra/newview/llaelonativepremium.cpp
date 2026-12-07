@@ -4,6 +4,10 @@
 #include "llaelonativepremium.h"
 #include "llaelonativepixels.h"
 #include "llaelonativecursorpixels.h"
+#include "llaelopixelblushcursor.h"
+#include "llaeloeditorialcursor.h"
+#include "llaelocraftedcursor.h"
+#include "llaelopremiumreferencepixels.h"
 #include "llaurexaglass.h"
 #include "llimagepng.h"
 #include "llviewertexture.h"
@@ -41,6 +45,17 @@ struct Decoded
     std::array<std::vector<std::array<F32,2>>,4> outlines;
     std::array<std::array<LLPointer<LLImageRaw>,buttonSizes.size()>,4> buttons;
     std::array<Original,3> originals;
+    std::array<Original,4> pixelChrome;
+    bool pixelBlush=false;
+    std::array<Original,4> editorial;
+    bool contactEditorial=false;
+    std::array<Original,6> crafted;
+    bool craftedTheme=false;
+    std::array<Original,6> reference;
+    Original headerCards;
+    Original authoredKeys;
+    Original dockLayers;
+    bool referenceTheme=false;
     AeloCursors::GeneratedArtwork cursor;
     bool valid=false;
     std::string error;
@@ -73,10 +88,13 @@ void cancelDecode()
     if(decodeCancelled)decodeCancelled->store(true,std::memory_order_relaxed);
     decodeCancelled.reset();
 }
-Decoded::Original readOriginal(const std::string& name,const std::array<int,4>& crop,bool material,std::string& error)
+Decoded::Original readOriginal(const std::string& name,const std::array<int,4>& crop,bool material,std::string& error,U32 alphaFloor=2,LLPointer<LLImageRaw>* sharedSource=nullptr)
 {
     if(name.empty())return {};
     const auto fail=[&](const char* reason){error=name+": "+reason;return Decoded::Original{};};
+    LLPointer<LLImageRaw> decoded=sharedSource?*sharedSource:nullptr;
+    if(!decoded)
+    {
     const auto path=gDirUtilp->getExpandedFilename(LL_PATH_SKINS,"default","textures",name);
     llifstream input(path,std::ios::binary|std::ios::ate);
     if(!input)return fail("could not open PNG");
@@ -88,8 +106,10 @@ Decoded::Original readOriginal(const std::string& name,const std::array<int,4>& 
     auto* compressed=png->allocateData(S32(bytes.size()));if(!compressed)return fail("compressed allocation failed");
     std::memcpy(compressed,bytes.data(),bytes.size());
     if(!png->updateData()||png->getWidth()<8||png->getHeight()<8||png->getWidth()>4096||png->getHeight()>4096)return fail("invalid PNG header or dimensions");
-    LLPointer<LLImageRaw> decoded=new LLImageRaw;
+    decoded=new LLImageRaw;
     if(!png->decode(decoded.get(),0.f)||(decoded->getComponents()!=3&&decoded->getComponents()!=4))return fail("RGB/RGBA PNG decode failed");
+    if(sharedSource)*sharedSource=decoded;
+    }
     const S32 components=decoded->getComponents();
     const S32 fullW=decoded->getWidth(),fullH=decoded->getHeight();
     const bool cropped=crop[2]>crop[0]&&crop[3]>crop[1];
@@ -102,7 +122,8 @@ Decoded::Original readOriginal(const std::string& name,const std::array<int,4>& 
     {
         const size_t src=(size_t(fullH-bottom+y)*size_t(fullW)+size_t(left+x))*size_t(components);
         const size_t dst=(size_t(y)*size_t(image.width)+size_t(x))*4;
-        const U32 alpha=components==3?255u:source[src+3]>2?U32(source[src+3]):0u;
+        const U32 original=components==3?255u:U32(source[src+3]);
+        const U32 alpha=original<=alphaFloor?0u:alphaFloor>2?(original-alphaFloor)*255u/(255u-alphaFloor):original;
         for(size_t channel=0;channel<3;++channel)image.rgba[dst+channel]=U8((U32(source[src+channel])*alpha+127u)/255u);
         image.rgba[dst+3]=U8(alpha);
     }
@@ -184,10 +205,136 @@ Decoded::Map cutMotionMap(const LLImageRaw& map,S32 left,S32 bottom,S32 width,S3
     result.raw->expandToPowerOfTwo(1024,false);
     return result;
 }
+Decoded::Map readOriginalMotionMap(const Decoded::Original& art, const std::string& name,
+                                  const std::array<int,4>& crop)
+{
+    if (!art.raw || art.fullWidth <= 0 || art.fullHeight <= 0) return {};
+    const auto map = readMotionMap(name);
+    if (!map) return {};
+
+    const F32 scaleX = F32(map->getWidth()) / F32(art.fullWidth);
+    const F32 scaleY = F32(map->getHeight()) / F32(art.fullHeight);
+    const bool cropped = crop[2] > crop[0] && crop[3] > crop[1];
+    const S32 left = cropped ? crop[0] : 0;
+    const S32 top = cropped ? crop[1] : 0;
+    const S32 right = cropped ? crop[2] : art.fullWidth;
+    const S32 bottom = cropped ? crop[3] : art.fullHeight;
+    return cutMotionMap(*map, ll_round(F32(left) * scaleX), ll_round(F32(art.fullHeight - bottom) * scaleY),
+                        llmax(1, ll_round(F32(right - left) * scaleX)), llmax(1, ll_round(F32(bottom - top) * scaleY)));
+}
+void readHeaderCards(Decoded& result,const std::string& id)
+{
+    const auto* theme=AeloReferenceHeader::find(id);
+    if(!theme)return;
+    std::string error;
+    auto cards=readOriginal(theme->file,{0,0,0,0},false,error);
+    if(cards.raw && cards.width==theme->atlasWidth && cards.height==theme->atlasHeight){
+        result.headerCards=std::move(cards);
+    }
+    else LL_WARNS("AeloTheme")<<id<<" using the original top bar; could not load "<<theme->file<<": "<<error<<LL_ENDL;
+}
 Decoded read(const std::string& path,const std::string& id,const std::shared_ptr<std::atomic<bool>>& stop)
 {
     const auto fail=[&](const char* reason){Decoded result;result.error=path+": "+reason;return result;};
     if(stop->load(std::memory_order_relaxed))return {};
+    if(const auto* profile=AeloReference::find(id))
+    {
+        Decoded result;result.referenceTheme=true;LLPointer<LLImageRaw> master,controls;
+        for(std::size_t i=0;i<result.reference.size();++i)
+        {
+            if(stop->load(std::memory_order_relaxed))return {};
+            if(i==1)readHeaderCards(result,id);
+            const auto c=AeloReference::sourceCrop(*profile,int(i));
+            const bool secondary=profile->secondary[0]&&(i==1||i==4);
+            const bool separateDock=i==0 && profile->dockFile[0];
+            auto* shared=separateDock?nullptr:secondary?&controls:&master;
+            result.reference[i]=readOriginal(AeloReference::fileFor(*profile,int(i)),{c.left,c.top,c.right,c.bottom},false,result.error,16,shared);
+            if(separateDock && (!result.reference[i].raw || result.reference[i].fullWidth!=c.width() ||
+                                result.reference[i].fullHeight!=c.height()))
+            {
+                LL_WARNS("AeloTheme")<<id<<" using the master dock crop for "<<profile->dockFile<<LL_ENDL;
+                result.error.clear();
+                const auto base=profile->art[0];
+                result.reference[i]=readOriginal(profile->file,{base.left,base.top,base.right,base.bottom},
+                    false,result.error,16,&master);
+            }
+            if(!result.reference[i].raw){
+                if(i==1 && result.headerCards.raw){result.error.clear();continue;}
+                return result;
+            }
+            auto* pixels=result.reference[i].raw->getData();
+            const std::size_t count=std::size_t(result.reference[i].raw->getWidth())*std::size_t(result.reference[i].raw->getHeight())*4;
+            if(i<5)AeloReferencePixels::cleanFringe(pixels,result.reference[i].raw->getWidth(),result.reference[i].raw->getHeight(),i==4?64:1024);
+            if(i==5)AeloReferencePixels::glyphMask(pixels,count);
+            if(i==4&&!profile->secondary[0])AeloReferencePixels::keyMaterial(pixels,count,*profile);
+        }
+        const auto& c=profile->art[6];auto cursor=readOriginal(profile->file,{c.left,c.top,c.right,c.bottom},false,result.error,16,&master);
+        if(!cursor.raw)return result;
+        AeloNativePixels::Image pointer{cursor.width,cursor.height,{}};pointer.rgba.resize(std::size_t(pointer.width)*std::size_t(pointer.height)*4);
+        for(S32 y=0;y<pointer.height;++y)std::memcpy(pointer.rgba.data()+std::size_t(y)*std::size_t(pointer.width)*4,
+            cursor.raw->getData()+std::size_t(y)*std::size_t(cursor.raw->getWidth())*4,std::size_t(pointer.width)*4);
+        const AeloNativePixels::Tip tip{id.c_str(),0.,0.};result.cursor=AeloNativePixels::cursors(pointer,id,&tip);
+        if(result.cursor.theme.empty()){result.error="reference cursor has no visible pointer";return result;}
+        const auto* original=AeloNativeOriginals::find(id);if(!original)return fail("missing approved compass registration");
+        if (stop->load(std::memory_order_relaxed)) return {};
+        std::string keyError;
+        result.authoredKeys=readOriginal(profile->keyAtlas,{0,0,0,0},false,keyError);
+        if (result.authoredKeys.width != 1024 || result.authoredKeys.height != 1024)
+        {
+            LL_WARNS("AeloTheme") << id << " using live button artwork; invalid reference key atlas: " << keyError << LL_ENDL;
+            result.authoredKeys = {};
+        }
+        const auto dockAtlas = AeloDockMotion::atlas(id);
+        if (dockAtlas.file)
+        {
+            std::string error;
+            auto layers = readOriginal(dockAtlas.file, {0,0,0,0}, false, error);
+            if (layers.width == dockAtlas.width && layers.height == dockAtlas.height)
+                result.dockLayers = std::move(layers);
+            else
+                LL_WARNS("AeloTheme") << id << " using the static dock; invalid animation layers: " << error << LL_ENDL;
+        }
+        result.originals[0]=readOriginal(original->compass,original->compassCrop,false,result.error);
+        result.originalMaps[0]=readOriginalMotionMap(result.originals[0], id+"-compass.png", original->compassCrop);
+        result.valid=bool(result.originals[0].raw);return result;
+    }
+    if(const auto material=AeloCrafted::theme(id);material!=AeloCrafted::Theme::None)
+    {
+        Decoded result;result.craftedTheme=true;const auto& art=AeloCrafted::assets(material);
+        for(std::size_t i=0;i<art.size();++i)
+        {
+            if(stop->load(std::memory_order_relaxed))return {};
+            result.crafted[i]=readOriginal(art[i].file,art[i].crop,false,result.error,i==5?2:16);
+            if(!result.crafted[i].raw)return result;
+        }
+        readHeaderCards(result,id);
+        result.cursor=AeloCrafted::cursors(material);result.valid=true;return result;
+    }
+    if(id=="contact_sheet")
+    {
+        Decoded result;result.contactEditorial=true;
+        for(std::size_t i=0;i<result.editorial.size();++i)
+        {
+            if(stop->load(std::memory_order_relaxed))return {};
+            const auto& asset=AeloEditorial::assets[i];
+            result.editorial[i]=readOriginal(asset.file,asset.crop,false,result.error);
+            if(!result.editorial[i].raw)return result;
+        }
+        readHeaderCards(result,id);
+        result.cursor=AeloEditorial::cursors();result.valid=true;return result;
+    }
+    if(id=="pixel_blush")
+    {
+        Decoded result;result.pixelBlush=true;
+        for(std::size_t i=0;i<result.pixelChrome.size();++i)
+        {
+            if(stop->load(std::memory_order_relaxed))return {};
+            result.pixelChrome[i]=readOriginal("aurexa/pixel-blush/chrome.png",AeloPixelBlush::chromeCrops[i],false,result.error);
+            if(!result.pixelChrome[i].raw)return result;
+        }
+        readHeaderCards(result,id);
+        result.cursor=AeloPixelBlush::cursors();result.valid=true;return result;
+    }
     llifstream input(path,std::ios::binary|std::ios::ate);
     if(!input)return fail("could not open master PNG");
     const auto count=input.tellg();
@@ -300,20 +447,8 @@ Decoded read(const std::string& path,const std::string& id,const std::shared_ptr
             (original->compass[0]&&!result.originals[0].raw))return result;
         // Compass and dock maps cover the whole source PNG; crop them the way
         // the artwork is cropped (crops are top-down; map rows are bottom-up).
-        const auto cropMap=[&](size_t slot,const std::string& name,const std::array<int,4>& crop)
-        {
-            const auto& art=result.originals[slot];
-            const auto map=art.raw?readMotionMap(name):nullptr;
-            if(!map||art.fullWidth<=0||art.fullHeight<=0)return;
-            const F32 sx=F32(map->getWidth())/F32(art.fullWidth),sy=F32(map->getHeight())/F32(art.fullHeight);
-            const bool cropped=crop[2]>crop[0]&&crop[3]>crop[1];
-            const S32 left=cropped?crop[0]:0,top=cropped?crop[1]:0;
-            const S32 right=cropped?crop[2]:art.fullWidth,bottom=cropped?crop[3]:art.fullHeight;
-            result.originalMaps[slot]=cutMotionMap(*map,ll_round(F32(left)*sx),ll_round(F32(art.fullHeight-bottom)*sy),
-                llmax(1,ll_round(F32(right-left)*sx)),llmax(1,ll_round(F32(bottom-top)*sy)));
-        };
-        cropMap(0,id+"-compass.png",original->compassCrop);
-        cropMap(2,id+"-dock.png",original->dockCrop);
+        result.originalMaps[0]=readOriginalMotionMap(result.originals[0], id+"-compass.png", original->compassCrop);
+        result.originalMaps[2]=readOriginalMotionMap(result.originals[2], id+"-dock.png", original->dockCrop);
     }
     // GUI tile 15 is now the redesigned icon key, not a cursor. Preserve the
     // established cursor artwork from the original master instead of turning
@@ -348,6 +483,142 @@ void upload(const std::string& id)
     const U32 frame=LLFrameTimer::getFrameCount();
     if(frame==uploadFrame)return;
     uploadFrame=frame;
+    if(pending->decoded.headerCards.raw){
+        auto& raw=pending->decoded.headerCards;
+        auto texture=LLViewerTextureManager::getLocalTexture(raw.raw.get(),!pending->decoded.pixelBlush);
+        if(texture && texture->hasGLTexture()){
+            texture->setAddressMode(LLTexUnit::TAM_CLAMP);
+            texture->setFilteringOption(pending->decoded.pixelBlush ? LLTexUnit::TFO_POINT : LLTexUnit::TFO_TRILINEAR);
+            auto& picture=pending->result.reference[1];
+            picture.texture=texture.get();
+            picture.usedU=F32(raw.width)/F32(raw.raw->getWidth());
+            picture.usedV=F32(raw.height)/F32(raw.raw->getHeight());
+            pending->result.hasHeaderCards=true;
+        }
+        else LL_WARNS("AeloTheme")<<id<<" could not upload its illustrated header; using the original bar"<<LL_ENDL;
+        raw.raw=nullptr;
+        return;
+    }
+    if(pending->decoded.referenceTheme)
+    {
+        const auto i = std::size_t(pending->next++);
+        const auto compassIndex = pending->result.reference.size();
+        const auto keysIndex = compassIndex + 1;
+        const auto dockLayerIndex = keysIndex + (pending->decoded.authoredKeys.raw ? 1u : 0u);
+        const auto& map = pending->decoded.originalMaps[0];
+        if (i <= compassIndex)
+        {
+            const auto& raw = i == compassIndex ? pending->decoded.originals[0] : pending->decoded.reference[i];
+            if(i==1 && (pending->result.hasHeaderCards || !raw.raw))return;
+            const bool glyphs = i == 5;
+            auto texture = LLViewerTextureManager::getLocalTexture(raw.raw.get(), !glyphs);
+            if (!texture || !texture->hasGLTexture()) {
+                if(i!=1)failLoad(id,"could not upload premium reference artwork");
+                return;
+            }
+            texture->setAddressMode(LLTexUnit::TAM_CLAMP);
+            texture->setFilteringOption(glyphs ? LLTexUnit::TFO_BILINEAR : LLTexUnit::TFO_TRILINEAR);
+            auto& picture = i == compassIndex ? pending->result.originals[0] : pending->result.reference[i];
+            picture.texture = texture.get();
+            picture.usedU = F32(raw.width) / F32(raw.raw->getWidth());
+            picture.usedV = F32(raw.height) / F32(raw.raw->getHeight());
+            picture.aspect = F32(raw.width) / F32(raw.height);
+            if (i < compassIndex || pending->decoded.authoredKeys.raw || pending->decoded.dockLayers.raw || map.raw) return;
+        }
+        else if ((i == keysIndex && pending->decoded.authoredKeys.raw) ||
+                 (i == dockLayerIndex && pending->decoded.dockLayers.raw))
+        {
+            const bool dockLayer = i == dockLayerIndex;
+            const auto& layer = dockLayer ? pending->decoded.dockLayers : pending->decoded.authoredKeys;
+            auto texture = LLViewerTextureManager::getLocalTexture(layer.raw.get(), true);
+            if (texture && texture->hasGLTexture())
+            {
+                texture->setAddressMode(LLTexUnit::TAM_CLAMP);
+                texture->setFilteringOption(LLTexUnit::TFO_TRILINEAR);
+                auto& picture = dockLayer ? pending->result.dockLayers : pending->result.authoredKeys;
+                if (dockLayer) pending->result.dockAtlas = AeloDockMotion::atlas(id);
+                picture.texture = texture.get();
+                picture.usedU = 1.f;
+                picture.usedV = 1.f;
+                picture.aspect = F32(layer.width) / F32(layer.height);
+            }
+            if ((!dockLayer && pending->decoded.dockLayers.raw) || map.raw) return;
+        }
+        else if (map.raw)
+        {
+            auto texture = LLViewerTextureManager::getLocalTexture(map.raw.get(), false);
+            if (texture && texture->hasGLTexture())
+            {
+                texture->setAddressMode(LLTexUnit::TAM_CLAMP);
+                texture->setFilteringOption(LLTexUnit::TFO_POINT);
+                auto& sample = pending->result.originals[0].motionMap;
+                sample.texture = texture.get();
+                sample.usedU = F32(map.width) / F32(map.raw->getWidth());
+                sample.usedV = F32(map.height) / F32(map.raw->getHeight());
+            }
+        }
+        pending->result.id = id;
+        pending->result.motion = artwork.motion;
+        pending->result.texture = pending->result.reference[0].texture;
+        AeloCursors::publishGenerated(std::move(pending->decoded.cursor));
+        artwork = std::move(pending->result);
+        pending.reset();
+        artworkLoadFailed = false;
+        return;
+    }
+    if(pending->decoded.craftedTheme)
+    {
+        const auto i=std::size_t(pending->next++);const auto& raw=pending->decoded.crafted[i];
+        auto texture=LLViewerTextureManager::getLocalTexture(raw.raw.get(),true);
+        if(!texture||!texture->hasGLTexture()){failLoad(id,"could not upload crafted theme artwork");return;}
+        texture->setAddressMode(LLTexUnit::TAM_CLAMP);texture->setFilteringOption(LLTexUnit::TFO_TRILINEAR);
+        auto& picture=pending->result.crafted[i];picture.texture=texture.get();
+        picture.usedU=F32(raw.width)/F32(raw.raw->getWidth());picture.usedV=F32(raw.height)/F32(raw.raw->getHeight());picture.aspect=F32(raw.width)/F32(raw.height);
+        if(pending->next==S32(AeloCrafted::sampleAssets.size()))
+        {
+            pending->result.id=id;pending->result.motion=artwork.motion;pending->result.texture=pending->result.crafted[0].texture;
+            AeloCursors::publishGenerated(std::move(pending->decoded.cursor));artwork=std::move(pending->result);pending.reset();artworkLoadFailed=false;
+        }
+        return;
+    }
+    if(pending->decoded.contactEditorial)
+    {
+        // One upload per frame, with no partially mixed old/new theme on screen.
+        const auto i=std::size_t(pending->next++);const auto& source=pending->decoded.editorial[i];
+        auto texture=LLViewerTextureManager::getLocalTexture(source.raw.get(),true);
+        if(!texture||!texture->hasGLTexture()){failLoad(id,"could not upload editorial artwork");return;}
+        texture->setAddressMode(LLTexUnit::TAM_CLAMP);texture->setFilteringOption(LLTexUnit::TFO_TRILINEAR);
+        auto& picture=pending->result.editorial[i];picture.texture=texture.get();
+        picture.usedU=F32(source.width)/F32(source.raw->getWidth());picture.usedV=F32(source.height)/F32(source.raw->getHeight());
+        picture.aspect=F32(source.width)/F32(source.height);
+        if(pending->next==S32(AeloEditorial::assets.size()))
+        {
+            pending->result.id=id;pending->result.motion=artwork.motion;pending->result.texture=pending->result.editorial[0].texture;
+            AeloCursors::publishGenerated(std::move(pending->decoded.cursor));
+            artwork=std::move(pending->result);pending.reset();artworkLoadFailed=false;
+        }
+        return;
+    }
+    if(pending->decoded.pixelBlush)
+    {
+        // One isolated strip per frame, then publish the complete set atomically.
+        const std::size_t i=std::size_t(pending->next++);
+        const auto& source=pending->decoded.pixelChrome[i];
+        auto texture=LLViewerTextureManager::getLocalTexture(source.raw.get(),false);
+        if(!texture||!texture->hasGLTexture()){failLoad(id,"could not upload Pixel Blush chrome");return;}
+        texture->setAddressMode(LLTexUnit::TAM_CLAMP);texture->setFilteringOption(LLTexUnit::TFO_POINT);
+        auto& image=pending->result.pixelChrome[i];image.texture=texture.get();
+        image.usedU=F32(source.width)/F32(source.raw->getWidth());image.usedV=F32(source.height)/F32(source.raw->getHeight());
+        image.aspect=F32(source.width)/F32(source.height);
+        if(pending->next==4)
+        {
+            pending->result.id=id;pending->result.motion=artwork.motion;
+            pending->result.texture=pending->result.pixelChrome[0].texture;
+            AeloCursors::publishGenerated(std::move(pending->decoded.cursor));
+            artwork=std::move(pending->result);pending.reset();artworkLoadFailed=false;
+        }
+        return;
+    }
     constexpr S32 uploadsPerFrame=4;
     constexpr S32 extraSizes=S32(buttonSizes.size());
     constexpr S32 atlasUploads=16+4*extraSizes;
@@ -417,6 +688,7 @@ void upload(const std::string& id)
         pending->result.readyAt=LLFrameTimer::getElapsedSeconds();
         if(!pending->decoded.cursor.theme.empty())AeloCursors::publishGenerated(std::move(pending->decoded.cursor));
         artwork=std::move(pending->result);pending.reset();
+        AeloAppearance::premiumArtPainted=true;
         artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;
         LL_INFOS("AeloTheme")<<"Native artwork ready: "<<id<<"; motion="<<artwork.motion
             <<" premium="<<AeloAppearance::tokens.premiumMotion
@@ -455,15 +727,32 @@ void reload()
 void update()
 {
     if(!motionMapHooks.begin)motionMapHooks={&beginMotionMap,&endMotionMap};
-    artwork.motion=AeloAppearance::tokens.premiumMotion&&!gSavedSettings.getBOOL("AurexaReducedMotion")&&
+    const bool motion=AeloAppearance::tokens.premiumMotion&&!gSavedSettings.getBOOL("AurexaReducedMotion")&&
         !AeloAppearance::tokens.reduceMotion&&gFocusMgr.getAppHasFocus();
+    // A paused Classic UI can have no pending animation frame. Repaint once
+    // when focus or motion settings change so the visible surfaces can resume.
+    if(artwork.texture && artwork.motion!=motion)AeloAppearance::premiumArtPainted=true;
+    artwork.motion=motion;
     const auto id=AurexaGlass::premiumStyle();
+    AeloReferenceHeader::active=AeloReferenceHeader::find(id);
+    AeloReferenceHeader::animateContent=AeloReferenceHeader::active && artwork.motion;
+    AeloPixelBlush::active=id=="pixel_blush";
+    AeloEditorial::active=id=="contact_sheet";
+    AeloEditorial::animateContent=AeloEditorial::active&&artwork.motion;
+    AeloCrafted::active=AeloCrafted::theme(id);AeloCrafted::animateContent=AeloCrafted::enabled()&&artwork.motion;
+    AeloReference::active=AeloReference::find(id);AeloReference::animateContent=AeloReference::enabled()&&artwork.motion;
+    AeloReference::paintIcon=&referenceIcon;
+    AeloPixelBlush::animateContent=AeloPixelBlush::active&&artwork.motion;
     if(id==requested)
     {
         upload(id);
         if(!artworkLoadFailed||pending||decoding||LLFrameTimer::getElapsedSeconds()<nextRetry)return;
     }
-    else {artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;}
+    else
+    {
+        if(artwork.texture)AeloAppearance::premiumArtPainted=true;
+        artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;
+    }
     if(id.empty()||!find(id))
     {
         requested=id;++generation;cancelDecode();pending.reset();decoding=false;
@@ -482,8 +771,8 @@ void update()
     {
         artwork=std::move(next.art);artwork.readyAt=LLFrameTimer::getElapsedSeconds();
         artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;
-        artwork.motion=AeloAppearance::tokens.premiumMotion&&!gSavedSettings.getBOOL("AurexaReducedMotion")&&
-            !AeloAppearance::tokens.reduceMotion&&gFocusMgr.getAppHasFocus();
+        artwork.motion=motion;
+        AeloAppearance::premiumArtPainted=true;
         AeloCursors::publishGenerated(std::move(next.cursor));return;
     }
     AeloCursors::beginGenerated(id);

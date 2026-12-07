@@ -297,6 +297,7 @@ using namespace LL;
 #include "llviewernetwork.h"
 // define a self-registering event API object
 #include "llappviewerlistener.h"
+#include "llfloateraelorenderpreview.h" // AeloRenderer::MainView
 
 #ifdef LL_DISCORD
 #define DISCORDPP_IMPLEMENTATION
@@ -1624,7 +1625,8 @@ bool LLAppViewer::doFrame()
                     LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_IDLE);
                     LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df Snapshot");
                     pingMainloopTimeout("Main:Snapshot");
-                    gPipeline.mReflectionMapManager.update();
+                    // Rust main view: OpenGL's reflections would go unseen under its picture.
+                    if (!AeloRenderer::MainView::replacesWorld()) gPipeline.mReflectionMapManager.update();
                     LLFloaterSnapshot::update(); // take snapshots
                     LLFloaterSimpleSnapshot::update();
                     gGLActive = false;

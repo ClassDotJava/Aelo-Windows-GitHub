@@ -84,7 +84,7 @@
           <button name="open_chat" label="Open conversation" left="20" top="480" width="192" height="32" />
           <button name="unpin_chat" label="Unpin" left="224" top="480" width="192" height="32" />
           <button name="nearby_chat" label="Nearby chat" left="428" top="480" width="192" height="32" />
-          <check_box name="pack_sounds" label="Play my chat pack’s message sound (quiet, rate limited)" left="20" top="525" width="600" height="26" control_name="AurexaChatPackSounds" />
+          <check_box name="pack_sounds" label="Play my chat sound for new message notifications" tool_tip="Use the sound from your equipped chat pack or premium theme when a new message raises a notification." left="20" top="525" width="600" height="26" control_name="AurexaChatPackSounds" />
         </panel>
       </scroll_container>
     </panel>

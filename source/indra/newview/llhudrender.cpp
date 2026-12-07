@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llhudrender.h"
+#include "llaelonametagscale.h"
 
 #include "llrender.h"
 #include "llgl.h"
@@ -100,7 +101,9 @@ void hud_render_text(const LLWString &wstr, const LLVector3 &pos_agent,
     LLVector3 axis;
     rot.getAngleAxis(&angle, axis);
 
-    LLVector3 render_pos = pos_agent + (floorf(x_offset) * right_axis) + (floorf(y_offset) * up_axis);
+    // Name tags can be drawn larger or smaller. Only world text uses it.
+    const F32 text_scale = orthographic ? 1.f : AeloNameTagScale::current;
+    LLVector3 render_pos = pos_agent + (floorf(x_offset) * text_scale * right_axis) + (floorf(y_offset) * text_scale * up_axis);
 
     //get the render_pos in screen space
 
@@ -123,7 +126,17 @@ void hud_render_text(const LLWString &wstr, const LLVector3 &pos_agent,
     win_coord.y -= world_view_rect.mBottom;
     LLUI::loadIdentity();
     gGL.loadIdentity();
-    LLUI::translate((F32) win_coord.x*1.0f/LLFontGL::sScaleX, (F32) win_coord.y*1.0f/(LLFontGL::sScaleY), -(((F32) win_coord.z*2.f)-1.f));
+    if (text_scale != 1.f)
+    {
+        // Grow the text around its own anchor, in window pixels.
+        gGL.translatef(floorf((F32) win_coord.x), floorf((F32) win_coord.y), 0.f);
+        gGL.scalef(text_scale, text_scale, 1.f);
+        LLUI::translate(0.f, 0.f, -(((F32) win_coord.z*2.f)-1.f));
+    }
+    else
+    {
+        LLUI::translate((F32) win_coord.x*1.0f/LLFontGL::sScaleX, (F32) win_coord.y*1.0f/(LLFontGL::sScaleY), -(((F32) win_coord.z*2.f)-1.f));
+    }
     F32 right_x;
 
     // Protect native text over both the world and HUD attachments. Preserve the

@@ -311,6 +311,9 @@ public:
     S32             getMinWidth() const{ return mMinWidth; }
     S32             getMinHeight() const{ return mMinHeight; }
     S32             getHeaderHeight() const { return mHeaderHeight; }
+    bool            hasArtworkHeader() const;
+    bool            hasIllustratedFrame() const;
+    F32             artworkFrameScale() const;
 
     virtual bool    handleMouseDown(S32 x, S32 y, MASK mask);
     virtual bool    handleMouseUp(S32 x, S32 y, MASK mask);
@@ -404,6 +407,8 @@ public:
     bool            getAutoFocus() const { return mAutoFocus; }
 
 protected:
+    // Non-minimized client content, after theme layout and before child controls.
+    virtual void    drawFloaterContent() {}
     void            applyControlsAndPosition(LLFloater* other);
 
     void            stackWith(LLFloater& other);
@@ -541,6 +546,8 @@ private:
     LLRect          mAeloMinimizeTarget;
     F32             mAeloCloseDuration = 0.f;
     S32             mAeloTitleLayout = -1;
+    S32             mAeloArtworkHeaderExtra = 0;
+    void            updateArtworkHeader(bool eligible);
     F64             mAeloCloseStart = -1.;
     U32             mAeloCloseTicket = 0;
     F32             mAeloMotionFrom = 0.f;

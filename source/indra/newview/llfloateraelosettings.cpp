@@ -1,6 +1,7 @@
 /** Aelo Settings: the redesigned preferences window. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelosettings.h"
+#include "llfloateraelorenderpreview.h"
 #include "llaelologinportrait.h"
 #include "llaeloupdater.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
@@ -136,6 +137,7 @@ const std::vector<Section>& sections()
     static const std::vector<Section> all{
         {"general", "General", "Language, names over avatars and how Aelo behaves.", "path:4,6 20,6|4,12 20,12|4,18 14,18"},
         {"graphics", "Graphics", "Pick a look, then fine-tune. Everything previews live in the world.", "path:3,17 8,11 12,15 15,12 21,17|3,5 21,5 21,19 3,19 3,5"},
+        {"renderer", "Renderer", "Live world rendering and the experimental Rust preview.", ""},
         {"sound", "Sound & voice", "Volumes, media and how voice works for you.", "path:4,10 4,14 8,14 13,18 13,6 8,10 4,10|16,9 17.5,12 16,15"},
         {"chat", "Chat", "Bubbles, sounds, logs and chat media.", "path:4,5 20,5 20,16 9,16 4,20 4,5"},
         {"move", "Movement & camera", "Walking, flying, clicking and the camera.", "path:12,3 12,21|3,12 21,12|9,6 12,3 15,6|9,18 12,21 15,18"},
@@ -164,6 +166,25 @@ const std::vector<Entry>& entries()
         };
         // Settings and actions the classic window handled in code, and Aelo's own.
         const std::vector<Entry> extra{
+            {"renderer", "Experimental preview", "Rust preview", "Render avatars and captured scenes in a separate preview", "AeloRustRendererEnabled", false, Kind::Toggle, 0, 1, {}},
+            {"renderer", "Experimental preview", "Rust main view", "Rust draws the world itself; menus and HUDs stay the same", "AeloRustMainView", false, Kind::Toggle, 0, 1, {}},
+            {"renderer", "Experimental preview", "Automatic picture size", "Draws a little smaller while the Rust view falls behind", "AeloRustMainViewAutoScale", false, Kind::Toggle, 0, 1, {}},
+            {"renderer", "Experimental preview", "Target frame rate", "What automatic picture size aims for", "AeloRustMainViewTargetFps", false, Kind::Slider, 30, 144, {}},
+            {"renderer", "Experimental preview", "Show Rust speed", "Rust's own frame rate in the corner of the world", "AeloRustMainViewStats", false, Kind::Toggle, 0, 1, {}},
+            {"renderer", "Experimental preview", "Open Rust preview", "", "renderer.preview", false, Kind::Action, 0, 0, {}},
+            // Shown only while Rust draws the world (see shownNow).
+            {"graphics", "Rust picture", "Depth of field strength", "How soft things nearer and further than the middle of the screen get. Switch it on or off with Depth of Field under Lighting & effects", "AeloRustPreviewFocus", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Rust picture", "Bloom", "Bright areas glow softly", "AeloRustPreviewBloom", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Rust picture", "Sun rays", "Light through gaps when the sun is in view", "AeloRustPreviewSunRays", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Rust picture", "Vignette", "Darker corners", "AeloRustPreviewVignette", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Rust picture", "Sharpen", "", "AeloRustPreviewSharpen", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Rust picture", "Contact shadows", "Small shadows where feet and objects touch", "AeloRustPreviewContactShadows", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Rust picture", "Soft shadows", "", "AeloRustPreviewShadowSoftness", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Rust picture", "Corner shading", "Soft darkening in corners and gaps", "AeloRustPreviewCornerShading", false, Kind::Slider, 0, 1.5f, {}},
+            {"graphics", "Rust picture", "Glow", "Glowing surfaces", "AeloRustPreviewGlow", false, Kind::Slider, 0, 2, {}},
+            {"graphics", "Rust picture", "Reflections", "Shiny floors, glass and water reflect the room", "AeloRustPreviewReflections", false, Kind::Toggle, 0, 1, {}},
+            {"graphics", "Rust picture", "Smooth edges", "Blends shifted frames so edges are not jagged", "AeloRustPreviewSmoothEdges", false, Kind::Toggle, 0, 1, {}},
+            {"graphics", "Rust picture", "Resolution", "Below 1 is faster, above 1 is crisper", "AeloRustPreviewScale", false, Kind::Slider, .5f, 2, {}},
             {"general", "When you log in", "Account cards", "Saved accounts as cards on the login screen", "AeloLoginAccountHome", false, Kind::Toggle, 0, 1, {}},
             {"general", "When you log in", "Account pictures", "A picture of your look, kept on this computer", "AeloLoginPortraits", false, Kind::Toggle, 0, 1, {}},
             {"general", "When you log in", "Living pictures", "Your picture breathes and waves hello at the login screen", "AeloLoginLivePortraits", false, Kind::Toggle, 0, 1, {}},
@@ -174,6 +195,8 @@ const std::vector<Entry>& entries()
             {"general", "Teleports", "Arrival sound", "A soft sound as the portal opens", "AeloPortalSound", false, Kind::Toggle, 0, 1, {}},
             {"general", "Interface", "Reduce motion", "Calmer windows, menus and weather", "AurexaReducedMotion", false, Kind::Toggle, 0, 1, {}},
             {"general", "Interface", "Left rail", "Back, home, search, people, inventory and map", "RPOrbitShowRail", false, Kind::Toggle, 0, 1, {}},
+            {"general", "Interface", "Mouse pointer size", "Makes the pointer bigger or smaller in the viewer", "AeloCursorScale", false, Kind::Slider, .75f, 3, {}},
+            {"general", "Names over avatars", "Name tag size", "Makes names over avatars bigger or smaller", "AeloNameTagScale", false, Kind::Slider, .5f, 2, {}},
             {"network", "Updates", "Check for updates now", "Asks the Aelo website which version is newest; nothing about you is sent", "updates.check", false, Kind::Action, 0, 0, {}},
             {"network", "Updates", "Channel", "Stable: tested releases. Preview: new features first.", "AeloUpdateChannel", false, Kind::Choice, 0, 0, {{"Stable", "stable"}, {"Preview", "preview"}}},
             {"network", "Updates", "Check when I log in", "", "AeloUpdateCheck", false, Kind::Toggle, 0, 1, {}},
@@ -229,7 +252,8 @@ const std::vector<Entry>& entries()
             {"graphics", "Shadows & detail", "Precision ambient occlusion", "An extra occlusion slice for tight corners", "AeloPrecisionAO", false, Kind::Toggle, 0, 1, {}},
             {"graphics", "Shadows & detail", "Ambient occlusion strength", "How dark creases and corners become", "AeloAOStrength", false, Kind::Slider, 0, 2, {}},
             {"graphics", "Shadows & detail", "Material glints", "Light-dependent sparkle on glossy materials", "AeloMaterialGlints", false, Kind::Slider, 0, 1, {}},
-            {"graphics", "Shadows & detail", "Bloom", "Glow around bright lights", "RenderGlowStrength", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Shadows & detail", "Bloom", "Bright lights, sun highlights and signs glow softly", "AeloBloom", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Shadows & detail", "Object glow", "Glow on objects that have glow set", "RenderGlowStrength", false, Kind::Slider, 0, 1, {}},
             {"chat", "Conversation logs", "Choose the log folder", "", "chat.log_folder", false, Kind::Action, 0, 0, {}},
             {"chat", "Conversation logs", "Clear the conversation list", "", "chat.clear_log", false, Kind::Action, 0, 0, {}},
             {"chat", "Conversation logs", "Delete all transcripts", "", "chat.delete_transcripts", false, Kind::Action, 0, 0, {}},
@@ -260,6 +284,12 @@ const std::vector<Entry>& entries()
         std::set<std::string> present;
         for (const auto& e : list) present.insert(e.setting);
         for (const auto& e : extra) if (!present.count(e.setting)) list.push_back(e);
+        // First on the Graphics page: which renderer draws the world.
+        const std::vector<Entry> first{
+            {"graphics", "Renderer", "Draw the world with", "OpenGL: the standard renderer. Rust: Aelo's new renderer. Menus and HUDs look the same either way", "AeloRustMainView", false, Kind::Choice, 0, 0, {{"OpenGL", "0"}, {"Rust", "1"}}},
+            {"graphics", "Renderer", "Renderer settings", "OpenGL and experimental Rust preview", "renderer.settings", false, Kind::Action, 0, 0, {}},
+        };
+        list.insert(list.begin(), first.begin(), first.end());
         return list;
     }();
     return all;
@@ -291,6 +321,14 @@ bool sameValue(const LLSD& current, const std::string& choice)
 }
 
 bool isAction(const Entry& e) { return e.kind == Kind::Action; }
+// The Rust picture card shows only while Rust draws the world, and no Rust
+// switch shows while Rust is switched off for now.
+bool shownNow(const Entry& e)
+{
+    const std::string setting = e.setting;
+    if (AeloRenderer::paused() && (setting.rfind("AeloRust", 0) == 0 || setting == "renderer.preview")) return false;
+    return std::string(e.group) != "Rust picture" || (AeloRenderer::enabled() && gSavedSettings.getBOOL("AeloRustMainView"));
+}
 
 std::string lower(std::string value)
 {
@@ -352,7 +390,7 @@ void LLFloaterAeloSettings::onOpen(const LLSD& key)
     LLFloater::onOpen(key);
     const std::string wanted = key.asString();
     for (const auto& section : sections())
-        if (wanted == section.id) { mSection = wanted; mScroll = 0; }
+        if (wanted == section.id) { mSection = wanted; mScroll = 0; mSearch->clear(); mSidebarScroll = 0; }
     mBefore.clear();
     mColorsBefore.clear();
 }
@@ -480,6 +518,8 @@ void LLFloaterAeloSettings::editText(const std::string& setting, bool account, c
 void LLFloaterAeloSettings::runAction(const std::string& id)
 {
     const auto show = [](const char* name, const LLSD& key = LLSD()) { LLFloaterReg::showInstance(name, key, true); };
+    if (id == "renderer.settings") { mSection = "renderer"; mScroll = 0; mSearch->clear(); return; }
+    if (id == "renderer.preview") { if (AeloRenderer::enabled()) show("aelo_render_preview"); return; }
     if (id == "inventory.sort") { show("aelo_inventory_sort"); return; }
     if (id == "updates.check") { AeloUpdater::checkNow(true); return; }
     if (id == "login.record")
@@ -637,7 +677,11 @@ bool LLFloaterAeloSettings::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
     for (auto* panel : {mKeys, mGamepad, mVoice})
         if (panel && panel->getVisible() && panel->getRect().pointInRect(x, y)) return LLFloater::handleScrollWheel(x, y, clicks);
-    if (x < sidebarWidth) return LLFloater::handleScrollWheel(x, y, clicks);
+    if (x < sidebarWidth + 10)
+    {
+        mSidebarScroll = llclamp(mSidebarScroll + clicks * 40, 0, mSidebarMaxScroll);
+        return true;
+    }
     mScroll = llclamp(mScroll + clicks * 48, 0, mMaxScroll);
     return true;
 }
@@ -654,18 +698,22 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
     const S32 cy = y - height / 2;
     const std::string name = e.setting;
     const bool account = e.account;
+    // The renderer switch only needs Rust to be there; picking Rust turns it on.
+    const bool enabled = name == "AeloRustRendererEnabled" || name == "AeloRustMainView" ? AeloRenderer::available() :
+        name == "renderer.preview" || name.rfind("AeloRustMainView", 0) == 0 ? AeloRenderer::enabled() : true;
+    const LLColor4 ink = enabled ? colors.text : colors.muted % .65f;
     const S32 textWidth = right - left - 70;
     if (e.kind == Kind::Action)
     {
         const LLRect row(left - 8, y - 2, right + 8, y - height + 2);
-        if (over(row)) Draw::rounded(row, 10.f, colors.text % .06f, colors.text % .06f);
+        if (enabled && over(row)) Draw::rounded(row, 10.f, colors.text % .06f, colors.text % .06f);
         std::string label = e.label;
         if (name == "rlv.enable") label += AurexaRLV::enabled() ? " \xC2\xB7 On" : " \xC2\xB7 Off";
         if (name == "privacy.hide_online") label += gSavedPerAccountSettings.controlExists("AeloHideOnlineStatus") &&
             gSavedPerAccountSettings.getBOOL("AeloHideOnlineStatus") ? " \xC2\xB7 On" : " \xC2\xB7 Off";
-        write(font("Large", false), label, left, cy, colors.text, LLFontGL::LEFT, textWidth);
+        write(font("Large", false), label, left, cy, ink, LLFontGL::LEFT, textWidth);
         AeloRPDraw::icon("path:9,6 15,12 9,18", LLRect(right - 18, cy + 9, right, cy - 9), colors.muted, 2.f);
-        hit(row, [this, name] { runAction(name); });
+        if (enabled) hit(row, [this, name] { runAction(name); });
         return height;
     }
     auto variable = control(name, account);
@@ -674,6 +722,9 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
     {
         remember(name, account);
         if (auto v = control(name, account)) v->setValue(value);
+        // Rust drawing the world needs the Rust renderer: one switch does both.
+        if (name == "AeloRustMainView" && value.asBoolean() && gSavedSettings.controlExists("AeloRustRendererEnabled"))
+            gSavedSettings.setBOOL("AeloRustRendererEnabled", true);
         changed(name);
     };
     switch (e.kind)
@@ -681,14 +732,16 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
     case Kind::Toggle:
     {
         const LLSD value = variable->getValue();
-        const bool on = value.isBoolean() ? value.asBoolean() : value.asInteger() != 0;
+        const bool on = enabled && (value.isBoolean() ? value.asBoolean() : value.asInteger() != 0);
         const LLRect row(left - 8, y - 2, right + 8, y - height + 2);
-        if (over(row)) Draw::rounded(row, 10.f, colors.text % .05f, colors.text % .05f);
-        write(font("Large", false), e.label, left, hasDetail ? cy + 9 : cy, colors.text, LLFontGL::LEFT, textWidth);
+        if (enabled && over(row)) Draw::rounded(row, 10.f, colors.text % .05f, colors.text % .05f);
+        write(font("Large", false), e.label, left, hasDetail ? cy + 9 : cy, ink, LLFontGL::LEFT, textWidth);
         if (hasDetail) write(font("Medium", false), e.detail, left, cy - 10, colors.muted, LLFontGL::LEFT, textWidth);
-        toggleSwitch(LLRect(right - 44, cy + 13, right, cy - 13), on, colors);
+        auto switchColors = colors;
+        if (!enabled) switchColors.text = colors.muted % .45f;
+        toggleSwitch(LLRect(right - 44, cy + 13, right, cy - 13), on, switchColors);
         const bool boolean = variable->isType(TYPE_BOOLEAN);
-        hit(row, [set, on, boolean] { set(boolean ? LLSD(!on) : LLSD(on ? 0 : 1)); });
+        if (enabled) hit(row, [set, on, boolean] { set(boolean ? LLSD(!on) : LLSD(on ? 0 : 1)); });
         break;
     }
     case Kind::Slider:
@@ -706,6 +759,7 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
         else if (name == "IndirectMaxComplexity") shown = value >= 101.f ? "No limit" : llformat("%u", gSavedSettings.getU32("RenderAvatarMaxComplexity"));
         else if (name == "IndirectMaxNonImpostors") shown = value <= 0.f || value >= 66.f ? "No limit" : llformat("%d", S32(value));
         else if (name == "RenderFarClip") shown = llformat("%d m", S32(std::lround(value)));
+        else if (name == "AeloCursorScale" || name == "AeloNameTagScale") shown = llformat("%d%%", S32(std::lround(value * 100.f)));
         else if (whole) shown = llformat("%d", S32(std::lround(value)));
         else if (low >= 0.f && high <= 1.f) shown = llformat("%d%%", S32(std::lround(value * 100.f)));
         else shown = llformat("%.2f", value);
@@ -1045,28 +1099,46 @@ void LLFloaterAeloSettings::drawSidebar(const LLRect& area)
     y -= 32;
     const bool searching = !mSearch->getText().empty();
     const S32 rowH = llclamp((area.getHeight() - 200) / S32(sections().size()), 26, 34);
-    for (const auto& section : sections())
+    const LLRect navigation(area.mLeft + 8, y + rowH / 2, area.mRight - 8, area.mBottom + 76);
+    mSidebarMaxScroll = llmax(0, S32(sections().size()) * rowH - navigation.getHeight());
+    mSidebarScroll = llclamp(mSidebarScroll, 0, mSidebarMaxScroll);
+    y += mSidebarScroll;
     {
-        const LLRect row(area.mLeft + 8, y + rowH / 2, area.mRight - 8, y - rowH / 2);
-        const bool on = !searching && mSection == section.id;
-        if (on) Draw::rounded(row, 10.f, c.accent % .18f, c.accent % .18f);
-        else if (over(row)) Draw::rounded(row, 10.f, c.text % .06f, c.text % .06f);
-        const LLColor4 ink = on ? c.accent : c.text;
-        AeloRPDraw::icon(section.icon, LLRect(row.mLeft + 10, y + 8, row.mLeft + 26, y - 8), ink, 1.8f);
-        write(font("Large", on), section.title, row.mLeft + 36, y, ink, LLFontGL::LEFT, row.getWidth() - 44);
-        const std::string id = section.id;
-        hit(row, [this, id]
+        LLLocalClipRect clip(navigation);
+        for (const auto& section : sections())
         {
-            if (mSection == "controls" && id != "controls") applyHosted();
-            mSection = id;
-            mScroll = 0;
-            mSearch->clear();
-        });
-        y -= rowH;
+            const LLRect row(area.mLeft + 8, y + rowH / 2, area.mRight - 8, y - rowH / 2);
+            if (!row.overlaps(navigation)) { y -= rowH; continue; }
+            const bool on = !searching && mSection == section.id;
+            if (on) Draw::rounded(row, 10.f, c.accent % .18f, c.accent % .18f);
+            else if (over(row)) Draw::rounded(row, 10.f, c.text % .06f, c.text % .06f);
+            const LLColor4 ink = on ? c.accent : c.text;
+            const LLRect icon(row.mLeft + 10, y + 8, row.mLeft + 26, y - 8);
+            if (std::string(section.id) == "renderer") AeloRPDraw::icon(AeloIcons::Icon::Renderer, icon, ink);
+            else AeloRPDraw::icon(section.icon, icon, ink, 1.8f);
+            write(font("Large", on), section.title, row.mLeft + 36, y, ink, LLFontGL::LEFT, row.getWidth() - 44);
+            const std::string id = section.id;
+            const LLRect visible(row.mLeft, llmin(row.mTop, navigation.mTop), row.mRight, llmax(row.mBottom, navigation.mBottom));
+            hit(visible, [this, id]
+            {
+                if (mSection == "controls" && id != "controls") applyHosted();
+                mSection = id;
+                mScroll = 0;
+                mSearch->clear();
+            });
+            y -= rowH;
+        }
+    }
+    if (mSidebarMaxScroll > 0)
+    {
+        const S32 height = navigation.getHeight();
+        const S32 thumb = llmax(24, height * height / (height + mSidebarMaxScroll));
+        const S32 top = navigation.mTop - (height - thumb) * mSidebarScroll / mSidebarMaxScroll;
+        Draw::rounded(LLRect(area.mRight - 5, top, area.mRight - 2, top - thumb), 1.5f, c.muted % .45f, c.muted % .45f);
     }
     // Footer: changes are live, and undo is one click.
     const LLRect note(area.mLeft + 10, area.mBottom + 62, area.mRight - 10, area.mBottom + 10);
-    if (note.mTop < y - 4)
+    if (note.mTop < navigation.mBottom)
     {
         Draw::rounded(note, 14.f, c.accent % .09f, c.accent % .09f);
         write(font("Medium", false), "Changes save as you make them.", note.mLeft + 14, note.mTop - 16, c.text, LLFontGL::LEFT, note.getWidth() - 28);
@@ -1160,6 +1232,21 @@ void LLFloaterAeloSettings::drawSection(const LLRect& area)
     }
     if (id == "controls") { drawControls(area, y); mMaxScroll = 0; return; }
     if (id == "graphics") drawGraphicsLooks(area, y);
+    if (id == "renderer")
+    {
+        const LLRect status(area.mLeft, y, area.mRight, y - 140);
+        card(status, c);
+        AeloRPDraw::icon(AeloIcons::Icon::Renderer, LLRect(status.mLeft + 20, y - 20, status.mLeft + 46, y - 46), c.accent);
+        write(font("Large", true), "OpenGL \xC2\xB7 Live world", status.mLeft + 58, y - 32, c.text);
+        write(font("Medium", false), "Rust renders avatars and captured scenes in a separate preview.", status.mLeft + 20, y - 65, c.text, LLFontGL::LEFT, status.getWidth() - 40);
+        write(font("Medium", false), AeloRenderer::paused() ? "Rust is switched off for now while it is rebuilt." :
+            AeloRenderer::available() ? "Turn it on below, then capture an avatar, objects or the nearby world." : "Rust preview is not included in this build.",
+            status.mLeft + 20, y - 88, c.muted, LLFontGL::LEFT, status.getWidth() - 40);
+        write(font("Medium", false), AeloRenderer::paused() ? "The world, avatars and photos all use OpenGL." :
+            AeloRenderer::available() ? "Switching it off releases the preview; no restart is needed." : "An experimental build with Rust support is required.",
+            status.mLeft + 20, y - 111, c.muted, LLFontGL::LEFT, status.getWidth() - 40);
+        y -= 154;
+    }
     if (id == "move") y -= drawClickActions(area, y);
     // Cards, two columns when there is room, each card into the shorter column.
     std::vector<std::pair<std::string, std::vector<size_t>>> groups;
@@ -1168,11 +1255,12 @@ void LLFloaterAeloSettings::drawSection(const LLRect& area)
         const auto& e = entries()[i];
         if (id != e.section) continue;
         if (!isAction(e) && !control(e.setting, e.account)) continue;
+        if (!shownNow(e)) continue;
         auto it = std::find_if(groups.begin(), groups.end(), [&e](const auto& g) { return g.first == e.group; });
         if (it == groups.end()) groups.push_back({e.group, {i}});
         else it->second.push_back(i);
     }
-    const S32 columns = area.getWidth() >= 700 ? 2 : 1, gap = 14;
+    const S32 columns = id != "renderer" && area.getWidth() >= 700 ? 2 : 1, gap = 14;
     const S32 width = (area.getWidth() - gap * (columns - 1)) / columns;
     std::array<S32, 2> tops{y, y};
     for (const auto& [title, list] : groups)
@@ -1201,6 +1289,7 @@ void LLFloaterAeloSettings::drawSearch(const LLRect& area)
     {
         const auto& e = entries()[i];
         if (!isAction(e) && !control(e.setting, e.account)) continue;
+        if (!shownNow(e)) continue;
         std::string section;
         for (const auto& s : sections()) if (std::string(s.id) == e.section) section = s.title;
         const std::string hay = lower(std::string(e.label) + " " + e.detail + " " + e.group + " " + section + " " + e.setting);

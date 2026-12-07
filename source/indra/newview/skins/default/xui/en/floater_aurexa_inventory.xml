@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<floater name="aurexa_inventory" title="" width="1040" height="680" min_width="820" min_height="560" can_resize="true" save_rect="true" reuse_instance="true" header_height="52" legacy_header_height="52" layout="topleft">
+<floater name="aurexa_inventory" title="Inventory" width="1040" height="680" min_width="820" min_height="560" can_resize="true" save_rect="true" reuse_instance="true" header_height="52" legacy_header_height="52" layout="topleft">
   <line_editor name="inv_search" left="260" top="9" width="520" height="34" follows="left|right|top" text_pad_left="32" max_length_chars="300" />
   <button name="open_wardrobe_vault" label="Wardrobe &amp; Vault" left="700" top="10" width="200" height="32" follows="top|right" visible="false" />
   <button name="view_all" label="" left="12" top="64" width="198" height="34" follows="left|top" tool_tip="Everything you own" image_unselected="AurexaTransparent" image_selected="AurexaTransparent" image_hover_unselected="AurexaTransparent" image_hover_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" image_disabled="AurexaTransparent" image_disabled_selected="AurexaTransparent" />

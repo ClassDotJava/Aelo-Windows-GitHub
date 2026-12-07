@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_body_motion" title="Aelo • Aelo Motion" width="600" height="560" can_resize="false" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft" header_height="25" legacy_header_height="25" header_font="SansSerifBold">
+  <!-- Code: llaelobodymotion.cpp. Every control is bound to its setting. -->
+  <text name="intro" left="20" top="40" width="560" height="40" layout="topleft" follows="left|top" text_color="AurexaMuted" word_wrap="true" font_shadow="none">Feet land on stairs and slopes, and planted feet stop sliding. Your animations keep their own style. Only you see it, on yourself and on avatars near you.</text>
+  <check_box name="enabled" left="20" top="88" width="560" height="26" layout="topleft" follows="left|top" label="Use Aelo Motion" control_name="AeloBodyMotion" tool_tip="Standing and walking only. Sitting, flying and jumping are left to the animation." />
+  <text name="status" left="20" top="118" width="560" height="22" layout="topleft" follows="left|top" text_color="AurexaText" word_wrap="true" font_shadow="none">Aelo Motion is off.</text>
+
+  <text name="ground_heading" left="20" top="152" width="560" height="20" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">GROUND</text>
+  <check_box name="feet" left="20" top="174" width="560" height="24" layout="topleft" follows="left|top" label="Feet follow stairs, slopes and uneven ground" control_name="AeloBodyMotionFeet" />
+  <slider name="max_step" left="20" top="204" width="560" height="26" layout="topleft" follows="left|top" label="Highest step (m)" label_width="190" control_name="AeloBodyMotionMaxStep" min_val="0.1" max_val="0.6" increment=".05" decimal_digits="2" show_text="true" tool_tip="Ground further above or below a foot than this is ignored, so walls and drops are never chased." />
+  <check_box name="slope" left="20" top="236" width="560" height="24" layout="topleft" follows="left|top" label="Tip planted feet to lie on slopes" control_name="AeloBodyMotionSlope" />
+  <slider name="slope_limit" left="20" top="266" width="560" height="26" layout="topleft" follows="left|top" label="Most tip (degrees)" label_width="190" control_name="AeloBodyMotionSlopeLimit" min_val="0" max_val="45" increment="1" decimal_digits="0" show_text="true" />
+
+  <text name="plant_heading" left="20" top="306" width="560" height="20" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">FOOT SLIDING</text>
+  <check_box name="plant" left="20" top="328" width="560" height="24" layout="topleft" follows="left|top" label="Keep planted feet still" control_name="AeloBodyMotionPlant" />
+  <slider name="plant_strength" left="20" top="358" width="560" height="26" layout="topleft" follows="left|top" label="How firmly" label_width="190" control_name="AeloBodyMotionPlantStrength" min_val="0" max_val="1" increment=".05" decimal_digits="2" show_text="true" tool_tip="Lower keeps more of the animation's own foot movement." />
+  <slider name="smoothing" left="20" top="390" width="560" height="26" layout="topleft" follows="left|top" label="Settle softness (s)" label_width="190" control_name="AeloBodyMotionSmoothing" min_val="0.03" max_val="0.5" increment=".01" decimal_digits="2" show_text="true" tool_tip="How gently legs settle when the ground under them changes." />
+
+  <text name="others_heading" left="20" top="430" width="560" height="20" layout="topleft" follows="left|top" text_color="AurexaText" font_shadow="none">AVATARS NEAR YOU</text>
+  <check_box name="others" left="20" top="452" width="560" height="24" layout="topleft" follows="left|top" label="Also correct avatars near me (only I see it)" control_name="AeloBodyMotionOthers" />
+  <slider name="range" left="20" top="482" width="560" height="26" layout="topleft" follows="left|top" label="Up to (m)" label_width="190" control_name="AeloBodyMotionRange" min_val="4" max_val="64" increment="1" decimal_digits="0" show_text="true" tool_tip="Fewer avatars is lighter on your computer." />
+</floater>

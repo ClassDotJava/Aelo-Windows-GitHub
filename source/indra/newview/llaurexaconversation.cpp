@@ -283,7 +283,6 @@ void AurexaConversation::receive(const LLChat& chat)
 {
     checkAccount();
     Message message{++sequence,chat,chat.mChatStyle==CHAT_STYLE_HISTORY?0.:LLFrameTimer::getTotalSeconds()};
-    if(chat.mFromID!=gAgentID && chat.mChatStyle!=CHAT_STYLE_HISTORY && chat.mSourceType==CHAT_SOURCE_AGENT)AurexaShop::notifyChat();
     messages.push_back(message);if(messages.size()>200)messages.pop_front();++revision;
 }
 void LLFloaterAurexaNearby::setupConversation()

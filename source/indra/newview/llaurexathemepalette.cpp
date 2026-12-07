@@ -150,6 +150,8 @@ void AurexaThemePalette::updateEnvironment()
     const auto livePack=AeloHudPack::activeId();
     AeloCursors::style=AeloCursors::select(gSavedSettings.getS32("AeloCursorStyle"),
         AeloHudPack::remoteCollection(livePack)?livePack:std::string_view(liveTheme));
+    static LLCachedControl<F32> cursorScale(gSavedSettings,"AeloCursorScale",1.f);
+    AeloCursors::scale=cursorScale;
     AeloNativePremium::update();
     const auto pack = AeloHudPack::artworkRevision();
     static unsigned previousPack = 0;
@@ -219,6 +221,16 @@ void AurexaThemePalette::refresh(){
  shared.onAccent = contrast(LLColor4::white, shared.accent) > contrast(LLColor4::black, shared.accent)
      ? LLColor4::white : LLColor4::black;
  const auto* premiumDesign = findTheme(collectionThemes, theme);
+ AeloPixelBlush::active = theme == "pixel_blush";
+ AeloEditorial::active = theme == "contact_sheet";
+ AeloCrafted::active = AeloCrafted::theme(theme);
+ AeloReference::active = AeloReference::find(theme);
+ AeloReferenceHeader::active = AeloReferenceHeader::find(theme);
+ AeloReferenceHeader::animateContent = AeloReferenceHeader::active && shared.premiumMotion && !shared.reduceMotion && gFocusMgr.getAppHasFocus();
+ AeloReference::animateContent = AeloReference::enabled() && shared.premiumMotion && !shared.reduceMotion && gFocusMgr.getAppHasFocus();
+ AeloCrafted::animateContent = AeloCrafted::enabled() && shared.premiumMotion && !shared.reduceMotion && gFocusMgr.getAppHasFocus();
+ AeloEditorial::animateContent = AeloEditorial::active && shared.premiumMotion && !shared.reduceMotion && gFocusMgr.getAppHasFocus();
+ AeloPixelBlush::animateContent = AeloPixelBlush::active && shared.premiumMotion && !shared.reduceMotion && gFocusMgr.getAppHasFocus();
  const auto& base = premiumDesign ? *premiumDesign : standardTheme(theme);
  shared.radius = base.radius;
  shared.finish = shared.glassBackdrop ? Finish::Glass : base.finish;

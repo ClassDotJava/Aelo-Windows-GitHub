@@ -1288,19 +1288,11 @@ void LLFloaterIMContainer::onCustomAction(const LLSD& userdata)
     }
     if ("chat_preferences" == command)
     {
-        LLFloaterPreference * floater_prefp = LLFloaterReg::showTypedInstance<LLFloaterPreference>("preferences");
-        if (floater_prefp)
-        {
-            floater_prefp->selectChatPanel();
-        }
+        LLFloaterReg::showInstance("aelo_settings", LLSD("chat"), true);
     }
     if ("privacy_preferences" == command)
     {
-        LLFloaterPreference * floater_prefp = LLFloaterReg::showTypedInstance<LLFloaterPreference>("preferences");
-        if (floater_prefp)
-        {
-            floater_prefp->selectPrivacyPanel();
-        }
+        LLFloaterReg::showInstance("aelo_settings", LLSD("privacy"), true);
     }
     if ("Translating.Toggle" == command)
     {

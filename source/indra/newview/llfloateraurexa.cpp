@@ -1,6 +1,7 @@
 /** Aelo Inventory workspace. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraurexa.h"
+#include "llaeloinventoryframe.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llfloateraurexarpinventory.h"
 #include "llrptopbar.h"
@@ -13,10 +14,12 @@
 #include "llinventoryfilter.h"
 #include "llinventorybridge.h"
 #include <iterator>
+#include <optional>
 #include "llappearancemgr.h"
 #include "llfolderview.h"
 #include "llfolderviewmodelinventory.h"
 #include "llaurexaprofiledraw.h"
+#include "llaurexaglass.h"
 #include "llbutton.h"
 #include "llfiltereditor.h"
 #include "llfloaterreg.h"
@@ -42,6 +45,69 @@ constexpr Place folders[] = {{"folder_clothing", "Clothing"}, {"folder_bodyparts
 constexpr Place chips[] = {{"chip_all", "Everything"}, {"chip_clothing", "Clothing"}, {"chip_objects", "Objects"},
     {"chip_textures", "Textures"}, {"chip_scripts", "Scripts"}};
 constexpr S32 headerHeight = 52, sidebarWidth = 222, footerHeight = 56;
+
+// Inventory draws its own labels after the native buttons. Painted key stock
+// can be much lighter than the window it sits on (or darker in Deep Current).
+struct InventoryControlMaterial
+{
+    LLColor4 face, ink;
+};
+
+std::optional<InventoryControlMaterial> inventoryControlMaterial(const std::string& id)
+{
+    using AeloAppearance::rgb;
+    if (const auto* profile = AeloReference::find(id))
+        return InventoryControlMaterial{rgb(profile->keyFace), rgb(profile->keyInk)};
+    if (id == "pixel_blush")
+        return InventoryControlMaterial{rgb(AeloPixelBlush::cream), rgb(AeloPixelBlush::ink)};
+    if (id == "contact_sheet")
+        return InventoryControlMaterial{rgb(0xF2E8D4), rgb(0x211D1A)};
+    if (AeloCrafted::theme(id) != AeloCrafted::Theme::None)
+        return InventoryControlMaterial{rgb(0xEFE3CF), rgb(AeloCrafted::keyInk)};
+    return std::nullopt;
+}
+
+enum class InventoryLabel { Sidebar, Action, PrimaryAction };
+
+void paintInventoryControl(const LLView* root, LLButton* button, const InventoryControlMaterial& material,
+    const std::string& label, InventoryLabel kind, bool selected = false, S32 badgeWidth = 0)
+{
+    if (!button->getVisible()) return;
+    const LLRect& box = button->getRect();
+    const bool enabled = button->isInEnabledChain();
+    const bool hover = enabled && AeloRPDraw::hovered(root, button);
+    const bool pressed = hover && button->hasMouseCapture();
+    const bool focus = enabled && button->hasFocus();
+    using Surface = AeloNativePremium::Surface;
+    const Surface role = pressed ? Surface::UtilityPressed : selected ? Surface::UtilitySelected :
+        hover ? Surface::UtilityHover : Surface::Utility;
+    AurexaGlass::nativeSurface(role, box, 1.f, hover ? 1.f : 0.f);
+
+    const bool highContrast = AeloAppearance::tokens.increaseContrast;
+    const F32 opacity = highContrast ? 1.f : .84f;
+    const F32 tint = pressed ? .12f : selected ? .08f : hover ? .04f : 0.f;
+    const LLColor4 face = AurexaProfileDraw::mix(material.face, material.ink, tint);
+    const LLColor4 preferred = enabled ? material.ink : AurexaProfileDraw::mix(material.ink, face, .32f);
+    // Bound the contrast even where source artwork beneath the wash is pure
+    // black or white, including its brightest animated highlight.
+    const auto& backdrop = AeloAppearance::luminance(material.ink) < AeloAppearance::luminance(face)
+        ? LLColor4::black : LLColor4::white;
+    const LLColor4 worstFace = AurexaProfileDraw::mix(backdrop, face, opacity);
+    // Leave a little headroom for the final 8-bit framebuffer conversion.
+    const LLColor4 ink = AeloAppearance::readable(preferred, worstFace, highContrast ? 7.1f : 4.6f);
+    LLRect well(box);
+    well.stretch(-5);
+    const LLColor4 wash = face % opacity;
+    AurexaProfileDraw::rounded(well, 3.f, wash, wash);
+    if (focus) gl_rect_2d(well, ink, false);
+    const bool leftAligned = kind == InventoryLabel::Sidebar;
+    if (selected && leftAligned)
+        gl_rect_2d(well.mLeft + 3, well.getCenterY() + 6, well.mLeft + 6, well.getCenterY() - 6, ink);
+    const S32 x = leftAligned ? box.mLeft + 16 : box.getCenterX();
+    const S32 labelWidth = leftAligned ? box.getWidth() - 27 - badgeWidth : box.getWidth() - 16;
+    AeloRPDraw::text(label, x, box.getCenterY(), ink, selected || kind == InventoryLabel::PrimaryAction,
+        labelWidth, leftAligned ? 0 : 1, !leftAligned);
+}
 
 U64 chipTypes(S32 chip)
 {
@@ -223,37 +289,56 @@ std::vector<LLUUID> LLFloaterAurexa::creatorSelection() const
 // its own search row and tabs, which the header, sidebar and chips replace.
 void LLFloaterAurexa::layoutRedesign()
 {
-    const S32 width = getRect().getWidth(), height = getRect().getHeight();
-    const auto place = [this](const char* name, const LLRect& rect)
+    const LLRect body = AeloInventoryFrame::body(getLocalRect(), getHeaderHeight());
+    const S32 width = body.getWidth(), height = body.getHeight();
+    const auto place = [this, &body](const char* name, LLRect rect)
     {
+        rect.translate(body.mLeft, body.mBottom);
         auto* view = getChildView(name);
         if (view->getRect() != rect) view->setShape(rect);
     };
-    if (auto* close = findChild<LLButton>("llfloater_close_btn"))
+    const bool themedFrame = AeloInventoryFrame::active();
+    if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && !themedFrame)
     {
         const LLRect box(width - 44, height - 10, width - 12, height - 42);
         if (close->getRect() != box) close->setShape(box);
     }
-    const S32 searchWidth = llclamp(width - sidebarWidth - 280, 220, 520);
-    const S32 searchLeft = llmax(120, (width - searchWidth) / 2);
-    place("inv_search", LLRect(searchLeft, height - 9, searchLeft + searchWidth, height - 43));
-    place("inv_new", LLRect(width - 44 - 12 - 64, height - 10, width - 44 - 12, height - 42));
-    place("inv_sort", LLRect(width - 44 - 12 - 64 - 8 - 72, height - 10, width - 44 - 12 - 64 - 8, height - 42));
-    place("open_wardrobe_vault", LLRect(width - 44 - 12 - 64 - 8 - 200, height - 10, width - 44 - 12 - 64 - 8, height - 42));
+    const S32 toolsTop = height;
+    S32 toolsRight = width - (themedFrame ? 12 : 56);
+    const auto placeAction = [&](const char* name, S32 buttonWidth)
+    {
+        place(name, LLRect(toolsRight - buttonWidth, toolsTop - 10, toolsRight, toolsTop - 42));
+        toolsRight -= buttonWidth + 8;
+    };
+    placeAction("inv_new", 64);
+    placeAction("inv_sort", 72);
+    if (getChildView("open_wardrobe_vault")->getVisible())
+        placeAction("open_wardrobe_vault", 144);
+
+    const S32 searchStart = themedFrame ? 12 : 20 + llmin(140, AeloRPDraw::textWidth(getTitle(), true, false)) + 12;
+    const S32 searchEnd = toolsRight - 4;
+    const S32 searchWidth = llmin(llclamp(width - sidebarWidth - 280, 220, 520), searchEnd - searchStart);
+    const S32 searchLeft = llclamp((width - searchWidth) / 2, searchStart, searchEnd - searchWidth);
+    place("inv_search", LLRect(searchLeft, toolsTop - 9, searchLeft + searchWidth, toolsTop - 43));
     S32 y = height - headerHeight - 12;
+    // Keep every destination and two lines of status inside the illustrated
+    // body, including when a tall title rail is active at minimum window height.
+    constexpr S32 headingGap = 30;
+    constexpr S32 statusSpace = 44;
+    constexpr S32 sideRows = S32(std::size(views) + std::size(folders));
+    const S32 rowPitch = llclamp((y - headingGap - statusSpace) / sideRows, 25, 36);
+    const auto placeSideRow = [&](const Place& item)
+    {
+        place(item.name, LLRect(12, y, sidebarWidth - 12, y - rowPitch + 2));
+        y -= rowPitch;
+    };
     for (const auto& item : views)
-    {
-        place(item.name, LLRect(12, y, sidebarWidth - 12, y - 34));
-        y -= 36;
-    }
-    y -= 30; // "FOLDERS" heading
-    mFoldersHeadingY = y + 14;
+        placeSideRow(item);
+    y -= headingGap;
+    mFoldersHeadingY = body.mBottom + y + 14;
     for (const auto& item : folders)
-    {
-        place(item.name, LLRect(12, y, sidebarWidth - 12, y - 34));
-        y -= 36;
-    }
-    place("load_status", LLRect(24, llmin(y - 8, 120), sidebarWidth - 16, 16));
+        placeSideRow(item);
+    place("load_status", LLRect(24, llmin(y - 6, 120), sidebarWidth - 16, 8));
     S32 x = sidebarWidth + 16;
     const S32 chipTop = height - headerHeight - 12;
     for (const auto& chip : chips)
@@ -266,7 +351,7 @@ void LLFloaterAurexa::layoutRedesign()
     place("chip_sort", LLRect(width - 16 - sortWidth, chipTop, width - 16, chipTop - 28));
     // The list sits under a NAME / TYPE / ITEMS heading row.
     place("main_panel", LLRect(sidebarWidth + 8, chipTop - 68, width - 8, footerHeight + 4));
-    mListHeadingY = chipTop - 54;
+    mListHeadingY = body.mBottom + chipTop - 54;
     // Actions for the selection, right aligned in the footer.
     S32 right = width - 16;
     for (const auto* name : {"act_primary", "act_second", "act_details"})
@@ -326,11 +411,25 @@ void LLFloaterAurexa::layoutRedesign()
 void LLFloaterAurexa::paintRedesign()
 {
     const auto c = AeloRPDraw::colors();
-    const S32 width = getRect().getWidth(), height = getRect().getHeight();
-    AeloRPDraw::text("Inventory", 20, height - 26, c.text, true, 140, 0, false);
-    gl_rect_2d(0, height - headerHeight, width, height - headerHeight - 1, c.text % .08f);
-    gl_rect_2d(sidebarWidth, height - headerHeight, sidebarWidth + 1, 0, c.text % .08f);
-    gl_rect_2d(sidebarWidth, footerHeight, width, footerHeight - 1, c.text % .08f);
+    const auto material = inventoryControlMaterial(AurexaGlass::premiumStyle());
+    const auto action = [&](const char* name, const std::string& label, bool primary = false)
+    {
+        auto* button = getChild<LLButton>(name);
+        if (material)
+            paintInventoryControl(this, button, *material, label, primary ? InventoryLabel::PrimaryAction : InventoryLabel::Action);
+        else if (primary)
+            AeloRPDraw::primary(this, button, label);
+        else
+            AeloRPDraw::outlined(this, button, label);
+    };
+    const LLRect body = AeloInventoryFrame::body(getLocalRect(), getHeaderHeight());
+    const S32 divider = body.mLeft + sidebarWidth;
+    const S32 toolsBottom = body.mTop - headerHeight, footerTop = body.mBottom + footerHeight;
+    if (!AeloInventoryFrame::active())
+        AeloRPDraw::text(getTitle(), 20, body.mTop - 26, c.text, true, 140, 0, false);
+    gl_rect_2d(body.mLeft, toolsBottom, body.mRight, toolsBottom - 1, c.text % .08f);
+    gl_rect_2d(divider, toolsBottom, divider + 1, body.mBottom, c.text % .08f);
+    gl_rect_2d(divider, footerTop, body.mRight, footerTop - 1, c.text % .08f);
 
     // Search field adornments.
     auto* search = getChild<LLLineEditor>("inv_search");
@@ -339,8 +438,8 @@ void LLFloaterAurexa::paintRedesign()
     if (search->getText().empty() && !search->hasFocus())
         AeloRPDraw::text("Search " + withCommas(gInventory.getItemCount()) + " items", field.mLeft + 34, field.getCenterY(),
             c.muted, false, field.getWidth() - 44, 0, false);
-    AeloRPDraw::outlined(this, getChild<LLButton>("inv_new"), "New");
-    AeloRPDraw::outlined(this, getChild<LLButton>("inv_sort"), "Sort");
+    action("inv_new", "New");
+    action("inv_sort", "Sort");
 
     // Places to look.
     const auto inbox = gInventory.findCategoryUUIDForType(LLFolderType::FT_INBOX);
@@ -356,20 +455,27 @@ void LLFloaterAurexa::paintRedesign()
     {
         auto* button = getChild<LLButton>(place.name);
         const bool on = mView == place.name;
-        AeloRPDraw::wash(this, button, on, 8.f);
         const auto& box = button->getRect();
-        AeloRPDraw::text(place.title, box.mLeft + 10, box.getCenterY(), on ? c.text : c.muted, on, box.getWidth() - 60, 0, false);
-        if (place.name == std::string("view_received") && received > 0)
+        const bool hasCount = received > 0 && std::string_view(place.name) == "view_received";
+        const std::string count = hasCount ? withCommas(received) : std::string();
+        const S32 w = hasCount ? AeloRPDraw::textWidth(count, false) + 14 : 0;
+        if (material)
+            paintInventoryControl(this, button, *material, place.title, InventoryLabel::Sidebar, on, w);
+        else
         {
-            const std::string count = withCommas(received);
-            const S32 w = AeloRPDraw::textWidth(count, false) + 14;
+            AeloRPDraw::wash(this, button, on, 8.f);
+            AeloRPDraw::text(place.title, box.mLeft + 10, box.getCenterY(), on ? c.text : c.muted, on, box.getWidth() - 60, 0, false);
+        }
+        if (hasCount)
+        {
             const LLRect badge(box.mRight - 8 - w, box.getCenterY() + 9, box.mRight - 8, box.getCenterY() - 9);
             AurexaProfileDraw::rounded(badge, 9.f, c.accent, c.accent);
-            AeloRPDraw::text(count, badge.getCenterX(), badge.getCenterY(), LLColor4::white, false, w, 1);
+            const LLColor4 badgeInk = material ? AeloAppearance::readable(LLColor4::white, c.accent, 4.6f) : LLColor4::white;
+            AeloRPDraw::text(count, badge.getCenterX(), badge.getCenterY(), badgeInk, false, w, 1);
         }
     };
     for (const auto& place : views) sideButton(place);
-    AeloRPDraw::text("FOLDERS", 22, mFoldersHeadingY, c.muted, true, 160);
+    AeloRPDraw::text("FOLDERS", body.mLeft + 22, mFoldersHeadingY, c.muted, true, 160);
     for (const auto& place : folders) sideButton(place);
 
     // Filter chips.
@@ -383,7 +489,13 @@ void LLFloaterAurexa::paintRedesign()
         face.stretch(-1);
         const LLColor4 fill = AurexaProfileDraw::mix(c.surface, c.text, on ? .10f : hover ? .05f : 0.f);
         AurexaProfileDraw::rounded(face, 13.f, fill, fill);
-        AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), on ? c.text : c.muted, false, box.getWidth() - 8, 1);
+        LLColor4 ink = on ? c.text : c.muted;
+        if (material)
+        {
+            ink = AeloAppearance::readable(ink, fill, AeloAppearance::tokens.increaseContrast ? 7.1f : 4.6f);
+            if (button->hasFocus()) gl_rect_2d(face, ink, false);
+        }
+        AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), ink, false, box.getWidth() - 8, 1);
     };
     for (S32 i = 0; i < S32(std::size(chips)); ++i) chip(getChild<LLButton>(chips[i].name), chips[i].title, mChip == i);
     const auto* panel = mInventory ? mInventory->getActivePanel() : nullptr;
@@ -407,14 +519,15 @@ void LLFloaterAurexa::paintRedesign()
         mSelectedCount == 1 ? "1 item selected \xC2\xB7 " + mSelectedName :
         std::to_string(mSelectedCount) + " items selected \xC2\xB7 right-click for more";
     const auto& details = getChild<LLButton>("act_details")->getRect();
-    const S32 summaryRight = mSelectedItem.notNull() ? details.mLeft - 12 : width - 16;
-    AeloRPDraw::text(summary, sidebarWidth + 16, footerHeight / 2, c.muted, false, summaryRight - sidebarWidth - 16);
-    AeloRPDraw::outlined(this, getChild<LLButton>("act_details"), "Details");
-    AeloRPDraw::outlined(this, getChild<LLButton>("act_second"), "Take off");
-    AeloRPDraw::primary(this, getChild<LLButton>("act_primary"), mSelectedWearable ? "Wear" : "Open");
+    const S32 summaryRight = mSelectedItem.notNull() ? details.mLeft - 12 : body.mRight - 16;
+    AeloRPDraw::text(summary, divider + 16, body.mBottom + footerHeight / 2, c.muted, false, summaryRight - divider - 16);
+    action("act_details", "Details");
+    action("act_second", "Take off");
+    action("act_primary", mSelectedWearable ? "Wear" : "Open", true);
 }
 
 void LLFloaterAurexa::draw(){
+ AeloInventoryFrame::syncTitle(getDragHandle(), getTitle(), isMinimized());
  auto* vault = getChild<LLButton>("open_wardrobe_vault");
  const bool show_vault_switch = !RPTopBar::enabled() && LLFloaterAurexaRPInventory::available();
  if (vault->getVisible() != show_vault_switch) vault->setVisible(show_vault_switch);
@@ -432,7 +545,6 @@ void LLFloaterAurexa::draw(){
  // Minimized, only the title bar shows: the custom layout and painting would
  // otherwise bring back the footer buttons at their full-size places.
  if(isMinimized()){LLFloaterSidePanelContainer::draw();return;}
- layoutRedesign();
  LLFloaterSidePanelContainer::draw();
  paintRedesign();
 }

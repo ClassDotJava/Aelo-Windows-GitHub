@@ -33,6 +33,7 @@
 #include "llviewershadermgr.h"
 #include "llaelomaterialize.h"
 #include "llaeloholo.h"
+#include "llfloateraelorenderpreview.h"
 #include "llviewercontrol.h"
 #include "llversioninfo.h"
 #include "llaurexashadercache.h"
@@ -3166,6 +3167,8 @@ bool LLViewerShaderMgr::loadShadersInterface()
     AeloMaterialize::loadShader(mShaderLevel[SHADER_INTERFACE]);
     // Optional too: without it the holographic interface stays flat.
     AeloHolo::loadShader(mShaderLevel[SHADER_INTERFACE]);
+    // Optional: without it name tags show through walls in the Rust main view.
+    AeloRenderer::MainView::loadShader(mShaderLevel[SHADER_INTERFACE]);
 
     if (success)
     {

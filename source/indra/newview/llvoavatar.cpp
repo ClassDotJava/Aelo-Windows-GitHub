@@ -4973,6 +4973,10 @@ bool LLVOAvatar::updateCharacter(LLAgent &agent)
         }
     }
 
+    // Aelo Motion: legs follow the real ground and planted feet stay put,
+    // on top of whatever the animations did this frame.
+    updateAeloBody(visible);
+
     // update head position
     updateHeadOffset();
 
@@ -7519,6 +7523,15 @@ LLPolyMesh* LLVOAvatar::getSelfPreviewMesh(S32 mesh)
     if (!isSelf() || !isBuilt() || mesh < 0 || static_cast<std::size_t>(mesh) >= mMeshLOD.size()) return nullptr;
     auto* joint = mMeshLOD[mesh];
     return joint && !joint->mMeshParts.empty() ? joint->mMeshParts.front()->getMesh() : nullptr;
+}
+
+LLAvatarJointMesh* LLVOAvatar::getRenderPreviewMesh(S32 mesh)
+{
+    if (!isBuilt() || mesh < 0 || static_cast<std::size_t>(mesh) >= mMeshLOD.size()) return nullptr;
+    auto* joint = mMeshLOD[mesh];
+    if (!joint || !joint->getVisible() || joint->mMeshParts.empty()) return nullptr;
+    auto* part = joint->mMeshParts.front();
+    return part && part->getVisible() ? part : nullptr;
 }
 
 //-----------------------------------------------------------------------------

@@ -34,7 +34,7 @@
     </text>
   <icon follows="right|top" height="16" image_name="Cam_FreeCam_Off" left_pad="8" top="2" name="presets_icon_camera" width="18" />
   <icon follows="right|top" height="13" image_name="Presets_Icon" left_pad="8" top="4" name="presets_icon_graphic" width="16" />
-  <button follows="right|top" height="16" image_selected="Play_Off" image_unselected="Pause_Off" image_pressed="Pause_Press" image_pressed_selected="Play_Press" is_toggle="true" left_pad="5" top="1" name="media_toggle_btn" tool_tip="Start/Stop All Media (Music, Video, Web pages)" width="16" label_shadow="false" label_color="AurexaText">
+  <button follows="right|top" height="16" image_selected="AurexaTransparent" image_unselected="AurexaTransparent" image_pressed="AurexaTransparent" image_pressed_selected="AurexaTransparent" is_toggle="true" left_pad="5" top="1" name="media_toggle_btn" tool_tip="Start/Stop All Media (Music, Video, Web pages)" width="16" label_shadow="false" label_color="AurexaText" image_overlay="AurexaTransparent" image_overlay_color="AurexaText" image_overlay_selected_color="AurexaText" image_overlay_disabled_color="AurexaMuted">
     </button>
-  <button follows="right|top" height="16" image_selected="AudioMute_Off" image_pressed="Audio_Press" image_unselected="Audio_Off" is_toggle="true" left_pad="5" top="2" name="volume_btn" width="16" label_shadow="false" label_color="AurexaText" />
+  <button follows="right|top" height="16" image_selected="AurexaTransparent" image_pressed="AurexaTransparent" image_unselected="AurexaTransparent" is_toggle="true" left_pad="5" top="2" name="volume_btn" width="16" label_shadow="false" label_color="AurexaText"  image_overlay="AurexaTransparent" image_overlay_color="AurexaText" image_overlay_selected_color="AurexaText" image_overlay_disabled_color="AurexaMuted"/>
 </panel>

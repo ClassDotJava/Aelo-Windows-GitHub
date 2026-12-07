@@ -105,6 +105,13 @@
     <menu_item_call label="Smart Camera settings…" name="AeloSmartCameraSettings">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_smart_camera" />
     </menu_item_call>
+    <menu_item_check label="Aelo Motion" name="AeloBodyMotion">
+      <menu_item_check.on_click function="ToggleControl" parameter="AeloBodyMotion" />
+      <menu_item_check.on_check function="CheckControl" parameter="AeloBodyMotion" />
+    </menu_item_check>
+    <menu_item_call label="Aelo Motion settings…" name="AeloBodyMotionSettings">
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_body_motion" />
+    </menu_item_call>
     <menu_item_call label="Notifications..." name="Notifications" shortcut="alt|shift|N">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="notification_well_window" />
     </menu_item_call>
@@ -134,9 +141,6 @@
     <menu_item_separator />
     <menu_item_call label="Settings..." name="Preferences" shortcut="control|P">
       <menu_item_call.on_click function="Floater.Toggle" parameter="aelo_settings" />
-    </menu_item_call>
-    <menu_item_call label="Classic preferences..." name="Classic Preferences">
-      <menu_item_call.on_click function="Floater.Toggle" parameter="preferences" />
     </menu_item_call>
     <menu_item_call label="Toolbar buttons..." name="Toolbars">
       <menu_item_call.on_click function="Floater.Toggle" parameter="toybox" />
@@ -1441,6 +1445,9 @@
       </menu>
     </menu>
     <menu create_jump_keys="true" label="Rendering" name="Rendering" tear_off="true">
+      <menu_item_call label="Experimental Rust Preview..." name="Aelo Rust Renderer Preview">
+        <menu_item_call.on_click function="Floater.Show" parameter="aelo_render_preview" />
+      </menu_item_call>
       <menu_item_check label="Axes" name="Axes">
         <menu_item_check.on_check function="CheckControl" parameter="ShowAxes" />
         <menu_item_check.on_click function="ToggleControl" parameter="ShowAxes" />

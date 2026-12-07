@@ -24,11 +24,11 @@ inline void fingerprint(AeloCursors::PixelCursor& cursor)
     for(const auto value:cursor.rgba){hash^=value;hash*=1099511628211ull;}
     cursor.fingerprint=hash;
 }
-inline AeloCursors::GeneratedArtwork cursors(const Image& source,const std::string& theme)
+inline AeloCursors::GeneratedArtwork cursors(const Image& source,const std::string& theme,const Tip* overrideTip=nullptr)
 {
     AeloCursors::GeneratedArtwork result;
-    const Tip* tip=nullptr;
-    for(const auto& candidate:cursorTips)if(theme==candidate.theme){tip=&candidate;break;}
+    const Tip* tip=overrideTip;
+    if(!tip)for(const auto& candidate:cursorTips)if(theme==candidate.theme){tip=&candidate;break;}
     if(!tip||source.rgba.empty())return result;
     const int wantedX=int(std::lround(tip->x*source.width)),wantedY=source.height-1-int(std::lround(tip->y*source.height));
     int seed=-1;double distance=std::numeric_limits<double>::max();

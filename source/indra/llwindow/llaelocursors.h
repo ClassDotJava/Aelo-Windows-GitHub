@@ -8,10 +8,12 @@
 #include <vector>
 #include <cstdint>
 #include <utility>
+#include <algorithm>
+#include <cmath>
 
 namespace AeloCursors
 {
-enum class Style { Viewer, Aelo, Frosted, Rose };
+enum class Style { Viewer, Aelo, Frosted, Rose, PixelBlush=4096, InkMischief };
 struct Design
 {
     ECursorType type;
@@ -37,6 +39,17 @@ inline constexpr std::array designs{
 };
 
 inline Style style = Style::Viewer;
+// Pointer size people choose: 1 is normal. Newview sets it from AeloCursorScale.
+inline float scale = 1.f;
+inline float clampScale(float value) { return std::clamp(value, .75f, 3.f); }
+inline bool scaled() { return std::abs(clampScale(scale) - 1.f) > .01f; }
+// Pixel side for a pointer at this screen dpi and the chosen size.
+inline int sideFor(unsigned dpi)
+{
+    // Whole steps of 4 pixels keep the number of cached pointers small.
+    const int side = int(std::lround(32.f * float(dpi) / 96.f * clampScale(scale) / 4.f)) * 4;
+    return std::clamp(side, 16, 128);
+}
 inline constexpr std::array<int, 3> sizes{32, 64, 128};
 inline constexpr std::size_t themedDesigns = 9;
 inline constexpr std::array<std::string_view, 36> themePacks{
@@ -50,10 +63,22 @@ inline constexpr std::array<std::string_view, 36> themePacks{
 };
 inline constexpr std::size_t designCount = designs.size() + themePacks.size() * themedDesigns;
 inline constexpr std::size_t firstThemeStyle = std::size_t(Style::Rose) + 1;
+// Generated-only native themes reserve a cache slot without claiming bundled files.
+inline constexpr std::array<std::string_view,2> generatedThemes{"pixel_blush", "ink_mischief"};
+inline constexpr std::size_t firstGeneratedStyle = std::size_t(Style::PixelBlush);
+inline constexpr std::size_t generatedStyleCount = themePacks.size()+generatedThemes.size();
+static_assert(std::size_t(Style::InkMischief) == firstGeneratedStyle + generatedThemes.size() - 1);
+inline std::size_t generatedIndex(Style selected)
+{
+    const auto chosen = std::size_t(selected);
+    return chosen >= firstGeneratedStyle ? themePacks.size() + chosen - firstGeneratedStyle : chosen - firstThemeStyle;
+}
 
 inline Style select(int preference, std::string_view theme)
 {
     if (preference >= 1 && preference <= 4) return Style(preference - 1);
+    for (std::size_t i = 0; i < generatedThemes.size(); ++i)
+        if (generatedThemes[i] == theme) return Style(firstGeneratedStyle + i);
     for (std::size_t i = 0; i < themePacks.size(); ++i)
         if (themePacks[i] == theme) return Style(firstThemeStyle + i);
     return Style::Aelo;
@@ -99,6 +124,54 @@ inline const PixelCursor* generatedFor(ECursorType cursor,Style selected,size_t 
     return frame&&!frame->rgba.empty()?frame:nullptr;
 }
 
+// Shrinks premultiplied pixel art to a smaller side by averaging the source
+// pixels each output pixel covers. The hotspot moves with the art.
+inline PixelCursor resized(const PixelCursor& source, int side)
+{
+    PixelCursor out;
+    const int from = source.side;
+    if (from <= 0 || side <= 0 || source.rgba.size() != size_t(from) * size_t(from) * 4) return out;
+    if (side == from) return source;
+    out.side = side;
+    out.hotX = std::clamp(int(std::lround(float(source.hotX) * side / from)), 0, side - 1);
+    out.hotY = std::clamp(int(std::lround(float(source.hotY) * side / from)), 0, side - 1);
+    out.fingerprint = source.fingerprint ^ (std::uint64_t(side) << 56);
+    out.rgba.assign(size_t(side) * size_t(side) * 4, 0);
+    const float step = float(from) / float(side);
+    for (int y = 0; y < side; ++y)
+        for (int x = 0; x < side; ++x)
+        {
+            // Area covered in the source, at least one pixel wide when growing.
+            const float x0 = x * step, x1 = std::max(x0 + 1.f, (x + 1) * step);
+            const float y0 = y * step, y1 = std::max(y0 + 1.f, (y + 1) * step);
+            float sum[4] = {0, 0, 0, 0}, weight = 0;
+            for (int sy = int(y0); sy < int(std::ceil(y1)) && sy < from; ++sy)
+            {
+                const float wy = std::min(y1, sy + 1.f) - std::max(y0, float(sy));
+                for (int sx = int(x0); sx < int(std::ceil(x1)) && sx < from; ++sx)
+                {
+                    const float w = wy * (std::min(x1, sx + 1.f) - std::max(x0, float(sx)));
+                    if (w <= 0.f) continue;
+                    const auto* p = &source.rgba[(size_t(sy) * from + sx) * 4];
+                    for (int c = 0; c < 4; ++c) sum[c] += p[c] * w;
+                    weight += w;
+                }
+            }
+            auto* o = &out.rgba[(size_t(y) * side + x) * 4];
+            for (int c = 0; c < 4; ++c)
+                o[c] = (unsigned char)std::clamp(int(std::lround(weight > 0.f ? sum[c] / weight : 0.f)), 0, 255);
+        }
+    return out;
+}
+
+// The drawn size closest above the wanted side, so art is only shrunk.
+inline size_t sizeAtLeast(int side)
+{
+    for (size_t i = 0; i < sizes.size(); ++i)
+        if (sizes[i] >= side) return i;
+    return sizes.size() - 1;
+}
+
 inline size_t designFor(ECursorType cursor, Style selected)
 {
     if (selected == Style::Viewer) return designCount;
@@ -111,7 +184,7 @@ inline size_t designFor(ECursorType cursor, Style selected)
         if (cursor == UI_CURSOR_ARROW) return offset;
         if (cursor == UI_CURSOR_HAND) return offset + 1;
     }
-    const auto styleIndex = std::size_t(selected);
+    const auto styleIndex = std::size_t(selected) >= firstGeneratedStyle ? std::size_t(Style::Aelo) : std::size_t(selected);
     for (size_t i = 0; i < themedDesigns; ++i)
         if (designs[i].type == cursor)
             return styleIndex < firstThemeStyle ? i :

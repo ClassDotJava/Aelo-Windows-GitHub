@@ -1,6 +1,7 @@
 /** Aelo People window from the redesign. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelopeople.h"
+#include "llaelolinktext.h"
 #include "llaelomotion.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaurexaprofiledraw.h"
@@ -842,7 +843,7 @@ std::vector<ConversationRow> conversationRows(const std::string& filter)
             if (const auto* session = LLIMModel::getInstance()->findIMSession(id); session && !session->mMsgs.empty())
             {
                 const auto& message = session->mMsgs.front();
-                row.last = message["message"].asString();
+                row.last = AeloLinkText::readable(message["message"].asString());
                 row.when = message["time"].asString();
             }
         }

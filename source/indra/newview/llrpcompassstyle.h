@@ -101,6 +101,8 @@ inline constexpr std::array designs{
         {60, 77, 88, 88, 91, 95, 91, 88, 88, 77, 60}, Track::Split, Ornament::Diamond, false, 96},
     Design{"arcade_cabinet", {30, 14, 6, 6, 6, 6, 6, 6, 6, 14, 30},
         {62, 78, 86, 92, 92, 92, 92, 92, 86, 78, 62}, Track::Steps, Ornament::Grid, false, 104},
+    Design{"pixel_blush", {30, 12, 12, 7, 7, 3, 7, 7, 12, 12, 30},
+        {70, 86, 86, 93, 93, 97, 93, 93, 86, 86, 70}, Track::Steps, Ornament::Heart, false, 100},
     Design{"paper_district", {10, 5, 5, 5, 5, 5, 5, 5, 5, 5, 10},
         {88, 90, 92, 93, 93, 93, 93, 93, 92, 90, 88}, Track::Split, Ornament::Fold, false, 96},
     Design{"sample_room", {12, 6, 6, 6, 6, 6, 6, 6, 6, 6, 12},

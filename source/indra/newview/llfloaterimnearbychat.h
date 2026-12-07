@@ -37,8 +37,10 @@
 #include "llscrollbar.h"
 #include "llviewerchat.h"
 #include "llpanel.h"
+#include <memory>
 
 class LLResizeBar;
+namespace AeloNearbyRibbon { class Notice; }
 
 class LLFloaterIMNearbyChat
     :   public LLFloaterIMSessionTab
@@ -65,7 +67,8 @@ public:
     bool isChatVisible() const;
 
     /** @param archive true - to save a message to the chat history log */
-    void    addMessage          (const LLChat& message,bool archive = true, const LLSD &args = LLSD());
+    void addMessage(const LLChat& message, bool archive = true, const LLSD &args = LLSD(),
+                    const std::shared_ptr<AeloNearbyRibbon::Notice>& notice = {});
 
     LLChatEntry* getChatBox() { return mInputEditor; }
 

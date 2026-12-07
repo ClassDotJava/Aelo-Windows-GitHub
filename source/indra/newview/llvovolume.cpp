@@ -90,6 +90,7 @@
 #include "llavatarappearancedefines.h"
 #include "llgltfmateriallist.h"
 #include "gltfscenemanager.h"
+#include "llfloateraelorenderpreview.h" // AeloRenderer::MainView::active
 
 const F32 FORCE_SIMPLE_RENDER_AREA = 512.f;
 const F32 FORCE_CULL_AREA = 8.f;
@@ -1632,6 +1633,18 @@ bool LLVOVolume::calcLOD()
     else
     {
         cur_detail = computeLODDetail(ll_round(distance, 0.01f), ll_round(radius, 0.01f), lod_factor);
+    }
+
+    // Aelo Rust main view: your own outfit is captured once and then seen
+    // from any distance, so its attachments keep full detail while it is on.
+    // Otherwise a capture taken from afar shows fine jewellery as the coarse
+    // shards of its low-detail model when you zoom in.
+    if (cur_detail < 3 && AeloRenderer::MainView::active())
+    {
+        if (const LLVOAvatar* wearer = getAvatar(); wearer && wearer->isSelf() && !wearer->isControlAvatar())
+        {
+            cur_detail = 3;
+        }
     }
 
     if (gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_TRIANGLE_COUNT) && mDrawable->getFace(0))

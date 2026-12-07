@@ -85,6 +85,7 @@ endif ()
 configure_file(llversioninfovars.h.in llversioninfovars.h @ONLY)
 
 set(viewer_SOURCE_FILES
+    llfloateraelorenderpreview.cpp
     gltfscenemanager.cpp
     gltf/asset.cpp
     gltf/accessor.cpp
@@ -274,6 +275,7 @@ set(viewer_SOURCE_FILES
     llaelotryon.cpp
     llaeloshapemixer.cpp
     llaelosmartcamera.cpp
+    llaelobodymotion.cpp
     llaelotogether.cpp
     llaeloportal.cpp
     llaeloavatarphoto.cpp
@@ -898,6 +900,8 @@ set(VIEWER_BINARY_NAME "secondlife-bin" CACHE STRING
     "The name of the viewer executable to create.")
 
 set(viewer_HEADER_FILES
+    llaelopremiumreferencepixels.h
+    llfloateraelorenderpreview.h
     llaurexashopapi.h
     llaeloreplay.h
     llaeloweather.h
@@ -923,15 +927,19 @@ set(viewer_HEADER_FILES
     llaelotryon.h
     llaeloshapemixer.h
     llaelosmartcamera.h
+    llaelobodymotion.h
+    llaelobodymath.h
     llaelotogether.h
     llaeloportal.h
     llaeloavatarphoto.h
     llaeloinventoryflow.h
+    llaeloinventoryframe.h
     llaelosearcheverything.h
     llaeloupdater.h
     llaeloartdownloads.h
     llaelonearbyribbon.h
     llaelomotion.h
+    llaelonametagscale.h
     llaelohaloicons.h
     llaelomotionmath.h
     llaelowhatsnew.h
@@ -2120,6 +2128,9 @@ add_executable(${VIEWER_BINARY_NAME}
     MACOSX_BUNDLE
     ${viewer_SOURCE_FILES}
     )
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/../llaelorender/cmake/AeloRustRenderer.cmake")
+aelo_configure_rust_renderer(${VIEWER_BINARY_NAME})
 
 target_include_directories(${VIEWER_BINARY_NAME}
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}

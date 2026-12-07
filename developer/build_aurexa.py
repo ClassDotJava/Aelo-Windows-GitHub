@@ -382,6 +382,7 @@ def main():
     parser.add_argument('--work-dir', type=Path)
     parser.add_argument('--prepare-only', action='store_true', help='Download and patch source without compiling.')
     parser.add_argument('--configure-only', action='store_true', help='Generate the Visual Studio build without compiling.')
+    parser.add_argument('--rust-renderer', action='store_true', help='Include the experimental Rust geometry preview; requires Rust. OpenGL remains active.')
     rebuild = parser.add_mutually_exclusive_group()
     rebuild.add_argument('--clean-rebuild', action='store_true', help='Recompile all viewer targets while retaining downloaded dependencies.')
     rebuild.add_argument('--incremental', action='store_true', help='Reuse a known build and let MSBuild rebuild changed files and dependencies, including header edits.')
@@ -412,6 +413,21 @@ def main():
     # Also protect custom --work-dir checkouts shared by different launcher folders.
     with exclusive_build_folder(work):
         build_viewer(args, work, nsis)
+
+
+def rust_renderer_environment(environment, enabled=False):
+    """Use an existing Rust toolchain only for explicitly opted-in builds."""
+    result = dict(environment)
+    if not enabled or shutil.which('cargo', path=result.get('PATH', '')):
+        return result
+    isolated = ROOT / 'build-work' / 'rust-renderer-validation'
+    cargo = isolated / 'cargo' / 'bin' / ('cargo.exe' if os.name == 'nt' else 'cargo')
+    if not cargo.is_file():
+        raise RuntimeError('The optional Rust renderer needs Cargo on PATH. Install Rust, or build without --rust-renderer to use OpenGL.')
+    result['CARGO_HOME'] = str(isolated / 'cargo')
+    result['RUSTUP_HOME'] = str(isolated / 'rustup')
+    result['PATH'] = str(cargo.parent) + os.pathsep + result.get('PATH', '')
+    return result
 
 
 def compiler_workers():
@@ -450,7 +466,7 @@ def build_viewer(args, work, nsis):
                         'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'], capture=True)
     if not installation:
         raise RuntimeError('Visual Studio 2022 C++ tools were not found. Add Desktop development with C++ in Visual Studio Installer.')
-    environment = dict(os.environ)
+    environment = rust_renderer_environment(os.environ, args.rust_renderer)
     bash = find_git_bash(environment)
     environment = add_git_bash_to_environment(environment, bash)
     print(f'Using Git Bash: {bash}', flush=True)
@@ -479,6 +495,7 @@ def build_viewer(args, work, nsis):
          source / 'indra/newview/viewer_manifest.py'], source, environment)
     autobuild = envdir / 'Scripts/autobuild.exe'
     flags = ['-DVIEWER_CHANNEL:STRING=Aelo Viewer', '-DINSTALL_PROPRIETARY:BOOL=OFF',
+             '-DAELO_RUST_RENDERER:BOOL=' + ('ON' if args.rust_renderer else 'OFF'),
              '-DUSE_KDU:BOOL=OFF', '-DLL_TESTS:BOOL=OFF', '-DPACKAGE:BOOL=OFF',
              '-DUSE_VELOPACK:BOOL=OFF', '-DUNATTENDED:BOOL=OFF',
              *python_cmake_flags(python)]

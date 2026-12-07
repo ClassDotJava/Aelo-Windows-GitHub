@@ -50,6 +50,7 @@ private:
     unsigned mSizeRevision = 0;
     LLSD mSizableButtons;
     bool mOrbit = false;
+    bool mHalo = false;
 };
 class LLFloaterAurexaToolbarTools final : public LLFloater
 {

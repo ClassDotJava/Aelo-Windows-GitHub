@@ -1,10 +1,20 @@
 /** Original bundled UI sounds. SPDX-License-Identifier: LGPL-2.1-only */
 #pragma once
 #include <array>
+#include <string>
 #include <string_view>
 namespace AurexaThemeClicks {
-struct Sound { const char* theme; const char* label; const char* uuid; const char* file; };
-inline constexpr std::array<Sound,33> sounds = {{
+struct Sound {
+    const char* theme;
+    const char* label;
+    const char* uuid;
+    const char* file;
+    const char* playback = uuid;
+
+    static constexpr std::string_view messageSuffix = "_chat";
+    bool isMessage() const { return std::string_view(theme).ends_with(messageSuffix); }
+};
+inline constexpr std::array<Sound,59> sounds = {{
     {"modern", "Modern", "b5e5205f-8025-514c-a5a7-0097af47f1f4", "01_Modern_Soft_Pop.wav"},
     {"glass", "Glass", "ba347475-ccef-5a81-808e-d33ae8fda0a4", "02_Glass_Crystal_Tap.wav"},
     {"dashboard", "Dark Matte", "0f2472a8-71ba-54e6-9898-2e8760ef3e78", "03_Dark_Matte_Deep_Thock.wav"},
@@ -16,31 +26,33 @@ inline constexpr std::array<Sound,33> sounds = {{
     {"windows11", "Windows 11 inspired", "12ba1a69-745e-590d-a35a-f604db8b17c1", "12_Windows11_Soft_Tactile.wav"},
     {"pupcore", "Pupcore", "b13e6e32-6118-51b1-81fb-596a8f42a272", "13_pupcore_Soft_Pop.wav"},
     {"cutecore", "Cutecore", "7d065d2f-8e98-5b0c-b7e4-3bd68efc242f", "14_cutecore_Soft_Pop.wav"},
-    {"crimson_court", "Crimson Court click", "14a259fa-b447-5ed6-ace4-e55dfcb33d15", "premium_crimson_court_click.wav"},
-    {"crimson_court_chat", "Crimson Court message", "32049c9c-d60b-511d-97aa-eddb1d2edb88", "premium_crimson_court_message.wav"},
-    {"gothic_eclipse", "Gothic Eclipse click", "7908290d-8c49-5162-87e9-c6ad81815e28", "premium_gothic_eclipse_click.wav"},
-    {"gothic_eclipse_chat", "Gothic Eclipse message", "36191eb9-dbf6-5977-bcf6-57aff8c011a6", "premium_gothic_eclipse_message.wav"},
-    {"lofi_afterhours", "Lofi Afterhours click", "68721d07-18c2-5c0b-a486-17c6ee484593", "premium_lofi_afterhours_click.wav"},
-    {"lofi_afterhours_chat", "Lofi Afterhours message", "4fec5be8-596b-5bd3-85f9-0394e4b6f4f3", "premium_lofi_afterhours_message.wav"},
-    {"sakura_daydream", "Sakura Daydream click", "53113fa3-fd15-5461-bf03-eb09b3c1f1d0", "premium_sakura_daydream_click.wav"},
-    {"sakura_daydream_chat", "Sakura Daydream message", "9f2ccf22-ef63-54df-924b-ecc98765b7f6", "premium_sakura_daydream_message.wav"},
-    {"velvet_senpai", "Velvet Senpai click", "ae8155bc-900f-5de0-9bb1-ddc37161c3fd", "premium_velvet_senpai_click.wav"},
-    {"velvet_senpai_chat", "Velvet Senpai message", "19afb80b-2f72-586e-8c9e-e44bbfcc233a", "premium_velvet_senpai_message.wav"},
-    {"static_hearts", "Static Hearts click", "711b1c6a-55db-5e87-b0e0-c941903b5060", "premium_static_hearts_click.wav"},
-    {"static_hearts_chat", "Static Hearts message", "1515257e-d367-5e45-9a75-9204b936a6cd", "premium_static_hearts_message.wav"},
-    {"seaside_reverie", "Seaside Reverie click", "9a664694-b462-5978-9274-c3e656f0b853", "premium_seaside_reverie_click.wav"},
-    {"seaside_reverie_chat", "Seaside Reverie message", "7a867eac-0a37-559c-92a3-1692bf626469", "premium_seaside_reverie_message.wav"},
-    {"mecha_pulse", "Mecha Pulse click", "b2cf722b-4e86-5f30-822a-1a8f7d449360", "premium_mecha_pulse_click.wav"},
-    {"mecha_pulse_chat", "Mecha Pulse message", "f20503ea-1eac-5078-bdd1-fd87f514556d", "premium_mecha_pulse_message.wav"},
-    {"moonveil", "Moonveil click", "8349927d-34ac-5bb5-a4b0-b95a321de57b", "premium_moonveil_click.wav"},
-    {"moonveil_chat", "Moonveil message", "f572bbd4-20df-52f5-8743-72d247b166f8", "premium_moonveil_message.wav"},
-    {"contact_sheet", "Contact Sheet shutter", "41a81394-2db3-4b50-a24d-854041ff362f", "premium_contact_sheet_click.wav"},
-    {"contact_sheet_chat", "Contact Sheet paper tick", "480cbd2d-198e-466a-81b3-6d20c4569d9d", "premium_contact_sheet_message.wav"},
-    {"deep_current_chat", "Deep Current sonar drop", "c0141e75-9d31-4d3b-b43b-7fb6d171be32", "premium_deep_current_message.wav"},
-    {"velvet_hour_chat", "Velvet Hour footlight chime", "e063b82a-7df0-492b-81db-aa8d1cff2d15", "premium_velvet_hour_message.wav"},
+#include "llaelopremiumsounds.inc"
 }};
+inline const Sound* find(std::string_view theme) {
+    for (const auto& sound : sounds) if (theme == sound.theme) return &sound;
+    return nullptr;
+}
+// The message cue for a theme. Themes without their own use this one.
+inline constexpr std::string_view defaultMessage = "glasshouse_chat";
+inline const Sound* messageFor(std::string_view theme) {
+    const auto* own = find(std::string(theme) + std::string(Sound::messageSuffix));
+    return own ? own : find(defaultMessage);
+}
 inline const Sound& forTheme(std::string_view theme) {
-    for (const auto& sound : sounds) if (theme == sound.theme) return sound;
-    return sounds.front();
+    const auto* sound = find(theme);
+    return sound ? *sound : sounds.front();
+}
+// A saved picker choice is stable across releases. New PCM uses a distinct
+// decoded-cache UUID so an upgraded viewer hears the new sound immediately.
+inline const Sound* clickForChoice(std::string_view selected) {
+    for (const auto& sound : sounds) {
+        if (selected != sound.uuid) continue;
+        if (!sound.isMessage()) return &sound;
+        // Earlier click pickers also offered message cues. Use the matching theme's click.
+        std::string_view theme = sound.theme;
+        theme.remove_suffix(Sound::messageSuffix.size());
+        return find(theme);
+    }
+    return nullptr;
 }
 }

@@ -28,6 +28,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llconversationview.h"
+#include "llaelolinktext.h"
 
 #include <boost/bind.hpp>
 #include "llagentdata.h"
@@ -360,7 +361,7 @@ void LLConversationViewSession::draw()
                 const LLSD& message = session->mMsgs.front();
                 if (!LLMuteList::getInstance()->isMuted(message["from_id"].asUUID(), LLMute::flagTextChat))
                 {
-                    line = AeloFramePolicy::systemDisplay(utf8str_truncate(message["message"].asString(), 150));
+                    line = AeloFramePolicy::systemDisplay(utf8str_truncate(AeloLinkText::readable(message["message"].asString()), 150));
                     LLStringUtil::replaceChar(line, '\n', ' ');
                     LLStringUtil::replaceChar(line, '\r', ' ');
                 }

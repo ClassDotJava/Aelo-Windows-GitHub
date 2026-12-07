@@ -203,7 +203,7 @@ void notify_of_message(const LLSD& msg, bool is_dnd_msg)
     LLFloaterIMSessionTab* session_floater = LLFloaterIMSessionTab::getConversation(session_id);
     bool store_dnd_message = false; // flag storage of a dnd message
     const bool is_session_focused = session_floater && session_floater->isTornOff() && session_floater->hasFocus();
-    if (!session_floater || (!session_id.isNull() && !session)) return;
+    if (!im_box || !session_floater || (!session_id.isNull() && !session)) return;
     bool contains_mention = LLUrlRegistry::getInstance()->containsAgentMention(msg["message"].asString());
     static LLCachedControl<bool> play_snd_mention_pref(gSavedSettings, "PlaySoundChatMention", false);
     bool play_snd_mention = contains_mention && play_snd_mention_pref && (msg["source_type"].asInteger() != CHAT_SOURCE_OBJECT);
@@ -226,24 +226,19 @@ void notify_of_message(const LLSD& msg, bool is_dnd_msg)
         conversations_floater_status = ON_TOP_AND_ITEM_IS_SELECTED;
     }
 
-    //  determine user prefs for this session
+    // The visual notification choice and the native sound checkbox are independent.
+    bool channel_sound = false;
     if (session_id.isNull())
     {
         if (msg["source_type"].asInteger() == CHAT_SOURCE_OBJECT)
         {
             user_preferences = gSavedSettings.getString("NotificationObjectIMOptions");
-            if (!gAgent.isDoNotDisturb() && (gSavedSettings.getBOOL("PlaySoundObjectIM")))
-            {
-                make_ui_sound("UISndNewIncomingIMSession");
-            }
+            channel_sound = gSavedSettings.getBOOL("PlaySoundObjectIM");
         }
         else
         {
             user_preferences = gSavedSettings.getString("NotificationNearbyChatOptions");
-            if (!gAgent.isDoNotDisturb() && (gSavedSettings.getBOOL("PlaySoundNearbyChatIM")) && !play_snd_mention)
-            {
-                make_ui_sound("UISndNewIncomingIMSession");
-            }
+            channel_sound = gSavedSettings.getBOOL("PlaySoundNearbyChatIM");
         }
     }
     else if (session->isP2PSessionType())
@@ -251,50 +246,60 @@ void notify_of_message(const LLSD& msg, bool is_dnd_msg)
         if (LLAvatarTracker::instance().isBuddy(participant_id))
         {
             user_preferences = gSavedSettings.getString("NotificationFriendIMOptions");
-            if (!gAgent.isDoNotDisturb() && (gSavedSettings.getBOOL("PlaySoundFriendIM")) && !play_snd_mention)
-            {
-                make_ui_sound("UISndNewIncomingIMSession");
-            }
+            channel_sound = gSavedSettings.getBOOL("PlaySoundFriendIM");
         }
         else
         {
             user_preferences = gSavedSettings.getString("NotificationNonFriendIMOptions");
-            if (!gAgent.isDoNotDisturb() && (gSavedSettings.getBOOL("PlaySoundNonFriendIM")) && !play_snd_mention)
-            {
-                make_ui_sound("UISndNewIncomingIMSession");
-            }
+            channel_sound = gSavedSettings.getBOOL("PlaySoundNonFriendIM");
         }
     }
     else if (session->isAdHocSessionType())
     {
         user_preferences = gSavedSettings.getString("NotificationConferenceIMOptions");
-        if (!gAgent.isDoNotDisturb() && (gSavedSettings.getBOOL("PlaySoundConferenceIM")) && !play_snd_mention)
-        {
-            make_ui_sound("UISndNewIncomingIMSession");
-        }
+        channel_sound = gSavedSettings.getBOOL("PlaySoundConferenceIM");
     }
     else if(session->isGroupSessionType())
     {
         user_preferences = gSavedSettings.getString("NotificationGroupChatOptions");
-        if (!gAgent.isDoNotDisturb() && (gSavedSettings.getBOOL("PlaySoundGroupChatIM")) && !play_snd_mention)
-        {
-            make_ui_sound("UISndNewIncomingIMSession");
-        }
+        channel_sound = gSavedSettings.getBOOL("PlaySoundGroupChatIM");
     }
-    if (play_snd_mention)
+    const bool selected_and_expanded =
+        ON_TOP_AND_ITEM_IS_SELECTED == conversations_floater_status && session_floater->isMessagePaneExpanded();
+    // For nearby resident speech, the presentation handler owns both the
+    // opt-in cue and its stock fallback, including deferred translation.
+    bool message_cue_handled = session_id.isNull() && msg["nearby_presentation_sound"].asBoolean();
+    if (session_id.notNull())
     {
-        if (!gAgent.isDoNotDisturb())
-        {
+        const std::string sender = msg["from"].asString();
+        const bool participant = AurexaExperiencePolicy::notifyIncoming(participant_id.notNull(),
+            participant_id == gAgentID, sender == SYSTEM_FROM || sender == INTERACTIVE_SYSTEM_FROM,
+            msg["is_region_msg"].asBoolean());
+        const bool muted = LLMuteList::getInstance()->isMuted(participant_id, LLMute::flagTextChat) ||
+            (session->isGroupSessionType() && LLMuteList::getInstance()->isMuted(session_id, LLMute::flagTextChat));
+        const bool reading_im = selected_and_expanded || AeloChatHeads::conversationReadable(session_id);
+        const AurexaExperiencePolicy::ImNotification notice{
+            participant, reading_im, muted, gAgent.isDoNotDisturb(), is_dnd_msg, play_snd_mention};
+        // Busy group chats chime only when their sound is switched on.
+        const bool wants_cue = !session->isGroupSessionType() || channel_sound ||
+            (msg["new_conversation"].asBoolean() && gSavedSettings.getBOOL("PlaySoundNewConversation"));
+        if (wants_cue && AurexaExperiencePolicy::useImMessageCue(notice, user_preferences))
+            message_cue_handled = AurexaShop::notifyChat();
+    }
+    // Offer count updates use this same signal, but own their notification sound.
+    if (!gAgent.isDoNotDisturb() && !message_cue_handled && (is_dnd_msg || msg.has("message")))
+    {
+        if (play_snd_mention)
             make_ui_sound("UISndChatMention");
-        }
+        else if (channel_sound ||
+            (msg["new_conversation"].asBoolean() && gSavedSettings.getBOOL("PlaySoundNewConversation")))
+            make_ui_sound("UISndNewIncomingIMSession");
     }
 
     // actions:
 
     // 0. nothing - exit
-    if (("noaction" == user_preferences ||
-            ON_TOP_AND_ITEM_IS_SELECTED == conversations_floater_status)
-            && session_floater->isMessagePaneExpanded())
+    if (selected_and_expanded || ("noaction" == user_preferences && session_floater->isMessagePaneExpanded()))
     {
         return;
     }
@@ -1850,8 +1855,7 @@ void LLIMModel::processAddingMessage(const LLUUID& session_id, const std::string
     arg["session_type"] = session->mSessionType;
     arg["is_region_msg"] = is_region_msg;
 
-    // Notify at message delivery, never while a transcript is painted or reopened.
-    if(AurexaExperiencePolicy::notifyIncoming(from_id.notNull(),from_id==gAgentID,from==SYSTEM_FROM,is_region_msg))AurexaShop::notifyChat();
+    arg["new_conversation"] = history_context["new_conversation"].asBoolean();
     mNewMsgSignal(arg);
 }
 
@@ -3368,7 +3372,7 @@ void LLIMMgr::addMessage(
                 //<< "*** region_id: " << region_id << std::endl
                 //<< "*** position: " << position << std::endl;
 
-                LLIMModel::instance().addMessage(new_session_id, from, other_participant_id, bonus_info.str(), true, is_region_msg);
+                LLIMModel::instance().addMessage(new_session_id, SYSTEM_FROM, LLUUID::null, bonus_info.str(), true, is_region_msg);
             }
 
             // Logically it would make more sense to reject the session sooner, in another area of the
@@ -3394,15 +3398,6 @@ void LLIMMgr::addMessage(
                 }
             }
 
-            //Play sound for new conversations
-            if (!skip_message && !gAgent.isDoNotDisturb() && (gSavedSettings.getBOOL("PlaySoundNewConversation")))
-            {
-                static LLCachedControl<bool> play_snd_mention_pref(gSavedSettings, "PlaySoundChatMention", false);
-                if (!play_snd_mention_pref || !LLUrlRegistry::getInstance()->containsAgentMention(msg))
-                {
-                    make_ui_sound("UISndNewIncomingIMSession");
-                }
-            }
         }
         else
         {
@@ -3423,10 +3418,12 @@ void LLIMMgr::addMessage(
             // Incoming activity shares the outgoing quiet deadline before reconciliation.
             LLChatServiceHistory::noteDirectMessageActivity(other_participant_id);
         }
-        LLIMModel::instance().addMessage(new_session_id, message_display_name, display_id, msg, true, is_region_msg, timestamp,
-                                       incoming_direct
-                                           ? LLChatServiceHistoryCore::incomingContext(original_text, !is_offline_msg)
-                                           : LLSD());
+        LLSD context = incoming_direct
+            ? LLChatServiceHistoryCore::incomingContext(original_text, !is_offline_msg) : LLSD();
+        // Carry first-message status through translation. The delivered message
+        // chooses one sound even when both conversation sound options are on.
+        if (new_session) context["new_conversation"] = true;
+        LLIMModel::instance().addMessage(new_session_id, message_display_name, display_id, msg, true, is_region_msg, timestamp, context);
     }
 
     // Open conversation floater if offline messages are present

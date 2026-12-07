@@ -39,6 +39,7 @@
 #include "llwindow.h"
 
 #include "llgltexture.h"
+#include "llaeloappearance.h"
 
 static LLDefaultChildRegistry::Register<LLIconCtrl> r("icon");
 
@@ -86,7 +87,15 @@ void LLIconCtrl::draw()
         if (AurexaGlass::lightSurface() && AurexaGlass::enabled(this) &&
             mImagep->getName().find("AurexaGlyph_") == 0)
             color = AurexaGlass::ink(color, this);
-        mImagep->draw(getLocalRect(), color % alpha );
+        // Classic's two preset affordances use the same vector family as Halo.
+        // This is an explicit widget allowlist; portraits, logos and inventory
+        // artwork keep their original image, color and loading behavior.
+        const auto layoutIcon = getName() == "presets_icon_camera" ? AeloIcons::Icon::View :
+            getName() == "presets_icon_graphic" ? AeloIcons::Icon::Sliders : AeloIcons::Icon::None;
+        if (layoutIcon != AeloIcons::Icon::None)
+            AeloIconDraw::draw(layoutIcon, getLocalRect(),
+                LLUIColorTable::instance().getColor("AurexaText").get() % alpha, AeloAppearance::tokens.increaseContrast);
+        else mImagep->draw(getLocalRect(), color % alpha );
     }
 
     LLUICtrl::draw();

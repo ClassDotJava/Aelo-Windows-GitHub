@@ -7,8 +7,12 @@
  * for Dismiss and Turn off. Setting: AeloChatHeads. */
 #pragma once
 
+class LLUUID;
+
 namespace AeloChatHeads
 {
+// Used by IM sounds and replacement bubbles when the arriving message can be read in place.
+bool conversationReadable(const LLUUID& session);
 // Every frame after login (from LLViewerWindow::draw, after the UI).
 void update();
 // True when the bubbles show new messages themselves, so the stock pop-up in

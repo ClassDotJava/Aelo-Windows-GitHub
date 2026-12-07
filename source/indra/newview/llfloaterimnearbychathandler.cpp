@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaurexaconversation.h"
+#include "llaelonearbyribbon.h"
 
 #include "llagent.h"
 #include "llaurexachatpolicy.h"
@@ -89,7 +90,7 @@ public:
         }
     }
 
-    void addChat    (LLSD& chat);
+    bool addChat(LLSD& chat, const std::shared_ptr<AeloNearbyRibbon::Notice>& notice);
     void arrangeToasts      ();
 
     typedef std::function<LLFloaterIMNearbyChatToastPanel*(void)> create_toast_panel_callback_t;
@@ -181,10 +182,21 @@ public:
 
     void onClose(bool app_quitting) override;
     // Only nearby chat skips the extra rectangular wrapper shadow.
-    void draw() override { LLFloater::draw(); }
+    void draw() override
+    {
+        LLFloater::draw();
+        for (const auto& notice : mNotices) notice->finish(true);
+        mNotices.clear();
+    }
+    void queueNotice(const std::shared_ptr<AeloNearbyRibbon::Notice>& notice, bool newCard)
+    {
+        if (newCard) mNotices.clear();
+        if (notice) mNotices.push_back(notice);
+    }
 
 private:
     LLFloaterIMNearbyChatScreenChannel* mNearbyChatScreenChannelp;
+    std::vector<std::shared_ptr<AeloNearbyRibbon::Notice>> mNotices;
 };
 
 //-----------------------------------------------------------------------------------------------
@@ -326,11 +338,11 @@ bool    LLFloaterIMNearbyChatScreenChannel::createPoolToast()
     return true;
 }
 
-void LLFloaterIMNearbyChatScreenChannel::addChat(LLSD& chat)
+bool LLFloaterIMNearbyChatScreenChannel::addChat(LLSD& chat, const std::shared_ptr<AeloNearbyRibbon::Notice>& notice)
 {
     //look in pool. if there is any message
     if (mStopProcessing)
-        return;
+        return false;
 
     if (mFloaterSnapRegion == NULL)
     {
@@ -358,9 +370,10 @@ void LLFloaterIMNearbyChatScreenChannel::addChat(LLSD& chat)
                 panel->addMessage(chat);
                 toast->reshapeToPanel();
                 toast->startTimer();
+                static_cast<LLFloaterIMNearbyChatToast*>(toast)->queueNotice(notice, false);
 
                 arrangeToasts();
-                return;
+                return std::find(m_active_toasts.begin(), m_active_toasts.end(), toast->getHandle()) != m_active_toasts.end();
             }
         }
     }
@@ -372,9 +385,8 @@ void LLFloaterIMNearbyChatScreenChannel::addChat(LLSD& chat)
         //"pool" is empty - create one more panel
         LL_DEBUGS("NearbyChat") << "Empty pool" << LL_ENDL;
         if(!createPoolToast())//created toast will go to pool. so next call will find it
-            return;
-        addChat(chat);
-        return;
+            return false;
+        return addChat(chat, notice);
     }
 
     int chat_type = chat["chat_type"].asInteger();
@@ -382,10 +394,10 @@ void LLFloaterIMNearbyChatScreenChannel::addChat(LLSD& chat)
     if (chat_type == CHAT_TYPE_DEBUG_MSG)
     {
         if (!gSavedSettings.getBOOL("ShowScriptErrors"))
-            return;
+            return false;
 
         if (gSavedSettings.getS32("ShowScriptErrorsLocation") == 1)
-            return;
+            return false;
     }
 
     //take 1st element from pool, (re)initialize it, put it in active toasts
@@ -397,18 +409,19 @@ void LLFloaterIMNearbyChatScreenChannel::addChat(LLSD& chat)
         // A toast can be destroyed while its handle remains in the pool.
         // Replenish the pool instead of dereferencing the dead handle.
         if (!createPoolToast())
-            return;
+            return false;
 
         toast = getToastFromPool();
         if (!toast)
-            return;
+            return false;
     }
 
 
     LLFloaterIMNearbyChatToastPanel* panel = dynamic_cast<LLFloaterIMNearbyChatToastPanel*>(toast->getPanel());
     if (!panel)
-        return;
+        return false;
     panel->init(chat);
+    static_cast<LLFloaterIMNearbyChatToast*>(toast)->queueNotice(notice, true);
 
     toast->reshapeToPanel();
     toast->startTimer();
@@ -416,6 +429,7 @@ void LLFloaterIMNearbyChatScreenChannel::addChat(LLSD& chat)
     m_active_toasts.push_back(toast->getHandle());
 
     arrangeToasts();
+    return std::find(m_active_toasts.begin(), m_active_toasts.end(), toast->getHandle()) != m_active_toasts.end();
 }
 
 static bool sort_toasts_predicate(LLHandle<LLToast> first, LLHandle<LLToast> second)
@@ -620,7 +634,11 @@ void LLFloaterIMNearbyChatHandler::processChat(const LLChat& chat_msg,
             return;
         }
     }
-    nearby_chat->addMessage(chat_msg, true, args);
+    // Only the live simulator path delegates its sound. Archive mirrors are silent.
+    std::shared_ptr<AeloNearbyRibbon::Notice> notice;
+    if (args["nearby_presentation_sound"].asBoolean() && !gAgent.isDoNotDisturb())
+        notice = std::make_shared<AeloNearbyRibbon::Notice>(args["nearby_stock_sound"].asString());
+    nearby_chat->addMessage(chat_msg, true, args, notice);
 
     if (chat_msg.mSourceType == CHAT_SOURCE_AGENT
         && chat_msg.mFromID.notNull()
@@ -644,7 +662,11 @@ void LLFloaterIMNearbyChatHandler::processChat(const LLChat& chat_msg,
     presentation.do_not_disturb = gAgent.isDoNotDisturb();
     // Channel liveness and DND must be checked regardless of the pane's saved
     // expanded state. Bubbles and popups are independent presentation choices.
-    if (!AurexaChat::channelAllowsPopups(presentation)) return;
+    if (!AurexaChat::channelAllowsPopups(presentation))
+    {
+        if (notice) notice->finish(false);
+        return;
+    }
 
     // arrange a channel on a screen
     if(!mChannel.get()->getVisible())
@@ -725,13 +747,19 @@ void LLFloaterIMNearbyChatHandler::processChat(const LLChat& chat_msg,
             user_preferences = gSavedSettings.getString("NotificationNearbyChatOptions");
         }
 
-        if (gToolBarView && chat_msg.mFromID != gAgentID &&
-            chat_msg.mSourceType != CHAT_SOURCE_SYSTEM &&
-            (user_preferences == "toast" || user_preferences == "flash") &&
-            AurexaChat::showPopup(presentation, "toast"))
+        const bool unread = AurexaChat::showPopup(presentation, "toast");
+        if (gToolBarView && unread && chat_msg.mFromID != gAgentID &&
+            chat_msg.mSourceType != CHAT_SOURCE_SYSTEM && (user_preferences == "toast" || user_preferences == "flash"))
         {
-            gToolBarView->flashCommand(LLCommandId("chat"), true, true);
+            const S32 location = gToolBarView->flashCommand(LLCommandId("chat"), true, true);
+            if (notice && user_preferences == "flash" && location != LLToolBarEnums::TOOLBAR_NONE)
+            {
+                const auto* toolbar = gToolBarView->getToolbar(static_cast<LLToolBarEnums::EToolBarLocation>(location));
+                if (toolbar && toolbar->isInVisibleChain()) notice->finish(true);
+            }
         }
+        // Halo can show the incoming line even when its native toolbar is hidden.
+        if (notice && unread && user_preferences == "flash" && AeloNearbyRibbon::showing()) return;
 
         // A closed, minimized, collapsed or inactive chat is not readable. Honor
         // the user's notification preference even when the pane is collapsed.
@@ -749,10 +777,13 @@ void LLFloaterIMNearbyChatHandler::processChat(const LLChat& chat_msg,
             chat["color_alpha"] = r_color_alpha;
             chat["font_size"] = (S32)LLViewerChat::getChatFontSize() ;
             chat["message"] = toast_msg;
-            channel->addChat(chat);
+            const bool queued = channel->addChat(chat, notice);
+            if (notice && !queued && !AeloNearbyRibbon::showing()) notice->finish(false);
+            return;
         }
 
     }
+    if (notice) notice->finish(false);
 }
 
 

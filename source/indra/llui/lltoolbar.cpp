@@ -28,6 +28,7 @@
 #include "linden_common.h"
 
 #include "lltoolbar.h"
+#include "llaeloicons.h"
 #include "llaelooriginmotion.h"
 #include "llaurexalayout.h"
 #include "llaurexaradial.h"
@@ -1232,6 +1233,11 @@ void LLToolBarButton::getOverlayImageSize(S32& width, S32& height)
         LLButton::getOverlayImageSize(width, height);
         return;
     }
+    if (mAeloLayoutIcon)
+    {
+        width = height = ll_round(AeloIcons::size(static_cast<float>(getRect().getHeight()), !getCurrentLabel().empty()));
+        return;
+    }
     static LLCachedControl<F32> art_scale(*LLUI::getInstance()->mSettingGroups["config"], "AurexaDockIconScale", 1.f);
     const F32 proportion = AurexaGlass::lofi() ? .82f : AurexaGlass::desktopStyle() ? .76f : (AurexaGlass::dashboard() || AurexaGlass::modern()) && !AurexaGlass::decorative() ? .72f : .92f;
     const F32 target = F32(getRect().getHeight()) * proportion * llclamp(F32(art_scale), .65f, 1.f) * (hasMouseCapture() ? .92f : 1.f);
@@ -1343,27 +1349,10 @@ LLToolBarButton* LLToolBar::createButton(const LLCommandId& id)
     }
     LLToolBarButton* button = LLUICtrlFactory::create<LLToolBarButton>(button_p);
     button->mDockStyle = isAurexaDock();
+    button->setAeloLayoutIcon(commandp->name());
     if (button->mDockStyle)
     {
-        using AeloAppearance::Glyph;
-        using Entry = std::pair<std::string_view, Glyph>;
-        static constexpr std::array glyphs{
-            Entry{"chat", Glyph::Chat}, Entry{"aurexa_nearby", Glyph::Chat}, Entry{"conversations", Glyph::Chat},
-            Entry{"people", Glyph::People}, Entry{"friends", Glyph::People}, Entry{"groups", Glyph::People},
-            Entry{"inventory", Glyph::Inventory}, Entry{"aurexa_rp_inventory", Glyph::Inventory},
-            Entry{"snapshot", Glyph::Snapshot}, Entry{"360capture", Glyph::Snapshot}, Entry{"view", Glyph::Camera},
-            Entry{"search", Glyph::Search}, Entry{"worldmap", Glyph::Map}, Entry{"map", Glyph::Map},
-            Entry{"minimap", Glyph::Map}, Entry{"preferences", Glyph::Settings}, Entry{"aurexa_theme", Glyph::Settings},
-            Entry{"aurexa_dock", Glyph::Settings}, Entry{"aurexa_tools", Glyph::Settings},
-            Entry{"speak", Glyph::Voice}, Entry{"aurexa_overhead", Glyph::Chat}, Entry{"places", Glyph::Location},
-            Entry{"move", Glyph::Move}, Entry{"aurexa_shop", Glyph::Shop}, Entry{"environment", Glyph::World},
-            Entry{"aurexa_environment", Glyph::World}, Entry{"aurexa_home", Glyph::Home},
-        };
         button->setAeloAppearanceRole("toolbar");
-        const auto icon = std::find_if(glyphs.begin(), glyphs.end(), [commandp](const Entry& pair)
-            { return pair.first == commandp->name(); });
-        if (mButtonType == BTNTYPE_ICONS_ONLY && icon != glyphs.end())
-            button->setAeloAppearanceGlyph(S32(icon->second));
         button->mDockColorArt = button_p.image_overlay;
         button->mDockGlyphArt = LLUI::getUIImage("AurexaGlyph_" + commandp->name());
         if (!button->mDockGlyphArt) button->mDockGlyphArt = LLUI::getUIImage(commandp->icon());

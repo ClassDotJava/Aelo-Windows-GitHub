@@ -27,6 +27,8 @@
 #include "llviewerprecompiledheaders.h"
 #include "llpanelmaininventory.h"
 #include "llaeloinventorysearch.h"
+#include "llaelonativepremium.h"
+#include "llbutton.h"
 
 #include "llagent.h"
 #include "llagentbenefits.h"
@@ -72,6 +74,31 @@ const std::string WORN_ITEMS("Worn Items");
 const std::string FAVORITES("Favorites");
 
 static LLPanelInjector<LLPanelMainInventory> t_inventory("panel_main_inventory");
+
+namespace
+{
+// Real native buttons: tab navigation, tooltips and keyboard activation stay intact.
+class EditorialCategoryButton final:public LLButton
+{
+public:
+    EditorialCategoryButton(const LLButton::Params& p):LLButton(p){}
+    S32 index=0;
+    void draw() override
+    {
+        const F32 alpha=getDrawContext().mAlpha;
+        AeloNativePremium::editorialCard(index,getLocalRect(),alpha);
+        const auto* font=LLFontGL::getFont(LLFontDescriptor("AurexaCafe","Small",LLFontGL::BOLD));
+        if(!font)font=LLFontGL::getFontSansSerifBold();
+        font->renderUTF8(getLabelUnselected(),0,F32(getRect().getWidth())*.5f,14.f,
+            AeloAppearance::tokens.ink%alpha,LLFontGL::HCENTER,LLFontGL::VCENTER,LLFontGL::NORMAL,
+            LLFontGL::NO_SHADOW,S32_MAX,getRect().getWidth()-8,nullptr,true);
+        S32 x=0,y=0;LLUI::getInstance()->getMousePositionLocal(this,&x,&y);
+        if(hasFocus()||getLocalRect().pointInRect(x,y))
+            gl_rect_2d(8,3,getRect().getWidth()-8,2,LLColor4(.68f,.13f,.12f,alpha));
+        LLUICtrl::draw();
+    }
+};
+}
 
 ///----------------------------------------------------------------------------
 /// LLFloaterInventoryFinder
@@ -1021,6 +1048,7 @@ void LLPanelMainInventory::setFocusOnFilterEditor()
 // virtual
 void LLPanelMainInventory::draw()
 {
+    updateEditorialCards();
     if (!AeloInventorySearch::trim(mFilterSubString).empty()) ensureSearchFetch();
     if (mActivePanel && mFilterEditor)
     {
@@ -1040,6 +1068,51 @@ void LLPanelMainInventory::draw()
     LLPanel::draw();
     updateItemcountText();
     updateCombinationVisibility();
+}
+
+void LLPanelMainInventory::updateEditorialCards()
+{
+    if(!mDefaultViewPanel)return;
+    const S32 available=mDefaultViewPanel->getRect().getHeight()+mEditorialCardsHeight;
+    const S32 wanted=AeloEditorial::active?AeloEditorial::cardsHeight(getRect().getWidth(),available,
+        !AeloInventorySearch::trim(mFilterSubString).empty(),mSingleFolderMode):0;
+    const S32 delta=wanted-mEditorialCardsHeight;
+    if(delta)
+    {
+        LLRect rect=mDefaultViewPanel->getRect();rect.mTop-=delta;mDefaultViewPanel->setShape(rect);
+        mEditorialCardsHeight=wanted;
+    }
+    constexpr std::array<const char*,5> labels{"Clothing","Body Parts","Animations","Landmarks","Favorites"};
+    const S32 width=(getRect().getWidth()-40)/5,top=mDefaultViewPanel->getRect().mTop+wanted-6;
+    for(std::size_t i=0;i<mEditorialCards.size();++i)
+    {
+        auto*& button=mEditorialCards[i];
+        if(wanted&&!button)
+        {
+            LLButton::Params p;p.name("editorial_category_"+std::to_string(i));p.label(labels[i]);p.tool_tip(labels[i]);
+            p.follows.flags(FOLLOWS_LEFT|FOLLOWS_TOP);p.tab_stop=true;
+            auto* card=LLUICtrlFactory::create<EditorialCategoryButton>(p);card->index=S32(i);
+            card->setClickedCallback([this,i](LLUICtrl*,const LLSD&){openEditorialCategory(S32(i));});
+            addChild(card);button=card;
+        }
+        if(!button)continue;
+        button->setVisible(wanted>0);
+        if(wanted)button->setShape(LLRect(12+S32(i)*width,top,12+S32(i)*width+width-6,top-wanted+12));
+    }
+}
+
+void LLPanelMainInventory::openEditorialCategory(S32 index)
+{
+    if(index<0||index>=5)return;
+    onFilterEdit("");
+    if(index==4){if(mFavoritesPanel)mFilterTabs->selectTabPanel(mFavoritesPanel);return;}
+    selectAllItemsPanel();
+    constexpr std::array types{LLFolderType::FT_CLOTHING,LLFolderType::FT_BODYPART,LLFolderType::FT_ANIMATION,LLFolderType::FT_LANDMARK};
+    const LLUUID folder=gInventory.findCategoryUUIDForType(types[std::size_t(index)]);
+    if(folder.isNull()||!mAllItemsPanel)return;
+    mAllItemsPanel->setSelectionByID(folder,true);
+    if(auto* view=mAllItemsPanel->getFolderByID(folder))view->setOpen(true);
+    if(auto* root=mAllItemsPanel->getRootFolder())root->scrollToShowSelection();
 }
 
 void LLPanelMainInventory::updateItemcountText()

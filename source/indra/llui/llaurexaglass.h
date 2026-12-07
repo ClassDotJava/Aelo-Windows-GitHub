@@ -431,18 +431,44 @@ inline void outlineDockBackdrop(const LLRect& controls, const LLRect& clip, F32 
 }
 
 inline void dockBackdrop(const LLRect& controls, const LLRect& clip, F32 alpha, bool horizontal, S32 inward = 1,
-    const LLCoordGL* pointer = nullptr, bool allow_motion = true)
+    const LLCoordGL* pointer = nullptr, bool allow_motion = true, S32 scalePercent = 100,
+    const LLRect* fittedActionTray = nullptr)
 {
     if (controls.isEmpty() || clip.isEmpty() || alpha <= 0.f) return;
+    const auto pixels = [scalePercent](S32 size) { return (size * scalePercent + 50) / 100; };
     LLRect packBounds(controls);
-    if(AeloNativePremium::find(premiumStyle()))
+    if(fittedActionTray)packBounds=*fittedActionTray;
+    else if(AeloNativePremium::find(premiumStyle()))
     {
-        packBounds.stretch(8);
-        const S32 end=AeloNativePremium::dockEndGutter(horizontal?packBounds.getHeight():packBounds.getWidth(),premiumStyle());
-        if(horizontal){packBounds.mLeft-=end;packBounds.mRight+=end;}
+        packBounds.stretch(pixels(8));
+        const S32 end=!horizontal&&(premiumStyle()=="pixel_blush"||premiumStyle()=="contact_sheet"||AeloCrafted::enabled()||AeloReference::enabled())?pixels(26):
+            AeloNativePremium::dockEndGutter(horizontal?packBounds.getHeight():packBounds.getWidth(),premiumStyle());
+        if(horizontal&&premiumStyle()=="pixel_blush")
+        {
+            const auto caps=AeloPixelBlush::consoleInsets(packBounds.getHeight());
+            packBounds.mLeft-=caps[0];packBounds.mRight+=caps[1];
+        }
+          else if(horizontal&&premiumStyle()=="contact_sheet")
+          {
+              packBounds.mTop+=pixels(20);packBounds.mBottom-=pixels(20);
+              const auto caps=AeloEditorial::dockInsets(packBounds.getHeight());
+              packBounds.mLeft-=caps[0];packBounds.mRight+=caps[1];
+          }
+        else if(horizontal&&AeloReference::active)
+        {
+            const S32 pad=pixels(AeloReference::dockVerticalPad);packBounds.mTop+=pad;packBounds.mBottom-=pad;
+            const auto caps=AeloReference::dockInsets(*AeloReference::active,packBounds.getHeight());packBounds.mLeft-=caps[0];packBounds.mRight+=caps[1];
+        }
+        else if(horizontal&&AeloCrafted::enabled())
+        {
+            const S32 pad=pixels(AeloCrafted::dockVerticalPad(AeloCrafted::active));packBounds.mTop+=pad;packBounds.mBottom-=pad;
+            const auto caps=AeloCrafted::dockInsets(AeloCrafted::active,packBounds.getHeight());
+            packBounds.mLeft-=caps[0];packBounds.mRight+=caps[1];
+        }
+        else if(horizontal){packBounds.mLeft-=end;packBounds.mRight+=end;}
         else{packBounds.mTop+=end;packBounds.mBottom-=end;}
     }
-    else packBounds.stretch(5);
+    else packBounds.stretch(pixels(5));
     packBounds.intersectWith(clip);
     if (nativeSurface(horizontal?AeloNativePremium::Surface::Dock:AeloNativePremium::Surface::VerticalDock,
         packBounds,alpha,0.f,allow_motion))return;
@@ -463,7 +489,7 @@ inline void dockBackdrop(const LLRect& controls, const LLRect& clip, F32 alpha, 
         return;
     }
     LLRect bounds(controls);
-    bounds.stretch(macOS() ? 7 : 5);
+    bounds.stretch(pixels(macOS() ? 7 : 5));
     bounds.intersectWith(clip);
     if (bounds.isEmpty()) return;
     if (const auto style = includedStyle(); style != AeloIncludedThemes::Style::None)

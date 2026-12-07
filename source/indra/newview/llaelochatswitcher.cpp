@@ -1,6 +1,7 @@
 /** Jump to a chat (Ctrl+J). SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaelochatswitcher.h"
+#include "llaelolinktext.h"
 
 #include "llaeloavatarportrait.h"
 #include "llagent.h"
@@ -106,7 +107,7 @@ void LLFloaterAeloChatSwitcher::rebuild()
                 result.unread = LLIMModel::getInstance()->getNumUnread(id);
                 result.avatar = item->getType() == LLConversationItem::CONV_SESSION_1_ON_1 ? LLIMModel::getInstance()->getOtherParticipantID(id) : LLUUID::null;
                 if (const auto* session = LLIMModel::getInstance()->findIMSession(id); session && !session->mMsgs.empty())
-                    result.detail = session->mMsgs.front()["message"].asString();
+                    result.detail = AeloLinkText::readable(session->mMsgs.front()["message"].asString());
             }
             if (nearby) result.detail = "People around you";
             if (result.unread > 0) result.detail = std::to_string(result.unread) + " new \xC2\xB7 " + result.detail;

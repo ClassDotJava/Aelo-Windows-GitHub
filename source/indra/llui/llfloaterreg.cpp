@@ -27,6 +27,7 @@
 #include "linden_common.h"
 
 #include "llfloaterreg.h"
+#include "llaelofloaterredirect.h"
 
 //#include "llagent.h"
 #include "llfloater.h"
@@ -264,6 +265,8 @@ LLFloaterReg::const_instance_list_t& LLFloaterReg::getFloaterList(std::string_vi
 //static
 LLFloater* LLFloaterReg::showInstance(std::string_view name, const LLSD& key, bool focus)
 {
+    if (const auto* moved = AeloFloaterRedirect::find(name))
+        return showInstance(moved->name, moved->keyFor(key), focus);
     if( sBlockShowFloaters
             // see EXT-7090
             && sAlwaysShowableList.find(name) == sAlwaysShowableList.end())
@@ -282,6 +285,8 @@ LLFloater* LLFloaterReg::showInstance(std::string_view name, const LLSD& key, bo
 // returns true if the instance exists
 bool LLFloaterReg::hideInstance(std::string_view name, const LLSD& key)
 {
+    if (const auto* moved = AeloFloaterRedirect::find(name))
+        return hideInstance(moved->name, moved->keyFor(key));
     LLFloater* instance = findInstance(name, key);
     if (instance)
     {
@@ -299,6 +304,8 @@ bool LLFloaterReg::hideInstance(std::string_view name, const LLSD& key)
 // returns true if the instance is visible when completed
 bool LLFloaterReg::toggleInstance(std::string_view name, const LLSD& key)
 {
+    if (const auto* moved = AeloFloaterRedirect::find(name))
+        return toggleInstance(moved->name, moved->keyFor(key));
     LLFloater* instance = findInstance(name, key);
     if (instance && instance->isShown() && instance->mAeloCloseStart < 0.)
     {
@@ -316,6 +323,8 @@ bool LLFloaterReg::toggleInstance(std::string_view name, const LLSD& key)
 // returns true if the instance exists and is visible (doesnt matter minimized or not)
 bool LLFloaterReg::instanceVisible(std::string_view name, const LLSD& key)
 {
+    if (const auto* moved = AeloFloaterRedirect::find(name))
+        return instanceVisible(moved->name, moved->keyFor(key));
     LLFloater* instance = findInstance(name, key);
     return LLFloater::isVisible(instance);
 }
@@ -497,6 +506,11 @@ void LLFloaterReg::toggleInstanceOrBringToFront(const LLSD& sdname, const LLSD& 
     // * Else the target floater is open, close it.
     //
     std::string name = sdname.asString();
+    if (const auto* moved = AeloFloaterRedirect::find(name))
+    {
+        toggleInstanceOrBringToFront(LLSD(moved->name), moved->keyFor(key));
+        return;
+    }
     LLFloater* instance = getInstance(name, key);
 
     if (!instance)
@@ -564,6 +578,11 @@ void LLFloaterReg::toggleInstanceOrBringToFront(const LLSD& sdname, const LLSD& 
 void LLFloaterReg::showInstanceOrBringToFront(const LLSD& sdname, const LLSD& key)
 {
     std::string name = sdname.asString();
+    if (const auto* moved = AeloFloaterRedirect::find(name))
+    {
+        showInstanceOrBringToFront(LLSD(moved->name), moved->keyFor(key));
+        return;
+    }
     LLFloater* instance = getInstance(name, key);
 
 

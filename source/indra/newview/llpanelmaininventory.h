@@ -32,6 +32,7 @@
 #include "llinventoryobserver.h"
 #include "llinventorypanel.h"
 #include "lldndbutton.h"
+#include <array>
 
 #include "llfolderview.h"
 
@@ -196,6 +197,10 @@ private:
 
     LLFilterEditor*             mFilterEditor;
     LLTabContainer*             mFilterTabs;
+    std::array<LLButton*,5>     mEditorialCards{};
+    S32                        mEditorialCardsHeight=0;
+    void                       updateEditorialCards();
+    void                       openEditorialCategory(S32 index);
     LLUICtrl*                   mCounterCtrl;
     LLHandle<LLFloater>         mFinderHandle;
     LLInventoryPanel*           mActivePanel;

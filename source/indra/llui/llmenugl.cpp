@@ -3580,7 +3580,9 @@ bool LLMenuBarGL::handleDoubleClick(S32 x, S32 y, MASK mask)
 
 void LLMenuBarGL::draw()
 {
-    if (AurexaGlass::enabled(this))
+    const bool classic_header = AeloAppearance::tokens.premium && getName() == "Main Menu" &&
+        getParent() && getParent()->getName() == "menu_bar_holder";
+    if (!classic_header && AurexaGlass::enabled(this))
         AurexaGlass::draw(getLocalRect(), getCurrentTransparency());
     LLMenuItemGL* itemp = getHighlightedItem();
     // If we are in mouse-control mode and the mouse cursor is not hovering over

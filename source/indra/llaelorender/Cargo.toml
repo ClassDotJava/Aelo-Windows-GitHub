@@ -1,0 +1,30 @@
+[package]
+name = "aelo-renderer"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+license = "LGPL-2.1-only"
+description = "Experimental native renderer for Aelo"
+publish = false
+
+[lib]
+name = "aelo_renderer"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+bytemuck = { version = "1.24", features = ["derive"] }
+glam = "0.30"
+pollster = "0.4"
+wgpu = { version = "=30.0.2", default-features = false, features = ["std", "parking_lot", "dx12", "metal", "vulkan", "wgsl"] }
+
+# Windows: Vulkan handles for sharing the picture with OpenGL (same version wgpu uses).
+[target.'cfg(windows)'.dependencies]
+ash = "=0.38.0"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

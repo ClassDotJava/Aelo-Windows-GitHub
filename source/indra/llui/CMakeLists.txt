@@ -122,12 +122,33 @@ set(llui_SOURCE_FILES
     
 set(llui_HEADER_FILES
     llaurexasound.h
+    llaurexathemeclicks.h
+    llaelopremiumsounds.inc
     llaurexadock.h
     llaurexalayout.h
     llaurexaglass.h
+    llaeloicons.h
+    llaelofloaterredirect.h
+    llaeloicongeometry.h
+    llaeloicondraw.h
     llaeloframepolicy.h
     llaelospacing.h
     llaelopremiumlayout.h
+    llaelopremiumreference.h
+    llaeloreferencematerials.h
+    llaelolegacyscenemotion.h
+    llaelowindowframe.h
+    llaelodockbands.h
+    llaelodockfit.h
+    llaelowindowmaterial.h
+    llaelorecordmotion.h
+    llaelodockmotion.h
+    llaelolivingdock.h
+    llaeloreferenceheader.h
+    llaeloreferenceheaders.inc
+    llaelolegacyreferenceheaders.inc
+    llaelopremiumreferenceprofiles.inc
+    llaelopremiumkeywells.inc
     llaelomoonveil.h
     llaurexarpstyle.h
     llaurexapremium.h

@@ -1,6 +1,7 @@
 /** Inventory, Halo style. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaeloinventoryflow.h"
+#include "llaeloinventoryframe.h"
 #include "llaelomotion.h"
 #include "llaelohaloicons.h"
 #include "llagent.h"
@@ -308,11 +309,12 @@ void LLFloaterAeloInventoryFlow::drawPreview(const Row& row)
     const auto c = AeloRPDraw::colors();
     const auto* item = gInventory.getItem(row.id);
     if (!item) return;
-    const S32 W = getRect().getWidth();
+    const LLRect body = AeloInventoryFrame::body(getLocalRect(), getHeaderHeight());
     const S32 w = 220, h = item->getThumbnailUUID().notNull() ? 216 : 84;
     S32 left = mMouseX + 18, top = mMouseY + 20;
-    if (left + w > W - 8) left = mMouseX - w - 18;
-    top = llclamp(top, h + 8, getRect().getHeight() - 8);
+    if (left + w > body.mRight - 8) left = mMouseX - w - 18;
+    left = llclamp(left, body.mLeft + 8, body.mRight - w - 8);
+    top = llclamp(top, body.mBottom + h + 8, body.mTop - 8);
     const LLRect card(left, top, left + w, top - h);
     AurexaProfileDraw::rounded(card, 14.f, c.rim, c.rim);
     LLRect face(card);
@@ -336,28 +338,56 @@ void LLFloaterAeloInventoryFlow::drawPreview(const Row& row)
 
 void LLFloaterAeloInventoryFlow::draw()
 {
-    if (isMinimized()) { LLFloater::draw(); return; }
+    const bool nativeChrome = AeloInventoryFrame::active() || isMinimized();
+    setBackgroundVisible(nativeChrome);
+    AeloInventoryFrame::syncTitle(getDragHandle(), getTitle(), isMinimized());
+    LLFloater::draw();
+    if (isMinimized()) return;
+
+    // Draw the hover card above the native search field and list.
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    if (mHovered.notNull() && mHovered != mSelected)
+    {
+        if (mHoverSince <= 0.) mHoverSince = now;
+        if (now - mHoverSince > .45)
+            for (const auto& row : mRows)
+                if (row.id == mHovered && !row.folder) { drawPreview(row); break; }
+    }
+    else mHoverSince = 0.;
+}
+
+void LLFloaterAeloInventoryFlow::drawFloaterContent()
+{
     const F64 now = LLFrameTimer::getElapsedSeconds();
     if (mDirty || now >= mNextRebuild) rebuild();
     const auto c = AeloRPDraw::colors();
-    const S32 W = getRect().getWidth(), H = getRect().getHeight();
+    const LLRect body = AeloInventoryFrame::body(getLocalRect(), getHeaderHeight());
+    const bool framed = AeloInventoryFrame::active();
     S32 mx = 0, my = 0;
     LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
     mMouseX = mx;
     mMouseY = my;
     mHits.clear();
 
-    // The window: one calm card in the theme's colours.
-    AurexaProfileDraw::rounded(getLocalRect(), 16.f, c.rim, c.rim);
-    LLRect inner = getLocalRect();
-    inner.stretch(-1);
-    AurexaProfileDraw::rounded(inner, 15.f, c.surface % .98f, c.surface % .98f);
-    AeloRPDraw::text("Inventory", 16, H - 26, c.text, true, 160, 0, false);
-    action(LLRect(W - 132, H - 12, W - 48, H - 40), "Tidy up", false, [] { LLFloaterReg::showInstance("aelo_inventory_sort"); });
-    action(LLRect(W - 42, H - 12, W - 12, H - 40), "\xC3\x97", false, [this] { closeFloater(); });
+    if (!framed)
+    {
+        AurexaProfileDraw::rounded(body, 16.f, c.rim, c.rim);
+        LLRect inner(body);
+        inner.stretch(-1);
+        AurexaProfileDraw::rounded(inner, 15.f, c.surface % .98f, c.surface % .98f);
+        AeloRPDraw::text(getTitle(), 16, body.mTop - 26, c.text, true, 160, 0, false);
+        action(LLRect(body.mRight - 42, body.mTop - 12, body.mRight - 12, body.mTop - 40), "\xC3\x97", false, [this] { closeFloater(); });
+    }
+    const S32 tidyRight = body.mRight - (framed ? 14 : 48);
+    action(LLRect(tidyRight - 84, body.mTop - 12, tidyRight, body.mTop - 40), "Tidy up", false,
+        [] { LLFloaterReg::showInstance("aelo_inventory_sort"); });
+    const S32 searchTop = body.mTop - (framed ? 9 : 52);
+    const LLRect search(body.mLeft + 14, searchTop, framed ? tidyRight - 94 : body.mRight - 14, searchTop - 34);
+    if (mSearch && mSearch->getRect() != search) mSearch->setShape(search);
 
     // Filters.
-    S32 x = 14;
+    const S32 filterLeft = body.mLeft + 14;
+    S32 x = filterLeft, filterTop = search.mBottom - 10;
     // How many things are waiting in Received items.
     S32 received = 0;
     if (const LLUUID inbox = gInventory.findCategoryUUIDForType(LLFolderType::FT_INBOX); inbox.notNull())
@@ -367,12 +397,17 @@ void LLFloaterAeloInventoryFlow::draw()
         gInventory.getDirectDescendentsOf(inbox, folders, items);
         received = S32((folders ? folders->size() : 0) + (items ? items->size() : 0));
     }
-    const std::string receivedLabel = received > 0 ? llformat("Received Â· %d", received) : std::string("Received");
+    const std::string receivedLabel = received > 0 ? llformat("Received \xC2\xB7 %d", received) : std::string("Received");
     for (const auto& [label, filter] : std::array<std::pair<std::string, Filter>, 5>{{
              {"All", Filter::Everything}, {receivedLabel, Filter::Received}, {"Recent", Filter::Recent}, {"Worn", Filter::Worn}, {"Favorites", Filter::Favorites}}})
     {
         const S32 w = AeloRPDraw::textWidth(label, true) + 20;
-        chip(LLRect(x, H - 96, x + w, H - 124), label, mFilter == filter, [this, filter = filter]
+        if (x != filterLeft && x + w > body.mRight - 14)
+        {
+            x = filterLeft;
+            filterTop -= 32;
+        }
+        chip(LLRect(x, filterTop, x + w, filterTop - 28), label, mFilter == filter, [this, filter = filter]
         {
             mFilter = filter;
             mScrollTarget = 0.f;
@@ -395,18 +430,21 @@ void LLFloaterAeloInventoryFlow::draw()
             }
             for (auto it = names.rbegin(); it != names.rend(); ++it) trail += (trail.empty() ? "" : " \xE2\x80\xBA ") + *it;
         }
-        AeloRPDraw::text(trail.empty() ? std::string("Inventory") : "Inventory \xE2\x80\xBA " + trail, 16, H - 140, c.muted, false, W - 32);
+        AeloRPDraw::text(trail.empty() ? std::string("Inventory") : "Inventory \xE2\x80\xBA " + trail,
+            body.mLeft + 16, filterTop - 44, c.muted, false, body.getWidth() - 32);
     }
 
     // The list: only rows on screen are drawn.
-    mListTop = H - 154;
-    mListBottom = 44;
+    mListTop = filterTop - 58;
+    mListBottom = body.mBottom + 44;
     mScrollTarget = llclamp(mScrollTarget, 0.f, F32(llmax(0, S32(mRows.size()) * rowHeight + actionHeight - (mListTop - mListBottom))));
     AeloMotion::step(mScroll, mScrollTarget, AeloMotion::gentle);
     const S32 scroll = ll_round(mScroll.value);
     mHovered.setNull();
     {
-        LLLocalClipRect clip(LLRect(0, mListTop, W, mListBottom));
+        const LLRect list(body.mLeft, mListTop, body.mRight, mListBottom);
+        LLLocalClipRect clip(list);
+        const size_t firstRowHit = mHits.size();
         S32 top = mListTop + scroll;
         for (size_t i = 0; i < mRows.size(); ++i)
         {
@@ -423,10 +461,10 @@ void LLFloaterAeloInventoryFlow::draw()
                     AeloMotion::step(it->second, 1.f, AeloMotion::gentle);
                     alpha = llclamp(it->second.value, 0.f, 1.f);
                 }
-            const LLRect box(8, top, W - 8, top - rowHeight);
+            const LLRect box(body.mLeft + 8, top, body.mRight - 8, top - rowHeight);
             const LLRect slid(box.mLeft, box.mTop + ll_round((1.f - alpha) * 10.f), box.mRight, box.mBottom + ll_round((1.f - alpha) * 10.f));
             drawRow(row, slid, alpha);
-            if (box.pointInRect(mMouseX, mMouseY)) mHovered = row.id;
+            if (list.pointInRect(mMouseX, mMouseY) && box.pointInRect(mMouseX, mMouseY)) mHovered = row.id;
             const Row copy = row;
             mHits.push_back({box, [this, copy]
             {
@@ -460,26 +498,19 @@ void LLFloaterAeloInventoryFlow::draw()
             top -= height;
         }
         if (mRows.empty())
-            AeloRPDraw::text(mQuery.empty() ? "Nothing here yet." : "Nothing matches that search.", W / 2, (mListTop + mListBottom) / 2, c.muted, false, W - 40, 1);
+            AeloRPDraw::text(mQuery.empty() ? "Nothing here yet." : "Nothing matches that search.", body.getCenterX(),
+                list.getCenterY(), c.muted, false, body.getWidth() - 40, 1);
+        for (size_t i = firstRowHit; i < mHits.size(); ++i) mHits[i].box.intersectWith(list);
     }
     // Keys at the bottom.
-    gl_rect_2d(1, 40, W - 1, 39, c.text % .07f);
-    AeloRPDraw::text("\xE2\x86\x91 \xE2\x86\x93 move  \xC2\xB7  \xE2\x86\x92 open  \xC2\xB7  Enter wear  \xC2\xB7  drag onto yourself", 16, 20, c.muted, false, W - 32);
-
-    LLFloater::draw();
-    // The row under the pointer, previewed after a short rest.
-    if (mHovered.notNull() && mHovered != mSelected)
-    {
-        if (mHoverSince <= 0.) mHoverSince = now;
-        if (now - mHoverSince > .45)
-            for (const auto& row : mRows)
-                if (row.id == mHovered && !row.folder) { drawPreview(row); break; }
-    }
-    else mHoverSince = 0.;
+    gl_rect_2d(body.mLeft + 1, body.mBottom + 40, body.mRight - 1, body.mBottom + 39, c.text % .07f);
+    AeloRPDraw::text("\xE2\x86\x91 \xE2\x86\x93 move  \xC2\xB7  \xE2\x86\x92 open  \xC2\xB7  Enter wear  \xC2\xB7  drag onto yourself",
+        body.mLeft + 16, body.mBottom + 20, c.muted, false, body.getWidth() - 32);
 }
 
 bool LLFloaterAeloInventoryFlow::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
     if (mSearch && mSearch->getRect().pointInRect(x, y)) return LLFloater::handleMouseDown(x, y, mask);
     for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
         if (it->box.pointInRect(x, y))

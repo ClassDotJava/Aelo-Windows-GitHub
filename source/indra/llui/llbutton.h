@@ -273,6 +273,7 @@ public:
     bool            getScaleImage() const               { return mScaleImage; }
     void            setAeloAppearanceRole(std::string_view role);
     void            setAeloAppearanceGlyph(S32 glyph);
+    void            setAeloLayoutIcon(std::string_view command);
 
     void            setDropShadowedText(bool b);
 
@@ -365,6 +366,7 @@ protected:
     bool                        mScaleImage;
     S32                         mAeloRole;
     S32                         mAeloGlyph = 0;
+    S32                         mAeloLayoutIcon = 0;
     bool                        modernHit(S32 x, S32 y) const;
     bool                        modernSurface() const;
 

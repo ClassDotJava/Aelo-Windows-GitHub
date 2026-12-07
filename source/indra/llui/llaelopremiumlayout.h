@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <string_view>
+#include "llaelopremiumreference.h"
 
 namespace AeloPremiumLayout
 {
@@ -56,6 +57,7 @@ inline std::array<int, 4> content(int width, int height)
 }
 struct DockSpec { std::string_view id; float ratio, joinBottom=.25f, joinTop=.75f; };
 inline constexpr std::array dockSpecs{
+    DockSpec{"pixel_blush",2.9f,.20f,.80f},
     DockSpec{"mecha_pulse",1.13824885f,0.25878594f,0.61821086f},
     DockSpec{"crimson_court",1.27272727f,0.30351438f,0.64856230f},
     DockSpec{"deep_current",1.46327684f,0.29712460f,0.61661342f},
@@ -87,6 +89,11 @@ inline float dockEndRatio(std::string_view id)
 }
 inline int dockPadding(int height,std::string_view id)
 {
+    if(const auto* p=AeloReference::find(id))return AeloReference::dockPadding(*p,height);
+    if(id=="pixel_blush")return std::max(12,int(std::ceil(float(height)*2.04f))+4);
+    if(id=="contact_sheet")return std::max(12,int(std::ceil(float(height)*.86f)));
+    if(id=="sample_room")return std::max(12,int(std::ceil(float(height)*1.18f)));
+    if(id=="night_service")return std::max(12,int(std::ceil(float(height)*.73f)));
     // The inner connector is usable background for the first/last key.
     return std::clamp(int(std::ceil(float(height)*dockEndRatio(id)*.62f))+4,12,120);
 }
@@ -97,6 +104,7 @@ inline std::array<float,2> dockJoin(std::string_view id)
 }
 struct TopBarSpec { std::string_view id; std::array<float,4> source; std::array<float,2> body; };
 inline constexpr std::array topBarSpecs{
+    TopBarSpec{"pixel_blush",{0.f,0.f,1.f,1.f},{.22f,.72f}},
     TopBarSpec{"mecha_pulse",{0.00318471f,0.34824281f,0.94904459f,0.55271565f},{0.35143770f,0.54952077f}},
     TopBarSpec{"crimson_court",{0.02547771f,0.40894569f,0.97770701f,0.59744409f},{0.41533546f,0.59424920f}},
     TopBarSpec{"deep_current",{0.00318471f,0.38338658f,0.94585987f,0.62939297f},{0.39616613f,0.61341853f}},
@@ -134,6 +142,11 @@ inline const TopBarSpec& topBarSpec(std::string_view id)
 struct HeaderGeometry { int bottom,top,faceBottom,faceTop,margin; };
 inline HeaderGeometry headerGeometry(std::string_view id,int height)
 {
+    if(AeloReference::find(id))return {-12,height+14,0,height,AeloReference::headerMargin};
+    if(id=="pixel_blush")return {-18,height+14,4,height-4,40};
+    if(id=="contact_sheet")return {-15,height+21,4,height-4,34};
+    if(id=="sample_room")return {-9,height+14,0,height,32};
+    if(id=="night_service")return {-12,height+26,0,height,40};
     const auto& spec=topBarSpec(id);
     const float span=std::max(.001f,spec.source[3]-spec.source[1]);
     const float centre=(spec.body[0]+spec.body[1])*.5f;

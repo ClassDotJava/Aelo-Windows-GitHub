@@ -6,14 +6,27 @@
  * Calm mode, and switched off with AeloHaloNearbyRibbon. */
 #pragma once
 #include "llrect.h"
+#include <memory>
 #include <string>
 
 class LLChat;
 
 namespace AeloNearbyRibbon
 {
+// A toast and a ribbon line may both draw the same incoming message.
+class Notice
+{
+public:
+    explicit Notice(std::string stockSound);
+    void finish(bool presented);
+private:
+    std::string mStockSound;
+    bool mFinished = false;
+};
+
 // From nearby chat, after its own filtering (muted people never arrive here).
-void receive(const LLChat& chat);
+void receive(const LLChat& chat, const std::shared_ptr<Notice>& notice = {});
+bool showing();
 // Called by the HUD every frame; `left`/`bottom` is the free corner above the dock.
 void draw(S32 left, S32 bottom, S32 maxWidth);
 // True when the click landed on the ribbon's lines (they open nearby chat).

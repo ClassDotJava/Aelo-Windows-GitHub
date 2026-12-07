@@ -95,7 +95,20 @@ static LLDefaultChildRegistry::Register<LLToolBar> register_toolbar("toolbar");
 LLUUID find_ui_sound(const char * namep)
 {
     std::string name = ll_safe_string(namep);
-    if (name == "AurexaSoundThemeClick") return LLUUID(AurexaThemeClicks::forTheme(AurexaGlass::presentation()).uuid);
+    if (name == "AurexaSoundThemeClick") return LLUUID(AurexaThemeClicks::forTheme(AurexaGlass::presentation()).playback);
+    {
+        // New-message and offer notifications use the theme's premium message
+        // cue, unless the resident picked their own sound or switched cues off.
+        auto* config = LLUI::getInstance()->mSettingGroups["config"];
+        if (name == "UISndNewIncomingIMSession" && config->controlExists(name) &&
+            config->controlExists("AurexaChatPackSounds") && config->getBOOL("AurexaChatPackSounds"))
+        {
+            const auto* control = config->getControl(name).get();
+            if (control && control->getValue().asString() == control->getDefault().asString())
+                if (const auto* cue = AurexaThemeClicks::messageFor(AurexaGlass::presentation()))
+                    return LLUUID(cue->playback);
+        }
+    }
     for (const auto& sound : AeloAppearance::sounds)
         if (name == sound.setting) return LLUUID(sound.id);
     LLUUID uuid = LLUUID(NULL);
@@ -106,7 +119,9 @@ LLUUID find_ui_sound(const char * namep)
     }
     else
     {
-        uuid = LLUUID(ui_inst->mSettingGroups["config"]->getString(name));
+        const auto selected = ui_inst->mSettingGroups["config"]->getString(name);
+        const auto* click = name.starts_with("AurexaSound") ? AurexaThemeClicks::clickForChoice(selected) : nullptr;
+        uuid = click ? LLUUID(click->playback) : LLUUID(selected);
         if (uuid.isNull())
         {
             if (ui_inst->mSettingGroups["config"]->getString(name) == LLUUID::null.asString())
@@ -139,15 +154,16 @@ namespace
 {
 ClickScope* activeClick = nullptr;
 bool gestureSoundHandled[5] = {};
-const char* defaultClick()
+}
+const char* defaultClick(bool toggle)
 {
     auto* config = LLUI::getInstance()->mSettingGroups["config"];
     // Empty means inherit; a null UUID is an explicit silent choice.
     if (!config->getString("AurexaSoundButtons").empty()) return "AurexaSoundButtons";
-    if (AeloAppearance::enabled()) return "AeloAppearancePress";
-    if (config->getBOOL("AurexaThemeClicks")) return "AurexaSoundThemeClick";
+    if (config->getBOOL("AurexaThemeClicks") && (!AeloAppearance::enabled() || !AurexaGlass::premiumStyle().empty()))
+        return "AurexaSoundThemeClick";
+    if (AeloAppearance::enabled()) return toggle ? "AeloAppearanceToggle" : "AeloAppearancePress";
     return config->getBOOL("AurexaSoftClicks") ? "AurexaSoundSoftClick" : nullptr;
-}
 }
 ClickScope::ClickScope(int button, bool down)
     : mButton(button >= 0 && button < 5 ? button : -1), mDown(down), mPrevious(activeClick)
@@ -177,6 +193,12 @@ const char* route(const char* requested)
         if (name == "UISndClickRelease") return nullptr;
         if (name == "UISndAlert") return "AeloAppearanceToast";
         if (name == "UISndInvalidOp" || name == "UISndBadKeystroke") return "AeloAppearanceError";
+    }
+    if (name == "AurexaSoundPopup")
+    {
+        auto* config = LLUI::getInstance()->mSettingGroups["config"];
+        if (!config->getString("AurexaSoundButtons").empty()) return "AurexaSoundButtons";
+        return "AurexaSoundSoftClick";
     }
     const bool legacyClick = name == "UISndClick" || name == "UISndClickRelease";
     const bool customClick = name == "AurexaSoundThemeClick" || name == "AurexaSoundSoftClick" || name == "AurexaSoundButtons" ||

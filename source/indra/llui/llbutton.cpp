@@ -334,19 +334,9 @@ void LLButton::playAurexaClick(bool release)
         if (!release) make_ui_sound(setting);
         return;
     }
-    if (AeloAppearance::enabled())
+    if (const char* sound = AurexaSound::defaultClick(mIsToggle))
     {
-        if (!release) make_ui_sound(mIsToggle ? "AeloAppearanceToggle" : "AeloAppearancePress");
-        return;
-    }
-    if (config->getBOOL("AurexaThemeClicks"))
-    {
-        if (!release) make_ui_sound("AurexaSoundThemeClick");
-        return;
-    }
-    if (config->getBOOL("AurexaSoftClicks"))
-    {
-        if (!release) make_ui_sound("AurexaSoundSoftClick");
+        if (!release) make_ui_sound(sound);
         return;
     }
     make_ui_sound(release ? "UISndClickRelease" : "UISndClick");
@@ -532,6 +522,11 @@ void LLButton::setAeloAppearanceRole(std::string_view role)
     mAeloRole = S32(AeloAppearance::role(role));
 }
 
+void LLButton::setAeloLayoutIcon(std::string_view command)
+{
+    mAeloLayoutIcon = static_cast<S32>(AeloIcons::forTool(command));
+}
+
 void LLButton::setAeloAppearanceGlyph(S32 glyph)
 {
     mAeloGlyph = glyph;
@@ -566,6 +561,8 @@ bool LLButton::modernHit(S32 x, S32 y) const
 bool LLButton::handleMouseDown(S32 x, S32 y, MASK mask)
 {
     if (!modernHit(x, y)) return false;
+    if(AeloEditorial::active&&getEnabled()&&mAeloLayoutIcon==S32(AeloIcons::Icon::Photo))
+        AeloEditorial::shutterAt=LLFrameTimer::getElapsedSeconds();
     if (!childrenHandleMouseDown(x, y, mask))
     {
         // Route future Mouse messages here preemptively.  (Release on mouse up.)
@@ -765,6 +762,12 @@ bool LLButton::handleHover(S32 x, S32 y, MASK mask)
 
 void LLButton::getOverlayImageSize(S32& overlay_width, S32& overlay_height)
 {
+    if (mAeloLayoutIcon)
+    {
+        overlay_width = overlay_height = llmin(getRect().getWidth(), getRect().getHeight(),
+            ll_round(AeloIcons::size(static_cast<float>(getRect().getHeight()), !getCurrentLabel().empty())));
+        return;
+    }
     overlay_width = mImageOverlay->getWidth();
     overlay_height = mImageOverlay->getHeight();
 
@@ -791,6 +794,7 @@ F32 LLButton::aurexaReleaseGlow() const
 // virtual
 void LLButton::draw()
 {
+    const AeloReference::KeyScope referenceKey(static_cast<AeloIcons::Icon>(mAeloLayoutIcon));
     static LLCachedControl<bool> sEnableButtonFlashing(*LLUI::getInstance()->mSettingGroups["config"], "EnableButtonFlashing", true);
     F32 alpha = mUseDrawContextAlpha ? getDrawContext().mAlpha : getCurrentTransparency();
 
@@ -1141,7 +1145,8 @@ void LLButton::draw()
         if(nativeTitle)
         {
             LLRect markBox(face);markBox.stretch(-3);
-            glyph(mark,markBox,tokens.ink%alpha);
+            const auto markInk = AeloReference::enabled() ? AeloNativePremium::referenceKeyInk() : tokens.ink;
+            glyph(mark,markBox,markInk%(alpha * (enabled ? 1.f : .55f)));
         }
         else if (!packed && !traffic && !AurexaGlass::windows11() && AurexaGlass::redesignControls() && AurexaGlass::enabled(this))
         {
@@ -1270,7 +1275,8 @@ void LLButton::draw()
             if (!pack_drawn)
                 AeloAppearance::button(getLocalRect(), appearance_role, alpha, selected, pressed, focused, emphasis, enabled);
         }
-        const auto ink = pack_drawn ? (native_theme?AeloAppearance::tokens.ink:AurexaGlass::packInk) % (enabled ? 1.f : .65f) :
+        const auto ink = pack_drawn ? (AeloReference::enabled() ? AeloNativePremium::referenceKeyInk() :
+            native_theme ? AeloAppearance::tokens.ink : AurexaGlass::packInk) % (enabled ? 1.f : .65f) :
             AeloAppearance::buttonInk(appearance_role, selected, enabled);
         if (!ll::ui::SearchableControl::getHighlighted())
             label_color = ink;
@@ -1457,6 +1463,11 @@ void LLButton::draw()
         {
             overlay_color = mImageOverlaySelectedColor.get();
         }
+        if (mAeloLayoutIcon)
+        {
+            overlay_color = modern ? AeloAppearance::buttonInk(appearance_role, getToggleState(), enabled) :
+                LLUIColorTable::instance().getColor("AurexaText").get() % (enabled ? 1.f : .45f);
+        }
         if (AurexaGlass::lightSurface() && (!getToggleState() || AurexaGlass::loginView(this)) && AurexaGlass::enabled(this))
             overlay_color = AurexaGlass::ink(overlay_color, this);
         if (enabled && getToggleState() && AurexaGlass::enabled(this) && mImageSelected &&
@@ -1466,15 +1477,26 @@ void LLButton::draw()
             else if (AurexaGlass::lofi()) overlay_color=LLColor4(.27f,.17f,.12f,1.f);
         }
         if (shared_pack) overlay_color = AurexaGlass::ink(overlay_color, this);
+        if(AeloCrafted::enabled()&&!title_glyph&&(theme_chrome||modern)&&!check&&!radio)
+            overlay_color=AeloNativePremium::craftedKeyInk(enabled?1.f:.5f);
+        if(AeloReference::enabled()&&!title_glyph&&(theme_chrome||modern)&&!check&&!radio)
+            overlay_color=AeloNativePremium::referenceKeyInk(enabled?1.f:.5f);
         overlay_color.mV[VALPHA] *= alpha;
 
+        const auto drawOverlay = [&](S32 x, S32 y, S32 width, S32 height, const LLColor4& tint)
+        {
+            if (mAeloLayoutIcon)
+                AeloIconDraw::draw(static_cast<AeloIcons::Icon>(mAeloLayoutIcon),
+                    LLRect(x, y + height, x + width, y), tint, AeloAppearance::tokens.increaseContrast,enabled&&!pressed);
+            else mImageOverlay->draw(x, y, width, height, tint);
+        };
         const bool labeled = !getCurrentLabel().empty();
         if (mImageOverlayRightDelta > 0)
         {
             const S32 overlay_x = getRect().getWidth() - overlay_width - mImageOverlayRightDelta;
             if (labeled)
                 text_right = llmin(text_right, overlay_x - mImgOverlayLabelSpace);
-            mImageOverlay->draw(overlay_x,
+            drawOverlay(overlay_x,
                             center_y - (overlay_height / 2),
                             overlay_width,
                             overlay_height,
@@ -1488,7 +1510,7 @@ void LLButton::draw()
         case LLFontGL::LEFT:
             text_left += overlay_width + mImgOverlayLabelSpace;
             text_width -= overlay_width + mImgOverlayLabelSpace;
-            mImageOverlay->draw(
+            drawOverlay(
                 mLeftHPad,
                 center_y - (overlay_height / 2),
                 overlay_width,
@@ -1498,7 +1520,7 @@ void LLButton::draw()
         case LLFontGL::HCENTER:
             if (labeled)
                 text_left += overlay_width + mImgOverlayLabelSpace;
-            mImageOverlay->draw(
+            drawOverlay(
                 labeled ? mLeftHPad : center_x - (overlay_width / 2),
                 center_y - (overlay_height / 2),
                 overlay_width,
@@ -1508,7 +1530,7 @@ void LLButton::draw()
         case LLFontGL::RIGHT:
             text_right -= overlay_width + mImgOverlayLabelSpace;
             text_width -= overlay_width + mImgOverlayLabelSpace;
-            mImageOverlay->draw(
+            drawOverlay(
                 getRect().getWidth() - mRightHPad - overlay_width,
                 center_y - (overlay_height / 2),
                 overlay_width,
@@ -1523,6 +1545,14 @@ void LLButton::draw()
     }
 
     text_width = llmax(0, text_right - text_left);
+    // Paper controls retain dark ink in both crafted themes, including Night
+    // Service whose surrounding windows have dark wells and light body text.
+    if(AeloCrafted::enabled()&&!title_glyph&&!check&&!radio&&
+        (theme_chrome||modern)&&appearance_role!=AeloAppearance::Role::HitOnly&&appearance_role!=AeloAppearance::Role::Compass&&
+        !ll::ui::SearchableControl::getHighlighted())label_color=AeloNativePremium::craftedKeyInk(enabled?1.f:.6f);
+    if(AeloReference::enabled()&&!title_glyph&&!check&&!radio&&(theme_chrome||modern)&&
+        appearance_role!=AeloAppearance::Role::HitOnly&&appearance_role!=AeloAppearance::Role::Compass&&
+        !ll::ui::SearchableControl::getHighlighted())label_color=AeloNativePremium::referenceKeyInk(enabled?1.f:.6f);
     // Draw label
     if (text_width > 0 && !getCurrentLabel().empty())
     {
@@ -1554,6 +1584,14 @@ void LLButton::draw()
         // LLFontGL::render expects S32 max_chars variable but process in a separate way -1 value.
         // Due to U32_MAX is equal to S32 -1 value I have rest this value for non-ellipses mode.
         // Not sure if it is really needed. Probably S32_MAX should be always passed as max_chars.
+        S32 labelHop=0;
+        if(AeloPixelBlush::active&&AeloPixelBlush::animateContent&&enabled&&!pressed&&!reduced_motion)
+        {
+            const S32 hopRoom=llmax(0,(getRect().getHeight()-S32(mGLFont->getLineHeight()))/2-1-std::abs(mBottomVPad));
+            const auto hopSeed=mAeloLayoutIcon?static_cast<std::uint32_t>(mAeloLayoutIcon):AeloPixelBlush::contentSeed(getName());
+            labelHop=AeloPixelBlush::contentHop(LLFrameTimer::getElapsedSeconds(),hopSeed,true,llmin(3,hopRoom));
+        }
+        if(labelHop){gGL.pushMatrix();gGL.translatef(0.f,F32(labelHop),0.f);}
         mLastDrawCharsCount = mFontBuffer.render(mGLFont, label, 0,
             (F32)x,
             (F32)(getRect().getHeight() / 2 + mBottomVPad),
@@ -1563,6 +1601,7 @@ void LLButton::draw()
             mDropShadowedText ? LLFontGL::DROP_SHADOW_SOFT : LLFontGL::NO_SHADOW,
             S32_MAX, text_width,
             NULL, mUseEllipses, mUseFontColor);
+        if(labelHop)gGL.popMatrix();
     }
 
     if (!custom_chrome && AurexaGlass::enabled(this) && selected && imagep && imagep->getName() == "AurexaGlassSurface")

@@ -965,19 +965,8 @@ bool LLPanelNearByMedia::shouldShow(LLViewerMediaImpl* impl)
 
 void LLPanelNearByMedia::onAdvancedButtonClick()
 {
-    // bring up the prefs floater
-    LLFloaterPreference* prefsfloater = dynamic_cast<LLFloaterPreference*>(LLFloaterReg::showInstance("preferences"));
-    if (prefsfloater)
-    {
-        // grab the 'audio' panel from the preferences floater and
-        // bring it the front!
-        LLTabContainer* tabcontainer = prefsfloater->getChild<LLTabContainer>("pref core");
-        LLPanel* audiopanel = prefsfloater->getChild<LLPanel>("audio");
-        if (tabcontainer && audiopanel)
-        {
-            tabcontainer->selectTabPanel(audiopanel);
-        }
-    }
+    // Open Settings on the sound and media page.
+    LLFloaterReg::showInstance("aelo_settings", LLSD("sound"), true);
 }
 
 void LLPanelNearByMedia::onMoreLess()

@@ -220,6 +220,7 @@
 #include "pipeline.h"
 #include "llappviewer.h"
 #include "llviewerdisplay.h"
+#include "llfloateraelorenderpreview.h" // photos from the Rust picture
 #include "llspatialpartition.h"
 #include "llviewerjoystick.h"
 #include "llviewermenufile.h" // LLFilePickerReplyThread
@@ -3908,7 +3909,7 @@ namespace
 void prewarmWindowLayouts()
 {
     static constexpr std::array<std::string_view, 5> windows{
-        "inventory", "preferences", "aurexa_theme", "aurexa_creator", "aelo_bulk_mesh"};
+        "inventory", "aelo_settings", "aurexa_theme", "aurexa_creator", "aelo_bulk_mesh"};
     static LLUUID session;
     static size_t nextWindow = 0;
     static F64 nextAttempt = 0.;
@@ -5808,6 +5809,21 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         return false;
     }
 
+    // While Rust draws the world, a colour photo comes from the Rust picture,
+    // drawn at the photo's own size so it looks as the world does on screen.
+    // The interface, HUDs and matte layers still need OpenGL.
+    // With the interface or HUDs, Rust's picture of the whole view goes under
+    // them instead, drawn a window at a time like OpenGL's world.
+    const bool rust_possible = type == LLSnapshotModel::SNAPSHOT_TYPE_COLOR && !AeloPhoto::mattePass();
+    const bool overlays = show_ui || (LLPipeline::sShowHUDAttachments && isAgentAvatarValid() && gAgentAvatarp->hasHUDAttachment());
+    const bool rust_photo = rust_possible && !overlays && raw->getComponents() == 3 &&
+        AeloRenderer::MainView::snapshot(U32(image_buffer_x), U32(image_buffer_y),
+            llclamp(F32(snapshot_height) / F32(llmax(window_height, 1)), .01f, 1.f), raw->getData());
+    const bool rust_under = rust_possible && overlays &&
+        AeloRenderer::MainView::beginPhoto(U32(llmax(1, ll_round(F32(window_width) * scale_factor))),
+                                           U32(llmax(1, ll_round(F32(window_height) * scale_factor))));
+    SnapshotCleanup end_photo{[rust_under] { if (rust_under) AeloRenderer::MainView::endPhoto(); }};
+
     bool high_res = scale_factor >= 2.f; // Font scaling is slow, only do so if rez is much higher
     if (high_res && show_ui)
     {
@@ -5826,7 +5842,7 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
 
     // Subimages are in fact partial rendering of the final view. This happens when the final view is bigger than the screen.
     // In most common cases, scale_factor is 1 and there's no more than 1 iteration on x and y
-    for (int subimage_y = 0; subimage_y < scale_factor; ++subimage_y)
+    for (int subimage_y = 0; !rust_photo && subimage_y < scale_factor; ++subimage_y)
     {
         S32 subimage_y_offset = llclamp(buffer_y_offset - (subimage_y * window_height), 0, window_height);;
         // handle fractional columns

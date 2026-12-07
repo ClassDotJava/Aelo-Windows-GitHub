@@ -30,6 +30,8 @@
 
 #include "llwindowwin32.h"
 #include "llaelocursors.h"
+#include <map>
+#include <tuple>
 
 // LLWindow library includes
 #include "llgamecontrol.h"
@@ -2285,6 +2287,30 @@ HCURSOR createAeloPixelCursor(const AeloCursors::PixelCursor& frame)
     const auto cursor=static_cast<HCURSOR>(CreateIconIndirect(&info));
     DeleteObject(color);DeleteObject(mask);return cursor;
 }
+// A bigger or smaller copy of a loaded pointer. Pointers loaded from the
+// program or from Windows are drawn again from their own art at the new size;
+// anything else is stretched and its hotspot moved to match.
+HCURSOR aeloResizedCursor(HCURSOR source,int side)
+{
+    if(const auto copy=static_cast<HCURSOR>(CopyImage(source,IMAGE_CURSOR,side,side,LR_COPYFROMRESOURCE)))return copy;
+    ICONINFO from{};
+    if(!GetIconInfo(source,&from))return nullptr;
+    BITMAP mask{};
+    const int width=from.hbmMask&&GetObject(from.hbmMask,sizeof(mask),&mask)&&mask.bmWidth>0?mask.bmWidth:side;
+    const DWORD hotX=from.xHotspot,hotY=from.yHotspot;
+    if(from.hbmColor)DeleteObject(from.hbmColor);
+    if(from.hbmMask)DeleteObject(from.hbmMask);
+    const auto stretched=static_cast<HCURSOR>(CopyImage(source,IMAGE_CURSOR,side,side,0));
+    if(!stretched)return nullptr;
+    ICONINFO grown{};
+    if(!GetIconInfo(stretched,&grown))return stretched;
+    grown.fIcon=FALSE;grown.xHotspot=DWORD(hotX*side/width);grown.yHotspot=DWORD(hotY*side/width);
+    const auto fixed=static_cast<HCURSOR>(CreateIconIndirect(&grown));
+    if(grown.hbmColor)DeleteObject(grown.hbmColor);
+    if(grown.hbmMask)DeleteObject(grown.hbmMask);
+    if(!fixed)return stretched;
+    DestroyCursor(stretched);return fixed;
+}
 }
 
 void LLWindowWin32::updateCursor()
@@ -2306,25 +2332,32 @@ void LLWindowWin32::updateCursor()
         std::memcpy(&function, &address, sizeof(function));
         return function;
     }();
-    const UINT dpi = AeloCursors::style != AeloCursors::Style::Viewer && getDpi ? getDpi(mWindowHandle) : 96;
+    const bool resize = AeloCursors::scaled();
+    const UINT dpi = (AeloCursors::style != AeloCursors::Style::Viewer || resize) && getDpi ? getDpi(mWindowHandle) : 96;
     const size_t size = dpi >= 264 ? 2 : dpi >= 132 ? 1 : 0;
+    // Pixel side when the person picked a pointer size; 0 keeps the normal size.
+    const int side = resize ? AeloCursors::sideFor(dpi) : 0;
     static auto lastStyle = AeloCursors::Style::Viewer;
     static size_t sizeLast = 0;
+    static int sideLast = 0;
     static std::uint64_t lastArtwork=0;
-    if (mCurrentCursor != mNextCursor || lastStyle != AeloCursors::style || sizeLast != size || lastArtwork!=AeloCursors::generatedRevision)
+    if (mCurrentCursor != mNextCursor || lastStyle != AeloCursors::style || sizeLast != size || sideLast != side || lastArtwork!=AeloCursors::generatedRevision)
     {
         mCurrentCursor = mNextCursor;
         auto nextCursor = mCursor[mNextCursor];
         lastStyle = AeloCursors::style;
         sizeLast = size;
+        sideLast = side;
         lastArtwork=AeloCursors::generatedRevision;
         HCURSOR themedCursor = nullptr;
         HCURSOR retiredCursor = nullptr;
+        HCURSOR retiredResized = nullptr;
+        bool generatedArt = false;
         if(const auto* art=AeloCursors::generatedFor(mNextCursor,lastStyle,size))
         {
             struct Cached { HCURSOR handle=nullptr;std::uint64_t fingerprint=0; };
-            static std::array<std::array<std::array<Cached,2>,AeloCursors::sizes.size()>,AeloCursors::themePacks.size()> generated{};
-            const auto theme=size_t(lastStyle)-AeloCursors::firstThemeStyle;
+            static std::array<std::array<std::array<Cached,2>,AeloCursors::sizes.size()>,AeloCursors::generatedStyleCount> generated{};
+            const auto theme=AeloCursors::generatedIndex(lastStyle);
             if(theme<generated.size())
             {
                 auto& cached=generated[theme][size][mNextCursor==UI_CURSOR_HAND?1:0];
@@ -2333,7 +2366,7 @@ void LLWindowWin32::updateCursor()
                     {
                         retiredCursor=cached.handle;cached.handle=replacement;cached.fingerprint=art->fingerprint;
                     }
-                if(cached.handle)nextCursor=themedCursor=cached.handle;
+                if(cached.handle){nextCursor=themedCursor=cached.handle;generatedArt=true;}
             }
         }
         const auto index = AeloCursors::designFor(mNextCursor, lastStyle);
@@ -2366,11 +2399,38 @@ void LLWindowWin32::updateCursor()
             }
             if (cursor) nextCursor = themedCursor = cursor;
         }
+        if (side)
+        {
+            // The chosen pointer size. Theme art drawn in code is shrunk from
+            // the next larger drawing; loaded pointers are drawn again at size.
+            const auto* art = generatedArt ? AeloCursors::generatedFor(mNextCursor, lastStyle, AeloCursors::sizeAtLeast(side)) : nullptr;
+            if (art)
+            {
+                struct Cached { HCURSOR handle=nullptr;std::uint64_t fingerprint=0; };
+                static std::map<std::tuple<size_t,bool,int>,Cached> resized;
+                auto& cached = resized[{AeloCursors::generatedIndex(lastStyle), mNextCursor==UI_CURSOR_HAND, side}];
+                if (!cached.handle || cached.fingerprint != art->fingerprint)
+                    if (const auto replacement = createAeloPixelCursor(AeloCursors::resized(*art, side)))
+                    {
+                        retiredResized = cached.handle; cached.handle = replacement; cached.fingerprint = art->fingerprint;
+                    }
+                if (cached.handle) nextCursor = themedCursor = cached.handle;
+            }
+            // Windows' busy pointers animate; a copy would freeze them.
+            else if (!generatedArt && nextCursor != mCursor[UI_CURSOR_WAIT] && nextCursor != mCursor[UI_CURSOR_WORKING])
+            {
+                static std::map<std::pair<HCURSOR,int>,HCURSOR> resized;
+                auto& copy = resized[{nextCursor, side}];
+                if (!copy) copy = aeloResizedCursor(nextCursor, side);
+                if (copy) nextCursor = themedCursor = copy;
+            }
+        }
         aeloClientCursor.store(themedCursor, std::memory_order_relaxed);
         mWindowThread->post([=]()
             {
                 SetCursor(nextCursor);
                 if(retiredCursor)DestroyCursor(retiredCursor);
+                if(retiredResized)DestroyCursor(retiredResized);
             });
     }
 }

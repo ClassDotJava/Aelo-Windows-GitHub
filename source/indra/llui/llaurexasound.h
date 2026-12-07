@@ -5,6 +5,7 @@
 #include <string>
 namespace AurexaSound
 {
+const char* defaultClick(bool toggle = false);
 // One sound per UI mouse gesture, including controls that have no sound flags.
 // A negative button disables gesture tracking (e.g. non-pointer activation).
 class ClickScope

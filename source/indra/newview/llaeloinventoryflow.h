@@ -31,6 +31,7 @@ public:
     bool handleKeyHere(KEY key, MASK mask) override;
 
 private:
+    void drawFloaterContent() override;
     enum class Filter { Everything, Received, Recent, Worn, Favorites };
     struct Row
     {

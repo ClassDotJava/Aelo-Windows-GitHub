@@ -1521,7 +1521,9 @@ void LLTextBase::draw()
     if (getName() == "heading" && mReadOnly &&
         (mFont == LLFontGL::getFontSansSerifBig() || mFont->getFontDesc().getName() == "AurexaGothic" || mFont->getFontDesc().getName() == "AurexaCafe"))
     {
-        const LLFontGL* desired = AurexaGlass::lofi() ? LLFontGL::getFont(LLFontDescriptor("AurexaCafe", "Large", LLFontGL::NORMAL)) : LLFontGL::getFontSansSerifBig();
+        const bool sample=AeloCrafted::active==AeloCrafted::Theme::SampleRoom;
+        const bool referenceSerif=AeloReference::active&&AeloReference::active->serif;
+        const LLFontGL* desired = AurexaGlass::lofi() || AeloEditorial::active || sample || referenceSerif ? LLFontGL::getFont(LLFontDescriptor("AurexaCafe", "Large", AeloEditorial::active||sample||referenceSerif?LLFontGL::BOLD:LLFontGL::NORMAL)) : LLFontGL::getFontSansSerifBig();
         if (desired && desired != mFont) setFont(desired);
     }
     // reflow if needed, on demand

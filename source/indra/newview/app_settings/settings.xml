@@ -1,6 +1,23 @@
 <?xml version='1.0' encoding='utf-8'?>
 <llsd xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="llsd.xsd">
   <map>
+    <key>AeloRustPreviewScale</key><map><key>Comment</key><string>Rust preview render scale, 0.5 to 2. Above 1 draws more pixels for crisper edges.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>
+    <key>AeloRustPreviewSmoothEdges</key><map><key>Comment</key><string>Rust preview: blend sub-pixel shifted frames to smooth jagged edges.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>1</integer></map>
+    <key>AeloRustPreviewSharpen</key><map><key>Comment</key><string>Rust preview sharpening, 0 to 1.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.3</real></map>
+    <key>AeloRustPreviewContactShadows</key><map><key>Comment</key><string>Rust preview contact shadows under small objects and feet, 0 to 1.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.6</real></map>
+    <key>AeloRustPreviewShadowSoftness</key><map><key>Comment</key><string>Rust preview sun shadow edge softness, 0 to 1.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.5</real></map>
+    <key>AeloRustPreviewCornerShading</key><map><key>Comment</key><string>Rust preview corner shading strength, 0 to 1.5.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.8</real></map>
+    <key>AeloRustPreviewGlow</key><map><key>Comment</key><string>Rust preview Second Life glow strength, 0 to 2.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>1.0</real></map>
+    <key>AeloRustPreviewReflections</key><map><key>Comment</key><string>Rust preview reflections of the room in shiny surfaces and water.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>1</integer></map>
+    <key>AeloRustPreviewBloom</key><map><key>Comment</key><string>Rust preview bloom: bright areas bleed soft light, 0 to 1.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.25</real></map>
+    <key>AeloRustPreviewVignette</key><map><key>Comment</key><string>Rust preview vignette: darker corners, 0 to 1.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.1</real></map>
+    <key>AeloRustRendererEnabled</key><map><key>Comment</key><string>Enable the optional experimental Rust avatar and scene preview. The live world continues to use OpenGL.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+    <key>AeloRustPreviewSunRays</key><map><key>Comment</key><string>Rust renderer sun rays through gaps when the sun is in view, 0 to 1.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0.35</real></map>
+    <key>AeloRustPreviewFocus</key><map><key>Comment</key><string>Rust renderer depth of field (soft focus away from the screen centre's distance), 0 to 1.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>0</real></map>
+    <key>AeloRustMainView</key><map><key>Comment</key><string>Rust draws the 3D world in the main view; menus, HUDs and windows stay on OpenGL. Needs the Rust renderer on.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
+    <key>AeloRustMainViewAutoScale</key><map><key>Comment</key><string>Rust main view draws a little smaller (down to 75% of the render scale) while it stays behind the target frame rate.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>1</integer></map>
+    <key>AeloRustMainViewTargetFps</key><map><key>Comment</key><string>Frame rate the Rust main view's automatic picture size aims for.</string><key>Persist</key><integer>1</integer><key>Type</key><string>F32</string><key>Value</key><real>60</real></map>
+    <key>AeloRustMainViewStats</key><map><key>Comment</key><string>Show the Rust main view's frame rate and picture size in the corner.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
     <key>RPSpacesEnabled</key><map><key>Comment</key><string>Enable local Spaces; Off restores Legacy window behavior.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
     <key>RPSpacesHotCorner</key><map><key>Comment</key><string>Optional top-left mouse dwell opens Spaces.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>0</integer></map>
     <key>RPSpacesSwitcher</key><map><key>Comment</key><string>Show the Spaces chip row beside the dock.</string><key>Persist</key><integer>1</integer><key>Type</key><string>Boolean</string><key>Value</key><integer>1</integer></map>
@@ -94,13 +111,13 @@
     <key>AurexaChatPackSounds</key>
     <map>
       <key>Comment</key>
-      <string>AurexaChatPackSounds</string>
+      <string>Play the theme or chat pack's premium message sound for new messages and notifications</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>Boolean</string>
       <key>Value</key>
-      <integer>0</integer>
+      <integer>1</integer>
     </map>
     <key>AurexaActivePremiumTheme</key>
     <map>
@@ -1421,6 +1438,116 @@
       <string>Boolean</string>
       <key>Value</key>
       <integer>1</integer>
+    </map>
+    <key>AeloBodyMotion</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Motion: legs follow the real ground and planted feet stay put. Drawn by this viewer only.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloBodyMotionFeet</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Motion: lift and lower feet onto stairs, slopes and uneven ground.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloBodyMotionPlant</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Motion: keep a planted foot still so it does not slide.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloBodyMotionPlantStrength</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Motion: how firmly a planted foot is held, 0 to 1.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.75</real>
+    </map>
+    <key>AeloBodyMotionSlope</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Motion: tip planted feet to lie on slopes.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloBodyMotionSlopeLimit</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Motion: the most a foot tips to a slope, in degrees.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>25</real>
+    </map>
+    <key>AeloBodyMotionMaxStep</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Motion: the highest step a foot reaches up or down to, in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.45</real>
+    </map>
+    <key>AeloBodyMotionSmoothing</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Motion: how gently legs settle onto new ground, in seconds.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.12</real>
+    </map>
+    <key>AeloBodyMotionOthers</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Motion: also correct avatars near you (only you see it).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloBodyMotionRange</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Motion: how far away other avatars are corrected, in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>24</real>
     </map>
     <key>AeloSmartCameraWallGap</key>
     <map>
@@ -20171,6 +20298,39 @@
       <key>Value</key>
       <string>Halo</string>
     </map>
+    <key>AeloHaloHeaderScale</key>
+    <map>
+      <key>Comment</key>
+      <string>Size of the illustrated premium top bar in the Halo layout, as a percentage. The standard size is 100.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>100</integer>
+    </map>
+    <key>AeloActionBarScale</key>
+    <map>
+      <key>Comment</key>
+      <string>Scale the complete bottom action bar in the Halo and Orbit layouts as a percentage.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>100</integer>
+    </map>
+    <key>AeloLeftRailScale</key>
+    <map>
+      <key>Comment</key>
+      <string>Scale the complete left rail in the Halo and Orbit layouts as a percentage.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>100</integer>
+    </map>
     <key>AeloHaloNearbyRibbon</key>
     <map>
       <key>Comment</key>
@@ -20841,6 +21001,50 @@
       <string>S32</string>
       <key>Value</key>
       <integer>0</integer>
+    </map>
+    <key>AeloBloom</key>
+    <map>
+      <key>Comment</key>
+      <string>Bloom: bright lights and highlights glow softly, 0 to 1. 0 keeps only object glow</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.4</real>
+    </map>
+    <key>AeloBloomThreshold</key>
+    <map>
+      <key>Comment</key>
+      <string>How bright a spot must be before it blooms, 0.3 to 0.97</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.78</real>
+    </map>
+    <key>AeloCursorScale</key>
+    <map>
+      <key>Comment</key>
+      <string>Mouse pointer size: 1 is normal, from 0.75 to 3</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
+    </map>
+    <key>AeloNameTagScale</key>
+    <map>
+      <key>Comment</key>
+      <string>Name tag size over avatars: 1 is normal, from 0.5 to 2</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
     </map>
     <key>AeloAppearanceShape</key>
     <map>

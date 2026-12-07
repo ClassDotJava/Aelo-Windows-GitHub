@@ -1,6 +1,8 @@
 /** Orbit viewer HUD. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llrptopbar.h"
+#include "llaelolinktext.h"
+#include "llfloateraelorenderpreview.h"
 #include "rpcreatormode/llrpcreatormode.h"
 #include "llrptopbarpolicy.h"
 #include "llrphudlayout.h"
@@ -15,6 +17,8 @@
 #include "llaurexadock.h"
 #include "llaurexaprofiledraw.h"
 #include "llaurexaglass.h"
+#include "llaurexashop.h"
+#include "llaelodockbands.h"
 #include "llaurexarp.h"
 #include "llaurexarpobjects.h"
 #include "llfloateraurexarp.h"
@@ -22,6 +26,7 @@
 #include "rpsocial.h"
 #include "llagent.h"
 #include "llagentcamera.h"
+#include "llappviewer.h"
 #include "llavataractions.h"
 #include "llavatarnamecache.h"
 #include "llavatariconctrl.h"
@@ -29,6 +34,7 @@
 #include "llbutton.h"
 #include "llcommandmanager.h"
 #include "llchicletbar.h"
+#include "llchiclet.h"
 #include "llcallingcard.h"
 #include "llfavoritesbar.h"
 #include "llfloaterreg.h"
@@ -63,6 +69,7 @@
 #include "llnotificationhandler.h"
 #include "llnotifications.h"
 #include "llpanel.h"
+#include "llaeloreferenceheader.h"
 #include "llparcel.h"
 #include "llpanelmaininventory.h"
 #include "llrender2dutils.h"
@@ -75,6 +82,7 @@
 #include "lluiimage.h"
 #include "lluicolortable.h"
 #include "lluictrlfactory.h"
+#include "llui.h"
 #include "llviewercamera.h"
 #include "llviewercontrol.h"
 #include "llviewerinventory.h"
@@ -111,7 +119,12 @@ static bool haloCard(const LLNotificationPtr& n)
 {
     const std::string type = n->getType();
     if (type != "notify" && type != "offer" && type != "groupnotify" && type != "notifytip") return false;
-    return LLScriptFloaterManager::getObjectType(n->id()) == LLScriptFloaterManager::OBJ_UNKNOWN;
+    // The object dialogs LLScriptFloaterManager handles, by name. Asking it
+    // instead writes a warning to the log for every other notice, and the
+    // bar checks them all a few times a second (750 lines a second with 99+).
+    static const std::set<std::string> objectDialogs{
+        "ScriptDialog", "ScriptDialogGroup", "LoadWebPage", "ObjectGiveItem", "OwnObjectGiveItem"};
+    return !objectDialogs.count(n->getName());
 }
 
 namespace
@@ -174,10 +187,31 @@ bool toolAvailable(const std::string& name)
 }
 
 std::string toolTitle(const std::string& name);
-// Short captions under the action dock keys, so a new resident can read the
-// dock without hovering each key. One word; the tooltip keeps the full name.
+bool englishDockCaptions()
+{
+    static const bool english = [] {
+        const std::string language = LLUI::getLanguage();
+        return language == "en" || language.starts_with("en-") || language.starts_with("en_");
+    }();
+    return english;
+}
+bool illustratedDockKeys()
+{
+    return AeloReference::enabled() || AeloPixelBlush::active || AeloEditorial::active || AeloCrafted::enabled();
+}
+
+// A premium face has space for a short caption. The tooltip keeps the full name.
 std::string dockCaption(const std::string& name)
 {
+    const bool illustrated = illustratedDockKeys();
+    if (illustrated && !englishDockCaptions())
+    {
+        const auto* command = LLCommandManager::instance().getCommand(name);
+        std::string label;
+        if (command && LLTrans::findString(label, command->labelRef()) && !label.empty()) return label;
+    }
+    if (illustrated && name == "aurexa_shop") return "Shop";
+    if (illustrated && name == "aurexa_ao") return "AO";
     constexpr std::array<std::pair<std::string_view, const char*>, 16> captions{{
         {"all_tools", "All tools"}, {"snapshot", "Photo"}, {"snapshot_native", "Photo"},
         {"appearance", "Outfits"}, {"aurexa_environment", "Sky"}, {"chat", "Chats"},
@@ -513,31 +547,34 @@ void disc(const LLRect& bounds, const LLColor4& paper, const LLColor4& edge, S32
 }
 
 // Drawer rows in the redesign: an icon on the left that says what the row does.
-std::string rowIcon(std::string label)
+AeloIcons::Icon rowIcon(std::string label)
 {
+    for (const auto& tool : RPToolCatalog::tools)
+        if (label == tool.title) return AeloHaloIcons::forTool(tool.id);
     LLStringUtil::toLower(label);
     const auto has = [&](std::initializer_list<const char*> words)
     {
         for (const auto* word : words) if (label.find(word) != std::string::npos) return true;
         return false;
     };
-    if (has({"more results", "next"})) return "path:9,6 15,12 9,18";
-    if (has({"previous", "go back", "back"})) return "path:15,6 9,12 15,18";
-    if (has({"forward"})) return "path:9,6 15,12 9,18";
-    if (has({"search", "find"})) return "search";
-    if (has({"upload"})) return "path:12,18 12,6|7,11 12,6 17,11|5,20 19,20";
-    if (has({"people", "friend", "group"})) return "path:c9,9,3.5|3,20 3,18 5,15 9,14 13,15 15,18 15,20|c17,8,2.5|16,13 19,14 21,17 21,19";
-    if (has({"conversation", "chat", "message"})) return "path:4,5 20,5 20,16 10,16 6,20 6,16 4,16 4,5";
-    if (has({"inventory", "outfit", "catalog"})) return "path:4,8 12,4 20,8 20,17 12,21 4,17 4,8|4,8 12,12 20,8|12,12 12,21";
-    if (has({"preference", "setting"})) return "settings";
-    if (has({"home"})) return "home";
-    if (has({"go to", "place", "landmark", "teleport", "travel", "map", "land", "location"}))
-        return "path:12,21 7,14 6,11 7,7 10,4 14,4 17,7 18,11 17,14 12,21|c12,10,2.5";
-    if (has({"admin"})) return "path:12,3 19,6 19,12 16,17 12,20 8,17 5,12 5,6 12,3";
-    if (has({"tool", "wheel", "command"})) return "path:4,4 10,4 10,10 4,10 4,4|14,4 20,4 20,10 14,10 14,4|4,14 10,14 10,20 4,20 4,14|14,14 20,14 20,20 14,20 14,14";
-    if (has({"classic", "menu"})) return "path:5,7 19,7|5,12 19,12|5,17 19,17";
-    if (has({"space", "window"})) return "path:4,5 20,5 20,19 4,19 4,5|4,9 20,9";
-    return "path:c12,12,2";
+    using Icon = AeloIcons::Icon;
+    if (has({"more results", "next", "forward"})) return Icon::Forward;
+    if (has({"previous", "go back", "back"})) return Icon::Back;
+    if (has({"search", "find"})) return Icon::Search;
+    if (has({"upload"})) return Icon::Upload;
+    if (has({"people", "friend", "group"})) return Icon::People;
+    if (has({"conversation", "chat", "message"})) return Icon::Chat;
+    if (has({"outfit", "appearance"})) return Icon::Outfit;
+    if (has({"inventory", "folder"})) return Icon::Folder;
+    if (has({"catalog", "store", "shop"})) return Icon::Store;
+    if (has({"preference", "setting"})) return Icon::Settings;
+    if (has({"home"})) return Icon::Home;
+    if (has({"map"})) return Icon::Map;
+    if (has({"go to", "place", "landmark", "teleport", "travel", "location"})) return Icon::Pin;
+    if (has({"admin", "restriction"})) return Icon::Shield;
+    if (has({"classic", "menu"})) return Icon::Menu;
+    if (has({"space", "window"})) return Icon::Spaces;
+    return Icon::Apps;
 }
 
 void print(const LLWString& text, S32 x, S32 y, const LLColor4& ink, S32 width = 240,
@@ -546,8 +583,11 @@ void print(const LLWString& text, S32 x, S32 y, const LLColor4& ink, S32 width =
     const auto scale = LLUI::getScaleFactor();
     const F32 px = std::round(x * scale.mV[VX]) / scale.mV[VX];
     const F32 py = std::round(y * scale.mV[VY]) / scale.mV[VY];
+    if((AeloEditorial::active||AeloCrafted::active==AeloCrafted::Theme::SampleRoom||(AeloReference::active&&AeloReference::active->serif))&&!face&&fontScale>1.f)
+        face=LLFontGL::getFont(LLFontDescriptor("AurexaCafe","Medium",LLFontGL::BOLD));
     const auto* font = LLFontGL::scaledWindowFont(face ? face : LLFontGL::getFontSansSerifSmall(), fontScale);
-    font->render(text, 0, px, py, ink, alignment,
+    const LLColor4 printInk=AeloReference::inHeader(F32(y))?AeloAppearance::readable(ink,AeloNativePremium::referenceInk(AeloReference::active->header),4.5f):AeloCrafted::enabled()&&AeloCrafted::inHeader(F32(y))?AeloAppearance::readable(ink,LLColor4(.94f,.89f,.81f,1.f),4.5f):ink;
+    font->render(text, 0, px, py, printInk, alignment,
         LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, width, nullptr, true);
 }
 
@@ -565,6 +605,179 @@ struct Caption
         if (value == next) return;
         value.assign(next);
         wide = utf8str_to_wstring(value);
+    }
+};
+
+using HeaderRole = AeloReferenceHeader::Role;
+struct IllustratedHeader
+{
+    const AeloReferenceHeader::Theme* theme = nullptr;
+    S32 scalePercent = 100;
+    std::array<LLRect, 3> cards;
+    LLRect name, balance, location, search, compass, alerts, portrait;
+    LLRect settings; // The cogwheel, seated at the end of the alerts reading well.
+    std::array<LLRect,5> pixelKeys{};
+    bool pixel() const { return theme && std::string_view(theme->id)=="pixel_blush"; }
+
+    // The artwork can be smaller than a comfortable pointer target. Keep the
+    // extra height within its own card and the horizontal action lanes intact.
+    static LLRect hit(const LLRect& well,const LLRect& card)
+    {
+        if(well.isEmpty())return LLRect();
+        const S32 height=llclamp(well.getHeight(),llmin(26,card.getHeight()),card.getHeight());
+        const S32 bottom=llclamp(well.getCenterY()-height/2,card.mBottom,card.mTop-height);
+        return LLRect(well.mLeft,bottom+height,well.mRight,bottom);
+    }
+
+    void fit(const AeloReferenceHeader::Theme* design, S32 width, S32 top)
+    {
+        theme = design;
+        if (!theme) return;
+        const auto rect = [](AeloReferenceHeader::Rect r, S32 x, S32 y) {
+            return r.width() > 0 && r.height() > 0 ? LLRect(x+r.left,y-r.top,x+r.right,y-r.bottom) : LLRect();
+        };
+        const auto group = AeloReferenceHeader::haloCards(*theme,width,top,F32(scalePercent)/100.f);
+        for (size_t i=0; i<cards.size(); ++i)
+        {
+            auto& card = cards[i];
+            card = rect(group[i],0,top);
+            const auto wells = AeloReferenceHeader::layout(*theme, HeaderRole(i), card.getWidth(), card.getHeight());
+            const auto well = [&](AeloReferenceHeader::Rect r) { return rect(r,card.mLeft,card.mTop); };
+            if (i == 0) { name=well(wells.primary); balance=well(wells.secondary); portrait=well(wells.portrait); }
+            else if (i == 1) { location=well(wells.primary); search=well(wells.search); compass=well(wells.compass); }
+            else alerts=well(wells.primary);
+        }
+        // Each theme's alerts well also carries the settings cogwheel, drawn in
+        // the theme's own ink like the search glyph in its search well. Pixel
+        // Blush prints its own Settings key, so it keeps the whole well.
+        settings=LLRect();
+        if (!pixel() && alerts.getHeight()>=8)
+        {
+            const S32 size=llclamp(alerts.getHeight(),14,24);
+            if (alerts.getWidth()>=size*3)
+            {
+                settings=centered(alerts.mRight-size/2,alerts.getCenterY(),size,size);
+                alerts.mRight=settings.mLeft-6;
+            }
+        }
+        if (pixel())
+        {
+            // The original handheld design has a printed key strip and a
+            // horizontal compass. Match the interactive areas to their ink.
+            const auto map=[&](HeaderRole role,AeloReferenceHeader::Rect halfSize) {
+                const auto& c=AeloReferenceHeader::card(*theme,role);
+                const auto& box=cards[size_t(role)];
+                const auto fit=AeloReferenceHeader::axis(c,box.getWidth(),box.getHeight());
+                const auto x=[&](int v){return box.mLeft+ll_round(fit.position(F32(v*2-c.source.left)*F32(c.atlas.width())/F32(c.source.width())));};
+                const auto y=[&](int v){return box.mTop-ll_round(F32(v*2-c.source.top)*F32(box.getHeight())/F32(c.source.height()));};
+                return LLRect(x(halfSize.left),y(halfSize.top),x(halfSize.right),y(halfSize.bottom));
+            };
+            constexpr std::array<AeloReferenceHeader::Rect,5> keys{{
+                {609,57,641,83},{643,57,677,83},{679,57,713,83},{715,57,750,83},{752,57,787,83}}};
+            for (size_t i=0;i<keys.size();++i) pixelKeys[i]=hit(map(HeaderRole::Alerts,keys[i]),cards[2]);
+            compass=map(HeaderRole::Place,{355,68,537,89});
+        }
+    }
+
+    void draw(const LLWString& user, const LLWString& money, const LLWString& region,
+              const LLWString& notices, F32 heading,LLTexture* avatar) const
+    {
+        if(!theme)return;
+        for (size_t i=0; i<cards.size(); ++i)
+        {
+            if (!AeloNativePremium::referenceHeader(cards[i],HeaderRole(i)))
+            {
+                const auto& art=AeloNativePremium::artwork;
+                const auto* active=AeloReference::active;
+                const bool previous=active && art.id==theme->id && !art.hasHeaderCards &&
+                    art.reference[0].texture && art.reference[1].texture &&
+                    AeloNativePremium::referenceSurface(*active,AeloReference::Part::Header,cards[i],1.f);
+                if (!previous && (active || !AurexaGlass::nativeSurface(AeloNativePremium::Surface::TopBar,cards[i],1.f)))
+                {
+                    const auto base=AurexaThemePalette::current().surface;
+                    AurexaProfileDraw::rounded(cards[i],8.f,base,base);
+                }
+            }
+        }
+        const LLColor4 ink=AeloNativePremium::referenceInk(theme->ink);
+        const bool serif=AeloEditorial::active || AeloCrafted::active==AeloCrafted::Theme::SampleRoom ||
+                         (AeloReference::active && AeloReference::active->serif);
+        const auto text = [serif](const LLWString& value, const LLRect& box, const LLColor4& color, bool bold,bool hint=false) {
+            if (box.getWidth()<8 || box.getHeight()<6) return;
+            const auto* face=bold ? LLFontGL::getFontSansSerifBold() : LLFontGL::getFontSansSerifSmall();
+            if (serif)
+                face=LLFontGL::getFont(LLFontDescriptor("AurexaCafe",bold?"Medium":"Small",bold?LLFontGL::BOLD:LLFontGL::NORMAL));
+            if (!face) face=LLFontGL::getFontSansSerifSmall();
+            const F32 pixels=llclamp(F32(box.getHeight())*(hint?.50f:.80f),11.f,hint?21.f:29.f);
+            const F32 line=F32(llmax(1,face->getLineHeight()));
+            const F32 widthLimit=F32(box.getWidth())/F32(llmax(1,face->getWidth(value.c_str())));
+            const F32 scale=llmax(11.f/line,llmin(widthLimit,pixels/line));
+            const auto* font=LLFontGL::scaledWindowFont(face,scale);
+            font->render(value,0,F32(box.mLeft),F32(box.getCenterY()),color,LLFontGL::LEFT,LLFontGL::VCENTER,
+                         LLFontGL::NORMAL,LLFontGL::NO_SHADOW,S32_MAX,box.getWidth(),nullptr,true);
+        };
+        text(user,name,ink,true);
+        text(money,balance,ink,false);
+        text(region,location,ink,true);
+        const LLColor4 searchInk=AeloNativePremium::referenceInk(theme->searchInk);
+        LLRect searchText=search;
+        if (search.getWidth()>=20)
+        {
+            const S32 size=llclamp(search.getHeight()-2,10,17);
+            AeloRPDraw::icon(AeloIcons::Icon::Search,centered(search.mLeft+size/2,search.getCenterY(),size,size),searchInk,1.5f);
+            searchText.mLeft+=size+4;
+        }
+        static const LLWString fullHint=utf8str_to_wstring("Search places and tools");
+        static const LLWString shortHint=utf8str_to_wstring("Search");
+        text(searchText.getWidth()>=100?fullHint:shortHint,searchText,searchInk,false,true);
+        text(notices,alerts,ink,true);
+        if (!settings.isEmpty()) AeloRPDraw::icon(AeloIcons::Icon::Settings,settings,ink,1.5f);
+        if (!portrait.isEmpty() && avatar && avatar->getWidth()>0 && avatar->getHeight()>0)
+        {
+            const auto uv=AurexaProfileDraw::cover(avatar->getWidth(),avatar->getHeight(),portrait.getWidth(),portrait.getHeight());
+            const F32 radius=AeloPixelBlush::active?.5f*F32(llmin(portrait.getWidth(),portrait.getHeight())):
+                AeloCrafted::active==AeloCrafted::Theme::NightService?3.f:1.f;
+            const bool printFrame=AeloEditorial::active || AeloCrafted::active==AeloCrafted::Theme::SampleRoom;
+            if (printFrame)
+            {
+                const F32 x=F32(portrait.getCenterX()),y=F32(portrait.getCenterY());
+                gGL.pushMatrix();gGL.translatef(x,y,0.f);gGL.rotatef(7.5f,0.f,0.f,1.f);gGL.translatef(-x,-y,0.f);
+            }
+            AurexaProfileDraw::rounded(portrait,radius,LLColor4::white,LLColor4::white,avatar,uv);
+            if (printFrame) gGL.popMatrix();
+        }
+        if (compass.getWidth()<8 || compass.getHeight()<8) return;
+        if (pixel())
+        {
+            const LLLocalClipRect clip(compass);
+            static const std::array<LLWString,8> marks{
+                utf8str_to_wstring("N"),utf8str_to_wstring("NE"),utf8str_to_wstring("E"),utf8str_to_wstring("SE"),
+                utf8str_to_wstring("S"),utf8str_to_wstring("SW"),utf8str_to_wstring("W"),utf8str_to_wstring("NW")};
+            const F32 span=F32(compass.getWidth())*.25f;
+            const F32 turns=heading/45.f;
+            const S32 base=S32(std::floor(turns));
+            const auto* font=LLFontGL::getFontSansSerifSmall();
+            const S32 cy=compass.getCenterY();
+            for (S32 step=base-2;step<=base+3;++step)
+            {
+                const F32 x=F32(compass.getCenterX())+(F32(step)-turns)*span;
+                font->render(marks[size_t((step%8+8)%8)],0,x,F32(cy),ink,LLFontGL::HCENTER,LLFontGL::VCENTER,
+                             LLFontGL::NORMAL,LLFontGL::NO_SHADOW,S32_MAX,ll_round(span),nullptr,true);
+            }
+            gl_line_2d(compass.getCenterX(),compass.mTop,compass.getCenterX(),compass.mTop-3,ink);
+            return;
+        }
+        const F32 radius=F32(llmin(compass.getWidth(),compass.getHeight()))*.37f;
+        const F32 x=F32(compass.getCenterX()), y=F32(compass.getCenterY());
+        const F32 dx=std::sin(heading*DEG), dy=std::cos(heading*DEG);
+        const F32 px=dy*radius*.24f, py=-dx*radius*.24f;
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+        gGL.begin(LLRender::TRIANGLES);
+        gGL.color4fv(ink.mV);
+        gGL.vertex2f(x+dx*radius,y+dy*radius); gGL.vertex2f(x+px,y+py); gGL.vertex2f(x-px,y-py);
+        gGL.color4fv((ink % .55f).mV);
+        gGL.vertex2f(x-dx*radius*.76f,y-dy*radius*.76f); gGL.vertex2f(x-px,y-py); gGL.vertex2f(x+px,y+py);
+        gGL.end();
     }
 };
 
@@ -587,95 +800,12 @@ S32 toolGlyph(std::string_view name)
 
 void glyph(S32 mark, S32 x, S32 y, const LLColor4& ink, F32 zoom = 1.f)
 {
-    const auto scale = LLUI::getScaleFactor();
-    const auto snap = [](F32 value, F32 factor) { return (std::floor(value * factor) + .5f) / factor; };
-    const auto line = [&](S32 a, S32 b, S32 c, S32 d)
-    {
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        gGL.begin(LLRender::LINES);
-        gGL.color4fv(ink.mV);
-        gGL.vertex2f(snap(x + a * zoom, scale.mV[VX]), snap(y + b * zoom, scale.mV[VY]));
-        gGL.vertex2f(snap(x + c * zoom, scale.mV[VX]), snap(y + d * zoom, scale.mV[VY]));
-        gGL.end();
-    };
-    auto circle = [&](S32 dx, S32 dy, F32 r){arc(x+dx*zoom,y+dy*zoom,r*zoom,r*zoom,0.f,F_TWO_PI,ink,16);};
-    switch (mark)
-    {
-        case 0: case 1:
-        {
-            const S32 d = mark == 0 ? -1 : 1;
-            line(-6,0,6,0); line(d*6,0,0,5); line(d*6,0,0,-5); break;
-        }
-        case 2:
-            line(-7,0,0,6); line(0,6,7,0); line(-5,1,-5,-5); line(5,1,5,-5); line(-5,-5,5,-5); break;
-        case 3:
-            circle(-2,2,4); line(1,-1,6,-6); break;
-        case 4:
-            circle(-3,3,2.5f); circle(4,2,2); line(-7,-4,0,-4); line(1,-5,7,-5); break;
-        case 5:
-            line(-6,-5,-6,4); line(-6,4,6,4); line(6,4,6,-5); line(-6,-5,6,-5); line(-2,1,2,1); break;
-        case 6:
-            line(-6,-4,-6,4); line(-6,4,-2,6); line(-2,6,2,3); line(2,3,6,5); line(6,5,6,-4); line(6,-4,2,-6); line(2,-6,-2,-3); line(-2,-3,-6,-4); break;
-        case 7:
-            for (S32 i=-1; i<=1; ++i){line(-6,i*4,6,i*4);line(i*4,-6,i*4,6);} break;
-        case 8:
-            circle(0,2,3); arc(F32(x),F32(y-6),6,5,0,F_PI,ink,12); break;
-        case 9:
-            circle(0,0,5); line(-1,-3,1,3); break;
-        case 10:
-            circle(0,0,3); for(S32 i=0;i<8;++i){const F32 a=F32(i)*F_PI/4.f;
-                line(ll_round(5*std::cos(a)),ll_round(5*std::sin(a)),ll_round(7*std::cos(a)),ll_round(7*std::sin(a)));} break;
-        case 11:
-            line(-7,0,-3,0); line(-3,0,-1,5); line(-1,5,2,-5); line(2,-5,4,0); line(4,0,7,0); break;
-        case 12:
-            arc(F32(x),F32(y),5,6,0,F_PI,ink,16); line(-5,0,-5,-4); line(5,0,5,-4); line(-6,-4,6,-4); line(-1,-7,1,-7); break;
-        case 14:
-            for (S32 i = -1; i <= 1; ++i) circle(i * 5, 0, 1.f);
-            break;
-        case 15:
-            line(-8,-5,8,-5); line(8,-5,8,5); line(8,5,-8,5); line(-8,5,-8,-5);
-            line(-3,5,-2,7); line(-2,7,2,7); line(2,7,3,5); circle(0,0,3.f); break;
-        case 16:
-            line(-8,-4,8,6); line(8,6,4,-6); line(4,-6,0,-1); line(0,-1,-8,-4); break;
-        case 17:
-            line(-7,3,0,7); line(0,7,7,3); line(7,3,7,-3); line(7,-3,0,-7);
-            line(0,-7,-7,-3); line(-7,-3,-7,3); line(-7,3,0,-1);
-            line(7,3,0,-1); line(0,-1,0,-7); break;
-        case 18:
-            circle(0,6,2.f); line(0,3,0,-2); line(-6,1,6,3);
-            line(0,-2,-4,-7); line(0,-2,5,-6); break;
-        case 19:
-            line(0,-8,0,8); line(-8,0,8,0); line(-3,5,0,8); line(0,8,3,5);
-            line(-3,-5,0,-8); line(0,-8,3,-5); line(-5,3,-8,0);
-            line(-8,0,-5,-3); line(5,3,8,0); line(8,0,5,-3); break;
-        case 20:
-            line(-8,0,0,5); line(0,5,8,0); line(8,0,0,-5); line(0,-5,-8,0);
-            circle(0,0,2.f); break;
-        case 21:
-            for (S32 i = -1; i <= 1; ++i)
-            {
-                const S32 position = i * 5;
-                line(position,-7,position,7);
-                line(position-2,i*3,position+2,i*3);
-            }
-            break;
-        case 22:
-            line(-7,5,0,3); line(0,3,7,5); line(7,5,6,-3);
-            line(6,-3,0,-7); line(0,-7,-6,-3); line(-6,-3,-7,5);
-            line(-4,1,-2,1); line(2,1,4,1); break;
-        case 23:
-            line(-2,-1,-2,5); line(-2,5,2,5); line(2,5,2,-1); line(2,-1,-2,-1);
-            line(-5,0,-5,-2); line(-5,-2,0,-5); line(0,-5,5,-2);
-            line(5,-2,5,0); line(0,-5,0,-8); break;
-        case 24: case 25:
-            line(-8,-3,-4,-3); line(-4,-3,1,-7); line(1,-7,1,7);
-            line(1,7,-4,3); line(-4,3,-8,3); line(-8,3,-8,-3);
-            if (mark == 24) { line(4,3,7,0); line(7,0,4,-3); }
-            else { line(4,3,8,-3); line(8,3,4,-3); }
-            break;
-        default:
-            line(-5,1,0,-4); line(0,-4,5,1); break;
-    }
+    using Icon = AeloIcons::Icon;
+    static constexpr std::array marks{Icon::Back, Icon::Forward, Icon::Home, Icon::Search, Icon::People, Icon::Folder, Icon::Map, Icon::Menu, Icon::Profile, Icon::Clock, Icon::Sky, Icon::Performance, Icon::Bell, Icon::Apps, Icon::Apps, Icon::Photo, Icon::Flycam, Icon::Build, Icon::Pose, Icon::Move, Icon::View, Icon::Sliders, Icon::Roleplay, Icon::Voice, Icon::Speaker, Icon::Muted};
+    const auto icon = mark >= 0 && static_cast<std::size_t>(mark) < marks.size() ? marks[static_cast<std::size_t>(mark)] : Icon::Apps;
+    const S32 size = llclamp(ll_round(24.f * zoom), 12, 32);
+    const LLColor4 glyphInk=AeloReference::inHeader(F32(y))?AeloAppearance::readable(ink,AeloNativePremium::referenceInk(AeloReference::active->header),4.5f):AeloCrafted::enabled()&&AeloCrafted::inHeader(F32(y))?AeloAppearance::readable(ink,LLColor4(.94f,.89f,.81f,1.f),4.5f):ink;
+    AeloRPDraw::icon(icon, centered(x, y, size, size), glyphInk);
 }
 
 struct Pin
@@ -802,6 +932,7 @@ public:
         if (id == "bar:compass") return shown(mDome);
         if (id == "bar:favorite") return shown(mFavoriteHere);
         if (id == "bar:search") return shown(mBarSearch);
+        if (id == "bar:settings" || id == "bar:renderer") return shown(mSettingsKey);
         if (id == "bar:tools") return shown(mOverflow);
         if (id == "bar:notifications") return shown(mNoticeMore);
         if (id.rfind("tool:", 0) == 0)
@@ -850,6 +981,7 @@ private:
     void label(LLButton* button, const std::string& text);
     void show(Page next);
     void layout();
+    void drawOrbitInstruments();
     void rebuild();
     void setRow(S32 row, const std::string& name, Action action, const std::string& tip = {});
     void menuRows(S32& row, const std::string& category);
@@ -877,9 +1009,12 @@ private:
     Page mPage = Page::None;
     Page mConfirmReturn = Page::Travel;
     std::array<LLButton*, RAIL_COUNT> mRail{}, mWedges{};
+    std::array<LLRect, RAIL_COUNT> mRailFaces{};
     std::array<LLButton*, GAUGE_COUNT> mGauges{};
+    std::array<LLButton*,4> mPixelActions{};
     LLButton* mAudioMute = nullptr;
     LLButton* mAudioMixer = nullptr;
+    LLButton* mSettingsKey = nullptr;
     std::array<LLButton*, SLOT_COUNT + 1> mTravel{};
     std::array<LLButton*, PIN_COUNT> mPinButtons{};
     std::array<LLButton*, ROW_COUNT> mRows{};
@@ -890,6 +1025,8 @@ private:
     std::array<S32, 6> mPartScales{100, 100, 100, 100, 100, 100};
     LLSD mIndividualSizes;
     F32 mCompassScale = 1.f;
+    S32 mLeftRailScalePercent = 100;
+    S32 railPx(S32 pixels) const { return RPHudLayout::scaledSize(pixels, mLeftRailScalePercent); }
     std::array<S32, 3> mDockVisible{};
     std::array<LLRect, 3> mResizeHandles{};
     std::array<LLRect, 3> mToolTargets{};
@@ -954,6 +1091,7 @@ private:
     bool mPositiveNotice = false;
     LLUUID mPressedNoticeId;
     bool mNoticesDirty = true, mWasNoticeCenter = false;
+    unsigned mLinkNames = 0; // AeloLinkText::changed() when the notice lines were made
     S32 mUnreadIMs = -1;
     F32 mNightSurface = 0.f;
     S32 mMoreCount = 0;
@@ -986,13 +1124,17 @@ private:
     std::array<F32, RAIL_COUNT> mRailHover{};
     F32 mRailReveal = 0.f;
     S32 mCaptionBand = 0;
+    LLRect mPremiumActionTray;
+    bool mDockLabelsSeen = true, mDockAutoFitSeen = true;
     // Top bar presentation: one slim strip holding location, balance, time,
     // performance, sound, notifications and the profile portrait.
-    bool mBar = false, mBarSetting = true, mSlimCompass = false;
+    bool mBar = false, mBarSetting = true, mSlimCompass = false, mOrbitThemeBar = false;
+    RPTopBarPolicy::OrbitHeader mOrbitInstruments;
     LLRect mBarRect;
     // Halo: the bar as three floating capsules (you, where you are, alerts),
     // the side rail as a pill, and Calm mode (Ctrl+Alt+C) that tucks it away.
     LLRect mHaloYou, mHaloWhere, mHaloAlerts, mHaloRail;
+    IllustratedHeader mIllustratedHeader;
     std::string mHudTheme;
     bool mHaloCalm = false, mHaloPeek = false, mHaloSeen = true;
     F64 mHaloPeekQuiet = 0.;
@@ -1011,7 +1153,7 @@ private:
     LLNotificationPtr mHaloToastNotice;
     std::vector<HaloNoticeHit> mHaloToastHits;
     F64 mHaloToastUntil = 0., mHaloSeenDate = -1., mHaloToastScan = 0.;
-    Caption mBarBalance, mBarName;
+    Caption mBarBalance, mBarName, mBarAlerts;
     std::array<Caption, TOOL_SLOTS> mActionCaptions;
     Caption mOverflowCaption;
     F32 mRailFrom = 0.f;
@@ -1022,6 +1164,7 @@ private:
     const RPCompassStyle::Design* mCompassDesign = nullptr;
     unsigned mHudPackRevision = 0;
     S32 mActionSplit = 0;
+    S32 mActionScalePercent = 100;
     std::array<LLUIImagePtr, RAIL_COUNT> mRailArtwork{};
     std::array<std::array<LLUIImagePtr, TOOL_SLOTS>, 3> mToolArtwork{}, mToolGlyphs{};
     RPHudLayout::Layout mManaged{};
@@ -1132,6 +1275,8 @@ bool Orbit::toolEnabled(const std::string& name, LLUICtrl* control)
 
 void Orbit::runCommand(const std::string& name, bool stop)
 {
+    if(AeloEditorial::active&&!stop&&(name=="snapshot"||name=="snapshot_native"))
+        AeloEditorial::shutterAt=LLFrameTimer::getElapsedSeconds();
     const auto* shortcut = RPToolCatalog::find(name);
     if (shortcut && shortcut->menuAction)
     {
@@ -1344,7 +1489,7 @@ void Orbit::toolRows(S32& row)
     });
 }
 
-LLButton* Orbit::control(const std::string& name, Action action)
+LLButton* headerHitControl(LLPanel& owner,const std::string& name,std::function<void()> action,bool sounds)
 {
     LLButton::Params p;
     p.name(name);
@@ -1364,14 +1509,48 @@ LLButton* Orbit::control(const std::string& name, Action action)
     p.label_shadow(false);
     p.mouse_opaque(true);
     auto* button = LLUICtrlFactory::create<LLButton>(p);
-    button->setSoundFlags(mSounds?LLView::MOUSE_DOWN:0);
+    button->setSoundFlags(sounds?LLView::MOUSE_DOWN:0);
     button->setClickedCallback([fn = std::move(action)](LLUICtrl* source, const LLSD&)
     {
         const AeloAppearance::ScopedWindowOrigin origin(source->calcScreenRect());
         fn();
     });
-    addChild(button);
+    owner.addChild(button);
     return button;
+}
+
+LLButton* Orbit::control(const std::string& name,Action action)
+{
+    return headerHitControl(*this,name,std::move(action),mSounds);
+}
+
+std::array<LLButton*,4> pixelHeaderActions(LLPanel& owner)
+{
+    return {headerHitControl(owner,"Conversations",[]{LLFloaterReg::showInstance("im_container");},false),
+            headerHitControl(owner,"Friends and groups",[]{LLFloaterReg::showInstance("aelo_people");},false),
+            headerHitControl(owner,"Settings",[]{LLFloaterReg::showInstance("aelo_settings",LLSD(),true);},false),
+            headerHitControl(owner,"Quit viewer…",[]{LLAppViewer::instance()->userQuit();},false)};
+}
+
+void arrangePixelActions(const IllustratedHeader& hdr,const std::array<LLButton*,4>& buttons)
+{
+    for (size_t i=0;i<buttons.size();++i)
+    {
+        auto* b=buttons[i];
+        if (hdr.pixel() && b->getRect()!=hdr.pixelKeys[i+1]) b->setShape(hdr.pixelKeys[i+1]);
+        b->setVisible(hdr.pixel());
+    }
+}
+
+void indicatePixelAction(const IllustratedHeader& hdr,const std::array<LLButton*,4>& buttons,S32 x,S32 y)
+{
+    if (!hdr.pixel()) return;
+    const LLColor4 ink=AeloNativePremium::referenceInk(hdr.theme->ink,.8f);
+    for (const auto* b:buttons)
+    {
+        const auto& key=b->getRect();
+        if (b->hasFocus() || key.pointInRect(x,y)) gl_line_2d(key.mLeft+3,key.mBottom,key.mRight-3,key.mBottom,ink);
+    }
 }
 
 Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
@@ -1403,6 +1582,8 @@ Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
         mNoticeLayoutDirty=true;
     });
     mPortrait = control("Profile and availability", [this]{show(portraitPage(mPage) ? Page::None : Page::Profile);});
+    mPixelActions=pixelHeaderActions(*this);
+    arrangePixelActions(mIllustratedHeader,mPixelActions);
     mDome = control("Compass and location", [this]{
         if (!LLAeloGoTo::open()) show(Page::Location);
     });
@@ -1460,6 +1641,12 @@ Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
     mAudioMute = control("Mute or unmute all viewer audio", []
         { gSavedSettings.setBOOL("MuteAudio", !gSavedSettings.getBOOL("MuteAudio")); });
     mAudioMixer = control("Music, media & volume: DJ streams, radio, media and every volume level", []{ LLFloaterReg::toggleInstance("aelo_volume_mixer"); });
+    // The settings cogwheel: every layout and theme shows it beside the alerts.
+    mSettingsKey = control("Settings (Ctrl+P)", [this]
+    {
+        show(Page::None);
+        LLFloaterReg::toggleInstance("aelo_settings");
+    });
     mNoticeMore = control("Open Notification Center", [this]{show(Page::Notifications);});
     mNoticeMore->setVisible(false);
     mPictureNoticeMore = control("More notifications", [this]{show(Page::Notifications);});
@@ -2178,6 +2365,14 @@ void Orbit::rebuild()
             add("World time",[this]{show(Page::Time);});
             add("Performance",[this]{show(Page::Performance);});
             add("Notifications",[this]{show(Page::Notifications);});
+            if (mIllustratedHeader.theme || mOrbitThemeBar)
+            {
+                add(gSavedSettings.getBOOL("MuteAudio")?"Unmute audio":"Mute audio",
+                    [this]{mAudioMute->onCommit();rebuild();});
+                floater("Volume mixer","aelo_volume_mixer");
+                add("Renderer settings",[this]{show(Page::None);AeloRenderer::openSettings();});
+                add("Location and travel",[this]{show(Page::Location);});
+            }
             break;
         case Page::Settings:
         {
@@ -2482,6 +2677,35 @@ void Orbit::layout()
         mHaloSeen = haloLayout();
         mLayoutDirty = true;
     }
+    static LLCachedControl<S32> headerScale(gSavedSettings, "AeloHaloHeaderScale", 100);
+    static LLCachedControl<S32> leftRailScale(gSavedSettings, "AeloLeftRailScale", 100);
+    const S32 railPercent = llclamp(leftRailScale(), 65, 130);
+    if (railPercent != mLeftRailScalePercent)
+    {
+        mLeftRailScalePercent = railPercent;
+        mLayoutDirty = true;
+    }
+    const S32 percent = llclamp(headerScale(), 65, 130);
+    if (percent != mIllustratedHeader.scalePercent)
+    {
+        mIllustratedHeader.scalePercent = percent;
+        if (mHaloSeen) mLayoutDirty = true;
+    }
+    static LLCachedControl<S32> actionScale(gSavedSettings, "AeloActionBarScale", 100);
+    const S32 actionPercent = llclamp(actionScale(), 65, 130);
+    if (actionPercent != mActionScalePercent)
+    {
+        mActionScalePercent = actionPercent;
+        mLayoutDirty = true;
+    }
+    static LLCachedControl<bool> dockLabels(gSavedSettings, "AeloDockLabels", true);
+    static LLCachedControl<bool> dockAutoFit(gSavedSettings, "AeloDockAutoFit", true);
+    if(dockLabels()!=mDockLabelsSeen || dockAutoFit()!=mDockAutoFitSeen)
+    {
+        mDockLabelsSeen=dockLabels();
+        mDockAutoFitSeen=dockAutoFit();
+        mLayoutDirty=true;
+    }
     if(!mLayoutDirty) return;
     LL_PROFILE_ZONE_NAMED("Orbit HUD layout");
     if (mHudDebug) ++mLayoutPasses;
@@ -2501,111 +2725,202 @@ void Orbit::layout()
     const auto* pack = AeloHudPack::active();
     std::array<S32, TOOL_SLOTS> actionSizes{};
     const S32 actionCount = llmin(S32(mDockNames[2].size()), TOOL_SLOTS);
+    const auto actionPixels = [&](S32 pixels) { return RPHudLayout::scaledSize(pixels, mActionScalePercent); };
+    const auto actionKeySize = [&](const std::string& name) {
+        return llmax(24, actionPixels(savedButtonSize(mIndividualSizes, name, mDockSizes[2])));
+    };
     for (S32 i = 0; i < actionCount; ++i)
-        actionSizes[i] = savedButtonSize(mIndividualSizes, mDockNames[2][i], mDockSizes[2]);
-    const S32 overflowSize = savedButtonSize(mIndividualSizes, "all_tools", mDockSizes[2]);
+        actionSizes[i] = actionKeySize(mDockNames[2][i]);
+    S32 overflowSize = actionKeySize("all_tools");
     const bool nativeArtwork=!pack&&AeloNativePremium::find(AurexaGlass::premiumStyle());
     const S32 haloArtInset = nativeArtwork && haloLayout() ? 16 : 0;
     const S32 haloMenuGap = 10 + haloArtInset;
-    const S32 inset = pack ? pack->inset : nativeArtwork ? 14 : 8;
-    // Halo leaves room between groups for its thin dividers.
-    const S32 gap = pack ? pack->gap : haloLayout() ? 10 : RPHudLayout::actionGap;
-    S32 tallest=overflowSize;for(S32 i=0;i<actionCount;++i)tallest=llmax(tallest,actionSizes[size_t(i)]);
-    const S32 artworkEnds=nativeArtwork?
-        AeloNativePremium::dockEndGutter(tallest+(haloLayout()?16:31),AurexaGlass::premiumStyle())+8:0;
-    auto actions = RPHudLayout::fitActions(width-2*artworkEnds, actionSizes, actionCount, overflowSize,
-        gap, pack ? pack->split : 0, inset);
-    // Full dock: make the buttons a little smaller so more tools fit before any
-    // go to All tools (never below 30 px or three quarters of their size).
-    static LLCachedControl<bool> autoFit(gSavedSettings, "AeloDockAutoFit", true);
-    if (autoFit() && actions.visible < actionCount)
+    const S32 inset = actionPixels(pack ? pack->inset : 8);
+    const bool showCaptions = dockLabels() && !pack && !compact && (!haloLayout() || nativeArtwork);
+    mCaptionBand = showCaptions ? actionPixels(nativeArtwork ? 15 : 13) : 0;
+    const S32 gap = actionPixels(pack ? pack->gap : haloLayout() && !nativeArtwork ? 10 : RPHudLayout::actionGap);
+    const S32 split = pack ? actionPixels(pack->split) : 0;
+    auto actionWidths=actionSizes;
+    S32 overflowWidth=overflowSize, leftEnd=0, rightEnd=0, frameHeight=0, keyLift=-1;
+    RPHudLayout::ActionRow actions{};
+    if (nativeArtwork)
     {
-        S32 total = overflowSize + gap;
-        for (S32 i = 0; i < actionCount; ++i) total += actionSizes[size_t(i)] + gap;
-        const F32 scale = RPHudLayout::shrinkToFit(width - 2 * artworkEnds - 2 * inset - (pack ? pack->split : 0), total,
-            actionCount + 1, gap, .75f);
-        for (S32 i = 0; i < actionCount; ++i)
-            actionSizes[size_t(i)] = llmax(30, S32(F32(actionSizes[size_t(i)]) * scale));
-        actions = RPHudLayout::fitActions(width-2*artworkEnds, actionSizes, actionCount, overflowSize,
-            gap, pack ? pack->split : 0, inset);
+        const auto fitted=RPHudLayout::fitPremiumActions(width,actionSizes,actionCount,overflowSize,
+            mCaptionBand,mActionScalePercent,dockAutoFit(),AeloDockBands::widestEnds());
+        actionSizes=fitted.heights;
+        actionWidths=fitted.widths;
+        overflowSize=fitted.overflowHeight;
+        overflowWidth=fitted.overflowWidth;
+        actions=fitted.row;
+        leftEnd=fitted.leftEnd;
+        rightEnd=fitted.rightEnd;
+        frameHeight=fitted.frameHeight;
+        // Each painting has its own tray thickness and end subjects. Size the
+        // picture so its tray holds the keys, and seat the keys in that tray.
+        if(const auto* band=AeloDockBands::find(AurexaGlass::premiumStyle()); band && actions.span)
+        {
+            const auto tray=AeloDockBands::fit(*band,actions.height,actions.span,width-2*actionPixels(8));
+            leftEnd=tray.leftEnd;
+            rightEnd=tray.rightEnd;
+            frameHeight=tray.height;
+            keyLift=tray.keyLift;
+        }
     }
-    // Captions sit in a band under the keys. Native premium trays grow by that
-    // band and print on small calm pills; character and HUD-pack docks keep
-    // their authored proportions and tooltips.
-    static LLCachedControl<bool> dockLabels(gSavedSettings, "AeloDockLabels", true);
-    // Halo shows names as tooltips above the keys instead of captions under them.
-    mCaptionBand = dockLabels() && !haloLayout() && !pack && !compact && actions.span ? (nativeArtwork ? 15 : 13) : 0;
-    actions.height += mCaptionBand;
-    mActionSplit = pack && actions.visible > RPHudLayout::splitAfter ? pack->split : 0;
-    const S32 lift = pack && actions.visible >= 2 ? pack->arc : 0;
+    else
+    {
+        actions=RPHudLayout::fitActions(width,actionSizes,actionCount,overflowSize,gap,split,inset);
+        if(dockAutoFit() && actions.visible<actionCount)
+        {
+            S32 total=overflowSize;
+            for(S32 i=0;i<actionCount;++i)total+=actionSizes[i]+gap;
+            const F32 scale=RPHudLayout::shrinkToFit(width-2*inset-split,total,actionCount+1,gap,.75f);
+            const S32 minKey=llmax(24,actionPixels(30));
+            for(S32 i=0;i<actionCount;++i)
+                actionSizes[i]=llmax(llmin(minKey,actionSizes[i]),S32(F32(actionSizes[i])*scale));
+            actionWidths=actionSizes;
+            actions=RPHudLayout::fitActions(width,actionSizes,actionCount,overflowSize,gap,split,inset);
+        }
+        if(actions.span)actions.height+=mCaptionBand;
+    }
+    if (!actions.span) mCaptionBand=0;
+    mActionSplit = actions.visible > RPHudLayout::splitAfter ? split : 0;
+    const S32 lift = pack && actions.visible >= 2 ? actionPixels(pack->arc) : 0;
     mDockVisible[2] = actions.visible;
     mManaged = RPHudLayout::arrangeRow(width, height, actions,
-        compact ? 60 : 76 + ll_round(62.f * mRailReveal), pack ? pack->align : 0, inset, lift, gap, artworkEnds);
+        railPx(compact ? 60 : 76 + ll_round(62.f * mRailReveal)), pack ? pack->align : 0, inset, lift, gap, leftEnd,frameHeight,rightEnd,keyLift);
+    mPremiumActionTray=LLRect();
+    if(nativeArtwork && frameHeight>0 && mManaged.actions.height()>0)
+    {
+        const S32 bottom=keyLift>=0?mManaged.actions.bottom-keyLift:
+            (mManaged.actions.bottom+mManaged.actions.top-frameHeight)/2;
+        mPremiumActionTray=LLRect(mManaged.actions.left-leftEnd,bottom+frameHeight,
+            mManaged.actions.right+rightEnd,bottom);
+    }
     const S32 railSize = llmin(mDockSizes[0], compact ? 48 : 64);
     const S32 rightSize = llmin(mDockSizes[1], compact ? 48 : 64);
     const S32 nativeRailEnds=!pack&&AeloNativePremium::find(AurexaGlass::premiumStyle())?
-        AeloNativePremium::dockEndGutter(llmax(railSize,rightSize)+16,AurexaGlass::premiumStyle()):0;
+        (AurexaGlass::premiumStyle()=="pixel_blush"||AurexaGlass::premiumStyle()=="contact_sheet"||AeloCrafted::enabled()||AeloReference::enabled()?26:
+        AeloNativePremium::dockEndGutter(llmax(railSize,rightSize)+16,AurexaGlass::premiumStyle())):0;
     const S32 maxRailButton = compact ? 48 : 64;
-    const S32 left = llmax(compact ? 28 : 44, railSize / 2 + 8);
+    const S32 railGap = railPx(8);
+    const S32 leftArtEnd = railPx(nativeRailEnds);
+    const S32 railClearance = leftArtEnd + (nativeArtwork ? railPx(8) : 0);
+    const auto leftKeySize = [&](const std::string& id, S32 base) {
+        return llmax(24, railPx(savedButtonSize(mIndividualSizes, id, base, maxRailButton)));
+    };
+    const S32 left = llmax(railPx(compact ? 28 : 44), railPx(railSize) / 2 + railGap);
     const S32 right = width - llmax(compact ? 28 : 44, rightSize / 2 + 8);
     const S32 portraitSize = RPHudLayout::scaledSize(mIdle ? 36 : compact ? 46 : 64, mPartScales[1]);
     const S32 portraitX = llmax(compact ? 28 : 44, (portraitSize + 1) / 2 + 8);
     const S32 portraitY = height - (compact ? 7 : 11) - portraitSize / 2;
     static LLCachedControl<bool> topBar(gSavedSettings, "AeloTopBar", true);
-    mBar = topBar() && !compact && !tiny && !mIdle && width >= 1100 && height >= 480;
+    const auto* headerDesign = nativeArtwork && haloLayout() ? AeloReferenceHeader::find(AurexaGlass::premiumStyle()) : nullptr;
+    const bool orbitInstruments=nativeArtwork && !haloLayout();
+    const S32 minimumBarWidth=headerDesign || orbitInstruments?640:nativeArtwork?1200:1100;
+    mBar = topBar() && !compact && !tiny && !mIdle && width >= minimumBarWidth && height >= (headerDesign || orbitInstruments ? 425 : 480);
+    mOrbitThemeBar=mBar && orbitInstruments;
+    mIllustratedHeader.fit(mBar ? headerDesign : nullptr,width,height);
+    arrangePixelActions(mIllustratedHeader,mPixelActions);
+    mDome->setAeloAppearanceRole(mIllustratedHeader.theme || mOrbitThemeBar?"hit":"compass");
+    mGauges[4]->setToolTip(std::string(mIllustratedHeader.theme?"Compass · Open status, sound and renderer settings":"Status gauges"));
     // With the location in the bar, a standard compass only needs its heading.
     mSlimCompass = mBar && !nativeArtwork && !pack;
     constexpr S32 barHeight = 48, barKey = 36;
     const S32 barMargin=nativeArtwork?
         AeloPremiumLayout::headerGeometry(AurexaGlass::premiumStyle(),barHeight).margin:12;
     mBarRect = mBar ? LLRect(barMargin, height - barMargin, width - barMargin, height - barMargin - barHeight) : LLRect();
+    if (mOrbitThemeBar)
+    {
+        mOrbitInstruments=RPTopBarPolicy::orbitHeader(width);
+        const auto& h=mOrbitInstruments;
+        mBarRect=LLRect(h.left,height-h.top,h.left+h.width,height-h.top-h.height);
+    }
+    if (mIllustratedHeader.theme)
+    {
+        mBarRect = mIllustratedHeader.cards.front();
+        for (const auto& card : mIllustratedHeader.cards) mBarRect.unionWith(card);
+    }
     const S32 barY = mBarRect.getCenterY();
-    // One long bar on every theme. The portrait is its last item on the right.
+    // The standard bar keeps its portrait on the right. Illustrated groups
+    // position their individual hit targets below.
     const auto portrait = mBar ? centered(mBarRect.mRight - 8 - barKey / 2, barY, barKey, barKey)
         : centered(portraitX, portraitY, portraitSize, portraitSize);
     place(mPortrait, portrait, true);
-    const S32 railTop = llmin(height - (compact ? 72 : 92), portrait.mBottom - 12)-nativeRailEnds;
+    const S32 railTop = llmin(height - (compact ? 72 : 92), portrait.mBottom - 12) - leftArtEnd;
     S32 railBottom = railTop;
     std::array<S32, RAIL_COUNT> navSizes{};
     for (S32 i = 0; i < RAIL_COUNT; ++i)
     {
-        navSizes[i] = savedButtonSize(mIndividualSizes, railSizeKeys[i], railSize, maxRailButton);
-        railBottom -= navSizes[i] + (i == RAIL_COUNT - 1 ? 0 : 8);
+        navSizes[i] = leftKeySize(railSizeKeys[i], railSize);
+        railBottom -= navSizes[i] + (i == RAIL_COUNT - 1 ? 0 : railGap);
     }
-    const bool shortRail = tiny || mIdle || railBottom < mManaged.walk.top + nativeRailEnds + 8;
-    const S32 miniSize = savedButtonSize(mIndividualSizes, "nav:menu", railSize, maxRailButton);
-    place(mMiniRail, centered(left, railTop - miniSize / 2, miniSize, miniSize), shortRail);
+    const bool shortRail = tiny || mIdle || railBottom < mManaged.walk.top + railClearance + railGap;
+    const S32 miniSize = leftKeySize("nav:menu", railSize);
+    const S32 miniX = llmax(left, (miniSize + 1) / 2 + railGap);
+    place(mMiniRail, centered(miniX, railTop - miniSize / 2, miniSize, miniSize), shortRail);
     S32 navTop = railTop;
     for(S32 i=0;i<RAIL_COUNT;++i)
     {
         const S32 size = navSizes[i];
         const S32 y = navTop - size / 2;
-        const S32 x = llmax(left, (size + 1) / 2 + 8);
+        const S32 x = llmax(left, (size + 1) / 2 + railGap);
         LLRect box = centered(x, y, size, size);
-        if (!compact) box.mRight += ll_round(mRailReveal * (94.f - size * .5f));
+        if (!compact) box.mRight += ll_round(mRailReveal * (railPx(94) - size * .5f));
+        mRailFaces[i] = box;
         place(mRail[i],box,!shortRail&&y>52);
-        navTop -= size + 8;
+        navTop -= size + railGap;
     }
+    S32 navLowerEdge = shortRail ? railTop - miniSize : railBottom;
+    LLRect resizeAnchor = (shortRail ? mMiniRail : mRail[0])->getRect();
     if (mBar)
     {
-        // The mockup's rail: four labelled places under the bar.
         constexpr std::array<S32, 4> order{5, 4, 3, 6};
-        // Halo: round 44 px keys, no captions, close together in a slim pill.
-        const S32 key = 44, caption = haloLayout() ? -2 : 16;
-        // Illustrated rails grow sculpted end caps; start low enough that the
-        // top cap stays below the bar.
-        S32 top = mBarRect.mBottom - 14 - nativeRailEnds;
-        // Halo: a slim pill centred on the left edge.
-        if (haloLayout()) top = llmin(top, height / 2 + (S32(order.size()) * (key + caption + 6) - 6) / 2);
-        const S32 railStart = top;
+        const bool halo = haloLayout();
+        const bool captions = !halo || pack;
+        const S32 caption = captions ? railPx(18) : 0, gap = railPx(captions ? 22 : 4);
+        const S32 roof = mBarRect.mBottom - railPx(14) - leftArtEnd;
+        const S32 floor = mManaged.walk.top + railGap + railClearance;
+        const S32 base = llclamp(44 + railSize - defaultDockSizes[0], 24, maxRailButton);
+        std::array<S32, 4> keys{};
+        for (size_t i = 0; i < order.size(); ++i) keys[i] = leftKeySize(railSizeKeys[order[i]], base);
+        const auto row = RPHudLayout::fitNavigationRail(keys, gap, roof, floor + caption,
+            height / 2, halo, dockAutoFit());
         for (S32 i = 0; i < RAIL_COUNT; ++i) place(mRail[i], LLRect(), false);
-        place(mMiniRail, LLRect(), false);
-        for (const S32 index : order)
+        mHaloRail = LLRect();
+        if (row.span)
         {
-            place(mRail[index], LLRect(left - key / 2, top, left + key / 2, top - key), true);
-            top -= key + caption + 6;
+            place(mMiniRail, LLRect(), false);
+            const S32 widest = *std::max_element(row.keys.begin(), row.keys.end());
+            const S32 center = llmax(left, (widest + 1) / 2 + railPx(14));
+            S32 top = row.top;
+            for (size_t i = 0; i < order.size(); ++i)
+            {
+                const S32 key = row.keys[i];
+                const LLRect face(center - key / 2, top, center + (key + 1) / 2, top - key);
+                mRailFaces[order[i]] = face;
+                LLRect target(face);
+                if (captions)
+                {
+                    const S32 labelWidth = llmax(key, railPx(64));
+                    target.mLeft = llmax(0, center - labelWidth / 2);
+                    target.mRight = center + (labelWidth + 1) / 2;
+                    target.mBottom -= caption;
+                }
+                place(mRail[order[i]], target, true);
+                top -= key + gap;
+            }
+            navLowerEdge = row.top - row.span - caption;
+            resizeAnchor = mRail[order[0]]->getRect();
+            if (halo)
+                mHaloRail = LLRect(center - widest / 2 - railGap, row.top + railGap,
+                    center + (widest + 1) / 2 + railGap, navLowerEdge - railPx(6));
         }
-        mHaloRail = haloLayout() ? LLRect(left - key / 2 - 8, railStart + 8, left + key / 2 + 8, top - 2) : LLRect();
+        else
+        {
+            resizeAnchor = centered(miniX, roof - miniSize / 2, miniSize, miniSize);
+            place(mMiniRail, resizeAnchor, true);
+            navLowerEdge = resizeAnchor.mBottom;
+        }
     }
     else mHaloRail = LLRect();
     // Hidden on request: the rail's buttons and their art go away together;
@@ -2613,6 +2928,8 @@ void Orbit::layout()
     if (!gSavedSettings.getBOOL("RPOrbitShowRail"))
     {
         mHaloRail = LLRect();
+        resizeAnchor = LLRect();
+        navLowerEdge = mBar ? mBarRect.mBottom : railTop;
         for (S32 i = 0; i < RAIL_COUNT; ++i) place(mRail[i], LLRect(), false);
         place(mMiniRail, LLRect(), false);
     }
@@ -2704,6 +3021,7 @@ void Orbit::layout()
     const S32 audioX = width - audioSize / 2 - 8;
     place(mAudioMute, centered(audioX, audioTop - audioSize / 2, audioSize, audioSize), true);
     place(mAudioMixer, centered(audioX - audioSize - 4, audioTop - audioSize / 2, audioSize, audioSize), true);
+    place(mSettingsKey, centered(audioX - 2 * (audioSize + 4), audioTop - audioSize / 2, audioSize, audioSize), true);
     if (mBar)
     {
         // Right to left from the portrait: bell, sound, performance, time, balance.
@@ -2717,6 +3035,7 @@ void Orbit::layout()
         put(mGauges[3], barKey, barKey);
         put(mAudioMute, 30, 30);
         put(mAudioMixer, 30, 30);
+        put(mSettingsKey, 30, 30);
         put(mGauges[2], 56, barKey);
         const bool roleplay = AurexaRP::active() && !AurexaRP::creatorPaused();
         put(mGauges[1], roleplay ? 150 : 124, barKey);
@@ -2753,17 +3072,77 @@ void Orbit::layout()
         place(mRPLabel, LLRect(), false);
         sRoleplayInBar = false;
     }
-    if (mBar && haloLayout())
+    if (mIllustratedHeader.theme)
+    {
+        const auto& hdr=mIllustratedHeader;
+        mHaloYou=hdr.cards[0]; mHaloWhere=hdr.cards[1]; mHaloAlerts=hdr.cards[2];
+        mCompass=hdr.location;
+        place(mPortrait,hdr.cards[0],true);
+        LLRect balanceHit=hdr.hit(hdr.balance,hdr.cards[0]);
+        if(!balanceHit.isEmpty() && hdr.name.mLeft<balanceHit.mRight && balanceHit.mLeft<hdr.name.mRight &&
+           hdr.name.getCenterY()>hdr.balance.getCenterY())
+            balanceHit.mTop=llmin(balanceHit.mTop,(hdr.name.getCenterY()+hdr.balance.getCenterY())/2);
+        LLRect locationHit=hdr.hit(hdr.location,hdr.cards[1]), compassHit=hdr.hit(hdr.compass,hdr.cards[1]);
+        if(hdr.pixel()){
+            const S32 split=(hdr.location.getCenterY()+hdr.compass.getCenterY())/2;
+            locationHit.mBottom=llmax(locationHit.mBottom,split);
+            compassHit.mTop=llmin(compassHit.mTop,split);
+        }
+        place(mGauges[0],balanceHit,!balanceHit.isEmpty());
+        place(mDome,locationHit,!locationHit.isEmpty());
+        place(mBarSearch,hdr.hit(hdr.search,hdr.cards[1]),!hdr.search.isEmpty());
+        // The cogwheel's click area grows to a comfortable height inside the
+        // alerts card; the bell keeps the rest of the card.
+        LLRect settingsHit=hdr.hit(hdr.settings,hdr.cards[2]);
+        if(!settingsHit.isEmpty()){settingsHit.mLeft-=4;settingsHit.mRight=llmin(hdr.cards[2].mRight,settingsHit.mRight+4);}
+        LLRect bellHit=hdr.pixel()?hdr.pixelKeys[0]:hdr.cards[2];
+        if(!settingsHit.isEmpty())bellHit.mRight=settingsHit.mLeft;
+        place(mGauges[3],bellHit,true);
+        place(mGauges[4],compassHit,!compassHit.isEmpty());
+        for (auto* control : {mGauges[1],mGauges[2],mAudioMute,mAudioMixer,
+                              mRPPause,mRPLabel,mPlaceBack,mPlaceForward,mPlaceSearch,mFavoriteHere})
+            place(control,LLRect(),false);
+        // Pixel Blush draws its own Settings key into the artwork.
+        place(mSettingsKey,settingsHit,!settingsHit.isEmpty());
+        sRoleplayInBar=false;
+        place(mParcelSale,centered(mCompass.getCenterX(),mHaloWhere.mBottom-16,124,24),mParcelSalePrice>=0);
+        place(mRlvRelease,centered(mCompass.getCenterX(),mHaloWhere.mBottom-(mParcelSalePrice>=0?44:16),148,24),mRlvActive);
+        mManaged.chiclets={mHaloAlerts.mLeft,mBarRect.mBottom-38,mHaloAlerts.mRight,mBarRect.mBottom-8};
+    }
+    else if (mOrbitThemeBar)
+    {
+        const auto& h=mOrbitInstruments;
+        const auto box=[&](RPTopBarPolicy::OrbitInstrument s,S32 tall=32){
+            return LLRect(s.x,barY+tall/2,s.x+s.width,barY-tall/2);
+        };
+        const auto install=[&](LLButton* control,RPTopBarPolicy::OrbitInstrument s) {
+            place(control,s.width?box(s):LLRect(),s.width>0);
+        };
+        mCompass=box(h.compass,38);mCompass.mRight=h.place.x+h.place.width;
+        place(mDome,mCompass,true);
+        install(mFavoriteHere,h.favorite); install(mBarSearch,h.search); install(mPortrait,h.avatar);
+        install(mGauges[0],h.wallet); install(mGauges[1],h.clock); install(mGauges[2],h.performance);
+        install(mGauges[3],h.alerts); install(mGauges[4],h.settings);
+        install(mAudioMute,h.mute); install(mAudioMixer,h.mixer); install(mSettingsKey,h.renderer);
+        for (auto* control : {mPlaceBack,mPlaceForward,mPlaceSearch,mRPPause,mRPLabel}) place(control,LLRect(),false);
+        sRoleplayInBar=false;
+        mHaloYou=mHaloWhere=mHaloAlerts=LLRect();
+        mManaged.chiclets={mBarRect.mRight-168,mBarRect.mBottom-36,mBarRect.mRight,mBarRect.mBottom-6};
+        place(mParcelSale,centered(h.place.x+h.place.width/2,mBarRect.mBottom-16,124,24),mParcelSalePrice>=0);
+        place(mRlvRelease,centered(h.place.x+h.place.width/2,mBarRect.mBottom-(mParcelSalePrice>=0?44:16),148,24),mRlvActive);
+    }
+    else if (mBar && haloLayout())
     {
         const S32 y = barY, h = 44, pad = 6;
         const auto row = [y](S32 x, S32 w, S32 hh) { return LLRect(x, y + hh / 2, x + w, y - hh / 2); };
         // One illustrated header wraps all three groups. Its measured reading
         // well supplies the bounds; ordinary Halo keeps its floating capsules.
-        const S32 headerLeft = nativeArtwork ? mBarRect.mLeft + 16 : 16;
-        const S32 headerRight = nativeArtwork ? mBarRect.mRight - 16 : width - 16;
+        const S32 artCap=AeloPixelBlush::active?AeloPixelBlush::headerCap:AeloEditorial::active?AeloEditorial::headerCap:AeloReference::enabled()?AeloReference::headerCap:AeloCrafted::enabled()?AeloCrafted::headerCap(AeloCrafted::active):16;
+        const S32 headerLeft = nativeArtwork ? mBarRect.mLeft + artCap : 16;
+        const S32 headerRight = nativeArtwork ? mBarRect.mRight - artCap : width - 16;
         const bool roleplay = mRPLabel->getVisible();
         const auto header = RPTopBarPolicy::haloHeader(headerLeft, headerRight, llclamp(width / 6, 200, 300),
-            mGauges[1]->getRect().getWidth(), roleplay, nativeArtwork);
+            mGauges[1]->getRect().getWidth(), roleplay, nativeArtwork, artCap);
         // You, on the left: portrait and balance.
         place(mPortrait, centered(header.youLeft + pad + barKey / 2, y, barKey, barKey), true);
         place(mGauges[0], row(mPortrait->getRect().mRight + 6, 108, barKey), true);
@@ -2781,7 +3160,8 @@ void Orbit::layout()
         };
         roundKey(mGauges[3], true);
         roundKey(mAudioMute, true);
-        roundKey(mAudioMixer, true);
+        roundKey(mAudioMixer, header.mixer);
+        roundKey(mSettingsKey, true);
         roundKey(mBarSearch, true);
         mHaloAlerts = row(header.alertsLeft, header.alertsWidth, h);
         // Where you are, in the middle: place, then time and frame rate.
@@ -2832,7 +3212,7 @@ void Orbit::layout()
     if (mBar)
     {
         // Notifications drop in under the bar on the right, clear of the rail.
-        const S32 zoneRight = width - 12, zoneTop = mBarRect.mBottom - 8 - haloArtInset;
+        const S32 zoneRight = mOrbitThemeBar ? mBarRect.mRight : width - 12, zoneTop = mBarRect.mBottom - 8 - haloArtInset;
         mNoticeZone = {llmax(8, zoneRight - 364), llmin(zoneTop, llmax(8, height - 424)), zoneRight, zoneTop};
     }
     const auto& bar = mManaged.actions;
@@ -2845,13 +3225,14 @@ void Orbit::layout()
         const bool visible = i < mDockVisible[2];
         if (visible && i == RPHudLayout::splitAfter) actionX += mActionSplit;
         const S32 y = bar.bottom + mCaptionBand + RPHudLayout::lift(i, mDockVisible[2] + 1, lift);
-        place(mDockButtons[2][i], LLRect(actionX, y + size, actionX + size, y), showActions && visible);
-        if (visible) actionX += size + mManaged.actionGap;
+        const S32 hitBottom=nativeArtwork?y-mCaptionBand:y;
+        place(mDockButtons[2][i], LLRect(actionX, y + size, actionX + actionWidths[i], hitBottom), showActions && visible);
+        if (visible) actionX += actionWidths[i] + mManaged.actionGap;
     }
-    place(mOverflow, LLRect(actionX, bar.bottom + mCaptionBand + overflowSize, actionX + overflowSize,
-        bar.bottom + mCaptionBand), showActions);
+    place(mOverflow, LLRect(actionX, bar.bottom + mCaptionBand + overflowSize, actionX + overflowWidth,
+        nativeArtwork?bar.bottom:bar.bottom+mCaptionBand), showActions);
     mToolTargets[2] = rect(bar);
-    mToolTargets[2].mLeft-=artworkEnds;mToolTargets[2].mRight+=artworkEnds;
+    if(!mPremiumActionTray.isEmpty())mToolTargets[2].unionWith(mPremiumActionTray);
     mToolTargets[2].stretch(16);
     if (showActions && !mToolTargets[2].isEmpty())
     {
@@ -2864,40 +3245,46 @@ void Orbit::layout()
     for (S32 dock = 0; dock < 2; ++dock)
     {
         mDockVisible[dock] = 0;
-        // With the top bar, both rails start just under it.
-        const S32 origin = mBar && dock == 0 ? mBarRect.mBottom - 8 : dock == 0
-            ? (shortRail ? railTop - miniSize - 8 : railBottom - 8)-(nativeRailEnds?2*nativeRailEnds+16:0)
-            : audioTop - audioSize - 8-nativeRailEnds-(nativeRailEnds?8:0);
-        const S32 floor = dock == 0 ? mManaged.walk.top + 8 : llmax(bar.top, mManaged.chiclets.top) + 8;
+        const bool leftDock = dock == 0;
+        const S32 dockGap = leftDock ? railGap : 8;
+        const S32 end = leftDock ? railClearance : nativeRailEnds;
+        // Custom shortcuts stack below the navigation rail and its painted end.
+        const S32 origin = leftDock ? navLowerEdge - dockGap - (resizeAnchor.isEmpty() ? end : 2 * end)
+            : audioTop - audioSize - 8 - nativeRailEnds - (nativeRailEnds ? 8 : 0);
+        const S32 floor = leftDock ? mManaged.walk.top + dockGap : llmax(bar.top, mManaged.chiclets.top) + 8;
+        const auto requestedSize = [&](const std::string& name) {
+            return leftDock ? leftKeySize(name, railSize) : savedButtonSize(mIndividualSizes, name, mDockSizes[dock], maxRailButton);
+        };
         // A full rail shrinks its buttons a little so more fit.
         F32 railScale = 1.f;
         {
-            static LLCachedControl<bool> autoFit(gSavedSettings, "AeloDockAutoFit", true);
             const S32 count = llmin(S32(mDockNames[dock].size()), TOOL_SLOTS);
             S32 total = 0;
-            for (S32 i = 0; i < count; ++i) total += savedButtonSize(mIndividualSizes, mDockNames[dock][i], mDockSizes[dock], maxRailButton) + 8;
-            if (autoFit()) railScale = RPHudLayout::shrinkToFit(origin - floor - nativeRailEnds, total, count, 8, .75f);
+            for (S32 i = 0; i < count; ++i) total += requestedSize(mDockNames[dock][i]) + dockGap;
+            if (dockAutoFit()) railScale = RPHudLayout::shrinkToFit(origin - floor - end, total, count, dockGap, .75f);
         }
         const S32 centerX = dock == 0 ? left : right;
-        mToolTargets[dock] = LLRect(centerX - maxRailButton / 2 - 12, origin + 8, centerX + maxRailButton / 2 + 12, floor);
+        const S32 reach = leftDock ? railPx(maxRailButton / 2 + 12) : maxRailButton / 2 + 12;
+        mToolTargets[dock] = LLRect(llmax(0,centerX - reach), origin + dockGap, llmin(width,centerX + reach), floor);
         S32 toolTop = origin;
         for (S32 i = 0; i < TOOL_SLOTS; ++i)
         {
             const auto& names = mDockNames[dock];
             const bool placed = i < S32(names.size());
-            const S32 size = placed ? llmax(24, S32(F32(savedButtonSize(mIndividualSizes, names[i], mDockSizes[dock], maxRailButton)) * railScale)) : 0;
-            const S32 inset = llmax((size + 1) / 2 + 8, dock == 0 ? left : width - right);
+            const S32 size = placed ? llmax(24, S32(F32(requestedSize(names[i])) * railScale)) : 0;
+            const S32 inset = llmax((size + 1) / 2 + dockGap, leftDock ? left : width - right);
             const auto bounds = centered(dock == 0 ? inset : width - inset, toolTop - size / 2, size, size);
-            const bool fits = placed && bounds.mBottom > floor+nativeRailEnds;
+            const bool fits = placed && bounds.mBottom >= floor + end;
             if (fits) ++mDockVisible[dock];
             place(mDockButtons[dock][i], bounds, showTools && fits);
-            toolTop -= size + 8;
+            if (leftDock && fits && showTools && resizeAnchor.isEmpty()) resizeAnchor = bounds;
+            toolTop -= size + dockGap;
         }
     }
-    mResizeHandles[0] = centered(left + railSize / 2 + (mRailOpen && !compact && !shortRail ? 100 - railSize / 2 : 8),
-        railTop - railSize / 2, 12, 24);
+    mResizeHandles[0] = resizeAnchor.isEmpty() ? LLRect() :
+        centered(resizeAnchor.mRight + railGap, resizeAnchor.getCenterY(), railPx(12), railPx(24));
     mResizeHandles[1] = centered(right - rightSize / 2 - 8, (fold ? height-21-summarySize : gaugeTop) - rightSize / 2, 12, 24);
-    mResizeHandles[2] = centered((bar.left + bar.right) / 2, bar.top + 9, 32, 12);
+    mResizeHandles[2] = centered((bar.left + bar.right) / 2, bar.top + actionPixels(9), actionPixels(32), 12);
     auto voiceBounds = centered(right, llclamp(height - (fold ? 266 : 464),
         llmin(80, height / 2), llmax(80, height - 24)), 32, 32);
     for (S32 dock = 0; dock < S32(mDockNames.size()); ++dock)
@@ -2954,6 +3341,13 @@ void Orbit::layout()
                 width-drawerWidth-(compact?54:87)) : (compact?54:86);
         const S32 y=height-(central?llmin(mBar?72:124,llmax(8,height-drawerHeight-5)):llmin(66,llmax(8,height-drawerHeight-5)));
         mDrawer=LLRect(x,y,x+drawerWidth,y-drawerHeight);
+        if (mOrbitThemeBar && (rightDrawer || mPage==Page::Search))
+        {
+            const S32 anchorRight=mPage==Page::Search?mOrbitInstruments.search.x+drawerWidth:mBarRect.mRight;
+            const S32 leftEdge=llclamp(anchorRight-drawerWidth,8,width-drawerWidth-8);
+            const S32 top=mBarRect.mBottom-7;
+            mDrawer=LLRect(leftEdge,top,leftEdge+drawerWidth,llmax(7,top-drawerHeight));
+        }
         if (haloLayout() && mBar && rightDrawer)
         {
             // Halo: the side panel drops from under the alerts capsule, a little wider.
@@ -3215,7 +3609,10 @@ void Orbit::snapshot()
     const bool center = RPTopBar::notificationCenter();
     const S32 im = gIMMgr && (!center || noticePreference(0) < 3) ? gIMMgr->getNumberOfUnreadIM() : 0;
     const bool contextEnabled = contextualNotices();
-    if (im != mUnreadIMs || mWasNoticeCenter != center || mContextEnabled != contextEnabled) mNoticesDirty = true;
+    // A name behind a link in a notice arrived: its lines are redone with it.
+    const unsigned links = AeloLinkText::changed();
+    if (im != mUnreadIMs || mWasNoticeCenter != center || mContextEnabled != contextEnabled || links != mLinkNames) mNoticesDirty = true;
+    mLinkNames = links;
     mContextEnabled = contextEnabled;
     mWasNoticeCenter = center;
     mUnreadIMs = im;
@@ -3247,7 +3644,7 @@ void Orbit::snapshot()
                 auto& entries = mNoticeItems[group];
                 if (entries.size() < 5)
                 {
-                    std::string message = AeloChatHeads::withoutNoLink(AeloFramePolicy::systemDisplay(notice->getMessage()));
+                    std::string message = AeloChatHeads::withoutNoLink(AeloFramePolicy::systemDisplay(AeloLinkText::readable(notice->getMessage())));
                     LLStringUtil::replaceChar(message, '\n', ' ');
                     if (!message.empty()) entries.push_back({notice->getID(), std::move(message)});
                 }
@@ -3263,7 +3660,7 @@ void Orbit::snapshot()
             if (mCounts[i] > previous[i]) mContextAt[i] = now;
             if (auto* button = mContextNotices[i])
             {
-                if (newest[i]) mContextPreview[i] = AeloChatHeads::withoutNoLink(AeloFramePolicy::systemDisplay(newest[i]->getMessage()));
+                if (newest[i]) mContextPreview[i] = AeloChatHeads::withoutNoLink(AeloFramePolicy::systemDisplay(AeloLinkText::readable(newest[i]->getMessage())));
                 else mContextPreview[i] = mNoticeItems[i].empty() ? mNoticeLines[i] : mNoticeItems[i].back().label;
                 LLStringUtil::replaceChar(mContextPreview[i], '\n', ' ');
                 button->setToolTip(mContextPreview[i]);
@@ -3282,11 +3679,16 @@ void Orbit::snapshot()
     if(previous!=mCounts&&mPage==Page::Notifications)rebuild();
     mNoticeCount=count;
     mNoticeBadge=RPTopBarPolicy::unreadBadge(count);
-    mGauges[3]->setToolTip(mNoticeBadge.empty()?"Notifications":mNoticeBadge+" unread or active notifications");
+    std::string alertTip=mNoticeBadge.empty()?"Notifications":mNoticeBadge+" unread or active notifications";
+    if (mIllustratedHeader.theme || mOrbitThemeBar) alertTip+=" · Right-click for status and sound";
+    mGauges[3]->setToolTip(alertTip);
 
     LLAvatarName name;
     const auto status=gAgent.isDoNotDisturb()?"Do Not Disturb":gAgent.getAFK()?"Away":mCreating?"Creating":"Available";
-    mProfileTip=LLAvatarNameCache::get(gAgentID,&name)?name.getDisplayName()+" · "+status:std::string(status);
+    const bool haveName=LLAvatarNameCache::get(gAgentID,&name);
+    mBarName.set(haveName?name.getDisplayName():"Profile");
+    mBarAlerts.set(mNoticeBadge.empty()?"Alerts":"Alerts ("+mNoticeBadge+")");
+    mProfileTip=haveName?name.getDisplayName()+" · "+status:std::string(status);
     const auto activity=RPSocial::profileActivity(gAgentID);
     if(activity)mProfileTip+=" · "+activity.title;
     mProfileCaption.set(mProfileTip);
@@ -3366,6 +3768,7 @@ void Orbit::refreshNoticePicture(S32 category, const LLNotificationPtr& notice)
     if (category == 8 && notice->getName() == "PaymentReceived" && payload["received_amount"].asInteger() > 0)
         detail = "+L$" + std::to_string(payload["received_amount"].asInteger());
     if (detail.empty()) detail = notice->getMessage();
+    detail = AeloChatHeads::withoutNoLink(AeloLinkText::readable(detail));
     LLStringUtil::replaceChar(detail, '\n', ' ');
     LLStringUtil::replaceChar(detail, '\r', ' ');
     picture.detail.set(AeloFramePolicy::systemDisplay(utf8str_truncate(detail,240)));
@@ -3429,7 +3832,7 @@ void Orbit::receiveMessageNotice(const LLSD& event)
     if (display.empty()) display=group == 1 ? "Group chat" : "Message";
     message.name.set(display);
     message.monogram=message.name.wide.substr(0,1);
-    std::string snippet=AeloFramePolicy::systemDisplay(event["message"].asString());
+    std::string snippet=AeloFramePolicy::systemDisplay(AeloChatHeads::withoutNoLink(AeloLinkText::readable(event["message"].asString())));
     LLStringUtil::replaceChar(snippet,'\n',' ');
     LLStringUtil::replaceChar(snippet,'\r',' ');
     message.snippet.set(utf8str_truncate(snippet,256));
@@ -3562,7 +3965,7 @@ void Orbit::layoutNoticeBubbles(F64 now, bool covered)
     taken[9] = extent(mRail);
     taken[10] = extent(mDockButtons[0]);
     taken[11] = extent(mDockButtons[1]);
-    taken[12] = extent(std::array{mAudioMute,mAudioMixer});
+    taken[12] = extent(std::array{mAudioMute,mAudioMixer,mSettingsKey});
     if (mNoticeMore->getVisible()) taken[13] = bounds(mNoticeMore->getRect());
     const auto tool = [&](std::string_view name) -> LLButton* {
         for (size_t dock = 0; dock < mDockNames.size(); ++dock)
@@ -3864,7 +4267,7 @@ void Orbit::tick(const LLCoordGL& mouse)
         if (railBounds.isEmpty()) railBounds = button->getRect();
         else railBounds.unionWith(button->getRect());
     }
-    if (!railBounds.isEmpty()) railBounds.stretch(7);
+    if (!railBounds.isEmpty()) railBounds.stretch(railPx(7));
     const bool rail = !mEditingTools && !railBounds.isEmpty() && railBounds.pointInRect(mouse.mX, mouse.mY);
     const bool dome=mCompass.pointInRect(mouse.mX,mouse.mY)||mDomeUntil>now||mPage==Page::Location;
     const bool edge=mouse.mX<64||mouse.mX>width-64||mouse.mY>height-45;
@@ -4123,6 +4526,11 @@ bool Orbit::release(KEY key)
 
 bool Orbit::handleRightMouseDown(S32 x,S32 y,MASK mask)
 {
+    if ((mIllustratedHeader.theme || mOrbitThemeBar) && mGauges[3]->getVisible() && mGauges[3]->getRect().pointInRect(x,y))
+    {
+        show(Page::Gauges);
+        return true;
+    }
     // Right-click the favourite star or the place name: copy where you are.
     for(auto* view:{static_cast<LLView*>(mFavoriteHere),static_cast<LLView*>(mDome)})
         if(view&&view->getVisible()&&view->getRect().pointInRect(x,y)){LLAeloGoTo::copyHere();return true;}
@@ -4419,7 +4827,8 @@ bool Orbit::handleHover(S32 x, S32 y, MASK mask)
     if (mResizeDock >= 0)
     {
         const S32 delta = dock == 2 ? y - mResizeStart : dock == 0 ? x - mResizeStart : mResizeStart - x;
-        const S32 size = llclamp(mResizeSize + 4 * ll_round(delta / 4.f), 24, 64);
+        const S32 percent = dock == 0 ? mLeftRailScalePercent : dock == 2 ? mActionScalePercent : 100;
+        const S32 size = llclamp(mResizeSize + 4 * ll_round(delta * 25.f / percent), 24, 64);
         if (size != mDockSizes[dock])
         {
             mDockSizes[dock] = size;
@@ -4455,9 +4864,98 @@ void Orbit::onMouseCaptureLost()
     LLPanel::onMouseCaptureLost();
 }
 
+void Orbit::drawOrbitInstruments()
+{
+    using Icon=AeloIcons::Icon;
+    const auto& h=mOrbitInstruments;
+    const auto& p=AurexaThemePalette::current();
+    const LLColor4 fill=AurexaProfileDraw::mix(p.surface,LLColor4(.047f,.082f,.133f,1.f),.76f);
+    const LLColor4 ink=AeloAppearance::readable(p.text,fill,7.f);
+    const LLColor4 muted=AurexaProfileDraw::mix(ink,fill,.27f);
+    const LLColor4 accent=AeloAppearance::readable(p.accent,fill,3.f);
+    const LLColor4 bezel=AurexaProfileDraw::mix(fill,accent,.59f);
+    AurexaProfileDraw::rounded(mBarRect,13.f,bezel,bezel);
+    LLRect body(mBarRect);body.stretch(-1);
+    AurexaProfileDraw::rounded(body,12.f,AurexaProfileDraw::mix(fill,accent,.08f),fill);
+    const S32 mid=mBarRect.getCenterY();
+    const auto box=[&](RPTopBarPolicy::OrbitInstrument s,S32 tall=32){
+        return LLRect(s.x,mid+tall/2,s.x+s.width,mid-tall/2);
+    };
+    for (auto* c : {mDome,mFavoriteHere,mBarSearch,mGauges[0],mGauges[1],mGauges[2],mAudioMute,
+                    mAudioMixer,mSettingsKey,mGauges[3],mGauges[4],mPortrait})
+    {
+        if (!c->getVisible()) continue;
+        if (c->hasFocus() || c->hasMouseCapture() || (mPage==Page::None && c->getRect().pointInRect(mMouse.mX,mMouse.mY)))
+            AurexaProfileDraw::rounded(c->getRect(),7.f,accent%.21f,accent%.15f);
+    }
+    for (const S32 divider : {h.place.x-5,h.wallet.x-4,h.avatar.x-3})
+        gl_line_2d(divider,mid-12,divider,mid+12,accent%.42f);
+    const auto icon=[&](Icon id,RPTopBarPolicy::OrbitInstrument s,const LLColor4& color,S32 size=17) {
+        if (s.width) AeloRPDraw::icon(id,centered(s.x+s.width/2,mid,size,size),color,1.75f);
+    };
+    LLRect instrument=box(h.compass,36);
+    const auto style=AurexaGlass::premiumStyle();
+    const auto& loaded=AeloNativePremium::artwork;
+    const auto* original=AeloNativeOriginals::find(style);
+    const bool splitHeading=original && original->compassAspect>0.f &&
+        F32(h.compass.width)/original->compassAspect<17.f;
+    if (splitHeading) instrument.translate(0,6);
+    const bool hasDial=AeloReference::active && loaded.id==style && loaded.originals[0].texture &&
+        AeloNativePremium::draw(style,AeloNativePremium::Surface::Compass,instrument,1.f,p.surface,p.accent,
+                                mDomeHover,!mLightEffects);
+    const S32 axisX=instrument.getCenterX();
+    const S32 heading=ll_round(std::fmod(mHeading+360.f,360.f))%360;
+    static const std::array<LLWString,8> directions{utf8str_to_wstring("N"),utf8str_to_wstring("NE"),
+        utf8str_to_wstring("E"),utf8str_to_wstring("SE"),utf8str_to_wstring("S"),utf8str_to_wstring("SW"),
+        utf8str_to_wstring("W"),utf8str_to_wstring("NW")};
+    if (hasDial)
+    {
+        const S32 y=splitHeading?mid-8:mid;
+        if (!splitHeading)
+            AurexaProfileDraw::rounded(centered(axisX,y,26,14),5.f,fill%.88f,fill%.88f);
+        print(directions[size_t((heading+22)/45)%8],axisX,y,ink,26,.85f);
+    }
+    else
+    {
+        const S32 cx=axisX-14;
+        const auto motif=centered(cx,mid,30,30);
+        if (!AeloNativePremium::orbitDialArt(motif))
+            arc(F32(cx),F32(mid),10.f,10.f,0.f,F_TWO_PI,bezel,32);
+        const F32 radians=F32(heading)*DEG;
+        const S32 markX=cx+19;
+        gl_line_2d(markX,mid,markX+ll_round(5.f*std::sin(radians)),mid+ll_round(5.f*std::cos(radians)),accent);
+        print(directions[size_t((heading+22)/45)%8],cx+37,mid,ink,26,.94f);
+    }
+    print(mRegionCaption.wide,h.place.x,mid+7,ink,h.place.width,1.f,LLFontGL::LEFT,LLFontGL::getFontSansSerifBold());
+    print(mParcelCaption.wide,h.place.x,mid-8,muted,h.place.width,.90f,LLFontGL::LEFT);
+    star(F32(h.favorite.x+h.favorite.width/2),F32(mid),7.f,mFavorited?accent:muted,mFavorited);
+    const LLRect search=box(h.search,28);
+    AurexaProfileDraw::rounded(search,8.f,AurexaProfileDraw::mix(fill,ink,.13f),AurexaProfileDraw::mix(fill,ink,.10f));
+    AeloRPDraw::icon(Icon::Search,centered(search.mLeft+13,mid,14,14),muted,1.6f);
+    static const LLWString shortSearch=utf8str_to_wstring("Search");
+    static const LLWString fullSearch=utf8str_to_wstring("Search places and tools");
+    print(h.search.width>165?fullSearch:shortSearch,search.mLeft+26,mid,ink,h.search.width-30,.94f,LLFontGL::LEFT);
+    mBarBalance.set(gSavedSettings.getBOOL("ObscureBalanceInStatusBar")?"L$ ••••":mBalanceLabel);
+    print(mBarBalance.wide,h.wallet.x+h.wallet.width/2,mid,ink,h.wallet.width-3,.94f,LLFontGL::HCENTER,LLFontGL::getFontSansSerifBold());
+    if (h.clock.width) print(mClockCaption.wide,h.clock.x+h.clock.width/2,mid,muted,h.clock.width,.90f);
+    if (h.performance.width) print(mPerfCaption.wide,h.performance.x+h.performance.width/2,mid,muted,h.performance.width,.90f);
+    icon(gSavedSettings.getBOOL("MuteAudio")?Icon::Muted:Icon::Speaker,h.mute,ink);
+    icon(Icon::Sliders,h.mixer,ink);icon(Icon::Settings,h.renderer,ink);icon(Icon::Bell,h.alerts,ink);
+    if (mNoticeCount>0) AurexaProfileDraw::ellipse(centered(h.alerts.x+h.alerts.width-5,mid+8,6,6),accent);
+    icon(Icon::Menu,h.settings,ink);
+    LLRect portrait=box(h.avatar);AurexaProfileDraw::ellipse(portrait,bezel);portrait.stretch(-2);
+    if (mImage && mImage->hasGLTexture())
+        AurexaProfileDraw::rounded(portrait,F32(portrait.getHeight())*.5f,LLColor4::white,LLColor4::white,mImage.get(),
+            AurexaProfileDraw::cover(mImage->getWidth(),mImage->getHeight(),portrait.getWidth(),portrait.getHeight()));
+    else icon(Icon::Profile,h.avatar,ink);
+}
+
 void Orbit::draw()
 {
     LL_PROFILE_ZONE_NAMED("Orbit HUD draw");
+    const bool paintedHeader=mBar && !mOrbitThemeBar;
+    AeloCrafted::headerBottom=paintedHeader?mBarRect.mBottom:0;AeloCrafted::headerTop=paintedHeader?mBarRect.mTop:0;
+    AeloReference::headerBottom=paintedHeader?mBarRect.mBottom:0;AeloReference::headerTop=paintedHeader?mBarRect.mTop:0;
     const F64 debugStart = mHudDebug ? F64(LLTimer::getTotalSeconds()) : 0.;
     const auto& theme=AurexaThemePalette::current();
     const auto* pack = AeloHudPack::active();
@@ -4472,7 +4970,9 @@ void Orbit::draw()
     const LLColor4 raised=pack ? pack->raised : AurexaProfileDraw::mix(paper,ink,.095f);
     const bool modern = !pack && AeloAppearance::enabled();
     const bool outlineDock = !pack && AurexaGlass::outlineDock();
-    const bool nativeTheme=!pack&&AeloNativePremium::find(AurexaGlass::premiumStyle())!=nullptr;
+    const auto premiumStyle=AurexaGlass::premiumStyle();
+    const bool nativeTheme=!pack&&AeloNativePremium::find(premiumStyle)!=nullptr;
+    const bool premiumKeys=nativeTheme && illustratedDockKeys();
     AeloMotion::step(mCalmPill);
     if (mHaloCalm && !mHaloPeek)
     {
@@ -4627,7 +5127,26 @@ void Orbit::draw()
         if(control->getVisible())glyph(mark,control->getRect().getCenterX(),control->getRect().getCenterY(),color,
             llclamp(control->getRect().getHeight()/42.f,.65f,1.55f));
     };
-    if (mBar)
+    if (mIllustratedHeader.theme)
+    {
+        mBarBalance.set(gSavedSettings.getBOOL("ObscureBalanceInStatusBar")?"L$ ••••":mBalanceLabel);
+        mIllustratedHeader.draw(mBarName.wide,mBarBalance.wide,mRegionCaption.wide,mBarAlerts.wide,mHeading,mImage.get());
+        indicatePixelAction(mIllustratedHeader,mPixelActions,mMouse.mX,mMouse.mY);
+        const auto focusInk=AeloNativePremium::referenceInk(mIllustratedHeader.theme->ink,.75f);
+        for (auto* control : {mPortrait,mGauges[0],mDome,mBarSearch,mGauges[3],mGauges[4],mSettingsKey})
+        {
+            if (!control->getVisible() || (!hovered(control) && !control->hasFocus())) continue;
+            const auto& well=control==mGauges[3]&&!mIllustratedHeader.pixel()?mIllustratedHeader.alerts:
+                control==mSettingsKey?mIllustratedHeader.settings:
+                control==mPortrait?mIllustratedHeader.name:control->getRect();
+            gl_line_2d(well.mLeft,well.mBottom,well.mRight,well.mBottom,focusInk);
+        }
+    }
+    else if (mOrbitThemeBar)
+    {
+        drawOrbitInstruments();
+    }
+    else if (mBar)
     {
         const S32 middle = mBarRect.getCenterY();
         const bool halo = haloLayout();
@@ -4639,10 +5158,13 @@ void Orbit::draw()
             // complete header, so the art never stretches across the gaps.
             // The caps sit in 16px beside each bar, keeping its calm well
             // exactly under the bar's controls; round keys share one frame.
+            const S32 artCap=AeloPixelBlush::active?AeloPixelBlush::headerCap:AeloEditorial::active?AeloEditorial::headerCap:AeloReference::enabled()?AeloReference::headerCap:AeloCrafted::enabled()?AeloCrafted::headerCap(AeloCrafted::active):16;
             for (const LLRect* bar : {&mHaloYou, &mHaloWhere, &mHaloAlerts})
                 if (!bar->isEmpty())
                     AurexaGlass::nativeSurface(AeloNativePremium::Surface::TopBar,
-                        LLRect(bar->mLeft - 16, mBarRect.mTop, bar->mRight + 16, mBarRect.mBottom), 1.f, 0.f, !mLightEffects);
+                        LLRect(bar->mLeft - artCap, mBarRect.mTop, bar->mRight + artCap, mBarRect.mBottom), 1.f, 0.f, !mLightEffects);
+            if(AeloEditorial::active&&!mHaloWhere.isEmpty())
+                AeloNativePremium::editorialCompassRose(centered(mHaloWhere.mRight+artCap/2,mBarRect.getCenterY(),54,54),mHeading);
         }
         else if (halo)
         {
@@ -4651,7 +5173,8 @@ void Orbit::draw()
             const LLRect bellRound = mGauges[3]->getVisible() ? mGauges[3]->getRect() : LLRect();
             const LLRect muteRound = mAudioMute->getVisible() ? mAudioMute->getRect() : LLRect();
             const LLRect mixerRound = mAudioMixer->getVisible() ? mAudioMixer->getRect() : LLRect();
-            const std::array<const LLRect*, 7> capsules{&mHaloYou, &mHaloWhere, &searchRound, &bellRound, &muteRound, &mixerRound, &mHaloRail};
+            const LLRect rendererRound = mSettingsKey->getVisible() ? mSettingsKey->getRect() : LLRect();
+            const std::array<const LLRect*, 8> capsules{&mHaloYou, &mHaloWhere, &searchRound, &bellRound, &muteRound, &mixerRound, &rendererRound, &mHaloRail};
             for (const LLRect* shape : capsules)
             {
                 const LLRect& capsule = *shape;
@@ -4734,38 +5257,41 @@ void Orbit::draw()
             AurexaProfileDraw::rounded(box, 9.f, rim, rim);
             LLRect well(box);
             well.stretch(-1);
-            const LLColor4 fill = AurexaProfileDraw::mix(paper, ink, .07f);
+            const LLColor4 fill = AeloReference::active?AeloNativePremium::referenceInk(AeloReference::active->header):AeloCrafted::enabled()?LLColor4(.94f,.89f,.81f,1.f):AurexaProfileDraw::mix(paper, ink, .07f);
             AurexaProfileDraw::rounded(well, 8.f, fill, fill);
             glyph(3, box.mLeft + 16, box.getCenterY(), mutedInk, .62f);
             static const LLWString hint = utf8str_to_wstring("Search commands, places and tools");
             print(hint, box.mLeft + 30, box.getCenterY(), mutedInk, box.getWidth() - 40, 1.f, LLFontGL::LEFT);
         }
     }
-    const LLRect portrait=mPortrait->getRect();
-    const LLColor4 status=gAgent.isDoNotDisturb()?theme.fills[0]:gAgent.getAFK()?theme.fills[1]:
-        mCreating?theme.fills[3]:theme.fills[2];
-    paintDisc(mPortrait,edge);
-    const S32 cx=portrait.getCenterX(), cy=portrait.getCenterY(), size=portrait.getWidth();
-    const F32 pr=F32(size)*.5f-2.f;
-    if(mImage&&mImage->hasGLTexture())
+    if (!mIllustratedHeader.theme && !mOrbitThemeBar)
     {
-        const S32 diameter=llmax(1, ll_round(size*.81f));
-        const LLRect imageBox=centered(cx,cy,diameter,diameter);
-        const auto uv=AurexaProfileDraw::cover(mImage->getWidth(),mImage->getHeight(),diameter,diameter);
-        AurexaProfileDraw::rounded(imageBox,F32(diameter)*.5f,LLColor4::white,LLColor4::white,mImage.get(),uv);
+        const LLRect portrait=mPortrait->getRect();
+        const LLColor4 status=gAgent.isDoNotDisturb()?theme.fills[0]:gAgent.getAFK()?theme.fills[1]:
+            mCreating?theme.fills[3]:theme.fills[2];
+        paintDisc(mPortrait,edge);
+        const S32 cx=portrait.getCenterX(), cy=portrait.getCenterY(), size=portrait.getWidth();
+        const F32 pr=F32(size)*.5f-2.f;
+        if(mImage&&mImage->hasGLTexture())
+        {
+            const S32 diameter=llmax(1, ll_round(size*.81f));
+            const LLRect imageBox=centered(cx,cy,diameter,diameter);
+            const auto uv=AurexaProfileDraw::cover(mImage->getWidth(),mImage->getHeight(),diameter,diameter);
+            AurexaProfileDraw::rounded(imageBox,F32(diameter)*.5f,LLColor4::white,LLColor4::white,mImage.get(),uv);
+        }
+        else glyph(8,cx,cy,ink);
+        arc(F32(cx),F32(cy),pr,pr,-.65f,.68f,status,16);
+        const S32 gemSize=llmax(11,ll_round(size*.265625f));
+        const LLRect gem=centered(portrait.mRight-gemSize/3,portrait.mBottom+gemSize*2/5,gemSize,gemSize);
+        disc(gem,paper,status,mStyle);
+        static const std::array<LLWString,4> statusMarks{
+            utf8str_to_wstring("•"),utf8str_to_wstring("z"),utf8str_to_wstring("✦"),utf8str_to_wstring("−")};
+        print(statusMarks[gAgent.isDoNotDisturb()?3:gAgent.getAFK()?1:mCreating?2:0],
+            gem.getCenterX(),gem.getCenterY(),ink,gemSize,llclamp(gemSize/17.f,.75f,1.4f));
+        if(mBadge)
+            if(auto art=RPSocial::badgeImage(mBadge.mark))
+                art->draw(centered(portrait.mRight-gemSize/3,portrait.mTop-gemSize/3,gemSize,gemSize),LLColor4::white);
     }
-    else glyph(8,cx,cy,ink);
-    arc(F32(cx),F32(cy),pr,pr,-.65f,.68f,status,16);
-    const S32 gemSize=llmax(11,ll_round(size*.265625f));
-    const LLRect gem=centered(portrait.mRight-gemSize/3,portrait.mBottom+gemSize*2/5,gemSize,gemSize);
-    disc(gem,paper,status,mStyle);
-    static const std::array<LLWString,4> statusMarks{
-        utf8str_to_wstring("•"),utf8str_to_wstring("z"),utf8str_to_wstring("✦"),utf8str_to_wstring("−")};
-    print(statusMarks[gAgent.isDoNotDisturb()?3:gAgent.getAFK()?1:mCreating?2:0],
-        gem.getCenterX(),gem.getCenterY(),ink,gemSize,llclamp(gemSize/17.f,.75f,1.4f));
-    if(mBadge)
-        if(auto art=RPSocial::badgeImage(mBadge.mark))
-            art->draw(centered(portrait.mRight-gemSize/3,portrait.mTop-gemSize/3,gemSize,gemSize),LLColor4::white);
 
     // Group backplates follow the same bounds used by the visible controls.
     {
@@ -4784,6 +5310,8 @@ void Orbit::draw()
         const auto backdrop = [&](LLRect bounds, const LLRect& clip, bool horizontal, S32 side)
         {
             if (bounds.isEmpty() || clip.isEmpty()) return;
+            const S32 percent = horizontal ? mActionScalePercent : side == 1 ? mLeftRailScalePercent : 100;
+            const auto pixels = [percent](S32 size) { return RPHudLayout::scaledSize(size, percent); };
             if (!pack)
             {
                 if (haloPaint && mockDock)
@@ -4791,37 +5319,38 @@ void Orbit::draw()
                     // Halo: one rounded glass tray for the dock; the rail has its own pill.
                     if (!horizontal) return;
                     LLRect tray(bounds);
-                    tray.stretch(8);
+                    tray.stretch(pixels(8));
                     tray.intersectWith(clip);
                     if (tray.isEmpty()) return;
                     const LLColor4 rim = ink % .09f, fill = paper % .86f;
-                    AurexaProfileDraw::rounded(tray, 20.f, rim, rim);
+                    AurexaProfileDraw::rounded(tray, F32(pixels(20)), rim, rim);
                     tray.stretch(-1);
-                    AurexaProfileDraw::rounded(tray, 19.f, fill, fill);
+                    AurexaProfileDraw::rounded(tray, F32(pixels(20)-1), fill, fill);
                     return;
                 }
                 if (mockDock)
                 {
                     LLRect tray(bounds);
-                    tray.stretch(6);
+                    tray.stretch(pixels(6));
                     tray.intersectWith(clip);
                     if (tray.isEmpty()) return;
                     const LLColor4 rim = ink % .12f, fill = paper % .88f;
-                    AurexaProfileDraw::rounded(tray, 16.f, rim, rim);
+                    AurexaProfileDraw::rounded(tray, F32(pixels(16)), rim, rim);
                     tray.stretch(-1);
-                    AurexaProfileDraw::rounded(tray, 15.f, fill, fill);
+                    AurexaProfileDraw::rounded(tray, F32(pixels(16)-1), fill, fill);
                     return;
                 }
-                AurexaGlass::dockBackdrop(bounds, clip, 1.f, horizontal, side, pointer(bounds), !mLightEffects);
+                const LLRect* tray=horizontal && nativeTheme ? &mPremiumActionTray : nullptr;
+                AurexaGlass::dockBackdrop(bounds,clip,1.f,horizontal,side,pointer(bounds),!mLightEffects,percent,tray);
                 return;
             }
             if (bounds.isEmpty()) return;
-            bounds.stretch(3);
+            bounds.stretch(pixels(3));
             LLRect artwork = bounds;
-            artwork.mLeft -= horizontal ? 9 : 2;
-            artwork.mRight += horizontal ? 9 : 2;
-            artwork.mBottom -= horizontal ? 2 : 7;
-            artwork.mTop += horizontal ? 2 : 7;
+            artwork.mLeft -= pixels(horizontal ? 9 : 2);
+            artwork.mRight += pixels(horizontal ? 9 : 2);
+            artwork.mBottom -= pixels(horizontal ? 2 : 7);
+            artwork.mTop += pixels(horizontal ? 2 : 7);
             artwork.intersectWith(clip);
             if (AeloHudPack::drawChrome(PackArt::Dock, artwork, 1.f, !horizontal)) return;
             bounds.intersectWith(clip);
@@ -4829,12 +5358,17 @@ void Orbit::draw()
                 ? AurexaProfileDraw::Shape::Round : pack->dock, 1.f, 0.f, false, !horizontal);
         };
         LLRect nav;
-        for (const auto* button : mRail) include(nav, button);
+        for (size_t i = 0; i < mRail.size(); ++i)
+            if (mRail[i]->getVisible())
+            {
+                if (nav.isEmpty()) nav = mRailFaces[i];
+                else nav.unionWith(mRailFaces[i]);
+            }
         if (mBar && !nav.isEmpty())
         {
-            if (!haloPaint) nav.mBottom -= 18;
-            nav.mLeft -= 6;
-            nav.mRight += 6;
+            if (!haloPaint) nav.mBottom -= railPx(18);
+            nav.mLeft -= railPx(6);
+            nav.mRight += railPx(6);
         }
         include(nav, mMiniRail);
         LLRect navClip(viewport);
@@ -4853,9 +5387,9 @@ void Orbit::draw()
                 include(bounds, mDockButtons[dock][i]);
             }
             if (dock == 2) include(bounds, mOverflow);
-            if (dock == 2 && !bounds.isEmpty()) bounds.mBottom -= mCaptionBand;
+            if (dock == 2 && !bounds.isEmpty() && !nativeTheme) bounds.mBottom -= mCaptionBand;
             LLRect clip(viewport);
-            if (dock == 0 && !nav.isEmpty()) clip.mTop = nav.mBottom - 3;
+            if (dock == 0 && !nav.isEmpty()) clip.mTop = nav.mBottom - railPx(3);
             if (dock == 1)
             {
                 for (const auto* gauge : mGauges)
@@ -4881,7 +5415,8 @@ void Orbit::draw()
             if (!a || !b || !a->getVisible() || !b->getVisible()) continue;
             if (haloGroup(mDockNames[2][size_t(i - 1)]) == haloGroup(mDockNames[2][size_t(i)])) continue;
             const S32 x = (a->getRect().mRight + b->getRect().mLeft) / 2, cy = b->getRect().getCenterY();
-            gl_rect_2d(LLRect(x, cy + 14, x + 1, cy - 14), ink % .18f);
+            const S32 halfHeight = RPHudLayout::scaledSize(14, mActionScalePercent);
+            gl_rect_2d(LLRect(x, cy + halfHeight, x + 1, cy - halfHeight), ink % .18f);
         }
     }
     if (mBar && !haloPaint)
@@ -4896,27 +5431,51 @@ void Orbit::draw()
         for (S32 i = 0; i < RAIL_COUNT; ++i)
             if (mRail[i]->getVisible())
             {
-                const auto box = mRail[i]->getRect();
-                print(captions[i], box.getCenterX(), box.mBottom - 9, ink % .9f, 64, .82f);
+                const auto& box = mRailFaces[i];
+                print(captions[i], box.getCenterX(), box.mBottom - railPx(9), ink % .9f,
+                      railPx(64), .82f * F32(mLeftRailScalePercent) / 100.f);
             }
     }
+    const auto contentFor=[&](const LLRect& box,AeloIcons::Icon icon,bool labeled){
+        return AeloReference::actionContent(AeloReference::active,premiumStyle,
+            std::max(0,AeloReference::authoredIndex(icon)),box.getWidth(),box.getHeight(),labeled);
+    };
+    const auto inKey=[](const LLRect& box,AeloReference::Crop content){
+        return LLRect(box.mLeft+content.left,box.mTop-content.top,
+                      box.mLeft+content.right,box.mTop-content.bottom);
+    };
     for(S32 i=0;i<RAIL_COUNT&&haloPaint;++i)
     {
         const auto* button=mRail[i];
         if(!button->getVisible())continue;
-        const auto box=button->getRect();
+        const auto& box=mRailFaces[i];
         const F32 hover=llmax(mRailHover[i],button->aurexaReleaseGlow());
         const bool pressed=gFocusMgr.getMouseCapture()==button;
-        if (!mockDock)
+        const auto railIcon = AeloHaloIcons::forTool(railSizeKeys[i]+4);
+        const AeloReference::KeyScope referenceKey(railIcon);
+        const bool mounted = nativeTheme && AeloReference::enabled() &&
+            AeloNativePremium::referenceBlankKey(box, railIcon, button->getEnabled() ? 1.f : .5f,
+                pressed ? .78f : 1.f - .12f * llclamp(hover, 0.f, 1.f));
+        if (!mounted && !mockDock)
         {
             LLRect well(box);
             well.stretch(-4);
-            AurexaProfileDraw::rounded(well, 12.f, paper, paper);
+            if(premiumKeys)AurexaGlass::nativeSurface(pressed?AeloNativePremium::Surface::Pressed:
+                button->hasFocus()?AeloNativePremium::Surface::Selected:AeloNativePremium::Surface::Button,
+                box,button->getEnabled()?1.f:.5f,hover,!mLightEffects);
+            else AurexaProfileDraw::rounded(well, 12.f, paper, paper);
         }
-        if (hover > 0.f || pressed || button->hasFocus())
+        if (!mounted && (hover > 0.f || pressed || button->hasFocus()))
             AurexaProfileDraw::ellipse(box, ink % (.09f * (pressed ? 1.f : llmax(hover, button->hasFocus() ? 1.f : 0.f))));
-        const S32 size = 20; // clean: icons stay still, only their ink and wash fade
-        AeloRPDraw::icon(AeloHaloIcons::forTool(railSizeKeys[i] + 4), centered(box.getCenterX(), box.getCenterY(), size, size),
+        else if (mounted && button->hasFocus())
+            gl_rect_2d(centered(box.getCenterX(), box.mBottom+2, 6, 2), accent);
+        const S32 size = llmax(12, ll_round(F32(box.getHeight()) * 20.f / 44.f));
+        if(premiumKeys){
+            const auto content=contentFor(box,railIcon,false);
+            AeloIconDraw::draw(railIcon,inKey(box,content.icon),AeloNativePremium::referenceInk(content.glyphInk,button->getEnabled()?1.f:.5f),
+                AeloAppearance::tokens.increaseContrast,button->getEnabled()&&!pressed&&!mEditingTools);
+        }
+        else AeloRPDraw::icon(railIcon, centered(box.getCenterX(), box.getCenterY(), size, size),
             AurexaProfileDraw::mix(mutedInk, ink, .4f + .6f * hover), 2.f);
         drawMinimizedMarker(button, box);
     }
@@ -4924,17 +5483,22 @@ void Orbit::draw()
     {
         const auto* button=mRail[i];
         if(!button->getVisible())continue;
-        const auto box=button->getRect();
+        const auto& box=mRailFaces[i];
         const S32 diameter=box.getHeight();
         const LLRect circle=LLRect(box.mLeft,box.mTop,box.mLeft+diameter,box.mBottom);
         const F32 hover=llmax(mRailHover[i],button->aurexaReleaseGlow());
         const S32 labelWidth = box.mRight - circle.mRight - 8;
+        const auto railIcon = AeloHaloIcons::forTool(railSizeKeys[i]+4);
+        const AeloReference::KeyScope referenceKey(railIcon);
+        const bool mounted = nativeTheme && AeloReference::enabled() && labelWidth <= 4 &&
+            AeloNativePremium::referenceBlankKey(circle, railIcon, button->getEnabled() ? 1.f : .5f,
+                gFocusMgr.getMouseCapture() == button ? .78f : 1.f - .12f * llclamp(hover, 0.f, 1.f));
         if (mockDock)
         {
             if (hover > 0.f || button->hasFocus() || gFocusMgr.getMouseCapture() == button)
             {
                 LLRect wash(box);
-                if (mBar) wash.mBottom -= 16; // include the caption under the key
+                if (mBar) wash.mBottom -= railPx(16);
                 wash.stretch(2);
                 const F32 amount = gFocusMgr.getMouseCapture() == button ? 1.f : llmax(hover, button->hasFocus() ? 1.f : 0.f);
                 const LLColor4 soft = ink % (.08f * amount);
@@ -4942,6 +5506,10 @@ void Orbit::draw()
             }
         }
         else if (pack) packDockButton(button, box, hover, F32(i) * .075f);
+        else if (mounted)
+        {
+            if (button->hasFocus()) gl_rect_2d(centered(circle.getCenterX(), circle.mBottom+2, 6, 2), accent);
+        }
         else if (outlineDock)
             AurexaGlass::outlineDockButton(box, 1.f, button->hasFocus() || gFocusMgr.getMouseCapture() == button, hover);
         else if (nativeTheme || AurexaGlass::buttonStylesEnabled())
@@ -4953,30 +5521,29 @@ void Orbit::draw()
             disc(circle,AurexaProfileDraw::mix(paper,raised,hover),
                 button->hasFocus()?accent:AurexaProfileDraw::mix(edge,accent,hover),mStyle);
         }
-        if (!pack && mRailArtwork[i])
-            mRailArtwork[i]->draw(circle, LLColor4::white);
-        else if (modern)
-        {
-            using AeloAppearance::Glyph;
-            constexpr std::array railIcons{Glyph::Back, Glyph::Forward, Glyph::Home, Glyph::Search,
-                Glyph::People, Glyph::Inventory, Glyph::Map, Glyph::More};
-            AeloAppearance::glyph(railIcons[i], circle, ink);
+        const S32 iconSize = ll_round(AeloIcons::size(static_cast<float>(diameter)));
+        if(premiumKeys){
+            const auto content=contentFor(circle,railIcon,false);
+            AeloIconDraw::draw(railIcon,inKey(circle,content.icon),AeloNativePremium::referenceInk(content.glyphInk,button->getEnabled()?1.f:.5f),
+                AeloAppearance::tokens.increaseContrast,button->getEnabled()&&(gFocusMgr.getMouseCapture()!=button)&&!mEditingTools);
         }
-        else glyph(i,circle.getCenterX(),circle.getCenterY()+(reduced?0:ll_round(2.f*hover)),ink,
-            diameter / 32.f * (1.f + (reduced ? 0.f : .09f * hover)));
+        else AeloRPDraw::icon(railIcon,centered(circle.getCenterX(),circle.getCenterY(),iconSize,iconSize),ink);
         drawMinimizedMarker(button, circle);
         if (labelWidth > 4)
         {
             const F32 opacity = llclamp((mRailReveal - .18f) / .74f, 0.f, 1.f);
-            const S32 labelX = circle.mRight + 1 - ll_round((1.f - mRailReveal) * 9.f);
-            const LLLocalClipRect clip(LLRect(circle.mRight, box.mTop, box.mRight - 5, box.mBottom));
+            const S32 labelX = circle.mRight + 1 - ll_round((1.f - mRailReveal) * railPx(9));
+            const LLLocalClipRect clip(LLRect(circle.mRight, box.mTop, box.mRight - railPx(5), box.mBottom));
             static const auto names = []
             {
                 std::array<LLWString, RAIL_COUNT> result{};
                 for (S32 index = 0; index < RAIL_COUNT; ++index) result[index] = utf8str_to_wstring(railNames[index]);
                 return result;
             }();
-            print(names[i], labelX, box.getCenterY(), ink % opacity, 135, 1.f, LLFontGL::LEFT);
+            const S32 hop=AeloPixelBlush::active&&AeloPixelBlush::animateContent?
+                AeloPixelBlush::contentHop(now,static_cast<std::uint32_t>(railIcon),button->getEnabled()&&!(gFocusMgr.getMouseCapture()==button),2):0;
+            print(names[i], labelX, box.getCenterY()+hop, ink % opacity, railPx(135),
+                  F32(mLeftRailScalePercent) / 100.f, LLFontGL::LEFT);
         }
     }
     if (outlineDock && mMiniRail->getVisible())
@@ -5000,22 +5567,74 @@ void Orbit::draw()
         ringGlyph(mMiniRail,7,ink);
     }
 
+    // Only these commands are pictured on the original seven action keys.
+    // Other tools may share their icon but have different names and actions.
+    const auto picturedCommand = [](std::string_view name) {
+        return name == "snapshot" || name == "snapshot_native" || name == "appearance" ||
+            name == "aurexa_environment" || name == "chat" || name == "speak" ||
+            name == "aurexa_theme" || name == "all_tools";
+    };
+    // The source illustrations use English captions. Other locales keep the
+    // same picture with the live command label.
+    const bool english = englishDockCaptions();
     const auto paintAction = [&](LLButton* button, F32 hover, std::string_view name,
-        const LLUIImagePtr& artwork, const LLUIImagePtr& fallback, F32 offset)
+        const LLUIImagePtr&, const LLUIImagePtr& fallback, F32 offset, S32 dock)
     {
-        if (!button->getVisible()) return;
+        if (!button->getVisible()) return false;
+        const AeloReference::KeyScope referenceKey(AeloIcons::forTool(name));
         const F32 alpha = button->getEnabled() ? 1.f : .5f;
         hover = llmax(hover, button->aurexaReleaseGlow());
+        const auto icon = AeloIcons::forTool(name);
+        const bool bottomDock = dock == 2;
+        const bool captions = bottomDock && mCaptionBand > 0;
+        const F32 factor = F32(bottomDock ? mActionScalePercent : dock == 0 ? mLeftRailScalePercent : 100) / 100.f;
+        const LLRect& box=button->getRect();
+        const auto content=contentFor(box,icon,captions);
+        const S32 glyphSize=ll_round(factor*AeloIcons::size(F32(box.getHeight())/factor));
+        const LLRect iconBox=premiumKeys ? inKey(box,content.icon) : centered(box.getCenterX(),box.getCenterY(),glyphSize,glyphSize);
+        const LLColor4 glyphInk=AeloNativePremium::referenceInk(content.glyphInk);
+        const auto drawSuppliedIcon=[&](const LLColor4& color){
+            const F32 s=llmin(F32(iconBox.getWidth())/llmax(1,fallback->getWidth()),
+                              F32(iconBox.getHeight())/llmax(1,fallback->getHeight()));
+            fallback->draw(centered(iconBox.getCenterX(),iconBox.getCenterY(),
+                llmax(1,ll_round(s*fallback->getWidth())),llmax(1,ll_round(s*fallback->getHeight()))),color%alpha);
+        };
+        bool illustrated = false;
+        bool mounted = false;
+        if (nativeTheme && AeloReference::enabled())
+        {
+            LLRect mount(button->getRect());
+            const F32 light = button->hasMouseCapture() ? .78f : 1.f - .12f * llclamp(hover, 0.f, 1.f);
+            if (picturedCommand(name) && (!captions || english) && AeloNativePremium::hasReferenceKey(icon))
+            {
+                const bool printed = captions && english;
+                illustrated = AeloNativePremium::referenceAuthoredKey(
+                    mount, icon, alpha, printed, light);
+            }
+            mounted = illustrated || AeloNativePremium::referenceBlankKey(mount, icon, alpha, light);
+            if (mounted && (button->hasFocus() || button->getToggleState()))
+            {
+                const LLRect face=inKey(box,content.face);
+                const S32 x=face.getCenterX(),y=face.mBottom+llmax(2,face.getHeight()/12);
+                gl_rect_2d(LLRect(x-3,y+2,x+3,y),glyphInk%alpha);
+            }
+        }
+        if (premiumKeys && !mounted)
+        {
+            using Surface=AeloNativePremium::Surface;
+            const auto role=button->hasMouseCapture()?Surface::Pressed :
+                button->getToggleState() || button->hasFocus()?Surface::Selected : hover>.01f?Surface::Hover:Surface::Button;
+            mounted=AurexaGlass::nativeSurface(role,box,alpha,hover,!mLightEffects);
+        }
         if (haloPaint)
         {
             // Halo key: a soft wash on hover, an accent wash when open, a dot under it.
-            const LLRect box = button->getRect();
             const bool on = button->getToggleState();
             const bool pressed = button->hasMouseCapture();
             const F32 lift = 0.f; // clean: keys do not jump; hover is a soft wash
             LLRect key(box);
             key.translate(0, ll_round(lift));
-            if (!mockDock)
+            if (!mounted && !mockDock)
             {
                 // A quiet, opaque key well keeps line icons readable over the
                 // illustrated tray without bringing back ornate button art.
@@ -5023,45 +5642,41 @@ void Orbit::draw()
                 well.stretch(-4);
                 AurexaProfileDraw::rounded(well, 12.f, paper % alpha, paper % alpha);
             }
-            if (on) AurexaProfileDraw::rounded(key, 14.f, accent % (.18f * alpha), accent % (.18f * alpha));
-            if (hover > 0.f || pressed || button->hasFocus())
+            if (on && !mounted) AurexaProfileDraw::rounded(key, 14.f, accent % (.18f * alpha), accent % (.18f * alpha));
+            if (!mounted && (hover > 0.f || pressed || button->hasFocus()))
             {
                 const LLColor4 soft = ink % (.08f * llmax(hover, pressed || button->hasFocus() ? 1.f : 0.f) * alpha);
                 AurexaProfileDraw::rounded(key, 14.f, soft, soft);
             }
-            if (name == "all_tools")
+            const auto keyIcon=AeloHaloIcons::forTool(name);
+            if (!illustrated)
             {
-                const S32 cell = 4, gap = 3, cx = key.getCenterX(), cy = key.getCenterY();
-                for (S32 row = -1; row <= 1; ++row)
-                    for (S32 column = -1; column <= 1; ++column)
-                        AurexaProfileDraw::ellipse(centered(cx + column * (cell + gap), cy + row * (cell + gap), cell, cell), ink % alpha);
+                if (premiumKeys && icon==AeloIcons::Icon::None && fallback && fallback->getName()!="AurexaTransparent")
+                    drawSuppliedIcon(glyphInk);
+                else if(premiumKeys)
+                    AeloIconDraw::draw(keyIcon,iconBox,glyphInk%alpha,
+                        AeloAppearance::tokens.increaseContrast,button->getEnabled()&&!pressed&&!mEditingTools);
+                else AeloRPDraw::icon(keyIcon,iconBox,ink%alpha);
             }
-            else
-            {
-                const S32 size = 22;
-                AeloRPDraw::icon(AeloHaloIcons::forTool(name), centered(key.getCenterX(), key.getCenterY(), size, size),
-                    (on ? AurexaProfileDraw::mix(ink, accent, .45f) : AurexaProfileDraw::mix(mutedInk, ink, .45f + .55f * hover)) % alpha, 2.f);
-            }
-            if (on) AurexaProfileDraw::ellipse(centered(key.getCenterX(), key.mBottom + 4, 5, 5), accent % alpha);
+            if (on && !mounted) AurexaProfileDraw::ellipse(centered(key.getCenterX(), key.mBottom + 4, 5, 5), accent % alpha);
             drawMinimizedMarker(button, box);
             if ((name == "chat" || name == "aurexa_nearby" || name == "nearby_chat") && gIMMgr && gIMMgr->getNumberOfUnreadIM() > 0)
                 AurexaProfileDraw::ellipse(centered(key.mRight - 8, key.mTop - 8, 9, 9), accent % alpha);
             // Its name, above the key, once the pointer rests on it.
             if (hover > .6f)
             {
-                const std::string label = dockCaption(std::string(name));
+                const std::string label=premiumKeys ? toolTitle(std::string(name)) : dockCaption(std::string(name));
                 const S32 w = AeloRPDraw::textWidth(label, true) + 20;
                 const LLRect tip(key.getCenterX() - w / 2, key.mTop + 42, key.getCenterX() + w / 2, key.mTop + 14);
                 const F32 a = llclamp((hover - .6f) / .4f, 0.f, 1.f) * alpha;
                 AurexaProfileDraw::rounded(tip, 8.f, ink % a, ink % a);
                 AeloRPDraw::text(label, tip.getCenterX(), tip.getCenterY(), paper % a, true, w - 8, 1);
             }
-            return;
+            return illustrated && captions && english;
         }
-        const auto& box = button->getRect();
         // Animate the art and glyph together. The button keeps its layout,
         // hit area, tooltip anchor and drag target throughout the hover.
-        const bool lift = !reduced && !mEditingTools && hover > 0.f && !mockDock;
+        const bool lift = !reduced && !mEditingTools && hover > 0.f && !mockDock && !premiumKeys;
         const F32 centerX = F32(box.getCenterX()), centerY = F32(box.getCenterY());
         if (lift)
         {
@@ -5091,46 +5706,28 @@ void Orbit::draw()
             }
         }
         else if (pack) packDockButton(button, box, hover, offset);
-        else if (outlineDock)
+        else if (!mounted && outlineDock)
             AurexaGlass::outlineDockButton(button->getRect(), alpha,
                 button->getToggleState() || button->hasMouseCapture() || button->hasFocus(), hover);
-        else if (nativeTheme || AurexaGlass::buttonStylesEnabled())
+        else if (!mounted && (nativeTheme || AurexaGlass::buttonStylesEnabled()))
             AurexaGlass::buttonChrome(button->getRect(), alpha, button->getToggleState(),
                 button->hasMouseCapture(), button->hasFocus(), hover, false, !mLightEffects, lighting, true);
-        else
+        else if (!mounted)
             AurexaGlass::orbitPanel(button->getRect(), alpha, 9.f,
                 button->hasFocus() || button->getToggleState() || button->hasMouseCapture(), hover);
-        const S32 mark = toolGlyph(name);
-        const S32 y = box.getCenterY();
-        if (!pack && artwork)
+        const auto foreground = premiumKeys ? glyphInk : modern && button->getToggleState() ? AeloAppearance::tokens.onAccent : ink;
+        if (!illustrated)
         {
-            const S32 size = llmax(1, ll_round(llmin(box.getWidth(), box.getHeight()) * .88f));
-            artwork->draw(centered(box.getCenterX(), y, size, size), LLColor4::white % alpha);
-        }
-        else if (mark < 0 && fallback && fallback->getName() != "AurexaTransparent")
-        {
-            const S32 size = llclamp(ll_round(box.getHeight() * (.49f + .06f * hover)), 10, 40);
-            fallback->draw(centered(box.getCenterX(), y, size, size), ink % alpha);
-        }
-        else if (mockDock && name == "all_tools")
-        {
-            // The redesign's All tools mark: four rounded squares.
-            const S32 cell = llclamp(box.getHeight() / 6, 4, 8), gap = llmax(2, cell / 2);
-            const S32 left = box.getCenterX() - cell - gap / 2, bottom = y - cell - gap / 2;
-            for (S32 row = 0; row < 2; ++row)
-                for (S32 column = 0; column < 2; ++column)
-                {
-                    const S32 x0 = left + column * (cell + gap), y0 = bottom + row * (cell + gap);
-                    const LLColor4 square = ink % alpha;
-                    AurexaProfileDraw::rounded(LLRect(x0, y0 + cell, x0 + cell, y0), 1.5f, square, square);
-                }
-        }
-        else
-        {
-            const auto foreground = modern && button->getToggleState()
-                ? AeloAppearance::tokens.onAccent : ink;
-            glyph(mark < 0 ? 7 : mark, box.getCenterX(), y,
-                foreground % alpha, llclamp((box.getHeight() - 8.f) / 27.f, .55f, 1.60f));
+            if(premiumKeys&&icon!=AeloIcons::Icon::None)AeloIconDraw::draw(icon,iconBox,foreground%alpha,
+                AeloAppearance::tokens.increaseContrast,button->getEnabled()&&!button->hasMouseCapture()&&!mEditingTools);
+            else if (icon != AeloIcons::Icon::None) AeloRPDraw::icon(icon, iconBox, foreground % alpha);
+            else if (fallback && fallback->getName() != "AurexaTransparent")
+            {
+                if (premiumKeys) drawSuppliedIcon(foreground);
+                else fallback->draw(iconBox,foreground%alpha);
+            }
+            else if(premiumKeys) AeloIconDraw::draw(AeloIcons::Icon::Apps,iconBox,foreground%alpha,AeloAppearance::tokens.increaseContrast,false);
+            else AeloRPDraw::icon(AeloIcons::Icon::Apps, iconBox, foreground % alpha);
         }
         if (lift) gGL.popMatrix();
         drawMinimizedMarker(button, box);
@@ -5146,35 +5743,64 @@ void Orbit::draw()
                 AurexaProfileDraw::rounded(centered(box.mRight - 7, box.mTop - 7, 8, 8), 4.f, dot, dot);
             }
         }
+        return illustrated && captions && english;
     };
+    std::array<bool, TOOL_SLOTS> printedCaptions{};
     for (S32 dock = 0; dock < S32(mDockButtons.size()); ++dock)
         for (S32 i = 0; i < mDockVisible[dock]; ++i)
-            paintAction(mDockButtons[dock][i], mDockHover[dock][i], mDockNames[dock][i],
-                mToolArtwork[dock][i], mToolGlyphs[dock][i], F32(i + dock * 3) * .075f);
-    paintAction(mOverflow, mOverflowHover, "all_tools", {}, {}, F32(mDockVisible[2] + 6) * .075f);
+        {
+            const bool printed = paintAction(mDockButtons[dock][i], mDockHover[dock][i], mDockNames[dock][i],
+                mToolArtwork[dock][i], mToolGlyphs[dock][i], F32(i + dock * 3) * .075f, dock);
+            if (dock == 2) printedCaptions[i] = printed;
+        }
+    const bool printedOverflow = paintAction(mOverflow, mOverflowHover, "all_tools", {}, {},
+        F32(mDockVisible[2] + 6) * .075f, 2);
     if (mCaptionBand > 0)
     {
-        // Captions stay still while the key above lifts on hover.
+        // Pixel Blush captions share the icon's playful hop; their wells and hit boxes stay fixed.
         const auto caption = [&](const LLButton* button, Caption& text, const std::string& name)
         {
             if (!button->getVisible()) return;
             text.set(dockCaption(name));
             const auto& box = button->getRect();
-            const S32 y = box.mBottom - mCaptionBand / 2 - 1;
-            if (nativeTheme)
+            const F32 fontScale = .85f * F32(mActionScalePercent) / 100.f;
+            const auto* typeface = AeloEditorial::active || AeloCrafted::active==AeloCrafted::Theme::SampleRoom ||
+                (AeloReference::active && AeloReference::active->serif) ?
+                LLFontGL::getFont(LLFontDescriptor("AurexaCafe","Small",LLFontGL::BOLD)) : LLFontGL::getFontSansSerifSmall();
+            if(!typeface)typeface=LLFontGL::getFontSansSerifSmall();
+            if (premiumKeys)
+            {
+                const auto icon=AeloIcons::forTool(name);
+                const auto content=contentFor(box,icon,true);
+                const auto label=inKey(box,content.label);
+                if(label.isEmpty())return;
+                const F32 maxWidth=F32(label.getWidth())/llmax(1.f,typeface->getWidthF32(text.wide.c_str()));
+                const F32 maxHeight=F32(label.getHeight())/F32(llmax(1,typeface->getLineHeight()));
+                const F32 scale=llmin(fontScale,llmin(maxHeight,maxWidth));
+                const S32 hop=AeloPixelBlush::active && AeloPixelBlush::animateContent ?
+                    AeloPixelBlush::contentHop(now,static_cast<std::uint32_t>(icon),
+                        button->getEnabled() && gFocusMgr.getMouseCapture()!=button && !mEditingTools,1) : 0;
+                print(text.wide,label.getCenterX(),label.getCenterY()+hop,
+                    AeloNativePremium::referenceInk(content.labelInk,button->getEnabled()?1.f:.5f),
+                    label.getWidth(),scale,LLFontGL::HCENTER,typeface);
+                return;
+            }
+            const S32 y=box.mBottom-mCaptionBand/2-1;
+            if (nativeTheme && !AeloEditorial::active && !AeloCrafted::enabled() && !AeloReference::enabled())
             {
                 // Never print straight onto illustrated material.
                 const S32 width = llmin(box.getWidth() + 4,
-                    ll_round(LLFontGL::getFontSansSerifSmall()->getWidthF32(text.wide.c_str()) * .85f) + 10);
+                    ll_round(LLFontGL::getFontSansSerifSmall()->getWidthF32(text.wide.c_str()) * fontScale) + 10);
                 const LLColor4 pill = paper % .92f;
-                AurexaProfileDraw::rounded(centered(box.getCenterX(), y, width, 13), 6.f, pill, pill);
+                const S32 pillHeight = RPHudLayout::scaledSize(13, mActionScalePercent);
+                AurexaProfileDraw::rounded(centered(box.getCenterX(), y, width, pillHeight), F32(pillHeight) * .46f, pill, pill);
             }
-            print(text.wide, box.getCenterX(), y,
-                ink % (button->getEnabled() ? .88f : .45f), box.getWidth() + 4, .85f);
+            print(text.wide,box.getCenterX(),y,ink % (button->getEnabled() ? .88f : .45f),
+                  box.getWidth()+4,fontScale,LLFontGL::HCENTER,typeface);
         };
         for (S32 i = 0; i < mDockVisible[2]; ++i)
-            caption(mDockButtons[2][i], mActionCaptions[i], mDockNames[2][i]);
-        caption(mOverflow, mOverflowCaption, "all_tools");
+            if (!printedCaptions[i]) caption(mDockButtons[2][i], mActionCaptions[i], mDockNames[2][i]);
+        if (!printedOverflow) caption(mOverflow, mOverflowCaption, "all_tools");
     }
     if (mEditingTools && mDropDock >= 0)
         AurexaProfileDraw::rounded(mDropMarker, 1.5f, accent, accent);
@@ -5222,6 +5848,8 @@ void Orbit::draw()
     const F32 tapeHalf = nativeCompass?F32(compassText.getWidth())*.46f:
         half * (compassWidth >= 250 ? .66f : .72f);
     const LLColor4 compassTop = AurexaProfileDraw::mix(paper, accent, compass.track == Track::Arc ? .18f : .10f);
+    const LLColor4 compassInk=AeloCrafted::active==AeloCrafted::Theme::SampleRoom?LLColor4(.97f,.92f,.83f,1.f):ink;
+    const LLColor4 compassMuted=AeloCrafted::active==AeloCrafted::Theme::SampleRoom?LLColor4(.82f,.75f,.65f,1.f):mutedInk;
     const bool compassFocused = mDome->hasFocus() || mDome->hasMouseCapture();
     const F32 accentAmount = modern ? .17f + .10f * AeloAppearance::artworkPulse() : 0.f;
     if (nativeCompass)
@@ -5321,7 +5949,7 @@ void Orbit::draw()
             const bool narrowNative=nativeCompass&&compassText.getWidth()<cp(80);
             const S32 nearestDirection=((ll_round(mHeading/45.f)+16)%8)*45;
             if(major&&(!narrowNative||degrees==nearestDirection))
-                print(directions[degrees/45],x,y-cp(nativeCompass&&!authoredCompass?15:12),ink,cp(30),compassTextScale);
+                print(directions[degrees/45],x,y-cp(nativeCompass&&!authoredCompass?15:12),compassInk,cp(30),compassTextScale);
         }
         if(authoredCompass) {} // Its original crest already owns the center marker.
         else if (premiumScene != AeloPremiumScenes::Style::None)
@@ -5336,7 +5964,7 @@ void Orbit::draw()
         if(!mSlimCompass)
         {
         const S32 regionY=nativeCompass?compassText.mTop-cp(authoredCompass?28:32):yTop-cp(47);
-        print(mRegionCaption.wide,S32(domeX)+cp(9),regionY,ink,
+        print(mRegionCaption.wide,S32(domeX)+cp(9),regionY,compassInk,
             nativeCompass?llmax(12,compassText.getWidth()-cp(30)):mCompass.getWidth()*46/100,compassTextScale);
         const S32 shieldX=nativeCompass?compassText.mLeft+cp(8):S32(domeX)-mCompass.getWidth()*24/100;
         const S32 sy=regionY;
@@ -5356,7 +5984,7 @@ void Orbit::draw()
             gl_line_2d(shieldX+7,sy-3,shieldX,sy-8,edge);
         }
         else arc(F32(shieldX),F32(sy),8.f,8.f,0.f,F_TWO_PI,edge,20);
-        print(mAccessCaption.wide,shieldX,sy,ink,cp(14),compassTextScale);
+        print(mAccessCaption.wide,shieldX,sy,compassInk,cp(14),compassTextScale);
         const S32 parcelY = nativeCompass?compassText.mTop-cp(authoredCompass?42:47):yTop-cp(62);
         const S32 parcelWidth = nativeCompass?llmax(12,compassText.getWidth()-cp(6)):compassWidth*62/100;
         const F64 dwell = mDomeHoverSince ? now - mDomeHoverSince : 0.;
@@ -5373,16 +6001,16 @@ void Orbit::draw()
                 const S32 left = xCenter - parcelWidth / 2;
                 const LLLocalClipRect clip(LLRect(left, parcelY + cp(10), left + parcelWidth, parcelY - cp(10)));
                 print(mParcelCaption.wide, left - ll_round(overflow * progress), parcelY,
-                    mutedInk, S32_MAX, compassTextScale, LLFontGL::LEFT);
+                    compassMuted, S32_MAX, compassTextScale, LLFontGL::LEFT);
             }
             else
             {
-                print(mParcelCaption.wide, xCenter, parcelY, mutedInk, parcelWidth, compassTextScale);
+                print(mParcelCaption.wide, xCenter, parcelY, compassMuted, parcelWidth, compassTextScale);
             }
         }
         else
         {
-            print(mParcelCaption.wide, xCenter, parcelY, mutedInk, parcelWidth, compassTextScale);
+            print(mParcelCaption.wide, xCenter, parcelY, compassMuted, parcelWidth, compassTextScale);
         }
         }
         if(mDomeOpen)
@@ -5394,7 +6022,7 @@ void Orbit::draw()
                 const S32 x=xCenter+ll_round(offset/75.f*tapeHalf);
                 gl_line_2d(x,yTop-cp(14),x,yTop-cp(20),accent);
             }
-            print(mFlagsCaption.wide,xCenter,nativeCompass?compassText.mTop-cp(64):yTop-cp(74),mutedInk,
+            print(mFlagsCaption.wide,xCenter,nativeCompass?compassText.mTop-cp(64):yTop-cp(74),compassMuted,
                 nativeCompass?compassText.getWidth():compassWidth*72/100,compassTextScale);
         }
         const S32 trimY = yTop - ll_round(depth * .865f);
@@ -5419,7 +6047,7 @@ void Orbit::draw()
     const LLColor4 balanceEdge=!hide&&mBalanceDelta&&gainAge<1.8f?
         AurexaProfileDraw::mix(edge,mBalanceDelta>0?theme.fills[1]:theme.fills[0],1.f-gainAge/1.8f):edge;
     const F32 pulse=llclamp(1.f-F32(now-mNoticeSince)*2.f,0.f,1.f);
-    if (mBar)
+    if (mBar && !mIllustratedHeader.theme && !mOrbitThemeBar)
     {
         // Flat items in the bar: text and a glyph, with a soft highlight on hover.
         const auto item = [&](LLButton* control)
@@ -5515,7 +6143,7 @@ void Orbit::draw()
             }
         }
     }
-    else
+    else if (!mBar)
     {
     paintDisc(mGauges[0],balanceEdge,1.f,true);
     paintDisc(mGauges[1],accent,(F32(mHour)+F32(mMinute)/60.f)/24.f,true);
@@ -5523,28 +6151,40 @@ void Orbit::draw()
     paintDisc(mGauges[3],gAgent.isDoNotDisturb()||reduced?edge:AurexaProfileDraw::mix(edge,accent,pulse),1.f,true);
     paintDisc(mGauges[4],edge,1.f,true);
     }
-    const bool muted = gSavedSettings.getBOOL("MuteAudio");
-    for (auto* audio : {mAudioMute, mAudioMixer})
+    if (!mOrbitThemeBar)
     {
-        if (mBar)
+        const bool muted = gSavedSettings.getBOOL("MuteAudio");
+        for (auto* audio : {mAudioMute, mAudioMixer, mSettingsKey})
         {
-            const F32 feedback = llmax(hovered(audio) ? 1.f : 0.f, muted && audio == mAudioMute ? .8f : 0.f);
-            if (audio->getVisible() && feedback > 0.f)
+            // Painted headers draw the cogwheel inside their alerts well.
+            if (audio == mSettingsKey && mIllustratedHeader.theme) continue;
+            if (mBar)
             {
-                const LLColor4 wash = ink % (.10f * feedback);
-                // Halo keys are round; the classic bar's are soft squares.
-                if (haloLayout()) AurexaProfileDraw::ellipse(audio->getRect(), wash);
-                else AurexaProfileDraw::rounded(audio->getRect(), 8.f, wash, wash);
+                const F32 feedback = llmax(hovered(audio) || audio->hasFocus() || audio->hasMouseCapture() ? 1.f : 0.f,
+                    muted && audio == mAudioMute ? .8f : 0.f);
+                if (audio->getVisible() && feedback > 0.f)
+                {
+                    const LLColor4 wash = ink % (.10f * feedback);
+                    // Halo keys are round; the classic bar's are soft squares.
+                    if (haloLayout()) AurexaProfileDraw::ellipse(audio->getRect(), wash);
+                    else AurexaProfileDraw::rounded(audio->getRect(), 8.f, wash, wash);
+                }
             }
+            else if (pack && audio->getVisible()) packPlate(audio->getRect(), PackArt::Button, pack->button, 1.f,
+                hovered(audio) ? 1.f : 0.f, (muted && audio == mAudioMute) || audio->hasFocus() || audio->hasMouseCapture());
+            else if (!pack) AurexaGlass::buttonChrome(audio->getRect(), 1.f, muted && audio == mAudioMute,
+                audio->hasMouseCapture(), audio->hasFocus(), hovered(audio) ? 1.f : 0.f, false, !mLightEffects, 0.f, true);
         }
-        else if (pack && audio->getVisible()) packPlate(audio->getRect(), PackArt::Button, pack->button, 1.f,
-            hovered(audio) ? 1.f : 0.f, (muted && audio == mAudioMute) || audio->hasFocus() || audio->hasMouseCapture());
-        else if (!pack) AurexaGlass::buttonChrome(audio->getRect(), 1.f, muted && audio == mAudioMute,
-            audio->hasMouseCapture(), audio->hasFocus(), hovered(audio) ? 1.f : 0.f, false, !mLightEffects, 0.f, true);
+        ringGlyph(mAudioMute, muted ? 25 : 24, ink);
+        ringGlyph(mAudioMixer, 21, ink);
+        if (mSettingsKey->getVisible() && !mIllustratedHeader.theme)
+        {
+            const auto box = mSettingsKey->getRect();
+            const S32 size = ll_round(AeloIcons::size(F32(box.getHeight())));
+            AeloRPDraw::icon(AeloIcons::Icon::Settings, centered(box.getCenterX(), box.getCenterY(), size, size), ink);
+        }
+        if (!mIllustratedHeader.theme && mNoticeBadge.empty()) ringGlyph(mGauges[4],12,ink);
     }
-    ringGlyph(mAudioMute, muted ? 25 : 24, ink);
-    ringGlyph(mAudioMixer, 21, ink);
-    if (mNoticeBadge.empty()) ringGlyph(mGauges[4],12,ink);
     if(!mBar&&mGauges[0]->getVisible())
     {
         const auto box=mGauges[0]->getRect();
@@ -5572,9 +6212,8 @@ void Orbit::draw()
         else
         {
             const auto box=mGauges[1]->getRect();
-            const F32 scale=box.getHeight()/53.f;
-            arc(F32(box.getCenterX()),F32(box.getCenterY()),7*scale,7*scale,.6f,5.7f,ink,16);
-            arc(F32(box.getCenterX())+4*scale,F32(box.getCenterY()),5*scale,6*scale,1.9f,4.4f,ink,16);
+            const S32 size = ll_round(AeloIcons::size(static_cast<float>(box.getHeight())));
+            AeloRPDraw::icon(AeloIcons::Icon::Moon, centered(box.getCenterX(), box.getCenterY(), size, size), ink);
         }
     }
     if(!mBar&&mGauges[2]->getVisible())
@@ -5858,11 +6497,11 @@ void Orbit::draw()
                 const std::string when = age < 60. ? std::string("Just now") : age < 3600. ? llformat("%d min ago", S32(age / 60.)) :
                     age < 86400. ? llformat("%d h ago", S32(age / 3600.)) : llformat("%d days ago", S32(age / 86400.));
                 const std::string kind = n->getType() == "offer" ? "Offer" : "Notice";
-                AeloRPDraw::text(AeloChatHeads::previewLine(n->getMessage(), 160), card.mLeft + 14, card.mTop - 20, ink % a, true, card.getWidth() - 50);
+                AeloRPDraw::text(AeloChatHeads::previewLine(AeloFramePolicy::systemDisplay(AeloLinkText::readable(n->getMessage())), 160), card.mLeft + 14, card.mTop - 20, ink % a, true, card.getWidth() - 50);
                 AeloRPDraw::text(kind + " \xC2\xB7 " + when, card.mLeft + 14, card.mTop - 40, mutedInk % a, false, card.getWidth() - 50);
                 // Dismiss: hides the card here; the notice stays in its history.
                 const LLRect close(card.mRight - 30, card.mTop - 8, card.mRight - 8, card.mTop - 30);
-                AeloRPDraw::icon("close", close, mutedInk % a, 2.f);
+                AeloRPDraw::icon(AeloIcons::Icon::Close, close, mutedInk % a, 2.f);
                 const LLUUID id = n->id();
                 mHaloNoticeHits.push_back({close, [this, id] { mHaloDismissed.insert(id); }});
                 S32 bx = card.mRight - 12;
@@ -6022,7 +6661,7 @@ void Orbit::draw()
             {
                 const auto& field = mInput->getRect();
                 const S32 cy = field.getCenterY();
-                AeloRPDraw::icon("search", LLRect(field.mLeft + 8, cy + 7, field.mLeft + 22, cy - 7), mutedInk % opacity);
+                AeloRPDraw::icon(AeloIcons::Icon::Search, LLRect(field.mLeft + 8, cy + 7, field.mLeft + 22, cy - 7), mutedInk % opacity);
                 if (mInput->getText().empty() && !mInput->hasFocus())
                     print(utf8str_to_wstring(mPage == Page::Search ? "Search commands, places and tools" :
                         mPage == Page::Places ? "Find a place, landmark or region" : "Type to search"),
@@ -6077,7 +6716,7 @@ void Orbit::draw()
         // A chevron that nudges toward where it goes while you hover.
         const S32 nudge = over && !reduced ? (back ? -1 : 1) : 0;
         const LLRect glyph(box.getCenterX() - 7 + nudge, box.getCenterY() + 7, box.getCenterX() + 7 + nudge, box.getCenterY() - 7);
-        AeloRPDraw::icon(back ? "path:15,5 8,12 15,19" : "path:9,5 16,12 9,19", glyph,
+        AeloRPDraw::icon(back ? AeloIcons::Icon::Back : AeloIcons::Icon::Forward, glyph,
             live ? (over ? accent : ink) : mutedInk % .45f, 2.f);
     }
     if (mPlaceSearch->getVisible())
@@ -6093,7 +6732,7 @@ void Orbit::draw()
             well.stretch(-1);
             const LLColor4 fill = AurexaProfileDraw::mix(paper, ink, active ? .10f : .06f);
             AurexaProfileDraw::rounded(well, F32(well.getHeight()) * .5f, fill, fill);
-            AeloRPDraw::icon("path:c10.5,10.5,6|15,15 20,20", LLRect(box.mLeft + 10, box.getCenterY() + 7, box.mLeft + 24, box.getCenterY() - 7),
+            AeloRPDraw::icon(AeloIcons::Icon::Search, LLRect(box.mLeft + 10, box.getCenterY() + 7, box.mLeft + 24, box.getCenterY() - 7),
                 active ? accent : mutedInk, 1.8f);
             static const LLWString hint = utf8str_to_wstring("Find a place");
             print(hint, box.mLeft + 32, box.getCenterY(), mutedInk, box.getWidth() - 40, 1.f, LLFontGL::LEFT);
@@ -6104,11 +6743,11 @@ void Orbit::draw()
             if (active)
                 AurexaProfileDraw::ellipse(centered(box.getCenterX(), box.getCenterY(), box.getHeight() - 2, box.getHeight() - 2),
                     accent % (mPage == Page::Places ? .24f : .14f));
-            AeloRPDraw::icon("path:c10.5,10.5,6|15,15 20,20", LLRect(box.getCenterX() - 8, box.getCenterY() + 8,
+            AeloRPDraw::icon(AeloIcons::Icon::Search, LLRect(box.getCenterX() - 8, box.getCenterY() + 8,
                 box.getCenterX() + 8, box.getCenterY() - 8), active ? accent : ink, 1.9f);
         }
     }
-    if (mFavoriteHere->getVisible())
+    if (!mOrbitThemeBar && mFavoriteHere->getVisible())
     {
         const auto& box = mFavoriteHere->getRect();
         const bool hover = hovered(mFavoriteHere);
@@ -6252,10 +6891,10 @@ void Orbit::draw()
             const LLRect card(right - w, top, right, top - h);
             haloPanel(card, a, 16.f);
             AeloRPDraw::icon(AeloHaloIcons::forTool("bell"), LLRect(card.mLeft + 14, card.mTop - 12, card.mLeft + 34, card.mTop - 32), accent % a, 2.f);
-            AeloRPDraw::text(AeloChatHeads::previewLine(n->getMessage(), 160), card.mLeft + 44, card.mTop - 22, ink % a, true, w - 90);
+            AeloRPDraw::text(AeloChatHeads::previewLine(AeloFramePolicy::systemDisplay(AeloLinkText::readable(n->getMessage())), 160), card.mLeft + 44, card.mTop - 22, ink % a, true, w - 90);
             AeloRPDraw::text(n->getType() == "offer" ? "Offer · just now" : "Notice · just now", card.mLeft + 44, card.mTop - 42, mutedInk % a, false, w - 90);
             const LLRect close(card.mRight - 30, card.mTop - 10, card.mRight - 10, card.mTop - 30);
-            AeloRPDraw::icon("close", close, mutedInk % a, 2.f);
+            AeloRPDraw::icon(AeloIcons::Icon::Close, close, mutedInk % a, 2.f);
             const LLUUID id = n->id();
             mHaloToastHits.push_back({close, [this, id] { mHaloDismissed.insert(id); }});
             S32 bx = card.mRight - 12;
@@ -6340,6 +6979,7 @@ void Orbit::draw()
         }
     }
     else LLPanel::draw();
+    AeloNativePremium::pixelViewport(getLocalRect());
     if (moving || (animateDrawer && drawerPage(mPage) && mDrawerSwitch.sample(now) < 1.f)) dirtyRect();
     if (mHudDebug)
     {
@@ -6356,7 +6996,7 @@ void Orbit::draw()
 
 Orbit* deck=nullptr;
 bool hidingClassic=false;
-bool originalStatus=true, originalMini=true, originalChiclets=true;
+bool originalMini=true, originalChiclets=true;
 LLHandle<LLFloater> walkHandle;
 LLRect classicWalk;
 LLHandle<LLView> chicletParent;
@@ -6787,7 +7427,10 @@ void RPTopBar::playPopupSound()
     const F64 now = LLFrameTimer::getElapsedSeconds();
     if (!sounds || suppressNotificationPopups() || now - last < 1.25) return;
     last = now;
-    make_ui_sound("AurexaSoundSoftClick");
+    // Notification pop-ups use the theme's premium message cue; with message
+    // cues switched off they keep the soft pop-up click.
+    if (!gSavedSettings.getBOOL("AurexaChatPackSounds") || !AurexaShop::playMessageCue())
+        make_ui_sound("AurexaSoundPopup");
 }
 
 namespace
@@ -6828,6 +7471,8 @@ void RPTopBar::update(LLView* root,LLView* status,LLView* mini,LLView* chiclets,
 {
     if(!root||!status||!mini||!chiclets||!gStatusBar||!gMenuBarView)return;
     const bool orbit = enabled();
+    const bool visible=ui_visible && LLStartUp::getStartupState()==STATE_STARTED && gAgent.getRegion()
+        && !gAgentCamera.cameraMouselook() && !AeloPhoto::cameraMode() && !RPCreatorMode::active();
     if (gToolBarView) gToolBarView->setOrbitLayout(orbit);
     if (LLChicletBar::instanceExists()) LLChicletBar::getInstance()->setOrbitLayout(orbit);
     if(!orbit)
@@ -6840,7 +7485,7 @@ void RPTopBar::update(LLView* root,LLView* status,LLView* mini,LLView* chiclets,
         {
             hidingClassic=false;
             returnChiclets();
-            status->setVisible(originalStatus&&ui_visible);
+            status->setVisible(ui_visible);
             mini->setVisible(originalMini&&ui_visible);
             chiclets->setVisible(originalChiclets&&ui_visible);
             if (LLChicletBar::instanceExists())
@@ -6854,7 +7499,6 @@ void RPTopBar::update(LLView* root,LLView* status,LLView* mini,LLView* chiclets,
     }
     if(!hidingClassic)
     {
-        originalStatus=status->getVisible();
         originalMini=mini->getVisible();
         originalChiclets=chiclets->getVisible();
         hidingClassic=true;
@@ -6862,8 +7506,6 @@ void RPTopBar::update(LLView* root,LLView* status,LLView* mini,LLView* chiclets,
     status->setVisible(false);
     mini->setVisible(false);
     chiclets->setVisible(false);
-    const bool visible=ui_visible&&LLStartUp::getStartupState()==STATE_STARTED&&gAgent.getRegion()
-        &&!gAgentCamera.cameraMouselook()&&!AeloPhoto::cameraMode()&&!RPCreatorMode::active();
     if(!visible)
     {
         if(deck&&deck->getVisible())

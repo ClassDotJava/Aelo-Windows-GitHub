@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaelochatheads.h"
 #include "llaelochatheadspolicy.h"
+#include "llaelolinktext.h"
 
 #include "llaeloavatarportrait.h"
 #include "llaelophotostudio.h"
@@ -44,21 +45,11 @@ bool enabled()
     return on();
 }
 
-// The conversation is already in front of you; no bubble needed.
-bool watching(const LLUUID& session)
-{
-    if (auto* tab = LLFloaterIMSessionTab::findConversation(session);
-        tab && !tab->getHost() && tab->getVisible() && !tab->isMinimized())
-        return true;
-    auto* container = LLFloaterIMContainer::findInstance();
-    return container && container->getVisible() && !container->isMinimized() && container->getSelectedSession() == session;
-}
-
 void onMessage(const LLSD& message)
 {
     if (!enabled() || message["is_region_msg"].asBoolean()) return;
     const LLUUID session = message["session_id"].asUUID(), from = message["from_id"].asUUID();
-    if (session.isNull() || from.isNull() || from == gAgentID || watching(session)) return;
+    if (session.isNull() || from.isNull() || from == gAgentID || conversationReadable(session)) return;
     const auto* im = LLIMModel::getInstance()->findIMSession(session);
     if (!im) return;
     Entry head;
@@ -69,7 +60,7 @@ void onMessage(const LLSD& message)
     std::string text = message["message"].asString();
     if (text.rfind("/me ", 0) == 0 || text.rfind("/me'", 0) == 0) text = message["from"].asString() + text.substr(3);
     else if (head.group) text = message["from"].asString() + ": " + text;
-    head.preview = previewLine(text);
+    head.preview = previewLine(AeloLinkText::readable(text));
     head.unread = message["num_unread"].asInteger();
     head.arrived = now();
     arrive(sHeads, head);
@@ -439,6 +430,29 @@ void Layer::draw()
 }
 }
 
+bool conversationReadable(const LLUUID& session)
+{
+    auto* tab = LLFloaterIMSessionTab::findConversation(session);
+    if (!gFocusMgr.getAppHasFocus() || !tab || !tab->isShown() || !tab->isMessagePaneExpanded())
+        return false;
+    if (!tab->isTornOff())
+    {
+        auto* container = LLFloaterIMContainer::findInstance();
+        if (!container || !container->isShown() || container->getSelectedSession() != session)
+            return false;
+    }
+    LLView* history = tab->getChatHistory();
+    if (!history || !history->isInVisibleChain() || !gFloaterView)
+        return false;
+    const LLRect transcript = history->calcScreenRect();
+    for (LLView* view : *gFloaterView->getChildList())
+    {
+        if (view->isInVisibleChain() && view->calcScreenRect().overlaps(transcript))
+            return history->hasAncestor(view);
+    }
+    return false;
+}
+
 bool replacesToasts()
 {
     return showsMessages() && gSavedSettings.getBOOL("AeloChatHeadsHideToasts");
@@ -456,7 +470,7 @@ void update()
     // Forget conversations that closed, and ones you opened another way.
     for (auto it = sHeads.begin(); it != sHeads.end();)
     {
-        if (!LLIMModel::getInstance()->findIMSession(it->session) || watching(it->session)) it = sHeads.erase(it);
+        if (!LLIMModel::getInstance()->findIMSession(it->session) || conversationReadable(it->session)) it = sHeads.erase(it);
         else ++it;
     }
     auto* root = gViewerWindow->getRootView();

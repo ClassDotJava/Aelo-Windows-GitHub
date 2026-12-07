@@ -10,3 +10,10 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 Reproduce with tools/generate_aurexa_audio.py (numpy required only for generation).
 48-second seamless mono PCM loop; 115ms mono PCM click; 44.1kHz/16-bit.
+
+PREMIUM THEME SOUND SETS
+
+The premium_*_click.wav, premium_*_message.wav and login_*.wav recordings are
+original synthesized audio dedicated to CC0 1.0 Universal. Each collection
+includes a control click, an incoming message cue and an eight-second music loop.
+Reproduce these recordings with tools/generate_aelo_theme_audio.py.

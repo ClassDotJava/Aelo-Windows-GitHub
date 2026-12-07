@@ -209,7 +209,13 @@ void LLPanel::draw()
         alpha = getCurrentTransparency();
 
         LLRect local_rect = getLocalRect();
-        if (AeloAppearance::enabled() && AurexaGlass::enabled(this))
+        if (AeloAppearance::tokens.premium && getName() == "status" && getParent() &&
+            getParent()->getName() == "status_bar_container")
+        {
+            // Classic shares one continuous surface beneath its menu and status controls.
+            gl_rect_2d(local_rect, AeloAppearance::tokens.surface % alpha);
+        }
+        else if (AeloAppearance::enabled() && AurexaGlass::enabled(this))
         {
             const auto& token = AeloAppearance::tokens;
             const auto& name = getName();

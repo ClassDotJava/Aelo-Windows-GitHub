@@ -320,7 +320,9 @@ void LLScreenChannel::addToast(const LLToast::Params& p)
         }
         updateShowToastsState();
         redrawToasts();
-        if (getChannelID() == NOTIFICATION_CHANNEL_UUID && RPTopBar::notificationCenter() && p.notification())
+        // Incoming conversation notifications have their own sound and opt-in.
+        if (getChannelID() == NOTIFICATION_CHANNEL_UUID && RPTopBar::notificationCenter() &&
+            p.notification() && p.notification()->getName() != "IMToast")
         {
             const S32 delivery = RPTopBar::nativeToastPreference(p.notification()->getName());
             const auto* placedToast = new_toast_elem.getToast();

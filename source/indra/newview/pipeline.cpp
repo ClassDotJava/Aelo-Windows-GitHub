@@ -7673,7 +7673,13 @@ void LLPipeline::copyScreenSpaceReflections(LLRenderTarget* src, LLRenderTarget*
 void LLPipeline::generateGlow(LLRenderTarget* src)
 {
     LL_PROFILE_GPU_ZONE("glow generate");
-    if (sRenderGlow)
+    // Aelo bloom runs through the same glow pass, so it works even when the
+    // classic object glow is switched off.
+    static LLCachedControl<F32> aelo_bloom(gSavedSettings, "AeloBloom", 0.4f);
+    static LLCachedControl<F32> aelo_bloom_threshold(gSavedSettings, "AeloBloomThreshold", 0.78f);
+    const F32 bloom = llclamp(F32(aelo_bloom), 0.f, 1.f);
+    const bool bloom_ready = bloom > 0.f && gGlowExtractProgram.isComplete() && gGlowProgram.isComplete();
+    if (sRenderGlow || bloom_ready)
     {
         mGlow[2].bindTarget();
         mGlow[2].clear();
@@ -7691,6 +7697,10 @@ void LLPipeline::generateGlow(LLRenderTarget* src)
         gGlowExtractProgram.uniform3f(LLShaderMgr::GLOW_WARMTH_WEIGHTS, warmthWeights.mV[0], warmthWeights.mV[1],
             warmthWeights.mV[2]);
         gGlowExtractProgram.uniform1f(LLShaderMgr::GLOW_WARMTH_AMOUNT, warmthAmount);
+        static const LLStaticHashedString bloom_amount("aelo_bloom");
+        static const LLStaticHashedString bloom_threshold("aelo_bloom_threshold");
+        gGlowExtractProgram.uniform1f(bloom_amount, bloom_ready ? bloom : 0.f);
+        gGlowExtractProgram.uniform1f(bloom_threshold, llclamp(F32(aelo_bloom_threshold), 0.3f, 0.97f));
 
         if (RenderGlowNoise)
         {
@@ -7735,7 +7745,8 @@ void LLPipeline::generateGlow(LLRenderTarget* src)
         {
             delta *= 0.5f;
         }
-        F32 strength = RenderGlowStrength;
+        // Bloom needs some spread even if object glow strength was set to 0.
+        F32 strength = bloom_ready ? llmax(RenderGlowStrength, 0.2f) : RenderGlowStrength;
 
         gGlowProgram.bind();
         gGlowProgram.uniform1f(LLShaderMgr::GLOW_STRENGTH, strength);

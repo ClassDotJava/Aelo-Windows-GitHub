@@ -78,6 +78,7 @@
 #include "llinventoryobserver.h"
 #include "llinventorypanel.h"
 #include "llfloaterimnearbychat.h"
+#include "llurlregistry.h"
 #include "llmarketplacefunctions.h"
 #include "llnotifications.h"
 #include "llnotificationsutil.h"
@@ -2606,6 +2607,18 @@ void process_chat_from_simulator(LLMessageSystem *msg, void **user_data)
         // object inspect for an object that is chatting with you
         LLSD args;
         chat.mOwnerID = owner_id;
+        // Nearby message presentation owns one cue, even when translation delivers it later.
+        const bool nearby_presentation_sound = chat.mSourceType == CHAT_SOURCE_AGENT && chat.mFromID.notNull() &&
+            chat.mFromID != gAgentID && !mesg.empty() &&
+            (chat.mChatType == CHAT_TYPE_NORMAL || chat.mChatType == CHAT_TYPE_WHISPER || chat.mChatType == CHAT_TYPE_SHOUT);
+        if (nearby_presentation_sound && !chat.mMuted && !is_do_not_disturb)
+        {
+            args["nearby_presentation_sound"] = true;
+            if (gSavedSettings.getBOOL("PlaySoundChatMention") && LLUrlRegistry::getInstance()->containsAgentMention(mesg))
+                args["nearby_stock_sound"] = "UISndChatMention";
+            else if (gSavedSettings.getBOOL("PlaySoundNearbyChatIM"))
+                args["nearby_stock_sound"] = "UISndNewIncomingIMSession";
+        }
 
         LLTranslate::instance().logCharsSeen(mesg.size());
         if (gSavedSettings.getBOOL("TranslateChat") && chat.mSourceType != CHAT_SOURCE_SYSTEM)
@@ -2643,6 +2656,7 @@ void process_chat_from_simulator(LLMessageSystem *msg, void **user_data)
             msg_notify["session_id"] = LLUUID();
             msg_notify["from_id"] = chat.mFromID;
             msg_notify["source_type"] = chat.mSourceType;
+            msg_notify["nearby_presentation_sound"] = nearby_presentation_sound;
             // used to check if there is agent mention in the message
             msg_notify["message"] = mesg;
             on_new_message(msg_notify);

@@ -28,6 +28,7 @@
 #include "llrender2dutils.h"
 
 #include "llchathistory.h"
+#include "llaelolinktext.h"
 #include "llaelochatmedia.h"
 #include "lliconctrl.h"
 #include "llaelohudpack.h"
@@ -2768,7 +2769,9 @@ void LLChatHistory::appendMessage(const LLChat& incoming, const LLSD &args, cons
         (AeloFramePolicy::containsID(incoming.mFromName) || AeloFramePolicy::containsID(incoming.mText)))
     {
         display = incoming;
-        display->mText = AeloFramePolicy::systemDisplay(incoming.mText, !use_plain_text_chat_history);
+        // Plain text shows links as text: give the names they stand for.
+        display->mText = use_plain_text_chat_history ? AeloFramePolicy::systemDisplay(AeloLinkText::readable(incoming.mText))
+                                                     : AeloFramePolicy::systemDisplay(incoming.mText, true);
         display->mFromName = AeloFramePolicy::systemDisplay(incoming.mFromName);
     }
     const LLChat& chat = display ? *display : incoming;

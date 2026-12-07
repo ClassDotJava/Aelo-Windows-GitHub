@@ -2,6 +2,7 @@
 #pragma once
 #include "llui.h"
 #include "llaeloappearance.h"
+#include "llaelopremiumreference.h"
 #include "llaurexaatelier.h"
 #include "lllocalcliprect.h"
 #include "lluiimage.h"
@@ -9,7 +10,7 @@
 #include <cmath>
 #include <string>
 namespace AurexaPremium {
-inline bool light(const std::string& s){return s=="contact_sheet" || s=="kitty_hotline" || AeloCoastal::supported(s) || s=="sakura_daydream" || s=="seaside_reverie" || s=="macos";}
+inline bool light(const std::string& s){if(const auto* p=AeloReference::find(s))return p->ink==0x272223u;return s=="sample_room" || s=="pixel_blush" || s=="contact_sheet" || s=="kitty_hotline" || AeloCoastal::supported(s) || s=="sakura_daydream" || s=="seaside_reverie" || s=="macos";}
 inline LLColor4 accent(const std::string& s){
  if(const auto* theme=AeloAppearance::findTheme(AeloAppearance::collectionThemes,s))
   return AeloAppearance::rgb(light(s)?theme->lightAccent:theme->darkAccent);

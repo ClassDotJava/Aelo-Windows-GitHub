@@ -2,6 +2,7 @@
 #pragma once
 
 #include "llaurexacomponents.h"
+#include "llaeloicondraw.h"
 #include "llfocusmgr.h"
 #include "llframetimer.h"
 #include <array>
@@ -10,6 +11,17 @@
 
 namespace AeloAppearance
 {
+// Classic can cache its entire UI between input events. Only request its
+// next animation frame after a visible control actually painted moving art.
+inline bool premiumArtPainted = false;
+inline bool takePremiumArtFrame(F64 now)
+{
+    static F64 nextFrame = 0.;
+    if (!premiumArtPainted || now < nextFrame) return false;
+    premiumArtPainted = false;
+    nextFrame = now + 1./30.;
+    return true;
+}
 enum class Material { Window, Sidebar, Popover, HUD, Toast, Sheet, Dock };
 enum class Finish { Theme, Glass, Satin, Solid };
 enum class Shape { Theme, Rounded, Capsule, Compact, Bevel, Squircle };
@@ -63,29 +75,31 @@ inline constexpr std::array originalThemes{
 };
 
 inline constexpr std::array collectionThemes{
-    Theme{"deep_current", "Deep Current", 0xEBEDFF, 0x142549, 0x4947A3, 0x0A142C, 0xEFF1FF, 0xB9AAFF, 16.f, Finish::Satin, Shape::Capsule, Motif::Tide, "deep_current"},
-    Theme{"velvet_hour", "Velvet Hour", 0xFBEDDC, 0x351722, 0x7D3F46, 0x210D16, 0xFFF1DC, 0xF1CA88, 9.f, Finish::Satin, Shape::Bevel, Motif::Velvet, "velvet_hour"},
-    Theme{"glasshouse", "Glasshouse", 0xF5F1DF, 0x153529, 0x3A6753, 0x102720, 0xFAF0D7, 0xD5AC63, 18.f, Finish::Satin, Shape::Rounded, Motif::Sprout, "glasshouse"},
-    Theme{"crimson_court", "Crimson Court", 0xFFEDE8, 0x472228, 0x982A40, 0x321922, 0xFFEDE4, 0xFFB6A2, 14.f, Finish::Satin, Shape::Bevel, Motif::Jewel, "crimson_court"},
-    Theme{"gothic_eclipse", "Gothic Eclipse", 0xEFE8F0, 0x2D1F32, 0x704369, 0x211925, 0xFAEEFA, 0xDCA7CB, 19.f, Finish::Satin, Shape::Bevel, Motif::Gothic, "gothic_eclipse"},
-    Theme{"lofi_afterhours", "Lo-fi Afterhours", 0xF7E7D7, 0x332634, 0x78513A, 0x2D2030, 0xFFEFDA, 0xE9B68E, 13.f, Finish::Satin, Shape::Rounded, Motif::Vinyl, "lofi_afterhours"},
-    Theme{"sakura_daydream", "Sakura Daydream", 0xFFF0EE, 0x452936, 0x934466, 0x392630, 0xFFF0F3, 0xFFB6CA, 23.f, Finish::Satin, Shape::Capsule, Motif::Sakura, "sakura_daydream"},
-    Theme{"velvet_senpai", "Velvet Senpai", 0xFCE9EE, 0x3B1D33, 0x95365E, 0x301926, 0xFFEAF2, 0xEFAAC8, 17.f, Finish::Satin, Shape::Squircle, Motif::Velvet, "velvet_senpai"},
-    Theme{"static_hearts", "Static Hearts", 0xF4EAFD, 0x321B41, 0x91338D, 0x221830, 0xF8EFFF, 0xFBAFFF, 9.f, Finish::Solid, Shape::Bevel, Motif::Signal, "static_hearts"},
-    Theme{"seaside_reverie", "Seaside Reverie", 0xE8F8F5, 0x18353D, 0x246971, 0x17313A, 0xE9FCF8, 0x98E3DB, 25.f, Finish::Glass, Shape::Capsule, Motif::Tide, "seaside_reverie"},
-    Theme{"mecha_pulse", "Mecha Pulse", 0xE8EEF0, 0x1D2C33, 0x1A627A, 0x17262F, 0xEDFBFD, 0x78E4F5, 9.f, Finish::Solid, Shape::Bevel, Motif::Circuit, "mecha_pulse"},
-    Theme{"cozy_breeze", "Cozy Breeze", 0xF4F0DF, 0x303C31, 0x4A6947, 0x27372F, 0xFAF4E3, 0xC5DF9D, 20.f, Finish::Satin, Shape::Rounded, Motif::Breeze, "cozy_breeze"},
-    Theme{"dreem", "Dreem", 0xEFEAFE, 0x2C2246, 0x68499C, 0x252039, 0xF7F2FF, 0xD8BFFF, 23.f, Finish::Glass, Shape::Squircle, Motif::Dreem, "dreem"},
-    Theme{"moonveil", "Moonveil", 0xEAEAE9, 0x252628, 0x505258, 0x191A1D, 0xF5F4F1, 0xD8D9DC, 18.f, Finish::Satin, Shape::Bevel, Motif::Moon, "moonveil"},
-    Theme{"contact_sheet", "Contact Sheet", 0xF4E9D8, 0x342B25, 0x83503A, 0x26211D, 0xFAEFE1, 0xE6AD89, 8.f, Finish::Solid, Shape::Compact, Motif::Film, "contact_sheet"},
-    Theme{"arcade_cabinet", "Arcade Cabinet", 0xEDEAFF, 0x241639, 0x783DB8, 0x100E20, 0xF5EEFF, 0x66E5F1, 8.f, Finish::Satin, Shape::Bevel, Motif::Circuit, "arcade_cabinet"},
-    Theme{"paper_district", "Paper District", 0xF9F1DD, 0x222D50, 0xA83632, 0x14224C, 0xFFF2D5, 0xF4B67A, 3.f, Finish::Solid, Shape::Compact, Motif::Paper, "paper_district"},
-    Theme{"sample_room", "Sample Room", 0xF3E9D5, 0x302822, 0x845A37, 0x242120, 0xFAEDDB, 0xDBAF7C, 3.f, Finish::Solid, Shape::Compact, Motif::Film, "sample_room"},
-    Theme{"night_service", "Night Service", 0xE9EEF0, 0x23323C, 0x926021, 0x151D25, 0xF5F0E4, 0xF0B956, 5.f, Finish::Satin, Shape::Bevel, Motif::Signal, "night_service"},
-    Theme{"kitty_hotline", "Kitty Hotline", 0xFFF1F3, 0x663449, 0xAA3F67, 0x3B1D2C, 0xFFF1F3, 0xF3A6BF, 19.f, Finish::Satin, Shape::Squircle, Motif::Paw, "kitty_hotline"},
-    Theme{"chromaforge", "Chromaforge", 0xF0F1FD, 0x27283D, 0x6657A8, 0x191C2B, 0xF4F1FF, 0xB8A7FF, 8.f, Finish::Glass, Shape::Bevel, Motif::Prism, "chromaforge"},
-    Theme{"lumen_grove", "Lumen Grove", 0xEDF9E9, 0x223F33, 0x306F56, 0x11281F, 0xEFFFE5, 0xABED8D, 17.f, Finish::Satin, Shape::Rounded, Motif::Sprout, "lumen_grove"},
-    Theme{"sunstone_relay", "Sunstone Relay", 0xFFF0DA, 0x45301C, 0xA55320, 0x30251F, 0xFFF4DE, 0xF4BC76, 7.f, Finish::Satin, Shape::Bevel, Motif::Horizon, "sunstone_relay"},
+    Theme{"ink_mischief", "Ink & Mischief", 0xF2E2C8, 0x272223, 0x354F91, 0xF2E2C8, 0x272223, 0x354F91, 6.f, Finish::Solid, Shape::Rounded, Motif::Paper, "ink_mischief"},
+    Theme{"pixel_blush", "Pixel Blush", 0xFFF6EF, 0x54223D, 0xA92D63, 0xFFF6EF, 0x54223D, 0xA92D63, 3.f, Finish::Solid, Shape::Compact, Motif::Ribbon, "pixel_blush"},
+    Theme{"deep_current", "Deep Current", 0x0A1429, 0xF8F1E2, 0x9DDCDD, 0x0A1429, 0xF8F1E2, 0x9DDCDD, 16.f, Finish::Satin, Shape::Capsule, Motif::Tide, "deep_current"},
+    Theme{"velvet_hour", "Velvet Hour", 0x340410, 0xF8F1E2, 0xE3B77C, 0x340410, 0xF8F1E2, 0xE3B77C, 9.f, Finish::Satin, Shape::Bevel, Motif::Velvet, "velvet_hour"},
+    Theme{"glasshouse", "Glasshouse", 0x12281C, 0xF8F1E2, 0xC7A46A, 0x12281C, 0xF8F1E2, 0xC7A46A, 18.f, Finish::Satin, Shape::Rounded, Motif::Sprout, "glasshouse"},
+    Theme{"crimson_court", "Crimson Court", 0x39070D, 0xF8F1E2, 0xD5AF70, 0x39070D, 0xF8F1E2, 0xD5AF70, 14.f, Finish::Satin, Shape::Bevel, Motif::Jewel, "crimson_court"},
+    Theme{"gothic_eclipse", "Gothic Eclipse", 0x28162D, 0xF8F1E2, 0xDDB8E8, 0x28162D, 0xF8F1E2, 0xDDB8E8, 19.f, Finish::Satin, Shape::Bevel, Motif::Gothic, "gothic_eclipse"},
+    Theme{"lofi_afterhours", "Lo-fi Afterhours", 0xEDD3BB, 0x272223, 0xAD775B, 0xEDD3BB, 0x272223, 0xAD775B, 13.f, Finish::Satin, Shape::Rounded, Motif::Vinyl, "lofi_afterhours"},
+    Theme{"sakura_daydream", "Sakura Daydream", 0xF8E1CB, 0x272223, 0xA95273, 0xF8E1CB, 0x272223, 0xA95273, 23.f, Finish::Satin, Shape::Capsule, Motif::Sakura, "sakura_daydream"},
+    Theme{"velvet_senpai", "Velvet Senpai", 0x491120, 0xF8F1E2, 0xE8ADB9, 0x491120, 0xF8F1E2, 0xE8ADB9, 17.f, Finish::Satin, Shape::Squircle, Motif::Velvet, "velvet_senpai"},
+    Theme{"static_hearts", "Static Hearts", 0x161118, 0xF8F1E2, 0xEF7CF1, 0x161118, 0xF8F1E2, 0xEF7CF1, 9.f, Finish::Solid, Shape::Bevel, Motif::Signal, "static_hearts"},
+    Theme{"seaside_reverie", "Seaside Reverie", 0xD8E4E3, 0x272223, 0x5D9EAD, 0xD8E4E3, 0x272223, 0x5D9EAD, 25.f, Finish::Glass, Shape::Capsule, Motif::Tide, "seaside_reverie"},
+    Theme{"mecha_pulse", "Mecha Pulse", 0x192638, 0xF8F1E2, 0x5BC9D9, 0x192638, 0xF8F1E2, 0x5BC9D9, 9.f, Finish::Solid, Shape::Bevel, Motif::Circuit, "mecha_pulse"},
+    Theme{"cozy_breeze", "Cozy Breeze", 0xF8E6D1, 0x272223, 0x739A61, 0xF8E6D1, 0x272223, 0x739A61, 20.f, Finish::Satin, Shape::Rounded, Motif::Breeze, "cozy_breeze"},
+    Theme{"dreem", "Dreem", 0xEFE2E6, 0x272223, 0xB69CE8, 0xEFE2E6, 0x272223, 0xB69CE8, 23.f, Finish::Glass, Shape::Squircle, Motif::Dreem, "dreem"},
+    Theme{"moonveil", "Moonveil", 0x252426, 0xF8F1E2, 0xC1C7D1, 0x252426, 0xF8F1E2, 0xC1C7D1, 18.f, Finish::Satin, Shape::Bevel, Motif::Moon, "moonveil"},
+    Theme{"contact_sheet", "Contact Sheet", 0xF1E5CF, 0x282722, 0xAD2F2B, 0x26211D, 0xFAEFE1, 0xD77767, 5.f, Finish::Solid, Shape::Compact, Motif::Film, "contact_sheet"},
+    Theme{"arcade_cabinet", "Arcade Cabinet", 0x141239, 0xF8F1E2, 0x54E2EF, 0x141239, 0xF8F1E2, 0x54E2EF, 8.f, Finish::Satin, Shape::Bevel, Motif::Circuit, "arcade_cabinet"},
+    Theme{"paper_district", "Paper District", 0xF7DDC6, 0x272223, 0xCF815B, 0xF7DDC6, 0x272223, 0xCF815B, 3.f, Finish::Solid, Shape::Compact, Motif::Paper, "paper_district"},
+    Theme{"sample_room", "Sample Room", 0xEFE3D3, 0x2A2623, 0x9D626B, 0xEFE3D3, 0x2A2623, 0x9D626B, 6.f, Finish::Solid, Shape::Rounded, Motif::Film, "sample_room"},
+    Theme{"night_service", "Night Service", 0x0C1721, 0xF2E9D5, 0xE4AD51, 0x0C1721, 0xF2E9D5, 0xE4AD51, 6.f, Finish::Satin, Shape::Rounded, Motif::Signal, "night_service"},
+    Theme{"kitty_hotline", "Kitty Hotline", 0xF5E5DC, 0x272223, 0xAD2D67, 0xF5E5DC, 0x272223, 0xAD2D67, 19.f, Finish::Satin, Shape::Squircle, Motif::Paw, "kitty_hotline"},
+    Theme{"chromaforge", "Chromaforge", 0x25262E, 0xF8F1E2, 0xB4AAE9, 0x25262E, 0xF8F1E2, 0xB4AAE9, 8.f, Finish::Glass, Shape::Bevel, Motif::Prism, "chromaforge"},
+    Theme{"lumen_grove", "Lumen Grove", 0x162815, 0xF8F1E2, 0x98C274, 0x162815, 0xF8F1E2, 0x98C274, 17.f, Finish::Satin, Shape::Rounded, Motif::Sprout, "lumen_grove"},
+    Theme{"sunstone_relay", "Sunstone Relay", 0x3D231B, 0xF8F1E2, 0xD3A268, 0x3D231B, 0xF8F1E2, 0xD3A268, 7.f, Finish::Satin, Shape::Bevel, Motif::Horizon, "sunstone_relay"},
 };
 
 template <size_t N>
@@ -646,42 +660,38 @@ inline void button(const LLRect& bounds, Role role, F32 alpha, bool selected, bo
 
 inline void glyph(Glyph mark, const LLRect& bounds, const LLColor4& color)
 {
-    const S32 size = llmin(bounds.getWidth(), bounds.getHeight(), 22);
-    if (size < 4 || mark == Glyph::None) return;
-    const S32 x = bounds.getCenterX(), y = bounds.getCenterY();
-    const LLRect box(x - size / 2, y + (size + 1) / 2, x + (size + 1) / 2, y - size / 2);
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    LLUI::setLineWidth(tokens.increaseContrast ? 2.f : 1.55f);
-    gGL.color4fv(color.mV);
-    const auto line = [&](std::initializer_list<std::array<F32, 2>> p) { stroke(box, p); };
+    using Icon = AeloIcons::Icon;
+    Icon icon = Icon::None;
     switch (mark)
     {
-        case Glyph::Close: line({{.23f,.23f},{.77f,.77f}}); line({{.77f,.23f},{.23f,.77f}}); break;
-        case Glyph::Minimize: line({{.20f,.50f},{.80f,.50f}}); break;
-        case Glyph::Restore: line({{.20f,.57f},{.20f,.82f},{.44f,.82f}}); line({{.80f,.43f},{.80f,.18f},{.56f,.18f}}); break;
-        case Glyph::Dock: line({{.14f,.20f},{.86f,.20f}}); line({{.50f,.82f},{.50f,.38f},{.26f,.59f}}); line({{.50f,.38f},{.74f,.59f}}); break;
-        case Glyph::Undock: line({{.14f,.20f},{.86f,.20f}}); line({{.50f,.38f},{.50f,.82f},{.26f,.61f}}); line({{.50f,.82f},{.74f,.61f}}); break;
-        case Glyph::Help: line({{.25f,.67f},{.33f,.82f},{.60f,.82f},{.74f,.67f},{.72f,.56f},{.52f,.43f},{.52f,.33f}}); line({{.52f,.17f},{.53f,.17f}}); break;
-        case Glyph::Chat: line({{.15f,.25f},{.15f,.78f},{.85f,.78f},{.85f,.32f},{.44f,.32f},{.15f,.17f},{.15f,.25f}}); line({{.31f,.57f},{.68f,.57f}}); break;
-        case Glyph::People: line({{.11f,.18f},{.11f,.35f},{.25f,.49f},{.53f,.49f},{.67f,.35f},{.67f,.18f}}); line({{.25f,.61f},{.24f,.75f},{.37f,.86f},{.51f,.75f},{.51f,.61f},{.37f,.56f},{.25f,.61f}}); line({{.64f,.76f},{.75f,.81f},{.86f,.69f},{.81f,.58f}}); line({{.73f,.49f},{.89f,.35f},{.89f,.19f}}); break;
-        case Glyph::Inventory: line({{.12f,.24f},{.12f,.75f},{.37f,.75f},{.47f,.65f},{.88f,.65f},{.88f,.24f},{.12f,.24f}}); break;
-        case Glyph::Snapshot:
-        case Glyph::Camera: line({{.11f,.23f},{.11f,.70f},{.33f,.70f},{.39f,.81f},{.61f,.81f},{.67f,.70f},{.89f,.70f},{.89f,.23f},{.11f,.23f}}); line({{.37f,.43f},{.41f,.57f},{.56f,.60f},{.64f,.49f},{.59f,.37f},{.44f,.36f},{.37f,.43f}}); break;
-        case Glyph::Search: line({{.23f,.49f},{.16f,.60f},{.20f,.75f},{.34f,.84f},{.50f,.82f},{.61f,.70f},{.61f,.55f},{.49f,.43f},{.35f,.42f},{.23f,.49f}}); line({{.54f,.47f},{.83f,.18f}}); break;
-        case Glyph::Map: line({{.11f,.21f},{.11f,.72f},{.36f,.81f},{.61f,.71f},{.88f,.80f},{.88f,.29f},{.61f,.20f},{.36f,.30f},{.11f,.21f}}); line({{.36f,.30f},{.36f,.81f}}); line({{.61f,.20f},{.61f,.71f}}); break;
-        case Glyph::Settings: line({{.25f,.17f},{.25f,.84f}}); line({{.50f,.17f},{.50f,.84f}}); line({{.75f,.17f},{.75f,.84f}}); line({{.14f,.62f},{.36f,.62f}}); line({{.39f,.38f},{.61f,.38f}}); line({{.64f,.57f},{.86f,.57f}}); break;
-        case Glyph::Voice: line({{.37f,.72f},{.37f,.47f},{.43f,.38f},{.57f,.38f},{.63f,.47f},{.63f,.72f},{.58f,.81f},{.42f,.81f},{.37f,.72f}}); line({{.23f,.48f},{.27f,.35f},{.40f,.25f},{.60f,.25f},{.73f,.35f},{.77f,.48f}}); line({{.50f,.25f},{.50f,.11f}}); break;
-        case Glyph::Location: line({{.50f,.13f},{.21f,.53f},{.21f,.68f},{.34f,.81f},{.66f,.81f},{.79f,.68f},{.79f,.53f},{.50f,.13f}}); line({{.42f,.60f},{.58f,.60f}}); break;
-        case Glyph::Move: line({{.16f,.50f},{.84f,.50f}}); line({{.50f,.16f},{.50f,.84f}}); line({{.34f,.68f},{.50f,.84f},{.66f,.68f}}); line({{.34f,.32f},{.50f,.16f},{.66f,.32f}}); break;
-        case Glyph::Shop: line({{.16f,.20f},{.24f,.68f},{.76f,.68f},{.84f,.20f},{.16f,.20f}}); line({{.36f,.61f},{.36f,.78f},{.43f,.86f},{.57f,.86f},{.64f,.78f},{.64f,.61f}}); break;
-        case Glyph::World: line({{.18f,.50f},{.25f,.73f},{.50f,.84f},{.75f,.73f},{.82f,.50f},{.75f,.27f},{.50f,.16f},{.25f,.27f},{.18f,.50f},{.82f,.50f}}); line({{.50f,.16f},{.38f,.50f},{.50f,.84f},{.62f,.50f},{.50f,.16f}}); break;
-        case Glyph::Home: line({{.12f,.52f},{.50f,.84f},{.88f,.52f}}); line({{.23f,.56f},{.23f,.21f},{.77f,.21f},{.77f,.56f}}); break;
-        case Glyph::Back: line({{.78f,.50f},{.22f,.50f},{.46f,.74f}}); line({{.22f,.50f},{.46f,.26f}}); break;
-        case Glyph::Forward: line({{.22f,.50f},{.78f,.50f},{.54f,.74f}}); line({{.78f,.50f},{.54f,.26f}}); break;
-        case Glyph::More: line({{.23f,.50f},{.29f,.50f}}); line({{.47f,.50f},{.53f,.50f}}); line({{.71f,.50f},{.77f,.50f}}); break;
+        case Glyph::Close: icon = Icon::Close; break;
+        case Glyph::Minimize: icon = Icon::Minimize; break;
+        case Glyph::Restore: icon = Icon::Restore; break;
+        case Glyph::Dock: icon = Icon::Dock; break;
+        case Glyph::Undock: icon = Icon::Undock; break;
+        case Glyph::Help: icon = Icon::Help; break;
+        case Glyph::Chat: icon = Icon::Chat; break;
+        case Glyph::People: icon = Icon::People; break;
+        case Glyph::Inventory: icon = Icon::Folder; break;
+        case Glyph::Snapshot: icon = Icon::Photo; break;
+        case Glyph::Search: icon = Icon::Search; break;
+        case Glyph::Map: icon = Icon::Map; break;
+        case Glyph::Settings: icon = Icon::Settings; break;
+        case Glyph::Voice: icon = Icon::Voice; break;
+        case Glyph::Location: icon = Icon::Pin; break;
+        case Glyph::Camera: icon = Icon::View; break;
+        case Glyph::Move: icon = Icon::Move; break;
+        case Glyph::Shop: icon = Icon::Shop; break;
+        case Glyph::World: icon = Icon::Web; break;
+        case Glyph::More: icon = Icon::Apps; break;
+        case Glyph::Home: icon = Icon::Home; break;
+        case Glyph::Back: icon = Icon::Back; break;
+        case Glyph::Forward: icon = Icon::Forward; break;
         default: break;
     }
-    LLUI::setLineWidth(1.f);
-    gGL.color4f(1.f, 1.f, 1.f, 1.f);
+    const S32 size = std::min({bounds.getWidth(), bounds.getHeight(), 22});
+    const S32 x = bounds.getCenterX(), y = bounds.getCenterY();
+    AeloIconDraw::draw(icon, LLRect(x - size / 2, y + (size + 1) / 2,
+        x + (size + 1) / 2, y - size / 2), color, tokens.increaseContrast);
 }
 }

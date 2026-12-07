@@ -277,6 +277,7 @@ public:
     virtual bool    computeNeedsUpdate();
     virtual bool    updateCharacter(LLAgent &agent);
     void            updateFootstepSounds();
+    void            updateAeloBody(bool visible); // Aelo Motion, llaelobodymotion.cpp
     void            computeUpdatePeriod();
     void            updateOrientation(LLAgent &agent, F32 speed, F32 delta_time);
     void            updateTimeStep();
@@ -395,6 +396,7 @@ public:
 public:
     bool            isFullyLoaded() const;
     LLPolyMesh* getSelfPreviewMesh(S32 mesh);
+    LLAvatarJointMesh* getRenderPreviewMesh(S32 mesh);
     bool            hasFirstFullAttachmentData() const;
     F32             getFirstDecloudTime() const {return mFirstDecloudTime;}
 

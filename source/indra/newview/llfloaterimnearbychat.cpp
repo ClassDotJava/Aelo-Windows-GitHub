@@ -897,12 +897,13 @@ void LLFloaterIMNearbyChat::sendChat( EChatType type )
     }
 }
 
-void LLFloaterIMNearbyChat::addMessage(const LLChat& chat,bool archive,const LLSD &args)
+void LLFloaterIMNearbyChat::addMessage(const LLChat& chat, bool archive, const LLSD &args,
+                                      const std::shared_ptr<AeloNearbyRibbon::Notice>& notice)
 {
     appendMessage(chat, args);
     // Mirror the already-filtered archive once. Restyling replays use archive=false.
     if (archive) AurexaConversation::receive(chat);
-    if (archive) AeloNearbyRibbon::receive(chat); // Halo: nearby chat on screen
+    if (archive) AeloNearbyRibbon::receive(chat, notice);
 
     if(archive)
     {

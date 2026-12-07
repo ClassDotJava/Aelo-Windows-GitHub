@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_render_preview" title="Experimental renderer preview" width="760" height="766"
+         min_width="660" min_height="686" can_resize="true" can_minimize="true"
+         single_instance="true" reuse_instance="true" layout="topleft">
+  <button name="capture" label="Capture selection" left="18" top="40" width="150" height="28" />
+  <button name="capture_avatar" label="Capture avatar" left="176" top="40" width="130" height="28" />
+  <button name="capture_world" label="Capture world" left="314" top="40" width="130" height="28" />
+  <button name="release" label="Release preview" left="452" top="40" width="140" height="28" />
+  <button name="orbit_left" label="Orbit left" left="18" top="74" width="110" height="28" />
+  <button name="orbit_right" label="Orbit right" left="136" top="74" width="110" height="28" />
+  <check_box name="live_pose" label="Live: follow camera, poses, sky and water" left="258" top="75" width="420" height="26" initial_value="false" tool_tip="Redraw up to 30 times per second. World captures follow your camera and pick up new objects in the background as you walk or turn. Outfit and attachment changes show up on their own within a few seconds." />
+  <panel name="image_bounds" left="18" top="108" width="724" height="400" follows="all" background_visible="true" />
+  <icon name="rust_image" left="18" top="108" width="724" height="400" visible="false" scale_image="true" />
+  <text name="status" left="18" top="512" width="724" height="44" follows="left|right|bottom" word_wrap="true" />
+  <text name="look_label" left="18" top="564" width="44" height="20" follows="left|bottom">Look</text>
+  <combo_box name="look_preset" left="64" top="562" width="140" height="22" follows="left|bottom" tool_tip="Ready-made picture settings. Fast keeps the preview quick; Beautiful turns everything up. Sliders below fine-tune it.">
+    <combo_box.item label="Balanced" name="balanced" value="balanced" />
+    <combo_box.item label="Fast" name="fast" value="fast" />
+    <combo_box.item label="Beautiful" name="beautiful" value="beautiful" />
+  </combo_box>
+  <check_box name="smooth_edges" label="Smooth edges" control_name="AeloRustPreviewSmoothEdges" left="222" top="562" width="140" height="22" follows="left|bottom" tool_tip="Blends slightly shifted frames so jagged edges turn smooth." />
+  <check_box name="reflections" label="Reflections" control_name="AeloRustPreviewReflections" left="370" top="562" width="140" height="22" follows="left|bottom" tool_tip="Shiny floors, glass and water reflect the room." />
+  <slider name="render_scale" label="Resolution" label_width="104" control_name="AeloRustPreviewScale" min_val="0.5" max_val="2" increment="0.25" decimal_digits="2" left="18" top="594" width="350" height="20" follows="left|bottom" tool_tip="Below 1 is faster. Above 1 draws more pixels for crisper detail." />
+  <slider name="sharpen" label="Sharpen" label_width="104" control_name="AeloRustPreviewSharpen" min_val="0" max_val="1" increment="0.05" decimal_digits="2" left="392" top="594" width="350" height="20" follows="left|bottom" />
+  <slider name="contact_shadows" label="Contact shadows" label_width="104" control_name="AeloRustPreviewContactShadows" min_val="0" max_val="1" increment="0.05" decimal_digits="2" left="18" top="620" width="350" height="20" follows="left|bottom" tool_tip="Small sharp shadows where feet, legs and objects touch the floor." />
+  <slider name="shadow_softness" label="Soft shadows" label_width="104" control_name="AeloRustPreviewShadowSoftness" min_val="0" max_val="1" increment="0.05" decimal_digits="2" left="392" top="620" width="350" height="20" follows="left|bottom" />
+  <slider name="corner_shading" label="Corner shading" label_width="104" control_name="AeloRustPreviewCornerShading" min_val="0" max_val="1.5" increment="0.05" decimal_digits="2" left="18" top="646" width="350" height="20" follows="left|bottom" tool_tip="Soft darkening in corners and gaps." />
+  <slider name="glow" label="Glow" label_width="104" control_name="AeloRustPreviewGlow" min_val="0" max_val="2" increment="0.05" decimal_digits="2" left="392" top="646" width="350" height="20" follows="left|bottom" />
+  <slider name="bloom" label="Bloom" label_width="104" control_name="AeloRustPreviewBloom" min_val="0" max_val="1" increment="0.05" decimal_digits="2" left="18" top="672" width="350" height="20" follows="left|bottom" tool_tip="Bright areas bleed soft light." />
+  <slider name="vignette" label="Vignette" label_width="104" control_name="AeloRustPreviewVignette" min_val="0" max_val="1" increment="0.05" decimal_digits="2" left="392" top="672" width="350" height="20" follows="left|bottom" />
+  <slider name="sun_rays" label="Sun rays" label_width="104" control_name="AeloRustPreviewSunRays" min_val="0" max_val="1" increment="0.05" decimal_digits="2" left="18" top="698" width="350" height="20" follows="left|bottom" tool_tip="Light streaming through gaps in trees and buildings when the sun is in view." />
+  <slider name="focus" label="Depth of field" label_width="104" control_name="AeloRustPreviewFocus" min_val="0" max_val="1" increment="0.05" decimal_digits="2" left="392" top="698" width="350" height="20" follows="left|bottom" tool_tip="How strong depth of field is: sharp at what is in the middle of the screen, softer nearer and further away, like a camera lens. Switch it on or off with Depth of Field in the Graphics settings." />
+  <text name="intro" left="18" top="728" width="724" height="30" follows="left|right|bottom" word_wrap="true">
+    The Rust preview draws a captured copy of the scene. The main view stays on OpenGL unless Rust main view is on in Preferences.
+  </text>
+</floater>

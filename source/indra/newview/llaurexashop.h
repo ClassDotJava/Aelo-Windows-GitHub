@@ -48,7 +48,10 @@ AurexaTextFX::Settings previewGlyphEffect(const std::string& style,bool dark,boo
 F32 chatTextShift(bool mine,F32 age);
 F32 chatArrival(F32 elapsed);
 F32 chatFade(F32 elapsed);
-void notifyChat();
+// True when the opted-in chat cue handles the notification, including during its cooldown.
+bool notifyChat();
+// Plays the equipped chat pack's or theme's premium message cue (shared cooldown).
+bool playMessageCue();
 void nameEffect(const LLUUID& avatar,LLColor4& color,bool light=false);
 bool nameTagsEnabled();
 bool nameTagPortraitEnabled();

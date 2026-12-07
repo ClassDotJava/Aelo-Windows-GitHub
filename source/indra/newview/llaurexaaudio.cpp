@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaurexaaudio.h"
 #include "llaurexathemeclicks.h"
+#include "llaurexaglass.h"
 #include "llaurexaloginanimation.h"
 #include "llaeloappearance.h"
 #include "llfocusmgr.h"
@@ -63,7 +64,7 @@ void prepareModernAudio()
 }
 void prepareMusic(const LLUUID& id,const std::string& file)
 {
-    if(preparing||readyTrack==id||LLFrameTimer::getElapsedSeconds()<retryAt)return;
+    if(preparing || readyTrack==id || (requestedTrack==id && LLFrameTimer::getElapsedSeconds()<retryAt))return;
     auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");if(!main||!worker)return;
     const auto path=gDirUtilp->getExpandedFilename(LL_PATH_CACHE,id.asString()+".dsf");
     const auto bundled=gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS,"aurexa_audio",file);
@@ -95,8 +96,15 @@ bool AurexaAudio::prepareClick(const LLUUID& id)
 {
     for (size_t i = 0; i < AeloAppearance::sounds.size(); ++i)
         if (id == LLUUID(AeloAppearance::sounds[i].id)) return modernReady[i];
-    for (const auto& sound : AurexaThemeClicks::sounds)
-        if (id == LLUUID(sound.uuid)) return install(id, sound.file);
+    // Parse bundled UUIDs once; this runs for every UI sound, including rapid clicks.
+    static const auto bundledIds = [] {
+        std::array<LLUUID, AurexaThemeClicks::sounds.size()> ids;
+        for (size_t i = 0; i < ids.size(); ++i)
+            ids[i] = LLUUID(AurexaThemeClicks::sounds[i].playback);
+        return ids;
+    }();
+    for (size_t i = 0; i < bundledIds.size(); ++i)
+        if (id == bundledIds[i]) return install(id, AurexaThemeClicks::sounds[i].file);
     return id != clickID || install(clickID, "soft-pop.wav");
 }
 void AurexaAudio::updateLogin()
@@ -107,8 +115,11 @@ void AurexaAudio::updateLogin()
     auto* source = gAudiop->findAudioSource(sourceID);
     const bool muted = gSavedSettings.getBOOL("MuteAudio") || gSavedSettings.getBOOL("MuteMusic") ||
         (gSavedSettings.getBOOL("MuteWhenMinimized") && gViewerWindow && !gViewerWindow->getActive());
-    const bool play = login && !muted && gFocusMgr.getAppHasFocus() && gViewerWindow && gViewerWindow->getActive() && gSavedSettings.getBOOL("AurexaLoginMusic");
-    const auto manifest=AurexaLoginAnimation::audio();
+    const auto manifest = login ? AurexaLoginAnimation::audio() : LLSD();
+    // Palette manifests load on a worker. Wait for the selected collection's
+    // track to arrive before starting audio on the login screen.
+    const bool waitingForTheme = login && !manifest.isMap() && !AurexaGlass::premiumStyle().empty();
+    const bool play = login && !waitingForTheme && !muted && gFocusMgr.getAppHasFocus() && gViewerWindow && gViewerWindow->getActive() && gSavedSettings.getBOOL("AurexaLoginMusic");
     const LLUUID track=manifest.isMap()?LLUUID(manifest["uuid"].asString()):musicID;
     const std::string file=manifest.isMap()?manifest["asset"].asString().substr(13):"aurexa-dawn.wav";
     static LLUUID playingTrack;
@@ -130,6 +141,7 @@ void AurexaAudio::updateLogin()
                 source->setLoop(true);
                 gAudiop->addAudioSource(source);
                 source->play(track);playingTrack=track;
+                readyTrack=LLUUID::null; // Check the cache again if playback is stopped and later resumed.
         }
         if (source)
         {

@@ -2,6 +2,8 @@
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraurexarp.h"
 #include "llaelorplabels.h"
+#include "llaeloicondraw.h"
+#include "llaeloappearance.h"
 #include "llaurexarp.h"
 #include "llaurexaglass.h"
 #include "llaurexarpobjects.h"
@@ -115,6 +117,11 @@ void card(const LLRect& box, bool highlight, F32 radius, F32 alpha)
     face.stretch(-1);
     const LLColor4 fill = c.surface % (.94f * alpha);
     AurexaProfileDraw::rounded(face, radius - 1.f, fill, fill);
+}
+
+void icon(AeloIcons::Icon key, const LLRect& box, const LLColor4& color, F32)
+{
+    AeloIconDraw::draw(key, box, color, AeloAppearance::tokens.increaseContrast);
 }
 
 void icon(const std::string& key, const LLRect& box, const LLColor4& color, F32 stroke)

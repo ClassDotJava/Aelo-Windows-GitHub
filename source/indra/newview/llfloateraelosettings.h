@@ -78,6 +78,7 @@ private:
     std::map<std::string, LLSD> mBefore; // "c:" or "a:" + setting -> value before this window changed it
     std::map<std::string, LLSD> mColorsBefore;
     S32 mScroll = 0, mMaxScroll = 0, mMouseX = -1, mMouseY = -1;
+    S32 mSidebarScroll = 0, mSidebarMaxScroll = 0;
     std::string mToast;
     F64 mToastUntil = 0.;
 };

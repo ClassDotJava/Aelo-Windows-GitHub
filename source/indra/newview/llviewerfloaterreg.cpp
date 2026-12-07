@@ -27,11 +27,15 @@
 
 
 #include "llaeloinventorysort.h"
+#include "llaelofloaterredirect.h"
+#include <map>
+#include "llfloateraelorenderpreview.h"
 #include "llaelochatswitcher.h"
 #include "llaelooutfits.h"
 #include "llaelotryon.h"
 #include "llaeloshapemixer.h"
 #include "llaelosmartcamera.h"
+#include "llaelobodymotion.h"
 #include "llaelotogether.h"
 #include "llaeloinventoryflow.h"
 #include "llaelosearcheverything.h"
@@ -438,6 +442,7 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aelo_outfit_catalog", "floater_aelo_outfit_catalog.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<RPOutfitCatalog::Catalog>);
     LLFloaterReg::add("aelo_outfit_card", "floater_aelo_outfit_card.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<AeloOutfitCard::Floater>);
     LLFloaterReg::add("aelo_shoe_contact", "floater_aelo_shoe_contact.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloShoeContact>);
+    LLFloaterReg::add("aelo_render_preview", "floater_aelo_render_preview.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloRenderPreview>);
     LLFloaterReg::add("aelo_replay", "floater_aelo_replay.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<AeloReplay::Floater>);
     LLFloaterReg::add("rp_creator_stores", "floater_rp_creator_stores.xml", &LLFloaterReg::build<RPStoreBuilder::Browser>);
     LLFloaterReg::add("rp_creator_store", "floater_rp_creator_stores.xml", &LLFloaterReg::build<RPStoreBuilder::Browser>);
@@ -575,6 +580,7 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aelo_shape_mixer", "floater_aelo_shape_mixer.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloShapeMixer>);
     LLFloaterReg::add("aelo_together", "floater_aelo_together.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloTogether>);
     LLFloaterReg::add("aelo_smart_camera", "floater_aelo_smart_camera.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloSmartCamera>);
+    LLFloaterReg::add("aelo_body_motion", "floater_aelo_body_motion.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloBodyMotion>);
     LLFloaterReg::add("aelo_tryon_queue", "floater_aelo_tryon_queue.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloTryOn>);
     LLFloaterReg::add("aelo_inventory_flow", "floater_aelo_inventory_flow.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloInventoryFlow>);
     LLFloaterReg::add("aelo_updater", "floater_aelo_updater.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloUpdater>);
@@ -632,10 +638,25 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("places", "floater_places.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterSidePanelContainer>);
     static LLPanelInjector<LLAeloInventoryPreferences> aelo_inventory_preferences("panel_aelo_inventory_preferences");
     static LLPanelInjector<LLAeloRLVPreferences> aelo_rlv_preferences("panel_aelo_rlv_preferences");
+    // The classic preferences window is retired. It is still built hidden for
+    // graphics presets and other code that reads from it, but every time it
+    // would be shown, the Aelo Settings window opens on the matching page.
     if (gSavedSettings.getBOOL("AeloResponsivePreferences"))
         LLFloaterReg::add("preferences", "floater_aelo_preferences.xml", &LLFloaterReg::build<LLAeloPreferences>);
     else
         LLFloaterReg::add("preferences", "floater_preferences.xml", &LLFloaterReg::build<LLFloaterPreference>);
+    AeloFloaterRedirect::add("preferences", "aelo_settings", [](const LLSD& key)
+    {
+        // Classic tab names, and the page each one became.
+        static const std::map<std::string, std::string, std::less<>> pages{
+            {"general", "general"}, {"display", "graphics"}, {"graphics", "graphics"},
+            {"audio", "sound"}, {"sound", "sound"}, {"chat", "chat"}, {"im", "privacy"},
+            {"privacy", "privacy"}, {"colors", "colors"}, {"move", "move"},
+            {"controls", "controls"}, {"msgs", "notifications"}, {"setup", "network"},
+            {"advanced1", "advanced"}, {"advanced", "advanced"}};
+        const auto page = pages.find(key.asString());
+        return page == pages.end() ? LLSD() : LLSD(page->second);
+    });
     LLFloaterReg::add("aelo_go_to", "floater_aelo_go_to.xml", &LLFloaterReg::build<LLAeloGoTo>);
     LLFloaterReg::add("aelo_land_estate", "floater_aelo_land_estate.xml", &LLFloaterReg::build<LLAeloLandEstate>);
     LLFloaterReg::add("prefs_graphics_advanced", "floater_preferences_graphics_advanced.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterPreferenceGraphicsAdvanced>);

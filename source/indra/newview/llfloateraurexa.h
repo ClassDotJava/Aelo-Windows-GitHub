@@ -17,6 +17,7 @@ public:
     std::vector<LLUUID> creatorSelection() const;
 private:
     LLSidepanelInventory* mInventory = nullptr;
+    void drawFloaterContent() override { layoutRedesign(); }
     void layoutRedesign();
     void paintRedesign();
     void showFolder(const LLUUID& id);

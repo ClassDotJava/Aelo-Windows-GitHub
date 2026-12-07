@@ -102,6 +102,7 @@
 #include <boost/json.hpp>
 
 #include <filesystem>
+#include "llfloateraelorenderpreview.h" // AeloRenderer::MainView
 #include <iomanip>
 #include <sstream>
 
@@ -126,7 +127,24 @@ bool gDepthDirty = false;
 bool gResizeScreenTexture = false;
 bool gResizeShadowTexture = false;
 bool gWindowResized = false;
+#if LL_WINDOWS
+// Laptops with two graphics cards: run the viewer on the strong one, the same
+// card the Rust renderer picks, so the Rust main view can share its picture
+// with OpenGL instead of copying it.
+extern "C"
+{
+__declspec(dllexport) DWORD NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+#endif
+
 bool gSnapshot = false;
+// Whether Rust's picture stands for the world now: on screen its main view,
+// in a photo the Rust picture taken for it (other photos draw OpenGL's world).
+static bool rust_world_now()
+{
+    return gSnapshot ? AeloRenderer::MainView::photoReady() : AeloRenderer::MainView::replacesWorld();
+}
 bool gCubeSnapshot = false;
 bool gSnapshotNoPost = false;
 bool gShaderProfileFrame = false;
@@ -733,7 +751,8 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
     {
         // Render mirrors and associated hero probes before we render the rest of the scene.
         // This ensures the scene state in the hero probes are exactly the same as the rest of the scene before we render it.
-        if (gPipeline.RenderMirrors && !gSnapshot)
+        // Rust main view: OpenGL's mirrors would go unseen under its picture.
+        if (gPipeline.RenderMirrors && !gSnapshot && !AeloRenderer::MainView::replacesWorld())
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Update hero probes");
             LL_PROFILE_GPU_ZONE("hero manager")
@@ -786,8 +805,18 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
         LLAppViewer::instance()->pingMainloopTimeout("Display:Cull");
 
+        // Rust main view: while its picture shows the world, OpenGL draws
+        // none of it, yet sorting the place for drawing costs the viewer much
+        // of its frame in busy places. It is redone every fourth frame (so
+        // textures and model detail still follow the camera); between, what
+        // was in view stays in view. If OpenGL takes the world back on a
+        // skipped frame, the sort is done before it draws (see below).
+        static U32 rust_sort_frame = 0;
+        const bool rust_sorts_less = !for_snapshot && !gSnapshot && !gCubeSnapshot && rust_world_now();
+        const bool sort_world = !rust_sorts_less || (++rust_sort_frame % 4) == 0;
+
         //Increment drawable frame counter
-        LLDrawable::incrementVisible();
+        if (sort_world) LLDrawable::incrementVisible();
 
         LLSpatialGroup::sNoDelete = true;
         LLTexUnit::sWhiteTexture = LLViewerFetchedTexture::sWhiteImagep->getTexName();
@@ -804,7 +833,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         static LLCullResult result;
         LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
         LLPipeline::sUnderWaterRender = LLViewerCamera::getInstance()->cameraUnderWater();
-        gPipeline.updateCull(*LLViewerCamera::getInstance(), result);
+        if (sort_world) gPipeline.updateCull(*LLViewerCamera::getInstance(), result);
         stop_glerror();
 
         LLGLState::checkStates();
@@ -824,9 +853,13 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
             LLGLState::checkStates();
 
+            // Rust main view: while its picture is on show, OpenGL's own sun
+            // shadows and avatar impostors go unseen, so they are skipped and
+            // the graphics card is left to Rust. Snapshots still use OpenGL.
+            const bool rust_shows = rust_world_now();
             if (!for_snapshot)
             {
-                if (gFrameCount > 1 && !for_snapshot)
+                if (gFrameCount > 1 && !for_snapshot && !rust_shows)
                 { //for some reason, ATI 4800 series will error out if you
                   //try to generate a shadow before the first frame is through
                     AeloRealism::Scope timing(AeloRealism::Pass::Shadows);
@@ -841,7 +874,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
                 glm::mat4 mod = get_current_modelview();
                 glViewport(0,0,512,512);
 
-                LLVOAvatar::updateImpostors();
+                if (!rust_shows) LLVOAvatar::updateImpostors();
 
                 set_current_projection(proj);
                 set_current_modelview(mod);
@@ -852,6 +885,22 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
                 gViewerWindow->setup3DViewport();
 
                 LLGLState::checkStates();
+            }
+            else if (rust_shows && gFrameCount > 1)
+            {
+                // A snapshot while Rust shows the world: OpenGL's shadows were
+                // skipped, so they are made for this picture.
+                glm::mat4 proj = get_current_projection();
+                glm::mat4 mod = get_current_modelview();
+                gPipeline.generateSunShadow(*LLViewerCamera::getInstance());
+                LLVertexBuffer::unbind();
+                set_current_projection(proj);
+                set_current_modelview(mod);
+                gGL.matrixMode(LLRender::MM_PROJECTION);
+                gGL.loadMatrix(glm::value_ptr(proj));
+                gGL.matrixMode(LLRender::MM_MODELVIEW);
+                gGL.loadMatrix(glm::value_ptr(mod));
+                glViewport(gGLViewport[0], gGLViewport[1], gGLViewport[2], gGLViewport[3]);
             }
             glClear(GL_DEPTH_BUFFER_BIT);
         }
@@ -906,10 +955,10 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 4")
             LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
-            gPipeline.stateSort(*LLViewerCamera::getInstance(), result);
+            if (sort_world) gPipeline.stateSort(*LLViewerCamera::getInstance(), result);
             stop_glerror();
 
-            if (rebuild)
+            if (rebuild && sort_world)
             {
                 //////////////////////////////////////
                 //
@@ -940,6 +989,23 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         }
 
         LLAppViewer::instance()->pingMainloopTimeout("Display:RenderStart");
+
+        // Rust main view: when its picture is on show, OpenGL skips drawing the
+        // world. Photos draw OpenGL's world unless a Rust picture was taken for them.
+        if (!gSnapshot) AeloRenderer::MainView::update();
+        const bool rust_world = rust_world_now();
+        if (!sort_world && !rust_world)
+        {
+            // OpenGL takes the world back on a frame whose sort was skipped:
+            // sort it now, so nothing stale is drawn.
+            LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Late world sort");
+            LLDrawable::incrementVisible();
+            LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
+            gPipeline.updateCull(*LLViewerCamera::getInstance(), result);
+            gPipeline.stateSort(*LLViewerCamera::getInstance(), result);
+            if (rebuild) gPipeline.rebuildPools();
+            stop_glerror();
+        }
 
         //// render frontmost floater opaque for occlusion culling purposes
         //LLFloater* frontmost_floaterp = gFloaterView->getFrontmost();
@@ -1009,7 +1075,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         LLAppViewer::instance()->pingMainloopTimeout("Display:RenderGeom");
 
         if (!(LLAppViewer::instance()->logoutRequestSent() && LLAppViewer::instance()->hasSavedFinalSnapshot())
-                && !gRestoreGL)
+                && !gRestoreGL && !rust_world)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 5")
             LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
@@ -1057,7 +1123,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         LLRenderTarget &rt = (gPipeline.sRenderDeferred ? gPipeline.mRT->deferredScreen : gPipeline.mRT->screen);
         rt.flush();
 
-        if (LLPipeline::sRenderDeferred)
+        if (LLPipeline::sRenderDeferred && !rust_world)
         {
             {
                 AeloRealism::Scope timing(AeloRealism::Pass::Lighting);
@@ -1645,10 +1711,28 @@ void render_ui(F32 zoom_factor, int subfield)
     }
 
     // apply gamma correction and post effects
+    if (rust_world_now())
+    {
+        // Rust's picture covers the world: OpenGL's post effects would only
+        // work on an empty frame. Its depth starts clear for the overlays.
+        const LLRect world = gViewerWindow->getWorldViewRectRaw();
+        gGLViewport[0] = world.mLeft;
+        gGLViewport[1] = world.mBottom;
+        gGLViewport[2] = world.getWidth();
+        gGLViewport[3] = world.getHeight();
+        glViewport(gGLViewport[0], gGLViewport[1], gGLViewport[2], gGLViewport[3]);
+        gGL.setColorMask(true, true);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
+    }
+    else
     {
         AeloRealism::Scope timing(AeloRealism::Pass::Post);
         gPipeline.renderFinalize();
     }
+    // Rust main view: its world picture replaces OpenGL's, under HUDs and UI.
+    if (gSnapshot) AeloRenderer::MainView::drawPhoto(zoom_factor, subfield);
+    else AeloRenderer::MainView::draw();
     updateAppearanceBlur();
     if (!gSnapshot)
     {
@@ -1903,10 +1987,12 @@ void render_ui_2d()
 
     // Orbit has live motion and needs the full-resolution UI pass.
     const bool animatedText=AurexaTextFX::consumeUIAnimation();
-    if(animatedText)LLView::sDirtyRect=gViewerWindow->getWindowRectScaled();
-    if (LLPipeline::RenderUIBuffer && !RPTopBar::presented() && !AeloAppearance::tokens.glassBackdrop)
+    const bool cachedUI=LLPipeline::RenderUIBuffer && !RPTopBar::presented() && !AeloAppearance::tokens.glassBackdrop;
+    const bool animatedArt=cachedUI && AeloAppearance::takePremiumArtFrame(LLFrameTimer::getElapsedSeconds());
+    if(animatedText || animatedArt)LLView::sDirtyRect=gViewerWindow->getWindowRectScaled();
+    if (cachedUI)
     {
-        if (LLView::sIsRectDirty || animatedText)
+        if (LLView::sIsRectDirty || animatedText || animatedArt)
         {
             LLView::sIsRectDirty = false;
             LLRect t_rect;

@@ -3,6 +3,7 @@
 #include "llaurexathemepalette.h"
 #include "llaelohudpack.h"
 #include "llaelonativepremiumloader.h"
+#include "llaeloreferenceheader.h"
 #include "llfloaterimsessiontab.h"
 #include "llaurexatheme.h"
 #include "llaurexaonboarding.h"
@@ -152,7 +153,7 @@ public:
             const S32 height = ll_round(image->getHeight() * scale);
             image->draw(artBox.mLeft + (previewWidth - width) / 2, artBox.getCenterY() - height / 2, width, height);
         }
-        if (!style.empty())
+        if (!style.empty() && style != "pixel_blush")
         {
             const auto* design = premium ? AeloAppearance::findTheme(AeloAppearance::collectionThemes, style) :
                 AeloAppearance::findTheme(AeloAppearance::originalThemes, style);
@@ -389,6 +390,15 @@ void AurexaTheme::apply()
         colors.setColor("AurexaFocus",AeloContactSheet::accent());
         colors.setColor("InventoryMouseOverColor",AeloContactSheet::accent()%.20f);
         colors.setColor("InventoryFocusOutlineColor",AeloContactSheet::accent());
+    }
+    if(AurexaGlass::premiumStyle()=="pixel_blush") {
+        const auto berry=AeloAppearance::rgb(0xA92D63);
+        colors.setColor("AurexaMuted",AeloAppearance::rgb(0x87516C));
+        colors.setColor("AurexaSelected",berry);
+        colors.setColor("AurexaSelectedInk",AeloAppearance::rgb(0xFFF6EF));
+        colors.setColor("AurexaFocus",berry);
+        colors.setColor("InventoryMouseOverColor",berry%.14f);
+        colors.setColor("InventoryFocusOutlineColor",berry);
     }
     if(AurexaGlass::premiumStyle()=="kitty_hotline") {
         // Pearl ceramic and blush enamel, with berry ink and rose selection.
@@ -1102,9 +1112,13 @@ bool LLFloaterAurexaDock::postBuild()
     getChild<LLUICtrl>("interface_scale")->setCommitCallback([](LLUICtrl*, const LLSD&) {
         if (gViewerWindow) gViewerWindow->requestResolutionUpdate();
     });
-    getChild<LLButton>("reset_sizes")->setClickedCallback([](LLUICtrl*, const LLSD&) {
+    getChild<LLButton>("reset_sizes")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
         if (RPTopBar::enabled())
         {
+            if (getChildView("halo_header_scale")->getVisible())
+                gSavedSettings.getControl("AeloHaloHeaderScale")->resetToDefault(true);
+            gSavedSettings.getControl("AeloActionBarScale")->resetToDefault(true);
+            gSavedSettings.getControl("AeloLeftRailScale")->resetToDefault(true);
             RPTopBar::resetDockSizes();
             return;
         }
@@ -1125,16 +1139,18 @@ bool LLFloaterAurexaDock::postBuild()
 void LLFloaterAurexaDock::refreshMode()
 {
     mOrbit = RPTopBar::enabled();
+    mHalo = mOrbit && gSavedSettings.getString("AeloHudLayout") == "Halo";
+    getChild<LLComboBox>("hud_layout")->setValue(mHalo ? "Halo" : mOrbit ? "Orbit" : "Classic");
     for (const char* name : {"toolbar_layout", "interface_scale", "dock_size", "icon_style", "match_hud", "icon_scale",
         "dock_auto_hide", "dock_delay", "dock_magnify", "dock_zoom"})
         getChildView(name)->setVisible(!mOrbit);
-    for (const char* name : {"orbit_sizes", "orbit_idle", "orbit_sounds", "orbit_labels", "orbit_topbar"})
+    for (const char* name : {"action_bar_scale", "left_rail_scale", "orbit_sizes", "orbit_idle", "orbit_sounds", "orbit_labels", "orbit_topbar"})
         getChildView(name)->setVisible(mOrbit);
     getChild<LLTextBox>("intro")->setText(std::string(mOrbit ?
-        "Resize each part of Orbit below. Sizes save to your current layout profile." :
+        "Scale whole bars or adjust individual button sizes below." :
         "Use a radial wheel or floating edge docks with any theme. Choose tools to add and arrange buttons."));
     getChild<LLButton>("choose_tools")->setLabel(std::string(mOrbit ? "Customize HUD…" : "Choose and arrange tools…"));
-    getChild<LLButton>("workspace_layout")->setLabel(std::string(mOrbit ? "Reset current Orbit layout" : "Reset current wheel / dock layout"));
+    getChild<LLButton>("workspace_layout")->setLabel(std::string(mHalo ? "Reset current Halo layout" : mOrbit ? "Reset current Orbit layout" : "Reset current wheel / dock layout"));
     getChild<LLButton>("reset_sizes")->setLabel(std::string(mOrbit ? "Reset HUD sizes" : "Reset sizes"));
     if (mOrbit) refreshOrbitSizes();
 }
@@ -1185,7 +1201,12 @@ void LLFloaterAurexaDock::refreshButtonSize()
 
 void LLFloaterAurexaDock::draw()
 {
-    if (mOrbit != RPTopBar::enabled()) refreshMode();
+    static LLCachedControl<std::string> layout(gSavedSettings, "AeloHudLayout", "Halo");
+    static LLCachedControl<bool> topBar(gSavedSettings, "AeloTopBar", true);
+    if (mOrbit != RPTopBar::enabled() || mHalo != (mOrbit && layout() == "Halo")) refreshMode();
+    auto* headerScale = getChildView("halo_header_scale");
+    headerScale->setVisible(mHalo && !AeloHudPack::active() && AeloReferenceHeader::active);
+    headerScale->setEnabled(topBar());
     if (mOrbit && mSizeRevision != RPTopBar::toolRevision()) refreshOrbitSizes();
     LLFloater::draw();
 }
@@ -1249,7 +1270,8 @@ void LLFloaterAurexaSounds::loadSounds()
     sounds->add("Default / inherit all GUI clicks", LLSD(""));
     sounds->add("Aelo / soft pop (bundled)", LLSD("e7219c1a-2abb-4c4b-b9ed-11e1f125d19c"));
     for (const auto& sound : AurexaThemeClicks::sounds)
-        sounds->add(std::string(sound.label)+" / bundled click", LLSD(sound.uuid));
+        if (!sound.isMessage())
+            sounds->add(std::string(sound.label)+" / bundled", LLSD(sound.uuid));
     sounds->add("Silent", LLSD(LLUUID::null.asString()));
     LLInventoryModel::cat_array_t folders;
     LLInventoryModel::item_array_t items;
@@ -1267,7 +1289,8 @@ void LLFloaterAurexaSounds::refreshSound()
     getChild<LLButton>("apply_sound")->setLabel(getChild<LLComboBox>("event")->getValue().asString() ==
         "AurexaSoundButtons" ? "Apply everywhere" : "Apply to group");
     auto* sounds = getChild<LLComboBox>("sound");
-    const std::string value = gSavedSettings.getString(getChild<LLComboBox>("event")->getValue().asString());
+    std::string value = gSavedSettings.getString(getChild<LLComboBox>("event")->getValue().asString());
+    if (const auto* click = AurexaThemeClicks::clickForChoice(value)) value = click->uuid;
     if (!sounds->setSelectedByValue(LLSD(value), true))
     {
         sounds->add("Saved sound (not in this inventory list)", LLSD(value));

@@ -36,6 +36,7 @@
 #include "llaurexaconversation.h"
 
 #include "llhudnametag.h"
+#include "llaelonametagscale.h"
 
 #include "llrender.h"
 #include "lltracerecording.h"
@@ -191,6 +192,10 @@ bool LLHUDNameTag::lineSegmentIntersect(const LLVector4a& start, const LLVector4
     LLVector3 render_position = position
             + (x_pixel_vec * screen_offset.mV[VX])
             + (y_pixel_vec * screen_offset.mV[VY]);
+    static LLCachedControl<F32> tag_scale(gSavedSettings, "AeloNameTagScale", 1.f);
+    const F32 scale = AeloNameTagScale::clamp(tag_scale);
+    x_pixel_vec *= scale;
+    y_pixel_vec *= scale;
 
 
     auto hit = [&](F32 width, F32 height, F32 bottom) {
@@ -280,6 +285,12 @@ void LLHUDNameTag::renderText()
     LLVector3 render_position = mPositionAgent
             + (x_pixel_vec * screen_offset.mV[VX])
             + (y_pixel_vec * screen_offset.mV[VY]);
+
+    // The chosen tag size grows the plate, badges and text together.
+    static LLCachedControl<F32> tag_scale(gSavedSettings, "AeloNameTagScale", 1.f);
+    const AeloNameTagScale::Scope tag_size(tag_scale);
+    x_pixel_vec *= AeloNameTagScale::current;
+    y_pixel_vec *= AeloNameTagScale::current;
 
     // Check if an underwater name tag should be rendered over the water (while camera is above the water)
     bool render_over_water = false;

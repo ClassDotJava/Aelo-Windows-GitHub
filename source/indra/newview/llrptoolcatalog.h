@@ -69,6 +69,7 @@ inline constexpr std::array tools{
     Tool{"aelo_flycam", "Flycam", Group::Camera, "free camera controller keyboard wasd"},
     Tool{"aurexa_camera_motion", "Camera Motion", Group::Camera, "smooth orbit roll dolly"},
     Tool{"aelo_smart_camera", "Smart Camera", Group::Camera, "shoulder over the shoulder walls indoor ceiling preset walking sitting driving free look follow", "aelo_smart_camera", "Command_View_Icon"},
+    Tool{"aelo_body_motion", "Aelo Motion", Group::Camera, "feet ground stairs slopes ik legs foot sliding planted walking avatar animation motion", "aelo_body_motion", "Command_Avatar_Icon"},
     Tool{"aurexa_environment", "Sky & Lighting", Group::Camera, "windlight eep water sky day cycle"},
     Tool{"aurexa_graphics", "Cinematic Graphics", Group::Camera, "shadows sharpness depth of field sliders"},
     Tool{"aurexa_experience", "Experience Studio", Group::Camera, "lut color lab lenses post processing", "aurexa_experience", "Icon_Color_Palette"},

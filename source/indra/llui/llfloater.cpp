@@ -1388,6 +1388,7 @@ void LLFloater::handleReshape(const LLRect& new_rect, bool by_user)
 
 void LLFloater::setMinimized(bool minimize)
 {
+    if(minimize)updateArtworkHeader(false);
     const LLFloater::Params& default_params = LLFloater::getDefaultParams();
     S32 floater_header_size = default_params.header_height;
     static LLUICachedControl<S32> minimized_width ("UIMinimizedWidth", 0);
@@ -1636,6 +1637,7 @@ void LLFloater::cleanupHandles()
 
 void LLFloater::setHost(LLMultiFloater* host)
 {
+    if(host)updateArtworkHeader(false);
     if (mHostHandle.isDead() && host)
     {
         // make buttons smaller for hosted windows to differentiate from parent
@@ -2463,7 +2465,43 @@ void LLFloater::onClickCloseBtn(bool app_quitting)
 }
 
 
-// virtual
+bool LLFloater::hasIllustratedFrame() const
+{
+    return (AeloEditorial::active || AeloCrafted::enabled() || AeloReference::enabled()) &&
+        !isMinimized() && !getIsChrome() && !mDragOnLeft && !mHostHandle.get() && !getCurrentTitle().empty();
+}
+
+F32 LLFloater::artworkFrameScale() const
+{
+    const S32 illustratedHeight=AeloReference::enabled()?AeloReference::windowHeader:
+        AeloCrafted::enabled()?AeloCrafted::windowHeader(AeloCrafted::active):80;
+    return llclamp(F32(mHeaderHeight)/F32(illustratedHeight),.18f,1.f);
+}
+
+bool LLFloater::hasArtworkHeader() const
+{
+    // A workspace can already reserve a full-height title bar in XUI.
+    // Keep its native title in the painted well when no extra height was added.
+    return mAeloArtworkHeaderExtra > 0 ||
+        (getRect().getWidth() >= 300 && getRect().getHeight() >= 240 && hasIllustratedFrame() && artworkFrameScale() >= 1.f);
+}
+
+void LLFloater::updateArtworkHeader(bool eligible)
+{
+    const S32 base=mHeaderHeight-mAeloArtworkHeaderExtra;
+    const S32 desired=AeloReference::enabled()?AeloReference::headerExtra(base,eligible):AeloCrafted::enabled()?AeloCrafted::headerExtra(AeloCrafted::active,base,eligible):AeloEditorial::headerExtra(base,eligible);
+    const S32 delta=desired-mAeloArtworkHeaderExtra;
+    if(!delta)return;
+    const LLRect outer=getRect();
+    mHeaderHeight+=delta;mAeloArtworkHeaderExtra=desired;
+    // Grow the coordinate space without moving widgets, then reshape back to
+    // the saved outer bounds. Native follows flags reserve the real header.
+    // Reversing this delta restores the original content, with no saved-size drift.
+    LLRect expanded(outer);expanded.mTop+=delta;setRect(expanded);
+    reshape(outer.getWidth(),outer.getHeight());
+    updateTitleButtons();
+}
+
 void LLFloater::draw()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
@@ -2481,13 +2519,19 @@ void LLFloater::draw()
         mAurexaEffectiveScale != llclamp(mAurexaViewPercent * S32(sharedScale) / 10000.f, .60f, 1.50f))
         updateAurexaViewScale(true);
 
+    const bool illustratedFrame=hasIllustratedFrame();
+    if(!isMinimized()&&!gFocusMgr.childHasMouseCapture(this))
+        updateArtworkHeader(illustratedFrame&&getRect().getWidth()>=300&&getRect().getHeight()>=240);
+
     static LLUICachedControl<bool> orbit("RPTopBarEnabled", false);
     static LLUICachedControl<F32> chatOpacity("AurexaChatWindowOpacity", 1.f);
     const bool chat = mInstanceName == "im_container" || mInstanceName == "aurexa_nearby" ||
         mInstanceName == "nearby_chat" || mInstanceName == "impanel";
     const F32 alpha = getCurrentTransparency() * (orbit && chat ? llclamp(F32(chatOpacity), 0.f, 1.f) : 1.f)
         * (AeloOriginMotion::drawing ? getDrawContext().mAlpha : 1.f);
-    const S32 titleLayout = (AurexaGlass::leftWindowControls() ? 1 : 0) + (AurexaGlass::macOS() ? 2 : 0);
+    const S32 titleLayout = (AurexaGlass::leftWindowControls() ? 1 : 0) + (AurexaGlass::macOS() ? 2 : 0) +
+        (AeloPixelBlush::active ? 4 : 0) + (hasArtworkHeader() ? 8 : 0) + (AeloReference::active?(AeloReference::active->kind+1)*16:0) +
+        (illustratedFrame ? 512 : 0);
     if (titleLayout != mAeloTitleLayout)
     {
         mAeloTitleLayout = titleLayout;
@@ -2523,10 +2567,11 @@ void LLFloater::draw()
         }
 
         if (AurexaGlass::enabled(this) &&
-            AurexaGlass::packSurface(AurexaGlass::PackSurface::Window, getLocalRect(), alpha))
+            (AeloNativePremium::editorialWindow(getLocalRect(),alpha,chat,illustratedFrame,illustratedFrame?artworkFrameScale():1.f)||
+            AurexaGlass::packSurface(AurexaGlass::PackSurface::Window, getLocalRect(), alpha)))
         {
             // Keep the title clear of bright highlights in a theme's window frame.
-            if (!getIsChrome() && !getCurrentTitle().empty())
+            if (!getIsChrome() && !getCurrentTitle().empty() && !AeloPixelBlush::active && !AeloEditorial::active && !AeloCrafted::enabled() && !AeloReference::enabled())
             {
                 // Native artwork is not a remote HUD pack: its packSurfaceColor
                 // may still be black from startup or the previous theme.
@@ -2620,6 +2665,7 @@ void LLFloater::draw()
     else
     {
         // don't call LLPanel::draw() since we've implemented custom background rendering
+        drawFloaterContent();
         LLView::draw();
     }
 
@@ -2790,7 +2836,7 @@ void LLFloater::updateTitleButtons()
                 btn_rect.setLeftTopAndSize(
                     left ? LLPANEL_BORDER_WIDTH + (floater_close_box_size + 1) * (button_count - 1)
                          : getRect().getWidth() - LLPANEL_BORDER_WIDTH - (floater_close_box_size + 1) * button_count,
-                    getRect().getHeight() - close_box_from_top,
+                    getRect().getHeight() - close_box_from_top - (hasArtworkHeader()?(AeloCrafted::enabled()||AeloReference::enabled()?8:16):0),
                     ll_round((F32)floater_close_box_size * mButtonScale),
                     ll_round((F32)floater_close_box_size * mButtonScale));
             }

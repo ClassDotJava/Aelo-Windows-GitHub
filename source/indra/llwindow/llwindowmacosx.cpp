@@ -1710,8 +1710,8 @@ void LLWindowMacOSX::updateCursor()
     if(const auto* art=AeloCursors::generatedFor(mNextCursor,lastStyle,size))
     {
         struct Cached { CursorRef handle=nullptr;std::uint64_t fingerprint=0; };
-        static std::array<std::array<std::array<Cached,2>,AeloCursors::sizes.size()>,AeloCursors::themePacks.size()> generated{};
-        const auto theme=size_t(lastStyle)-AeloCursors::firstThemeStyle;
+        static std::array<std::array<std::array<Cached,2>,AeloCursors::sizes.size()>,AeloCursors::generatedStyleCount> generated{};
+        const auto theme=AeloCursors::generatedIndex(lastStyle);
         if(theme<generated.size())
         {
             auto& cached=generated[theme][size][mNextCursor==UI_CURSOR_HAND?1:0];
