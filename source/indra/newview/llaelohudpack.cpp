@@ -1320,7 +1320,8 @@ const char* posterImage(std::string_view id)
     if (id == "chromaforge") return "AeloNative_chromaforge_Backdrop";
     if (id == "lumen_grove") return "AeloNative_lumen_grove_Backdrop";
     if (id == "sunstone_relay") return "AeloNative_sunstone_relay_Backdrop";
-    if (id == "ink_mischief") return "AurexaStudio70_ink_mischief";
+    if (id == "ink_mischief") return "AeloNative_ink_mischief_Backdrop";
+    if (id == "koi_garden") return "AeloNative_koi_garden_Backdrop";
     if (id == "deep_current") return "AeloDeepCurrentRefreshThumbnail";
     if (id == "velvet_hour") return "AeloVelvetHourRefreshThumbnail";
     if (id == "crimson_court") return "AeloCrimsonCourtRefreshThumbnail";
@@ -1489,11 +1490,8 @@ bool draw(Art role, const LLRect& box, F32 alpha, bool vertical)
     }
     else
     {
-        gGL.pushMatrix();
-        gGL.translatef(F32(box.mRight), F32(box.mBottom), 0.f);
-        gGL.rotatef(90.f, 0.f, 0.f, 1.f);
+        const AurexaProfileDraw::Placed upright(F32(box.mRight), F32(box.mBottom), 90.f);
         image->draw(0, 0, box.getHeight(), box.getWidth(), tint);
-        gGL.popMatrix();
     }
     return true;
 }

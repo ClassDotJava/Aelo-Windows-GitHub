@@ -470,6 +470,8 @@ std::vector<SheetRow> Sheet::page(const std::string& name)
             section("Free camera"),
             note("Fly the camera with W A S D, look with the mouse, roll with Q and E. Tab frees the cursor."),
             buttons({"flycam", "focus_self", "focus_selected"}, {"Free camera", "Focus on me", "Focus on subject"}, true),
+            buttons({"focus_everyone"}, {"Focus on everyone in view"}),
+            note("Click a head in the picture to keep it in focus. Click more to add people, and click one again to remove it."),
             section("Lens"),
             chips("LENS", "lens_mm", "apply_lens", {"18|18 mm", "24|24", "35|35", "50|50", "85|85", "135|135"}),
             stepper("Focal length", "lens_mm", 12.f, 200.f, 5.f, 0, " mm"),

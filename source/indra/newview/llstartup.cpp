@@ -987,7 +987,8 @@ bool idle_startup()
         }
 
         gViewerWindow->setNormalControlsVisible( false );
-        gLoginMenuBarView->setVisible( true );
+        // The account home has its own top bar.
+        gLoginMenuBarView->setVisible( !LLPanelLogin::aeloHomeShown() );
         gLoginMenuBarView->setEnabled( true );
         show_debug_menus();
 
@@ -3322,7 +3323,7 @@ void reset_login()
 
         if (gLoginMenuBarView)
         {
-            gLoginMenuBarView->setVisible(true);
+            gLoginMenuBarView->setVisible(!gSavedSettings.getBOOL("AeloLoginAccountHome"));
             gLoginMenuBarView->setEnabled(true);
         }
         else

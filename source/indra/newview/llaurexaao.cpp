@@ -1032,6 +1032,8 @@ bool LLFloaterAurexaAO::handleDragAndDrop(S32 x, S32 y, MASK mask, bool drop, ED
     if (cargo_type != DAD_ANIMATION || !cargo_data || !ao.writable())
     { tooltip = "Drop animation items from your own inventory here."; return true; }
     const auto* item = static_cast<LLInventoryItem*>(cargo_data);
+    if (const auto* own = gInventory.getItem(item->getUUID()); own && !own->isFinished())
+    { tooltip = "Loading this animation, hold on a moment."; return true; }
     if (!ao.resolve(item->getUUID())) { tooltip = "Use an animation from your inventory, outside Trash."; return true; }
     *accept = ACCEPT_YES_COPY_MULTI;
     tooltip = "Add to " + selectedState() + "; original inventory item stays in place.";

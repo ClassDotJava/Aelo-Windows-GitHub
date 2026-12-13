@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaurexachatstyle.h"
+#include "llaurexaglass.h"
 
 #include "llchatitemscontainerctrl.h"
 #include "llchatmsgbox.h"
@@ -47,10 +48,30 @@
 #include "llagentdata.h"
 
 #include "llslurl.h"
+#include <optional>
 
 static constexpr S32 msg_left_offset = 10;
 static constexpr S32 msg_right_offset = 10;
 static constexpr S32 msg_height_pad = 5;
+
+namespace
+{
+using ToastPaper = AeloNativePremium::Isoline::Paper;
+
+std::optional<ToastPaper> nearbyToastPaper()
+{
+    const auto style = AurexaGlass::premiumStyle();
+    if (AurexaGlass::drawPackSurface || !AeloNativePremium::isSignature(style)) return std::nullopt;
+    return AeloNativePremium::Isoline::paper(style);
+}
+
+// Keep custom sender and chat colours when they are legible on the card.
+LLColor4 nearbyToastInk(const std::string& name, const std::optional<ToastPaper>& paper)
+{
+    const auto color = LLUIColorTable::instance().getColor(name).get();
+    return paper ? AeloAppearance::readable(color, paper->face, 4.5f) : AurexaChat::floatingInk(color);
+}
+}
 
 //*******************************************************************************************************************
 // LLObjectHandler
@@ -158,13 +179,17 @@ void    LLFloaterIMNearbyChatToastPanel::reshape        (S32 width, S32 height, 
     LLRect msg_text_rect = msg_text->getRect();
     LLRect avatar_rect = icon->getRect();
 
-    avatar_rect.setLeftTopAndSize(2,height-2,avatar_rect.getWidth(),avatar_rect.getHeight());
+    // Move only the portrait into the existing gutter so a pooled toast
+    // keeps its measured text wrapping when the user switches themes.
+    const bool isoline = nearbyToastPaper().has_value();
+    const S32 inset = isoline ? 6 : 2;
+    const S32 top = isoline ? llmin(inset, llmax(0, (height - avatar_rect.getHeight()) / 2)) : 2;
+    avatar_rect.setLeftTopAndSize(inset,height-top,avatar_rect.getWidth(),avatar_rect.getHeight());
     icon->setRect(avatar_rect);
 
-
-    msg_text_rect.setLeftTopAndSize( avatar_rect.mRight + msg_left_offset,
-        height - msg_height_pad,
-        width - avatar_rect.mRight  - msg_left_offset - msg_right_offset,
+    const S32 messageLeft = 2 + avatar_rect.getWidth() + msg_left_offset;
+    msg_text_rect.setLeftTopAndSize(messageLeft, height - msg_height_pad,
+        width - messageLeft - msg_right_offset,
         height - 2*msg_height_pad);
     msg_text->reshape( msg_text_rect.getWidth(), msg_text_rect.getHeight(), 1);
     msg_text->setRect(msg_text_rect);
@@ -182,7 +207,8 @@ void LLFloaterIMNearbyChatToastPanel::addMessage(LLSD& notification)
 
     std::string color_name = notification["text_color"].asString();
 
-    LLUIColor textColor(AurexaChat::floatingInk(LLUIColorTable::instance().getColor(color_name).get()));
+    const auto paper = nearbyToastPaper();
+    LLUIColor textColor(nearbyToastInk(color_name, paper));
     F32 textAlpha = (F32)notification["color_alpha"].asReal();
 
     S32 font_size = notification["font_size"].asInteger();
@@ -201,7 +227,7 @@ void LLFloaterIMNearbyChatToastPanel::addMessage(LLSD& notification)
         LLStyle::Params style_params;
         style_params.color(textColor);
         style_params.readonly_color(textColor);
-        style_params.drop_shadow(LLFontGL::DROP_SHADOW_SOFT);
+        style_params.drop_shadow(paper ? LLFontGL::NO_SHADOW : LLFontGL::DROP_SHADOW_SOFT);
         style_params.alpha(textAlpha);
         std::string font_name = LLFontGL::nameFromFont(messageFont);
         std::string font_style_size = LLFontGL::sizeFromFont(messageFont);
@@ -241,7 +267,8 @@ void LLFloaterIMNearbyChatToastPanel::init(LLSD& notification)
 
     std::string color_name = notification["text_color"].asString();
 
-    LLUIColor textColor(AurexaChat::floatingInk(LLUIColorTable::instance().getColor(color_name).get()));
+    const auto paper = nearbyToastPaper();
+    LLUIColor textColor(nearbyToastInk(color_name, paper));
     F32 textAlpha = (F32)notification["color_alpha"].asReal();
 
     S32 font_size = notification["font_size"].asInteger();
@@ -273,9 +300,10 @@ void LLFloaterIMNearbyChatToastPanel::init(LLSD& notification)
         if (mSourceType == CHAT_SOURCE_AGENT || mSourceType == CHAT_SOURCE_OBJECT)
         {
             LLStyle::Params style_params_name;
-            style_params_name.color = AurexaChat::floatingInk(LLUIColorTable::instance().getColor("HTMLLinkColor").get());
+            style_params_name.color = nearbyToastInk("HTMLLinkColor", paper);
             style_params_name.readonly_color = style_params_name.color;
-            style_params_name.drop_shadow = LLFontGL::DROP_SHADOW_SOFT;
+            style_params_name.drop_shadow = paper ? LLFontGL::NO_SHADOW : LLFontGL::DROP_SHADOW_SOFT;
+            if (paper) style_params_name.font.style = "BOLD";
             style_params_name.font.name = LLFontGL::nameFromFont(messageFont);
             style_params_name.font.size = LLFontGL::sizeFromFont(messageFont);
 
@@ -323,7 +351,7 @@ void LLFloaterIMNearbyChatToastPanel::init(LLSD& notification)
         LLStyle::Params style_params;
         style_params.color(textColor);
         style_params.readonly_color(textColor);
-        style_params.drop_shadow(LLFontGL::DROP_SHADOW_SOFT);
+        style_params.drop_shadow(paper ? LLFontGL::NO_SHADOW : LLFontGL::DROP_SHADOW_SOFT);
         style_params.alpha(textAlpha);
         std::string font_name = LLFontGL::nameFromFont(messageFont);
         std::string font_style_size = LLFontGL::sizeFromFont(messageFont);
@@ -438,10 +466,21 @@ bool    LLFloaterIMNearbyChatToastPanel::handleRightMouseDown(S32 x, S32 y, MASK
 }
 void LLFloaterIMNearbyChatToastPanel::draw()
 {
-    // One light surface, rather than a stack of toast/panel backgrounds.
-    static LLUIImagePtr surface = LLUI::getUIImage("AurexaGlassSurface");
-    if (surface) surface->draw(getLocalRect(), LLColor4(1.f, 1.f, 1.f, .50f * getCurrentTransparency()));
+    const auto paper = nearbyToastPaper();
+    const bool restoreBackground = paper && isBackgroundVisible();
+    if (paper)
+    {
+        const F32 alpha = getCurrentTransparency();
+        AeloNativePremium::Isoline::plate(getLocalRect(), 9.f, paper->rule % alpha, paper->face % alpha);
+        if (restoreBackground) setBackgroundVisible(false);
+    }
+    else
+    {
+        static LLUIImagePtr surface = LLUI::getUIImage("AurexaGlassSurface");
+        if (surface) surface->draw(getLocalRect(), LLColor4(1.f, 1.f, 1.f, .50f * getCurrentTransparency()));
+    }
     LLPanel::draw();
+    if (restoreBackground) setBackgroundVisible(true);
 
     if(mIsDirty)
     {

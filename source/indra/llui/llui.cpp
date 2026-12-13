@@ -95,13 +95,17 @@ static LLDefaultChildRegistry::Register<LLToolBar> register_toolbar("toolbar");
 LLUUID find_ui_sound(const char * namep)
 {
     std::string name = ll_safe_string(namep);
-    if (name == "AurexaSoundThemeClick") return LLUUID(AurexaThemeClicks::forTheme(AurexaGlass::presentation()).playback);
     {
-        // New-message and offer notifications use the theme's premium message
-        // cue, unless the resident picked their own sound or switched cues off.
         auto* config = LLUI::getInstance()->mSettingGroups["config"];
+        // Garden sounds are opt-in. Only guard inherited cues; a sound
+        // explicitly picked in the sound preferences still takes precedence.
+        const auto useTheme = [&] {
+            return AurexaGlass::presentation() != "koi_garden" || config->getBOOL("AeloKoiGardenSounds");
+        };
+        if (name == "AurexaSoundThemeClick")
+            return useTheme() ? LLUUID(AurexaThemeClicks::forTheme(AurexaGlass::presentation()).playback) : LLUUID::null;
         if (name == "UISndNewIncomingIMSession" && config->controlExists(name) &&
-            config->controlExists("AurexaChatPackSounds") && config->getBOOL("AurexaChatPackSounds"))
+            config->controlExists("AurexaChatPackSounds") && config->getBOOL("AurexaChatPackSounds") && useTheme())
         {
             const auto* control = config->getControl(name).get();
             if (control && control->getValue().asString() == control->getDefault().asString())

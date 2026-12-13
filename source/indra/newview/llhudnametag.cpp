@@ -331,7 +331,8 @@ void LLHUDNameTag::renderText()
         return LLRect(ll_round(-width*.5f),ll_round(base+bottom+height),
                       ll_round(width*.5f),ll_round(base+bottom));
     };
-    const bool modern = AeloAppearance::enabled();
+    // Geometry-only themes have no badge or bubble texture to draw in 3D.
+    const bool modern = AeloAppearance::enabled() || AurexaGlass::standard() || !badge || !surface;
     const auto plate = [&](const LLRect& box, F32 radius, const LLColor4& color)
     {
         if (box.isEmpty()) return;

@@ -3,6 +3,7 @@
 #include "llaeloloading.h"
 
 #include "llaeloappearance.h"
+#include "llaelolobby.h"
 #include "llaelologinportrait.h"
 #include "llaurexaprofiledraw.h"
 #include "llfontgl.h"
@@ -138,6 +139,13 @@ bool draw(const LLRect& r, F32 alpha)
 {
     if (!enabled() || r.getWidth() < 32 || r.getHeight() < 32) return false;
     auto& s = state();
+    {
+        // Signing in from the Lobby is a ride in its elevator.
+        const std::string key = LLStartUp::getUserId();
+        const auto name = AeloLoginPortrait::accounts()[key]["name"].asString();
+        const auto heading = (name.empty() ? std::string() : name + " \xC2\xB7 ") + "Heading to " + destination(key);
+        if (AeloLobby::drawRide(r, alpha, s.text, heading, s.message)) return true;
+    }
     const bool still = AeloAppearance::tokens.reduceMotion;
     const F64 now = secondsNow();
     const F32 t = still ? 0.f : F32(std::fmod(now, 3600.));

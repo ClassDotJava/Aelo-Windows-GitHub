@@ -1,6 +1,7 @@
 /** Local home-object registry and bounded interactions. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarpobjects.h"
+#include "llaelodollhousethings.h"
 #include "llaurexarpobjectpicker.h"
 #include "llaurexarp.h"
 #include "llfloateraurexarp.h"
@@ -214,6 +215,7 @@ bool worldActions(S32 x, S32 y, MASK mask)
 {
     // A click in the world closes an open action menu.
     if (auto* menu = LLFloaterReg::findInstance("aelo_rp_home_actions"); menu && menu->getVisible()) menu->closeFloater();
+    if (AeloDollhouseThings::markersShown()) return false; // Dollhouse opens its own menu
     if (!gSavedSettings.getBOOL("AeloRoleplayHomeTool") || !AurexaRP::active() || AurexaRP::paused() ||
         (mask != MASK_NONE && mask != MASK_CONTROL) || AeloFlycam::active() || gAgentCamera.cameraMouselook() ||
         LLToolMgr::instance().inEdit() || AurexaRP::savedData()["objects"].size() == 0) return false;
@@ -576,6 +578,7 @@ void dashed(const LLRect& pill, const LLColor4& color)
 void drawTags()
 {
     static LLCachedControl<bool> show(gSavedSettings, "AeloRoleplayObjectTags", true);
+    if (!labelMode && AeloDollhouseThings::markersShown()) return; // Dollhouse shows its own
     if ((!show() && !labelMode) || !AurexaRP::active() || !gAgent.getRegion() || !gViewerWindow ||
         gAgentCamera.cameraMouselook() || AeloPhoto::cameraMode()) return;
     const auto* font = LLFontGL::getFontSansSerifSmall();

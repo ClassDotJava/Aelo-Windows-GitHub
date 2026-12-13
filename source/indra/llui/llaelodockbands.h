@@ -31,6 +31,8 @@ inline constexpr std::array bands{
     Band{"chromaforge",0.1719f,0.9502f,1.52009f,1.52009f},
     Band{"lumen_grove",0.3731f,0.9269f,1.27092f,1.15538f},
     Band{"sunstone_relay",0.3694f,0.9478f,1.09627f,0.93183f},
+    Band{"ink_mischief",0.0087f,0.9913f,0.43674f,0.43674f},
+    Band{"koi_garden",0.1282f,0.7821f,1.18590f,0.85897f},
     Band{"contact_sheet",0.1544f,0.9265f,0.90196f,0.89216f},
     Band{"pixel_blush",0.1435f,0.9739f,1.45652f,1.87826f},
     Band{"sample_room",0.0951f,0.9220f,1.31707f,0.86585f},

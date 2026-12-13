@@ -938,6 +938,9 @@ void LLFolderViewItem::drawHighlight(bool showContent, bool hasKeyboardFocus,
     mAurexaHover = reduce_motion ? hover : lerp(mAurexaHover, hover,
         LLSmoothInterpolation::getInterpolant(llclamp(F32(duration), .12f, .18f) / 3.f));
 
+    // The free themes mark a row with one soft shape and a short bar that grows as it is chosen.
+    const auto isoline = AurexaGlass::isoline(this);
+    const bool plain = isoline || (AurexaGlass::standard() && !AeloAppearance::enabled() && AurexaGlass::enabled(this));
     // Determine which background color to use for highlighting
     const LLUIColor bgColor = AurexaGlass::lightSurface() ? LLUIColor(LLColor4(.74f,.83f,.90f,1.f)) : isFlashing() ? flashColor : selectColor;
 
@@ -946,7 +949,31 @@ void LLFolderViewItem::drawHighlight(bool showContent, bool hasKeyboardFocus,
     // Note: Always render "current" item or flashing item, only render other selected
     // items if mShowSingleSelection is false.
     //
-    if (isHighlightAllowed())
+    if (plain)
+    {
+        const auto& look = AeloStandard::look;
+        const LLRect row(FOCUS_LEFT, focus_top, getRect().getWidth() - 2, focus_bottom);
+        const F32 radius = llmin(6.f, AeloStandard::innerRadius());
+        F32 chosen = 0.f;
+        if (isHighlightAllowed())
+        {
+            chosen = 1.f;
+            if (!isHighlightActive() && !isFlashing())
+            {
+                const F32 since = getRoot() ? getRoot()->getSelectionFadeElapsedTime() : 0.f;
+                const bool single = getRoot() && getRoot()->getShowSingleSelection();
+                chosen = clamp_rescale(since, 0.f, .4f, single ? 1.f : 0.f, single ? 0.f : 1.f);
+            }
+        }
+        const F32 grown = AeloStandard::glide(this, AeloStandard::Part::On, chosen);
+        if (isoline) AeloNativePremium::Isoline::row(row, *isoline, mAurexaHover, grown, getDrawContext().mAlpha);
+        else if (mAurexaHover > .01f) AeloStandard::even(row, radius, look.ink % (.07f * mAurexaHover));
+        if (!isoline && chosen > .01f) AeloStandard::even(row, radius, look.soft % chosen);
+        const S32 reach = ll_round(F32(row.getHeight()) * .30f * grown);
+        if (!isoline && reach > 0 && row.getWidth() > 12)
+            AeloStandard::even(LLRect(row.mLeft + 1, row.getCenterY() + reach, row.mLeft + 4, row.getCenterY() - reach), 1.5f, look.accent);
+    }
+    else if (isHighlightAllowed())
     {
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
 
@@ -1080,7 +1107,14 @@ void LLFolderViewItem::drawAeloRow(bool show_context, bool filled)
     mAurexaHover = reduce_motion ? hover : lerp(mAurexaHover, hover, LLSmoothInterpolation::getInterpolant(.05f));
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     const LLRect row(2, top - 1, right, bottom + 1);
-    if (isHighlightAllowed() || mDragAndDropTarget)
+    if (const auto isoline = AurexaGlass::isoline(this))
+    {
+        const bool chosen = isHighlightAllowed() || mDragAndDropTarget;
+        AeloNativePremium::Isoline::row(row, *isoline, mAurexaHover,
+            AeloNativePremium::Isoline::glide(this, AeloFluid::Part::On, chosen ? filled || mDragAndDropTarget ? 1.f : .7f : 0.f), getDrawContext().mAlpha);
+        mDragAndDropTarget = false;
+    }
+    else if (isHighlightAllowed() || mDragAndDropTarget)
     {
         const F32 strength = isHighlightActive() || isFlashing() ? .22f : .16f;
         const LLColor4 tint = accent.get() % (filled || mDragAndDropTarget ? strength : strength * .7f);

@@ -1,124 +1,117 @@
-/** Aelo People from the redesign: its own window, and inside nearby chat. LGPL-2.1-only. */
+/** People and chats in one window: the list on its left and the card on its right. LGPL-2.1-only. */
 #pragma once
 #include "llaelomotionmath.h"
-
-#include "llfloater.h"
+#include "llavatarpropertiesprocessor.h"
 #include "llpanel.h"
 #include "llrect.h"
-#include "llsd.h"
 #include "lluuid.h"
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
-// Everyone you know: a segmented control (Nearby, Friends, Groups, Recent,
-// Blocked), a filter, and a list with sections, avatar circles and the
-// actions for the chosen row. The same panel fills the People window and
-// opens inside nearby chat from "6 people nearby".
+class LLTextEditor;
+
+// Everyone and every chat in one list: people asking to be friends, the chat
+// around you, your chats, then friends and groups. One search looks through all
+// of it, and through everyone in Second Life when nobody you know matches.
 class LLPanelAeloPeople final : public LLPanel
 {
 public:
-    explicit LLPanelAeloPeople(bool embedded) : LLPanel(LLPanel::Params()), mEmbedded(embedded) {}
-    bool postBuild() override;
-    void onOpen(const LLSD& key) override;
-    void draw() override;
-    bool handleMouseDown(S32 x, S32 y, MASK mask) override;
-    bool handleDoubleClick(S32 x, S32 y, MASK mask) override;
-    bool handleScrollWheel(S32 x, S32 y, S32 clicks) override;
-    void showTab(const std::string& tab);
-    static LLPanelAeloPeople* create(bool embedded);
-
-private:
-    struct Row
-    {
-        LLUUID id;
-        std::string name, detail, section;
-        S32 kind = 0; // 0 person, 1 group, 2 blocked entry, 3 "search everyone" action
-        S32 status = 0; // 0 none, 1 online, 2 away
-        std::string muteName;
-        S32 muteType = 0;
-    };
-    void rebuild();
-    void act(bool first);
-    LLRect listArea() const;
-    // The chosen person's card under the list: profile, teleport and, for
-    // friends, what they may see and do.
-    bool personCard() const;
-    // Search all residents by name or username (the region's people search).
-    void searchEveryone(const std::string& text);
-    static LLUUID searchRowId();
-    std::vector<Row> mSearchRows;
-    std::string mSearchQuery, mSearchStatus;
-    U64 mSearchToken = 0;
-    bool mSearching = false;
-    static constexpr S32 cardHeight = 176;
-    S32 head() const { return mEmbedded ? 0 : 52; } // the window's title row
-    bool mEmbedded = false;
-    std::string mTab = "nearby";
-    std::vector<Row> mRows;
-    std::vector<std::pair<LLRect, S32>> mHits; // row rectangles from the last draw
-    LLUUID mSelected;
-    S32 mScroll = 0;
-    F64 mNextRebuild = 0.;
-    S32 mCounts[3] = {0, 0, 0};
-};
-
-class LLFloaterAeloPeople final : public LLFloater
-{
-public:
-    explicit LLFloaterAeloPeople(const LLSD& key) : LLFloater(key) {}
-    bool postBuild() override;
-    void onOpen(const LLSD& key) override;
-    void draw() override;
-    void showTab(const std::string& tab) { if (mPanel) mPanel->showTab(tab); }
-private:
-    LLPanelAeloPeople* mPanel = nullptr;
-};
-
-// Your conversations as one list, in the same style. As the chat window's
-// left rail (rail = true) it is always there: Pinned and Recent sections,
-// All / People / Groups, a filter, unread counts, right-click to pin. Without
-// the rail it opens over the messages from the Conversations button.
-class LLPanelAeloConversations final : public LLPanel
-{
-public:
-    explicit LLPanelAeloConversations(bool rail = false) : LLPanel(LLPanel::Params()), mRail(rail) {}
+    LLPanelAeloPeople() : LLPanel(LLPanel::Params()) {}
+    static LLPanelAeloPeople* create();
     bool postBuild() override;
     void draw() override;
     bool handleMouseDown(S32 x, S32 y, MASK mask) override;
     bool handleMouseUp(S32 x, S32 y, MASK mask) override;
     bool handleRightMouseDown(S32 x, S32 y, MASK mask) override;
-    bool handleHover(S32 x, S32 y, MASK mask) override;
-    bool handleToolTip(S32 x, S32 y, MASK mask) override;
     bool handleDoubleClick(S32 x, S32 y, MASK mask) override;
+    bool handleHover(S32 x, S32 y, MASK mask) override;
     bool handleScrollWheel(S32 x, S32 y, S32 clicks) override;
-    static LLPanelAeloConversations* create(bool rail = false);
-    // Pinned chats stay at the top of the list (AeloPinnedChats, per account).
+    bool handleToolTip(S32 x, S32 y, MASK mask) override;
+    bool handleKeyHere(KEY key, MASK mask) override;
+    // all, friends, groups, nearby or blocked.
+    void showTab(const std::string& tab);
+    // Pinned chats stay at the top (AeloPinnedChats, per account).
     static bool pinned(const LLUUID& session);
     static void setPinned(const LLUUID& session, bool on);
+
 private:
-    struct Hit { LLRect box; LLUUID id; std::string action; };
-    // A line in the list: an open chat, or (in People and Groups) someone or a
-    // group you can start a chat with.
-    struct Entry
+    enum class Kind { Nearby, Chat, Person, Group, Blocked, Everyone };
+    struct Row
     {
-        std::string section, action; // action: row (open chat), person, group, people (all friends)
-        LLUUID id, avatar;
-        std::string name, detail, when;
+        Kind kind = Kind::Person;
+        LLUUID id, avatar; // id: the chat, the person or the group
+        std::string section, name, detail, when;
         S32 unread = 0;
-        bool nearby = false, group = false, online = false;
+        bool online = false, group = false;
+        std::string muteName;
+        S32 muteType = 0;
     };
-    std::vector<Entry> people(const std::string& query);
-    std::vector<Entry> mExtra;
-    std::string mExtraKey;
-    F64 mExtraAt = 0.;
-    const Hit* at(S32 x, S32 y) const;
-    void open(const LLUUID& session);
+    struct Request { LLUUID notice, person; std::string name; };
+    struct Hit { LLRect box; std::function<void()> click; std::string tip; };
+
+    void rebuild();
+    void open(const Row& row);
+    void answer(const LLUUID& notice, const char* button);
+    void searchEveryone(const std::string& text);
+    void newMenu(S32 x, S32 y);
+    void rowMenu(const Row& row, S32 x, S32 y);
+    void popup(const std::vector<std::pair<std::string, std::function<void()>>>& items, S32 x, S32 y);
+    void drawRow(const Row& row, const LLRect& box, bool chosen, bool over);
+    std::string typed() const;
+
+    std::string mTab = "all", mQuery;
+    std::vector<Row> mRows, mFound;
+    std::vector<Request> mRequests;
     std::vector<Hit> mHits;
-    S32 mScroll = 0;
-    // Halo: the chosen chat's highlight slides to it.
-    AeloMotion::Spring mSelectTop;
+    std::string mFoundFor, mFoundStatus;
+    U64 mSearchToken = 0;
+    bool mSearching = false;
+    F64 mNextRebuild = 0.;
+    S32 mCursor = -1, mHovered = -1;
+    AeloMotion::Spring mScroll, mSelectTop, mRequestFade;
+    F32 mScrollTarget = 0.f;
     bool mSelectPlaced = false;
-    bool mRail = false;
-    std::string mTab = "all";
+    LLRect mList;
     LLHandle<LLView> mMenu;
+};
+
+// About whoever you are talking to: their picture, what you can do together,
+// what they may see and do, their voice, and your private note.
+class LLPanelAeloAbout final : public LLPanel, public LLAvatarPropertiesObserver
+{
+public:
+    LLPanelAeloAbout() : LLPanel(LLPanel::Params()) {}
+    ~LLPanelAeloAbout() override;
+    static LLPanelAeloAbout* create();
+    bool postBuild() override;
+    void draw() override;
+    bool handleMouseDown(S32 x, S32 y, MASK mask) override;
+    bool handleMouseUp(S32 x, S32 y, MASK mask) override;
+    bool handleHover(S32 x, S32 y, MASK mask) override;
+    bool handleScrollWheel(S32 x, S32 y, S32 clicks) override;
+    void onMouseCaptureLost() override;
+    void processProperties(void* data, EAvatarProcessorType type) override;
+    // The chat shown beside it. Someone picked from its list shows until the chat changes.
+    void setSession(const LLUUID& session);
+
+private:
+    struct Hit { LLRect box; std::function<void()> click; };
+    void setPerson(const LLUUID& person);
+    void saveNote();
+    void drawPerson(S32 left, S32 right, S32& y);
+    void drawGroup(S32 left, S32 right, S32& y);
+    void drawPeople(S32 left, S32 right, S32& y, const std::string& title, const std::vector<std::pair<LLUUID, std::string>>& people);
+    void button(const LLRect& box, const std::string& label, S32 look, std::function<void()> click);
+    void toggle(const LLRect& box, const std::string& label, S32 slot, bool on, std::function<void()> click);
+
+    LLUUID mSession, mPerson, mWatched;
+    bool mSet = false, mPicked = false, mNoteLoaded = false, mDragging = false;
+    std::string mNote, mBorn;
+    std::vector<Hit> mHits;
+    LLRect mVolume;
+    AeloMotion::Spring mSwitch[8];
+    S32 mScroll = 0, mTall = 0, mMouseX = -1, mMouseY = -1;
+    LLTextEditor* mNoteBox = nullptr;
 };

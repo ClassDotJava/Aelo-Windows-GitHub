@@ -5,6 +5,9 @@
 #include "lluictrlfactory.h"
 #include "lliconctrl.h"
 #include "llaurexaworkspace.h"
+#include "llaelomeridianclock.h"
+#include "llaurexarlv.h"
+#include "llaeloinventoryflow.h"
 #include "llaelospacing.h"
 #include "llworld.h"
 #include "llavataractions.h"
@@ -635,14 +638,9 @@ public:
                 return;
             }
         }
-        if (AurexaGlass::windows11())
+        if (AurexaGlass::windows11() || AurexaGlass::includedStyle() != AeloIncludedThemes::Style::None)
         {
-            AurexaGlass::micaPanel(getLocalRect(), getDrawContext().mAlpha);
-            return;
-        }
-        if (const auto style = AurexaGlass::includedStyle(); style != AeloIncludedThemes::Style::None)
-        {
-            AeloIncludedThemes::pane(getLocalRect(), style, getDrawContext().mAlpha);
+            AurexaGlass::draw(getLocalRect(), getDrawContext().mAlpha);
             return;
         }
         LLPanel::draw();
@@ -652,6 +650,9 @@ LLDefaultChildRegistry::Register<AeloHomeWallpaper> registerHomeWallpaper("aelo_
 }
 
 // Dashboard actions open the same native tools; no duplicate inventory or chat model.
+#include "llaeloisolinehome.inc"
+#include "llaelomeridianhome.inc"
+
 bool LLFloaterAurexaHome::postBuild()
 {
     mAuthoredRect = getRect();
@@ -660,12 +661,12 @@ bool LLFloaterAurexaHome::postBuild()
         auto* control = getChild<LLView>(name);
         mAuthoredControls[name] = {control->getRect(), control->getVisible()};
     }
-    for (const auto& action : {std::make_pair("open_collection", "aurexa_inventory"),
+    for (const auto& action : {std::make_pair("open_collection", "aelo_inventory_flow"),
          {"open_outfits", "appearance"}, {"open_ao", "aurexa_ao"},
          {"open_chat", "im_container"}, {"open_people", "people"},
          {"open_map", "world_map"}, {"open_theme", "aurexa_theme"},
          {"open_settings", "aelo_settings"}, {"open_creator", "aurexa_creator"}, {"quick_nearby", "aurexa_nearby"},
-         {"quick_sky", "aurexa_environment"}, {"quick_collection", "aurexa_inventory"},
+         {"quick_sky", "aurexa_environment"}, {"quick_collection", "aelo_inventory_flow"},
          {"quick_outfits", "appearance"}, {"quick_ao", "aurexa_ao"},
          {"quick_chat", "im_container"}, {"quick_graphics", "aurexa_graphics"}})
     {
@@ -678,7 +679,7 @@ bool LLFloaterAurexaHome::postBuild()
         LLSD key;
         const std::string query = getChild<LLLineEditor>("collection_search")->getText();
         if (!query.empty()) key["search"] = query;
-        LLFloaterReg::showInstance("aurexa_inventory", key);
+        LLFloaterReg::showInstance("aelo_inventory_flow", key);
     };
     getChild<LLLineEditor>("collection_search")->setCommitCallback(search);
     getChild<LLButton>("search_go")->setClickedCallback(search);
@@ -687,8 +688,40 @@ bool LLFloaterAurexaHome::postBuild()
 }
 void LLFloaterAurexaHome::updateWorkspaceLayout()
 {
+    if (isMinimized()) return;
     const std::string style=AurexaGlass::presentation();
+    const bool meridian = AeloNativePremium::isMeridian(style);
+    if (meridian || AeloNativePremium::isIsoline(style))
+    {
+        const S32 width = gFloaterView ? llclamp(gFloaterView->getRect().getWidth()-24,meridian ? 470 : 520,1060) : 1020;
+        const S32 height = gFloaterView ? llclamp(gFloaterView->getRect().getHeight()-24,meridian ? 385 : 420,
+            meridian ? llclamp(ll_round(.62f * width)+getHeaderHeight()+3,440,682) : 682) : 620;
+        LLPanel*& panel = meridian ? mMeridianHome : mIsolineHome;
+        LLPanel* other = meridian ? mIsolineHome : mMeridianHome;
+        if (other && other->getVisible()) other->setVisible(false);
+        if (!panel)
+        {
+            if (meridian) panel = new AeloMeridianHome(*this);
+            else panel = new AeloIsolineHome(*this);
+            addChild(panel);
+        }
+        if (mWorkspaceStyle != style || getRect().getWidth() != width || getRect().getHeight() != height)
+        {
+            mWorkspaceStyle = style;
+            for (const auto& entry : mAuthoredControls) getChild<LLView>(entry.first)->setVisible(false);
+            getChild<LLIconCtrl>("cute_home_emblem")->setVisible(false);
+            reshape(width,height);
+            setTitle(meridian ? "Aelo · Meridian" : "Aelo · Isoline");
+            panel->setVisible(true);
+            if (gFloaterView) gFloaterView->adjustToFitScreen(this,false);
+        }
+        const LLRect body(2,height-getHeaderHeight()-1,width-2,2);
+        if (panel->getRect()!=body) panel->setShape(body);
+        return;
+    }
     if (style==mWorkspaceStyle) return;
+    if (mIsolineHome) mIsolineHome->setVisible(false);
+    if (mMeridianHome) mMeridianHome->setVisible(false);
     mWorkspaceStyle=style;
     reshape(880,620);
     for (const auto& entry:mAuthoredControls) getChild<LLView>(entry.first)->setVisible(false);
@@ -726,6 +759,11 @@ void LLFloaterAurexaHome::updateWorkspaceLayout()
 void LLFloaterAurexaHome::draw()
 {
     updateWorkspaceLayout();
+    if ((mIsolineHome && mIsolineHome->getVisible()) || (mMeridianHome && mMeridianHome->getVisible()))
+    {
+        LLFloater::draw();
+        return;
+    }
     // Update only changed values; rebuilding text every frame is unnecessary.
     auto update = [this](const char* name, const std::string& value) {
         auto* label = getChild<LLTextBox>(name);
@@ -1214,7 +1252,7 @@ const std::array<const char*,4> creatorActionHelp[] = {
  {{"Read your product inventory selection.", "Review direct contents and missing extras.", "Inspect the selected rezzed product.", "Open photo resolution and save options."}},
  {{"Compare your product under different skies.", "Adjust exposure and the graphics look.", "Edit materials on permitted object faces.", "Save and recall nearby camera views."}}
 };
-const char* creatorWindows[] = {"aurexa_inventory", "appearance", "build", "camera", "snapshot", "aurexa_environment", "aurexa_camera_motion", "aurexa_graphics", "aelo_photo_studio", "aelo_bulk_mesh"};
+const char* creatorWindows[] = {"aelo_inventory_flow", "appearance", "build", "camera", "snapshot", "aurexa_environment", "aurexa_camera_motion", "aurexa_graphics", "aelo_photo_studio", "aelo_bulk_mesh"};
 std::string permissionText(U32 mask) {
  return std::string(mask & PERM_COPY ? "Copy " : "No-copy ") + (mask & PERM_MODIFY ? "Modify " : "No-modify ") + (mask & PERM_TRANSFER ? "Transfer" : "No-transfer");
 }
@@ -1320,10 +1358,7 @@ void LLFloaterAurexaCreator::listItems(const std::vector<LLUUID>& ids)
 void LLFloaterAurexaCreator::captureInventory()
 {
  mItems.clear();mRename.clear();
- if(auto* f=LLFloaterReg::findTypedInstance<LLFloaterAurexa>("aurexa_inventory")) if(f->getVisible()) mItems=f->creatorSelection();
- if(mItems.empty()) if(auto* panel=LLInventoryPanel::getActiveInventoryPanel(false)) {
-    for(auto* row:panel->getSelectedItems()) if(auto* model=dynamic_cast<LLFolderViewModelItemInventory*>(row->getViewModelItem()))mItems.push_back(model->getUUID());
- }
+ mItems=LLFloaterAeloInventoryFlow::chosen();
  if(mItems.size()>100) {mItems.clear();report("Select no more than 100 items or folders at a time. Nothing captured.");return;}
  listItems(mItems);getChild<LLButton>("action_2")->setEnabled(mPage!=8);
  report(mItems.empty()?"Select items or a product folder in Aelo Inventory first, then Capture inventory.":std::to_string(mItems.size())+" inventory references captured. Existing folders are unchanged.");
@@ -1332,9 +1367,9 @@ void LLFloaterAurexaCreator::openItem()
 {
  auto* row=getChild<LLScrollListCtrl>("items")->getFirstSelected();if(!row){report("Select a row first.");return;}
  const LLUUID id=row->getUUID();
- if(gInventory.getCategory(id)) {LLSD key;key["folder"]=id;LLFloaterReg::showInstance("aurexa_inventory",key);}
+ if(gInventory.getCategory(id)) {LLSD key;key["folder"]=id;LLFloaterReg::showInstance("aelo_inventory_flow",key);}
  else if(auto* item=gInventory.getItem(id)) {
-    LLSD key;key["search"]=item->getName();LLFloaterReg::showInstance("aurexa_inventory",key);
+    LLFloaterAeloInventoryFlow::reveal(item->getUUID());
  } else report("This inventory reference is unavailable. It may have been deleted or not fetched yet.");
 }
 void LLFloaterAurexaCreator::inspectInventory(bool packaging)
@@ -1390,8 +1425,8 @@ void LLFloaterAurexaCreator::inspectWorld()
 void LLFloaterAurexaCreator::previewNames()
 {
  mRename.clear();std::string pattern=getChild<LLLineEditor>("pattern")->getText();LLStringUtil::trim(pattern);
- auto* panel=LLInventoryPanel::getActiveInventoryPanel(false);
- if(!panel){LLFloaterReg::showInstance("inventory");report("Open the folder inventory, then Preview names again. Its permission-aware rename bridge is required.");return;}
+ auto* panel=LLFloaterAeloInventoryFlow::rules();
+ if(!panel){report("Your inventory is still loading. Try again in a moment.");return;}
  if(mItems.empty()){report("Capture items first.");return;}
  if(pattern.empty()){report("Enter a rename pattern first.");return;}
  std::ostringstream out;S32 n=0;
@@ -1407,7 +1442,7 @@ void LLFloaterAurexaCreator::previewNames()
 }
 void LLFloaterAurexaCreator::applyNames()
 {
- auto* panel=LLInventoryPanel::getActiveInventoryPanel(false);if(!panel){report("Open folder inventory and preview again.");return;}
+ auto* panel=LLFloaterAeloInventoryFlow::rules();if(!panel){report("Your inventory is still loading. Try again in a moment.");return;}
  S32 sent=0,skipped=0;
  for(const auto& entry:mRename){auto* item=gInventory.getItem(entry.id);LLItemBridge bridge(panel,panel->getRootFolder(),entry.id);
     if(!item||item->getName()!=entry.before||item->getIsLinkType()||!bridge.isItemRenameable()){++skipped;continue;}
@@ -1451,7 +1486,7 @@ void LLFloaterAurexaCreator::layout(S32 operation)
  LLSD positions=layouts[name];
  if(positions.isUndefined()) {
     std::vector<std::string> windows;
-    if(name=="Building")windows={"build","aurexa_inventory"};else if(name=="Outfits")windows={"appearance","aurexa_inventory"};else if(name=="Photography")windows={"aelo_photo_studio"};else{report("No layout saved with that name.");return;}
+    if(name=="Building")windows={"build","aelo_inventory_flow"};else if(name=="Outfits")windows={"appearance","aelo_inventory_flow"};else if(name=="Photography")windows={"aelo_photo_studio"};else{report("No layout saved with that name.");return;}
     const S32 width=gFloaterView?gFloaterView->getRect().getWidth():1280;
     const S32 height=gFloaterView?gFloaterView->getRect().getHeight():720;
     for(size_t i=0;i<windows.size();++i){auto* f=LLFloaterReg::getInstance(windows[i]);if(!f)continue;positions[windows[i]]["left"]=i==1?llmax(16,width-f->getRect().getWidth()-16):16;positions[windows[i]]["bottom"]=name=="Photography"&&i==0?80:llmax(80,height-f->getRect().getHeight()-32);positions[windows[i]]["visible"]=true;}
@@ -1466,17 +1501,17 @@ void LLFloaterAurexaCreator::action(S32 n)
  auto show=[](const char* name){LLFloaterReg::showInstance(name);};
  auto material=[this](){if(LLMaterialEditor::canModifyObjectsMaterial())LLMaterialEditor::loadLive();else report("Select editable object faces with supported material permissions first.");};
  switch(mPage){
- case 0:if(n<3)layout(n);else show("aurexa_inventory");break;
+ case 0:if(n<3)layout(n);else show("aelo_inventory_flow");break;
  case 1:if(n==0)creatorBuild("Texture");else if(n==1)material();else if(n==2)show("aurexa_environment");else inspectWorld();break;
  case 2:if(n==0)creatorBuild("Object");else if(n==1)show("build_options");else alignObjects(n==3);break;
- case 3:if(n==0)show("appearance");else if(n==1)show("aurexa_inventory");else if(n==2)show("aurexa_ao");else captureInventory();break;
+ case 3:if(n==0)show("appearance");else if(n==1)show("aelo_inventory_flow");else if(n==2)show("aurexa_ao");else captureInventory();break;
  case 4:LLFloaterReg::showInstance("aelo_photo_studio",LLSD(n==0?"camera":n==1?"lighting":n==2?"effects":"output"));break;
  case 5:if(n<3)camera(n);else show("aurexa_camera_motion");break;
  case 6:if(n==0)captureInventory();else if(n==1)inspectInventory(true);else if(n==2)openItem();else show("aurexa_packer");break;
  case 7:if(n==0)captureInventory();else if(n==1)inspectInventory(false);else if(n==2)inspectWorld();else openItem();break;
- case 8:if(n==0)captureInventory();else if(n==1)previewNames();else if(n==2)applyNames();else show("aurexa_inventory");break;
+ case 8:if(n==0)captureInventory();else if(n==1)previewNames();else if(n==2)applyNames();else show("aelo_inventory_flow");break;
  case 9:if(n==0)captureInventory();else if(n<3)collection(n);else openItem();break;
- case 10:if(n==0)inspectWorld();else if(n==1)show("aurexa_graphics");else if(n==2)creatorBuild("Texture");else show("aurexa_inventory");break;
+ case 10:if(n==0)inspectWorld();else if(n==1)show("aurexa_graphics");else if(n==2)creatorBuild("Texture");else show("aelo_inventory_flow");break;
  case 12:if(n==0)captureInventory();else if(n==1)inspectInventory(true);else if(n==2)inspectWorld();else show("snapshot");break;
  case 13:if(n==0)show("aurexa_environment");else if(n==1)show("aurexa_graphics");else if(n==2)material();else page(5);break;
  default:break;

@@ -16,12 +16,20 @@ template <class Hash> bool appendFacetSources(Hash& hash, const std::string& cla
                                "1/deferred/shadowUtil.glsl",
                                "1/deferred/aoUtil.glsl",
                                "1/deferred/blurLightF.glsl",
+                               "1/deferred/cofF.glsl",
+                               "1/deferred/globalF.glsl",
+                               "1/deferred/emissiveV.glsl",
+                               "1/deferred/emissiveF.glsl",
+                               "1/deferred/pbrglowV.glsl",
+                               "1/deferred/pbrglowF.glsl",
                                "1/deferred/deferredUtil.glsl",
                                "3/deferred/pointLightF.glsl",
                                "3/deferred/multiPointLightF.glsl",
                                "3/deferred/spotLightF.glsl",
                                "1/deferred/postDeferredVisualizeBuffers.glsl",
-                               "1/deferred/postDeferredTonemap.glsl"})
+                               "1/deferred/postDeferredTonemap.glsl",
+                               "1/interface/glowcombineF.glsl",
+                               "1/interface/aurexaSparkleExtractF.glsl"})
     {
         hash.update(std::string(suffix));
         llifstream input(classPrefix + suffix, std::ios::in | std::ios::binary);

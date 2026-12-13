@@ -22,6 +22,9 @@ void loadStickers(std::function<void(LLSD)>);void saveStickers(const LLSD&,S32,b
 std::string roleLabel(const LLUUID& avatar);
 LLSD roleStyle(const LLUUID& avatar);
 bool socialAvailable();
+// Hair and jewelry motion, see llaelomotionshare.h.
+std::string motionToken();
+void motion(const std::string& path,const LLSD& body,std::function<void(LLSD)> done);
 LLSD accountBadges(const LLUUID& avatar, bool profileOpen = true);
 void requestActivity(const std::string& action,const LLSD& body,std::function<void(LLSD)> done);
 std::string musicLabel(const LLUUID& avatar);

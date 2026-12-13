@@ -66,10 +66,15 @@ namespace AeloRPDraw
 struct Colors
 {
     LLColor4 surface, text, muted, accent, rim, good, warn, warnFill, bad, bar, track;
+    // One step down (lists beside a page), one and two steps up (fields and
+    // their hover), the chosen row, and ink that reads on the accent.
+    LLColor4 side, raised, hover, soft, on;
     bool light = false;
 };
 Colors colors();
 void card(const LLRect& box, bool highlight, F32 radius = 14.f, F32 alpha = 1.f);
+// A flat area inside a window that follows the window's own rounded corners.
+void ground(const LLView* view, const LLRect& box, const LLColor4& fill);
 void icon(const std::string& key, const LLRect& box, const LLColor4& color, F32 stroke = 1.75f);
 void icon(AeloIcons::Icon key, const LLRect& box, const LLColor4& color, F32 stroke = 1.75f);
 void text(const std::string& value, S32 x, S32 y, const LLColor4& color, bool bold, S32 maxWidth,

@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
+#include "llaelodollhousecut.h"
 
 #include "llspatialpartition.h"
 
@@ -3628,6 +3629,8 @@ class alignas(16) LLOctreeIntersect : public LLOctreeTraveler<LLViewerOctreeEntr
 public:
     LLVector4a mStart;
     LLVector4a mEnd;
+    LLVector4a mOpenStart; // Dollhouse: past what is sliced away
+    bool mOpen;            // false: the whole line is in what is sliced away
 
     S32       *mFaceHit;
     LLVector4a *mIntersection;
@@ -3655,6 +3658,7 @@ public:
           mPickUnselectable(pick_unselectable),
           mPickReflectionProbe(pick_reflection_probe)
     {
+        mOpen = AeloDollhouseCut::openFrom(mStart, mEnd, mOpenStart);
     }
 
     virtual void visit(const OctreeNode* branch)
@@ -3730,6 +3734,16 @@ public:
             LLViewerObject* vobj = drawable->getVObj();
 
             if (vobj && AeloPhoto::hideObject(vobj)) return false; // Local show-only picking.
+            // Dollhouse: clicks go through what is sliced away, but not through people.
+            const LLVector4a* from = &mStart;
+            if (AeloDollhouseCut::on() && AeloDollhouseCut::cuts(vobj))
+            {
+                LLVector4a past, left;
+                past.setSub(mOpenStart, mStart);
+                left.setSub(mEnd, mStart);
+                if (!mOpen || past.dot3(past).getF32() >= left.dot3(left).getF32()) return false;
+                from = &mOpenStart;
+            }
             if (vobj &&
                 (!vobj->isReflectionProbe() || mPickReflectionProbe))
             {
@@ -3761,7 +3775,7 @@ public:
                     }
                 }
 
-                if (!skip_check && vobj->lineSegmentIntersect(mStart, mEnd, -1,
+                if (!skip_check && vobj->lineSegmentIntersect(*from, mEnd, -1,
                     (mPickReflectionProbe && vobj->isReflectionProbe()) ? true : mPickTransparent, // always pick transparent when picking selection probe
                     mPickRigged, mPickUnselectable, mFaceHit, &intersection, mTexCoord, mNormal, mTangent))
                 {

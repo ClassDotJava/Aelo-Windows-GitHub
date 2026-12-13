@@ -1,6 +1,11 @@
 /** Resolve native theme tokens. All manifest I/O runs on General. */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexathemepalette.h"
+#include "llaelomeridianclock.h"
+#include "llagent.h"
+#include "llenvironment.h"
+#include <ctime>
+#include "llaurexatheme.h"
 #include "llaelohudpack.h"
 #include "llaelonativepremiumloader.h"
 #include "llaurexarp.h"
@@ -130,7 +135,36 @@ void ensure(){
     AurexaThemePalette::refresh();
  }))pending=false;
 }
+// Update only the live paints. Retain layout, font and manifest settings as
+// the dial moves, and leave each LLUIColor bound to its original table entry.
+void publishMeridian()
+{
+    const auto& p = AeloNativePremium::Meridian::palette();
+    auto& shared = AeloAppearance::tokens;
+    shared.dark = !p.light;
+    shared.surface = palette.surface = p.face;
+    shared.ink = palette.text = p.ink;
+    shared.muted = palette.muted = p.muted;
+    shared.accent = palette.accent = p.accent;
+    shared.edge = palette.frame = p.rule;
+    shared.onAccent = p.face;
+    auto& colors = LLUIColorTable::instance();
+    colors.setColor("AurexaControl",p.raised);
+    colors.setColor("AurexaText",p.ink);
+    colors.setColor("AurexaMuted",p.muted);
+    colors.setColor("AurexaSelected",p.accent);
+    colors.setColor("AurexaSelectedInk",p.face);
+    colors.setColor("AurexaFocus",p.accent);
+    colors.setColor("InventoryMouseOverColor",p.accent % .12f);
+    colors.setColor("InventoryFocusOutlineColor",p.accent);
+    colors.setColor("AurexaOrbitSurface",p.face);
+    colors.setColor("AurexaOrbitFrame",p.rule);
+    colors.setColor("AurexaOrbitText",p.ink);
+    colors.setColor("AurexaOrbitAccent",p.accent);
 }
+}
+#include "llaelomeridianclock.inc"
+
 std::string AurexaThemePalette::key(){
  if(!AurexaGlass::previewTheme.empty())return AurexaGlass::previewTheme;
  const auto decorative=AurexaGlass::decorativeStyle();if(!decorative.empty())return decorative;
@@ -145,6 +179,7 @@ void AurexaThemePalette::updateEnvironment()
     // Shop activation and Try mode can change the live presentation between
     // palette refreshes. Follow theme tracks that presentation immediately.
     const auto liveTheme=key();
+    AeloMeridianClock::update(AeloNativePremium::isMeridian(liveTheme) && !AurexaGlass::drawPackSurface);
     static std::string previousTheme;
     if(previousTheme!=liveTheme){previousTheme=liveTheme;refresh();}
     const auto livePack=AeloHudPack::activeId();
@@ -168,6 +203,12 @@ void AurexaThemePalette::updateEnvironment()
     if (previous != systemAppearance) refresh();
 }
 
+void AurexaThemePalette::useStandardLook(const std::string& theme)
+{
+    const auto corners = AeloStandard::Corners(llclamp(gSavedSettings.getS32("AeloWindowCorners"), 0, 2));
+    AeloStandard::look = AeloStandard::forTheme(theme, AurexaTheme::accentFor(theme), corners);
+}
+
 void AurexaThemePalette::refresh(){
  using namespace AeloAppearance;
  ensure();
@@ -180,14 +221,19 @@ void AurexaThemePalette::refresh(){
  next.compass=&RPCompassStyle::forTheme(theme);
  next.compassAnimated=entry["premium"].asBoolean();
   next.surface=LLUIColorTable::instance().getColor("AurexaControl").get();next.accent=LLUIColorTable::instance().getColor("AurexaSelected").get();next.text=LLUIColorTable::instance().getColor("AurexaText").get();next.muted=LLUIColorTable::instance().getColor("AurexaMuted").get();
- const auto control=next.surface, selected=next.accent;
+ const auto control=next.surface;
  color(tokens["surface"],next.surface);color(tokens["frame"],next.frame);
  color(tokens["text"],next.text);color(tokens["muted"],next.muted);color(tokens["accent"],next.accent);
- next.surface=AurexaProfileDraw::mix(next.surface,control,.35f);
- if(theme=="dashboard"||theme=="modern"||theme=="glass"||theme=="white_matte")
-     next.accent=AurexaProfileDraw::mix(next.accent,selected,.65f);
- if (AeloIncludedThemes::style(theme) != AeloIncludedThemes::Style::None)
-     next.accent = AeloAppearance::readable(selected, next.surface, 3.f);
+ const bool premium=!AurexaGlass::premiumStyle().empty();
+ if(premium)next.surface=AurexaProfileDraw::mix(next.surface,control,.35f);
+ else
+ {
+     // Use the same colours on Orbit and Halo as on the native windows.
+     AurexaThemePalette::useStandardLook(theme);
+     const auto& look=AeloStandard::look;
+     next.surface=look.surface;next.frame=AurexaProfileDraw::mix(look.line,look.rim,.5f);
+     next.text=look.ink;next.muted=look.muted;next.accent=look.accent;
+ }
  const char* names[]={"health","food","hygiene","sanity"};for(int i=0;i<4;++i)color(tokens[names[i]],next.fills[i]);
  if((tokens["gloss"].isReal()||tokens["gloss"].isInteger())&&std::isfinite(tokens["gloss"].asReal()))next.gloss=F32(std::clamp(tokens["gloss"].asReal(),0.,1.));
  const auto font=tokens["font"].asString();if(font=="SansSerif"||font=="Monospace"||font=="AurexaGothic"||font=="AurexaCafe")next.font=font;
@@ -196,8 +242,8 @@ void AurexaThemePalette::refresh(){
  palette=next;
  AeloAppearance::compassHit = containsCompass;
  auto& shared = AeloAppearance::tokens;
- shared.glassBackdrop = theme == "macos";
- shared.dark = !AurexaGlass::lightSurface();
+ shared.glassBackdrop = !premium && AeloStandard::look.glass;
+ shared.dark = premium ? !AurexaGlass::lightSurface() : AeloStandard::look.dark;
  shared.reduceMotion = gSavedSettings.getBOOL("AurexaReducedMotion") || (systemAppearance & LessMotion) != 0;
  shared.reduceTransparency = gSavedSettings.getBOOL("AeloAppearanceLessTransparency") || (systemAppearance & LessTransparency);
  shared.adaptive = gSavedSettings.getBOOL("AeloAppearanceAdaptive");
@@ -232,7 +278,7 @@ void AurexaThemePalette::refresh(){
  AeloEditorial::animateContent = AeloEditorial::active && shared.premiumMotion && !shared.reduceMotion && gFocusMgr.getAppHasFocus();
  AeloPixelBlush::animateContent = AeloPixelBlush::active && shared.premiumMotion && !shared.reduceMotion && gFocusMgr.getAppHasFocus();
  const auto& base = premiumDesign ? *premiumDesign : standardTheme(theme);
- shared.radius = base.radius;
+ shared.radius = premium ? base.radius : AeloStandard::look.radius;
  shared.finish = shared.glassBackdrop ? Finish::Glass : base.finish;
  shared.themeShape = base.shape;
  shared.motif = base.motif;
@@ -245,6 +291,7 @@ void AurexaThemePalette::refresh(){
  colors.setColor("AurexaOrbitFrame", palette.frame);
  colors.setColor("AurexaOrbitText", palette.text);
  colors.setColor("AurexaOrbitAccent", palette.accent);
+ if (AeloNativePremium::isMeridian(theme) && !AurexaGlass::drawPackSurface) publishMeridian();
  const U32 styleCode = resolvedButtonStyle(entry);
  if (gSavedSettings.getU32("AurexaResolvedButtonStyle") != styleCode)
      gSavedSettings.setU32("AurexaResolvedButtonStyle", styleCode);

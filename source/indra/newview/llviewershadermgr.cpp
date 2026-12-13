@@ -32,6 +32,7 @@
 #include "llfeaturemanager.h"
 #include "llviewershadermgr.h"
 #include "llaelomaterialize.h"
+#include "llaelodollhousecut.h"
 #include "llaeloholo.h"
 #include "llfloateraelorenderpreview.h"
 #include "llviewercontrol.h"
@@ -3582,6 +3583,7 @@ std::string LLViewerShaderMgr::getShaderDirPrefix(void)
 void LLViewerShaderMgr::updateShaderUniforms(LLGLSLShader * shader)
 {
     LLEnvironment::instance().updateShaderUniforms(shader);
+    AeloDollhouseCut::apply(shader);
 }
 
 LLViewerShaderMgr::shader_iter LLViewerShaderMgr::beginShaders() const

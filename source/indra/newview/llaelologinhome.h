@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LGPL-2.1-only
 #pragma once
+#include "llaelolobby.h"
 #include "llpanel.h"
 #include "llviewertexture.h"
+#include <array>
 #include <functional>
 #include <map>
 #include <string>
@@ -14,6 +16,8 @@ class LLLineEditor;
 // and themes with the login background settings. It sits above the stock
 // login card and drives its fields, so logging in, remembering passwords and
 // the start location still take the stock path.
+// With the Lobby on, the same accounts are chosen in a room instead
+// (llaelologinroom.cpp has its controls, llaelolobby.cpp its pictures).
 class AeloLoginHome final : public LLPanel
 {
 public:
@@ -23,6 +27,8 @@ public:
     static void idle();
 
     explicit AeloLoginHome(const LLPanel::Params& p);
+    // The Lobby fills the window, so nothing is drawn behind it.
+    bool covers() const;
     void draw() override;
     bool handleMouseDown(S32 x, S32 y, MASK mask) override;
     bool handleMouseUp(S32 x, S32 y, MASK mask) override;
@@ -32,7 +38,9 @@ public:
     bool handleKeyHere(KEY key, MASK mask) override;
 
 private:
-    enum class Screen { Accounts, SignIn, Themes, News };
+    enum class Screen { Accounts, SignIn, Themes, News, Room };
+    // What is open in the room.
+    enum class Nook { Home, Account, Music, Window, Lift, News, Look, Desk, Wrong };
     struct Account
     {
         std::string key, name, user, region;
@@ -87,6 +95,18 @@ private:
     bool hovered(const LLRect& box) const;
     void hit(const LLRect& box, std::function<void()> click, std::function<void()> twice = {});
 
+    // The Lobby
+    static void leaving(); // a sign-in has just been sent off from here
+    void go(Nook nook);
+    void enterWorld();
+    void takeRegion();
+    void drawRoom(F32 alpha);
+    void drawProps(F32 alpha);
+    void drawRoomTop(F32 alpha);
+    void drawRoomBar(F32 alpha);
+    void drawRoomPanel(F32 alpha);
+    bool roomKey(KEY key, MASK mask);
+
     // Themes
     void previewTheme(const std::string& id);
     void endPreview();
@@ -112,4 +132,13 @@ private:
     bool mRegionOpen = false, mStarted = false;
     LLLineEditor* mRegion = nullptr;
     LLLineEditor* mSearch = nullptr;
+
+    Nook mNook = Nook::Home;
+    F64 mNookAt = 0., mRoomSince = -1. /* the first time, the room is simply there */, mRoomViewAt = 0., mClearUntil = 0.;
+    AeloLobby::View mRoomView = AeloLobby::View::Room, mRoomFrom = AeloLobby::View::Room;
+    std::array<F32, 6> mPropGlow{};
+    LLRect mPanelBox, mBarBox;
+    S32 mFocusAt = -1, mPanelHits = 0, mRoomScroll = 0; // which click the keyboard is on
+    bool mWrongPassword = false;
+    std::function<void()> mRoomDefault; // what Enter does
 };

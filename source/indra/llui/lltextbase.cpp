@@ -1575,7 +1575,16 @@ void LLTextBase::draw()
                             : hasFocus()
                                 ? mFocusBgColor.get()
                                 : mWriteableBgColor.get();
-        if (AeloAppearance::enabled() && AurexaGlass::enabled(this))
+        if (!mReadOnly && AeloNativePremium::isSignature(AurexaGlass::premiumStyle()) &&
+            AurexaGlass::enabled(this) && !dynamic_cast<const LLChatEntry*>(this))
+        {
+            // Match single-line inputs, retaining the editor's own clipping
+            // and background opacity. Transparent overlays stay transparent.
+            if (bg_color.mV[VALPHA] > 0.f && !bg_rect.isEmpty())
+                AeloNativePremium::Isoline::field(bg_rect, AeloNativePremium::Isoline::glide(this, AeloFluid::Part::Focus, hasFocus() ? 1.f : 0.f),
+                    AeloNativePremium::Isoline::paper(AurexaGlass::premiumStyle()), alpha * bg_color.mV[VALPHA]);
+        }
+        else if (AeloAppearance::enabled() && AurexaGlass::enabled(this))
         {
             const auto& token = AeloAppearance::tokens;
             AeloAppearance::shape(bg_rect, 8.f, AurexaProfileDraw::mix(token.surface, token.accent, .035f) % alpha);

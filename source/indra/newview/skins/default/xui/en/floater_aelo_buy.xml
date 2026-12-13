@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_buy" title="Buy" width="428" height="690" min_width="428" min_height="690"
+         can_resize="false" can_minimize="false" save_rect="false" layout="topleft" help_topic="give_money">
+  <!-- Drawn in code: the note, the amounts, the button and the receipt (llaelopaywindow.cpp). -->
+  <line_editor name="amount" left="30" top="400" width="98" height="38" layout="topleft" follows="left|top"
+               max_length_bytes="9" text_pad_left="8" visible="false" tool_tip="How much to pay" />
+  <line_editor name="payment_message" left="138" top="400" width="242" height="38" layout="topleft" follows="left|top"
+               max_length_bytes="127" text_pad_left="8" visible="false" label="Write on the note" tool_tip="A few words that go with the payment" />
+</floater>

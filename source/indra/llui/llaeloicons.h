@@ -8,7 +8,7 @@
 
 namespace AeloIcons
 {
-enum class Icon { None, Search, Folder, FolderOpen, People, Groups, Map, Minimap, Apps, Photo, Panorama, Outfit, Sky, Weather, Chat, Voice, Palette, Animation, Pose, Flycam, Build, Move, View, Sliders, Roleplay, Speaker, Muted, Bell, Performance, Clock, Moon, Profile, Home, Back, Forward, Menu, Close, Minimize, Restore, Dock, Undock, Help, Pin, Star, Upload, Download, Image, Document, Script, Mesh, Material, Play, Music, Pause, Shop, Store, Package, Sort, Shoe, Skeleton, Shield, Land, Discover, Nearby, Cinema, Activity, Labels, Layout, Spaces, Flow, Background, SwitchAccount, Shape, Creator, LivePreview, Placement, Lookbook, Stickers, Calendar, Sparkles, Settings, ColorLab, CameraMotion, SmartCamera, BodyMotion, PhotoSession, Gesture, Web, Report, BulkUpload, Renderer, Count };
+enum class Icon { None, Search, Folder, FolderOpen, People, Groups, Map, Minimap, Apps, Photo, Panorama, Outfit, Sky, Weather, Chat, Voice, Palette, Animation, Pose, Flycam, Build, Move, View, Sliders, Roleplay, Speaker, Muted, Bell, Performance, Clock, Moon, Profile, Home, Back, Forward, Menu, Close, Minimize, Restore, Dock, Undock, Help, Pin, Star, Upload, Download, Image, Document, Script, Mesh, Material, Play, Music, Pause, Shop, Store, Package, Sort, Shoe, Skeleton, Shield, Land, Discover, Nearby, Cinema, Activity, Labels, Layout, Spaces, Flow, Background, SwitchAccount, Shape, Creator, LivePreview, Placement, Lookbook, Stickers, Calendar, Sparkles, Settings, ColorLab, CameraMotion, SmartCamera, BodyMotion, PhotoSession, Gesture, Web, Report, BulkUpload, Renderer, Necklace, Count };
 struct Definition { Icon id; const char* name; const char* label; const char* path; };
 inline constexpr std::array definitions{
     Definition{Icon::Search, "Search", "Search", "M20 20L15.8 15.8M17.5 10.5C17.5 14.37 14.37 17.5 10.5 17.5S3.5 14.37 3.5 10.5S6.63 3.5 10.5 3.5S17.5 6.63 17.5 10.5Z"},
@@ -101,15 +101,18 @@ inline constexpr std::array definitions{
     Definition{Icon::Report, "Report", "Report a problem", "M12 3L22 21H2L12 3ZM12 9V14M12 17.5H12.1"},
     Definition{Icon::BulkUpload, "BulkUpload", "Upload multiple", "M3 8V21H16M7 17V3H21V17H7ZM14 13V7M11 10L14 7L17 10"},
     Definition{Icon::Renderer, "Renderer", "Renderer settings", "M7 5H17Q19 5 19 7V17Q19 19 17 19H7Q5 19 5 17V7Q5 5 7 5ZM12 8L16 12L12 16L8 12L12 8ZM12 2V5M12 19V22M2 12H5M19 12H22"},
+    Definition{Icon::Necklace, "Necklace", "Hair and jewelry motion", "M5 3.5C5 9.5 8 13.5 12 13.5S19 9.5 19 3.5M12 13.5L14.5 17L12 20.5L9.5 17Z"},
 };
 struct Alias { std::string_view command; Icon icon; };
 inline constexpr std::array aliases{
     Alias{"360capture", Icon::Panorama},
     Alias{"aboutland", Icon::Land},
     Alias{"activity", Icon::Activity},
+    Alias{"aelo_accessory_motion", Icon::Necklace},
     Alias{"aelo_body_motion", Icon::BodyMotion},
     Alias{"aelo_bulk_mesh", Icon::Mesh},
     Alias{"aelo_creator_mode", Icon::Build},
+    Alias{"aelo_dollhouse", Icon::Home},
     Alias{"aelo_events", Icon::Calendar},
     Alias{"aelo_flow", Icon::Flow},
     Alias{"aelo_flycam", Icon::Flycam},

@@ -19,14 +19,16 @@
   <floater.string name="expcol_button_tearoff_and_collapsed_tooltip" value="Expand participant list" />
   <view follows="all" layout="topleft" name="contents_view" top="0" left="0" right="-1" bottom="-1">
     <layout_stack animate="false" bottom="-1" default_tab_group="2" follows="all" left="3" layout="topleft" name="main_stack" right="-3" orientation="vertical" tab_group="1" top="0">
-      <layout_panel auto_resize="false" name="toolbar_panel" height="34">
+      <layout_panel auto_resize="false" name="toolbar_panel" height="50">
         <!-- LLFloaterIMSessionTab::layoutAeloHeader() places every control in this panel. -->
-        <button name="aelo_conversations" label="Conversations" left="60" top="4" width="112" height="26" layout="topleft" tool_tip="Show or hide your list of chats, friends and groups" />
-        <text name="aelo_people_count" left="180" top="10" width="120" height="16" layout="topleft" halign="right" use_ellipses="true" font="SansSerifSmall" text_color="AurexaMuted" mouse_opaque="true" tool_tip="See who is nearby, turn people down or mute them" />
-        <button name="aelo_title_tab" label="Nearby" is_toggle="true" left="4" top="4" width="72" height="26" layout="topleft" tool_tip="This conversation" />
-        <button name="aelo_more" label="" image_overlay="Command_Preferences_Icon" is_toggle="true" left="300" top="4" width="30" height="26" layout="topleft" tool_tip="Chat options: search, pin, voice call and more" />
-        <text name="aelo_session_title" left="146" right="-107" top="4" height="21" layout="topleft"
-              follows="left|right|top" font="SansSerifSmallBold" use_ellipses="true" visible="false" mouse_opaque="false" />
+        <button name="aelo_conversations" label="" image_overlay="Conv_toolbar_collapse" left="6" top="11" width="30" height="28" layout="topleft" visible="false" tool_tip="Your people and chats" />
+        <text name="aelo_people_count" left="10" top="27" width="200" height="16" layout="topleft" use_ellipses="true" font="SansSerifSmall" text_color="AurexaMuted" mouse_opaque="true" tool_tip="Show who this is" />
+        <button name="aelo_invite" label="" image_overlay="Command_Destinations_Icon" left="300" top="11" width="30" height="28" layout="topleft" visible="false" tool_tip="Invite them here" />
+        <button name="aelo_give" label="" image_overlay="Command_Inventory_Icon" left="300" top="11" width="30" height="28" layout="topleft" visible="false" tool_tip="Give them something" />
+        <button name="aelo_about" label="" image_overlay="Command_Profile_Icon" is_toggle="true" left="300" top="11" width="30" height="28" layout="topleft" tool_tip="About: profile, permissions, voice and your note" />
+        <button name="aelo_more" label="" image_overlay="Command_Preferences_Icon" is_toggle="true" left="300" top="11" width="30" height="28" layout="topleft" tool_tip="More: search, pin and chat settings" />
+        <text name="aelo_session_title" left="10" width="200" top="7" height="18" layout="topleft"
+              font="SansSerifBold" use_ellipses="true" mouse_opaque="false" />
         <menu_button menu_filename="menu_im_session_showmodes.xml" follows="top|left" height="25" image_hover_unselected="Toolbar_Middle_Over" image_overlay="Conv_toolbar_sort" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" layout="topleft" left="5" name="view_options_btn" tool_tip="View/sort options" top="1" width="31" label_shadow="false" draw_focus_border="true" />
         <menu_button menu_filename="menu_im_conversation.xml" follows="top|left" height="25" image_hover_unselected="Toolbar_Middle_Over" image_overlay="OptionsMenu_Off" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" layout="topleft" top="1" left_pad="2" name="gear_btn" visible="false" tool_tip="Actions on selected person" width="31" label_shadow="false" draw_focus_border="true" />
         <button enabled="false" follows="top|left" height="25" image_hover_unselected="Toolbar_Middle_Over" image_overlay="Conv_toolbar_add_person" image_selected="Toolbar_Middle_Selected" image_unselected="Toolbar_Middle_Off" layout="topleft" top="1" left_pad="2" name="add_btn" tool_tip="Add someone to this conversation" width="31" label_shadow="false" draw_focus_border="true" />

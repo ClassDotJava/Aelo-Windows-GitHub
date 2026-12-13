@@ -11,4 +11,6 @@ namespace RPInventory
 {
 bool activateItem(const LLUUID& clicked, MASK mask, const std::vector<LLUUID>& selection = {});
 std::string activationHint(const LLUUID& item);
+// True when a double-click on this would put it on (Wear or Add).
+bool activationWears(const LLUUID& item, MASK mask);
 }

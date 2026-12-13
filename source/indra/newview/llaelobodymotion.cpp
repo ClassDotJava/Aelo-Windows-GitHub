@@ -1,6 +1,7 @@
 /** Aelo Motion: feet that follow the ground and stay planted. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaelobodymotion.h"
+#include "llaelomotionshare.h"
 #include "llaelobodymath.h"
 #include "llagentcamera.h"
 #include "llanimationstates.h"
@@ -16,7 +17,6 @@ namespace
 using namespace AeloBody;
 
 V3 toV3(const LLVector3& p) { return {p.mV[VX], p.mV[VY], p.mV[VZ]}; }
-LLVector3 toLL(V3 p) { return LLVector3(p.x, p.y, p.z); }
 // Same components; LL composes in the other order (see setWorldTurn).
 LLQuaternion toLL(Q q) { return LLQuaternion(q.x, q.y, q.z, q.w); }
 
@@ -130,7 +130,7 @@ void LLVOAvatar::updateAeloBody(bool visible)
     const bool wanted = AeloBodyMotion::enabled() && visible && nearby && mRoot && mPelvisp &&
         !isUIAvatar() && !isControlAvatar() && !isSitting() && !getParent() && !mInAir &&
         !isMotionActive(ANIM_AGENT_FLY) && !isMotionActive(ANIM_AGENT_HOVER) &&
-        !(isSelf() && gAgentCamera.cameraMouselook()) && (isSelf() || !isImpostor());
+        (isSelf() || !AeloMotionShare::hidden(getID())) && !(isSelf() && gAgentCamera.cameraMouselook()) && (isSelf() || !isImpostor());
     if (!wanted)
     {
         // Hand the legs back to the animation exactly as it left them.

@@ -275,6 +275,16 @@ Decoded read(const std::string& path,const std::string& id,const std::shared_ptr
             cursor.raw->getData()+std::size_t(y)*std::size_t(cursor.raw->getWidth())*4,std::size_t(pointer.width)*4);
         const AeloNativePixels::Tip tip{id.c_str(),0.,0.};result.cursor=AeloNativePixels::cursors(pointer,id,&tip);
         if(result.cursor.theme.empty()){result.error="reference cursor has no visible pointer";return result;}
+        if(id=="koi_garden")
+        {
+            std::string optionalError;
+            auto wings=readOriginal(profile->file,{160,904,672,1032},false,optionalError,16,&master);
+            if(wings.raw && wings.width==512 && wings.height==128 && wings.raw->getWidth()==512)
+            {
+                const auto* pixels=wings.raw->getData();
+                AeloNativePixels::dragonflyPoses(result.cursor,{512,128,{pixels,pixels+512*128*4}});
+            }
+        }
         const auto* original=AeloNativeOriginals::find(id);if(!original)return fail("missing approved compass registration");
         if (stop->load(std::memory_order_relaxed)) return {};
         std::string keyError;
@@ -731,9 +741,17 @@ void update()
         !AeloAppearance::tokens.reduceMotion&&gFocusMgr.getAppHasFocus();
     // A paused Classic UI can have no pending animation frame. Repaint once
     // when focus or motion settings change so the visible surfaces can resume.
-    if(artwork.texture && artwork.motion!=motion)AeloAppearance::premiumArtPainted=true;
+    if((artwork.texture || isSignature(artwork.id)) && artwork.motion!=motion)AeloAppearance::premiumArtPainted=true;
     artwork.motion=motion;
     const auto id=AurexaGlass::premiumStyle();
+    AeloCursors::updateDragonfly(LLFrameTimer::getElapsedSeconds(),motion);
+    if(id=="koi_garden")
+    {
+        static LLCachedControl<bool> water(gSavedSettings,"AeloKoiWaterRipples",true);
+        static LLCachedControl<bool> petals(gSavedSettings,"AeloKoiPetalDrift",true);
+        AeloKoiGarden::waterRipples=water;
+        AeloKoiGarden::petalDrift=petals;
+    }
     AeloReferenceHeader::active=AeloReferenceHeader::find(id);
     AeloReferenceHeader::animateContent=AeloReferenceHeader::active && artwork.motion;
     AeloPixelBlush::active=id=="pixel_blush";
@@ -743,6 +761,23 @@ void update()
     AeloReference::active=AeloReference::find(id);AeloReference::animateContent=AeloReference::enabled()&&artwork.motion;
     AeloReference::paintIcon=&referenceIcon;
     AeloPixelBlush::animateContent=AeloPixelBlush::active&&artwork.motion;
+    // Signature chrome is drawn from geometry. Clear the previous atlas and cancel
+    // async work exactly once on entry, including a change of finish.
+    if(isSignature(id))
+    {
+        if(id!=requested)
+        {
+            requested=id;++generation;cancelDecode();pending.reset();decoding=false;
+            if(artwork.texture)previous={std::move(artwork),AeloCursors::generatedArtwork};
+            artwork={};artwork.id=id;artwork.motion=motion;
+            artwork.readyAt=LLFrameTimer::getElapsedSeconds();
+            artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;
+            if (isMeridian(id)) AeloCursors::publishGenerated(AeloCursors::meridianNeedle());
+            else AeloCursors::clearGenerated();
+            AeloAppearance::premiumArtPainted=true;
+        }
+        return;
+    }
     if(id==requested)
     {
         upload(id);

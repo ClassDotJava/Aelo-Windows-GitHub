@@ -1,11 +1,13 @@
 /** Shared window and popover motion. SPDX-License-Identifier: LGPL-2.1-only */
 #pragma once
 
+#include "llaelofloaterredirect.h"
 #include "llframetimer.h"
 #include "llfocusmgr.h"
 #include "llui.h"
 #include "llview.h"
 #include "llaeloshopdesigntokens.h"
+#include "llaelowindowmotion.h"
 
 #include <algorithm>
 #include <cmath>
@@ -74,75 +76,32 @@ inline Settings settings(bool reduced)
     return {};
 }
 
-inline float ease(float t, const Settings& recipe, bool closing)
-{
-    t = std::clamp(t, 0.f, 1.f);
-    if (t == 0.f || t == 1.f) return t;
-    if (recipe.style == Style::Fade) return t * t * (3.f - 2.f * t);
-    if (closing) return t * t * (2.f - t);
+using Pose = AeloWindowMotion::Pose;
+using AeloWindowMotion::Feel;
+using AeloWindowMotion::Kind;
 
-    const float decay = recipe.damping * .5f;
-    const float frequency = std::sqrt(std::max(1.f, recipe.stiffness - decay * decay));
-    const auto response = [=](float seconds)
-    {
-        const float phase = seconds * frequency;
-        return 1.f - std::exp(-decay * seconds) * (std::cos(phase) + decay / frequency * std::sin(phase));
-    };
-    constexpr float springTail = AeloShopDesign::springTail;
-    return std::clamp(response(t * springTail) / response(springTail), 0.f, 1.f + recipe.overshoot);
+inline AeloWindowMotion::Box box(const LLRect& rect)
+{
+    return {static_cast<float>(rect.mLeft), static_cast<float>(rect.mBottom),
+        static_cast<float>(rect.getWidth()), static_cast<float>(rect.getHeight())};
 }
 
-inline float progress(float from, float to, float elapsed, const Settings& recipe)
+// Fits a picture of one rectangle into another exactly. Overview cards use it.
+inline Pose fit(const LLRect& target, const LLRect& source)
 {
-    return from + (to - from) * ease(elapsed, recipe, to < from);
+    return AeloWindowMotion::pose(box(target), box(source), 0.f, Kind::Morph, {});
 }
 
-struct Pose
+// A theme's times become spring rates: the motion is visually over in that time.
+inline Feel feel(const Settings& recipe, int intensity)
 {
-    float scaleX = 1.f, scaleY = 1.f, x = 0.f, y = 0.f, alpha = 1.f;
-    float pinch = 0.f, bend = 0.f;
-
-    float rowWidth(float v) const { return 1.f - pinch * (1.f - v) * (1.f - v); }
-    float rowShift(float v) const { return bend * (1.f - v) * (1.f - v); }
-
-    float xAt(float logicalX, float centerX, float v) const
-    {
-        return scaleX * (centerX + (logicalX - centerX) * rowWidth(v)) + x + rowShift(v);
-    }
-
-    float xFrom(float screenX, float centerX, float v) const
-    {
-        return centerX + ((screenX - x - rowShift(v)) / scaleX - centerX) / rowWidth(v);
-    }
-};
-
-inline Pose pose(const LLRect& target, const LLRect& source, float progress, Style style)
-{
-    if (progress == 1.f || target.isEmpty()) return {};
-    Pose result;
-    const float p = std::max(0.f, progress);
-    result.alpha = style == Style::Fade ? std::min(1.f, p) : std::min(1.f, p * 2.8f);
-    if (style == Style::Fade) return result;
-
-    const float width = static_cast<float>(target.getWidth());
-    const float height = static_cast<float>(target.getHeight());
-    const float centerX = static_cast<float>(target.mLeft) + width * .5f;
-    const float centerY = static_cast<float>(target.mBottom) + height * .5f;
-    const bool anchored = !source.isEmpty();
-    const float anchorX = anchored ? static_cast<float>(source.mLeft + source.mRight) * .5f : centerX;
-    const float anchorY = anchored ? static_cast<float>(source.mBottom + source.mTop) * .5f : centerY;
-    const float startX = anchored ? static_cast<float>(source.getWidth()) / width : .94f;
-    const float startY = anchored ? static_cast<float>(source.getHeight()) / height : .94f;
-    result.scaleX = std::max(.005f, startX + (1.f - startX) * p);
-    result.scaleY = std::max(.005f, startY + (1.f - startY) * p);
-    result.x = (1.f - p) * anchorX + (p - result.scaleX) * centerX;
-    result.y = (1.f - p) * anchorY + (p - result.scaleY) * centerY;
-    if (style == Style::Genie && anchored && p < 1.f)
-    {
-        const float curve = std::sin(3.14159265f * p);
-        result.pinch = .44f * curve;
-        result.bend = std::clamp((anchorX - centerX) * .12f, -width * .18f, width * .18f) * curve;
-    }
+    Feel result;
+    result.open = std::clamp(6.2f / std::max(.05f, recipe.open), 10.f, 80.f);
+    result.close = std::clamp(6.2f / std::max(.05f, recipe.close), 14.f, 100.f);
+    result.still = recipe.style == Style::Fade;
+    result.bend = recipe.style == Style::Genie ? .34f : 0.f;
+    result.depth = intensity == 1 ? .025f : intensity == 3 ? .08f : .05f;
+    result.travel = intensity == 1 ? 8.f : intensity == 3 ? 30.f : 18.f;
     return result;
 }
 
@@ -206,19 +165,14 @@ inline Settings configuredSettings(bool systemReduced)
         case 2: recipe.style = Style::Genie; break;
         case 3: recipe.style = Style::Fade; break;
     }
-    if (adaptive)
-    {
-        if (recipe.style == Style::Genie) recipe.style = Style::Scale;
-        recipe.shadow = false;
-    }
     const float rate = std::clamp(static_cast<float>(speed), .5f, 2.f);
-    const float duration = intensity == 1 ? .68f : intensity == 3 ? 1.12f : 1.f;
+    const float duration = intensity == 3 ? 1.12f : 1.f;
     recipe.open *= duration / rate;
     recipe.close *= duration / rate;
-    if (intensity == 1 || adaptive) recipe.overshoot = 0.f;
-    if (intensity != 3 || adaptive) recipe.stagger = 0.f;
     return recipe;
 }
+
+inline Feel configuredFeel(bool systemReduced) { return feel(configuredSettings(systemReduced), level()); }
 
 class ScopedWidget
 {
@@ -257,10 +211,18 @@ inline void setLauncher(LLView& view, std::string_view window)
     if (!window.empty()) launchers.push_back({std::string(window), handle});
 }
 
+// A button set up for a replaced window opens its replacement.
+inline bool opens(std::string_view button, std::string_view window)
+{
+    if (button == window) return true;
+    const auto* moved = AeloFloaterRedirect::find(button);
+    return moved && moved->name == window;
+}
+
 inline Anchor launcher(std::string_view window)
 {
     for (auto it = launchers.rbegin(); it != launchers.rend(); ++it)
-        if (const auto* view = it->view.get(); it->window == window && view && view->isInVisibleChain())
+        if (const auto* view = it->view.get(); opens(it->window, window) && view && view->isInVisibleChain())
             return {view->calcScreenRect(), it->view};
     return {};
 }

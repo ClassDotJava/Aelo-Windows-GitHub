@@ -5,6 +5,7 @@
 #include <string>
 
 class LLViewerObject;
+class LLVector3d;
 
 // A Sims-style top view of your home: the camera looks straight down, the
 // roof and anything above your floor is hidden, and you draw rooms on a
@@ -17,6 +18,9 @@ void begin();
 void end();
 void update();                       // once a frame
 bool roofHidden(LLViewerObject* object); // used by the object-hiding pass
+// Region height of the floor under a place: the first surface below knee height,
+// looking past people. guess: about where the floor should be.
+F32 floorBelow(const LLVector3d& at, F32 guess);
 F64 cutGlobalZ();                    // height of the roof cut, global metres
 S32 hiddenCount();
 // Right or middle drag pans the top view.

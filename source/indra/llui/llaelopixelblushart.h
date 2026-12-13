@@ -145,6 +145,7 @@ inline Sprite icon(AeloIcons::Icon id)
     case I::Gesture:p.line(7,17,3,10);p.line(3,10,5,9);p.line(5,9,7,12);p.line(7,12,7,3);p.line(7,3,9,3);p.line(9,3,9,9);p.line(9,9,11,4);p.line(11,4,13,5);p.line(13,5,12,11);p.line(12,11,16,8);p.line(16,8,17,10);p.line(17,10,14,17);p.line(14,17,7,17);break;
     case I::Web:p.circle(10,10,8);p.line(2,10,18,10);p.line(4,5,16,5,shade);p.line(4,15,16,15,shade);p.line(9,2,6,10);p.line(6,10,9,18);p.line(11,2,14,10);p.line(14,10,11,18);break;
     case I::Report:p.line(10,2,1,17,cherry);p.line(1,17,19,17,cherry);p.line(19,17,10,2,cherry);p.box(9,7,2,5);p.box(9,14,2,1);break;
+    case I::Necklace:p.line(3,2,4,6);p.line(4,6,7,10);p.line(7,10,10,11);p.line(10,11,13,10);p.line(13,10,15,6);p.line(15,6,16,2);p.dot(4,4,shade);p.dot(5,8,shade);p.dot(14,8,shade);p.dot(15,4,shade);p.heart(7,12);p.dot(8,13,pink);break;
     case I::Renderer:monitor();p.line(7,7,10,5);p.line(10,5,13,7);p.line(13,7,10,12);p.line(10,12,7,7);break;
     }
     return p;

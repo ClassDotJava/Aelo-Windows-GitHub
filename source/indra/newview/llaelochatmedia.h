@@ -11,6 +11,8 @@ namespace AeloChatMedia
 {
 void registerPlayer();
 void chooseGif(LLChatEntry& editor);
+// Opens the GIF picker page in the background so the first open is instant.
+void warmGifPicker();
 
 inline constexpr std::array<std::string_view, 8> reactions{
     "wave", "heart", "laugh", "applause", "celebrate", "sparkle", "yes", "surprise"
@@ -22,8 +24,7 @@ inline bool isReaction(std::string_view name)
     return false;
 }
 
-// Only files served by our own media service are eligible for inline loading
-// until a privacy relay can verify and serve third-party renditions.
+// Aelo's own reaction GIFs, served by the media service itself.
 inline bool firstPartyGif(std::string_view url, std::string_view origin)
 {
     constexpr std::string_view prefix = "/static/chat-gifs/", suffix = ".gif";
@@ -76,15 +77,6 @@ inline bool approvedOrigin(std::string_view value)
         isHost(value.substr(8)) && value.back() >= 'a' && value.back() <= 'z';
 }
 
-inline std::string inlineGifUrl(std::string_view source, std::string_view origin)
-{
-    if (!approvedOrigin(origin)) return {};
-    if (firstPartyGif(source, origin)) return std::string(source);
-    const auto emoji = notoEmoji(source);
-    if (emoji.empty()) return {};
-    return std::string(origin) + "/v1/chat/emoji/" + std::string(emoji) + ".gif";
-}
-
 inline bool giphyMedia(std::string_view host)
 {
     return host == "media.giphy.com" || host == "i.giphy.com" ||
@@ -112,7 +104,8 @@ inline Link classify(std::string_view url, std::string_view origin = {})
     const auto path = tail.substr(0, queryAt);
     constexpr std::string_view reactionPath = "/static/chat-gifs/";
     if (queryAt == tail.npos && (url.substr(0, hostEnd) == origin ||
-        host == "aelo-watch-together-production.up.railway.app") &&
+        host == "watch.aeloviewer.com" ||
+        host == "aelo-watch-together-production.up.railway.app") && // shared before the move
         path.starts_with(reactionPath) && path.ends_with(".gif") &&
         isReaction(path.substr(reactionPath.size(), path.size() - reactionPath.size() - 4)))
         return { Kind::Image, std::string(host), std::string(url) };
@@ -184,6 +177,51 @@ inline Link classify(std::string_view url, std::string_view origin = {})
     if (extension == ".mp4" || extension == ".webm")
         return { Kind::Video, std::string(host), std::string(url) };
     return {};
+}
+
+// Percent-escapes a value for a query string.
+inline std::string escapeQuery(std::string_view text)
+{
+    static constexpr char digits[] = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(text.size() * 3);
+    for (const unsigned char c : text)
+    {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~')
+            out += char(c);
+        else
+        {
+            out += '%';
+            out += digits[c >> 4];
+            out += digits[c & 15];
+        }
+    }
+    return out;
+}
+
+// Where the viewer downloads a GIF to draw it itself. Every GIF comes through
+// Aelo's media service, so GIPHY and KLIPY never see who is reading the chat.
+inline std::string inlineGifUrl(std::string_view source, std::string_view origin)
+{
+    if (!approvedOrigin(origin)) return {};
+    if (firstPartyGif(source, origin)) return std::string(source);
+    const auto emoji = notoEmoji(source);
+    if (!emoji.empty()) return std::string(origin) + "/v1/chat/emoji/" + std::string(emoji) + ".gif";
+    const auto link = classify(source);
+    if (link.isGif() && (giphyMedia(link.host) || klipyMedia(link.host)))
+        return std::string(origin) + "/v1/chat/media?u=" + escapeQuery(source);
+    return {};
+}
+
+// The 11-character video ID of a YouTube card.
+inline std::string youtubeId(const Link& link)
+{
+    constexpr std::string_view prefix = "https://www.youtube.com/watch?v=";
+    const std::string_view source(link.source);
+    if (link.kind != Kind::YouTube || !source.starts_with(prefix)) return {};
+    const auto id = source.substr(prefix.size());
+    return isIdentifier(id, 11, 11) ? std::string(id) : std::string();
 }
 
 inline Link classifyMessage(std::string_view message, std::string_view origin)

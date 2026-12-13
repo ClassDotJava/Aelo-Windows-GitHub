@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_accessory_motion" title="Appearance • Motion" width="900" height="660" min_width="760" min_height="480"
+         single_instance="true" reuse_instance="true" can_resize="true" can_minimize="true" save_rect="true" layout="topleft"
+         header_height="28" legacy_header_height="28" header_font="SansSerifBold">
+  <!-- The rest is drawn by the window. The practice necklace stands here while the camera is busy. -->
+  <panel name="stage" left="16" top="38" width="512" height="606" layout="topleft" background_visible="false" />
+</floater>

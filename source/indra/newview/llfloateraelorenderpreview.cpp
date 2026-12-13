@@ -55,6 +55,8 @@
 #endif
 
 #if AELO_RUST_RENDERER
+#include "llaeloaccessorymotion.h"
+#include "llaelochainmodel.h"
 #include "llavatarjointmesh.h"
 #include "llfetchedgltfmaterial.h"
 #include "llmaterial.h"
@@ -141,6 +143,8 @@ struct FlexFrame { glm::mat4 place{1.f}; glm::vec2 scale{1.f}; };
 struct BoneSource
 {
     LLUUID avatar, object;
+    bool accessory = false;
+    bool sway = false; // a worn necklace that swings: see AeloAccessoryMotion
     // A flexible prim: its sections as captured, one bone each.
     std::vector<FlexFrame> flexi;
     S32 system_mesh = -1;
@@ -168,6 +172,8 @@ struct Snapshot
     std::size_t avatars = 0;
     std::set<LLUUID> included_avatars;
     std::size_t outfit = 0; // what those avatars wore when captured; see outfitSignature
+    unsigned int motion = 0; // which worn items swung when captured
+    int sample_gem = -1; // wearer-local sample at the time we captured the avatar
     std::vector<LLUUID> object_ids; // every object captured, to notice edits
     std::set<LLUUID> followed; // objects whose bones follow them every frame: moving them needs no new capture
     std::size_t mover_bones = 0; // bones given to scripted movers (doors, lifts)
@@ -1221,6 +1227,15 @@ bool captureSome(CaptureWork& work, std::chrono::steady_clock::time_point until)
                     position = LLVector3(point.x,point.y,point.z); normal = LLVector3(direction.x,direction.y,direction.z);
                     influence = meshInfluence(geometry.mWeights ? geometry.mWeights[index].getF32ptr() : nullptr, palette.base, palette.count, mesh->isRiggedMesh());
                     if (!palette.sections.empty()) influence.joints[0] = palette.base + nearestSection(palette.sections, point);
+                    if (palette.sway)
+                    {
+                        const auto held = AeloAccessoryMotion::swayOf(*mesh, LLVector3(point.x, point.y, point.z));
+                        for (S32 k = 0; k < 4; ++k)
+                        {
+                            influence.joints[k] = palette.base + held.bones[k];
+                            influence.weights[k] = held.weights[k];
+                        }
+                    }
                 }
                 normal.normalize();
                 AeloRenderVertex vertex{};
@@ -1441,7 +1456,7 @@ std::shared_ptr<Snapshot> captureWorld()
 // textures, shape sliders, every attachment, and whether each attachment's
 // mesh has loaded.
 // It changes when someone changes outfit, so Live can pick that up.
-std::size_t outfitSignature(const Snapshot& scene)
+std::size_t outfitSignature(const Snapshot& scene, bool captured = false)
 {
     std::size_t hash = 1469598103934665603ull;
     const auto mix = [&hash](std::size_t value) { hash = (hash ^ value) * 1099511628211ull; };
@@ -1451,6 +1466,14 @@ std::size_t outfitSignature(const Snapshot& scene)
         if (!avatar || avatar->isDead()) { mix(0); continue; }
         // Crossing the avatar complexity limit, either way.
         mix(avatar->isVisuallyMuted() ? 2 : 1);
+        // Keep the captured choice if the wearer switched gems or removed
+        // the sample while this capture was waiting for its textures.
+        if (avatar->isSelf())
+        {
+            const int gem = captured ? scene.sample_gem : AeloAccessoryMotion::sampleGem();
+            mix(static_cast<std::size_t>(gem + 1)); // hidden = 0, gems = 1..3
+            mix(captured ? scene.motion : AeloAccessoryMotion::motionKey());
+        }
         for (U8 te = 0; te < avatar->getNumTEs(); ++te)
             if (const auto* entry = avatar->getTE(te)) mix(std::hash<LLUUID>{}(entry->getID()));
         // Shape sliders (height, body fat, face...). Expressions and other
@@ -1518,7 +1541,6 @@ std::size_t placeSignature(const Snapshot& scene)
     return hash;
 }
 
-std::size_t outfitSignature(const Snapshot& scene);
 std::size_t placeSignature(const Snapshot& scene);
 void rememberLook(Snapshot& scene);
 
@@ -1835,7 +1857,7 @@ void runFrame(const std::shared_ptr<Job>& job, const std::shared_ptr<Context>& c
 // Records what a fresh capture saw, so Live can tell when it has changed.
 void rememberLook(Snapshot& scene)
 {
-    scene.outfit = outfitSignature(scene);
+    scene.outfit = outfitSignature(scene, true);
     if (!scene.world) return;
     scene.placement = placeSignature(scene);
     scene.places.clear();

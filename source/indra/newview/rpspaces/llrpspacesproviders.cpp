@@ -63,6 +63,7 @@ bool canOpen(const std::string &registry)
     // A layout import cannot invoke an upload, payment, editor or arbitrary
     // keyed command. Missing private sessions remain honest placeholders.
     constexpr std::array safe{"inventory",
+                              "aelo_inventory_flow",
                               "aurexa_inventory",
                               "people",
                               "preferences",
@@ -74,7 +75,6 @@ bool canOpen(const std::string &registry)
                               "aurexa_graphics",
                               "aurexa_environment",
                               "aurexa_creator",
-                              "aurexa_nearby",
                               "nearby_chat",
                               "im_container",
                               "aurexa_shop",

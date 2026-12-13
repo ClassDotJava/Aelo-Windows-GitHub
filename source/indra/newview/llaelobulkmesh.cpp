@@ -3,6 +3,7 @@
 #include "llaurexashopupload.h"
 #include "llstatusbar.h"
 #include "llaelobulkmesh.h"
+#include "llaeloinventoryflow.h"
 #include "llaelobulkmeshqueue.h"
 #include "llaelobulkmeshcards.h"
 #include "llfilepicker.h"
@@ -376,9 +377,8 @@ bool LLPanelAeloBulkMesh::postBuild(){
  getChild<LLButton>("remove")->setClickedCallback([this](LLUICtrl*,const LLSD&){const S32 index=selected();if(index<0)return;mRows.erase(mRows.begin()+index);++mGeneration;refresh();});
  getChild<LLButton>("apply_common")->setClickedCallback([this](LLUICtrl*,const LLSD&){for(auto& row:mRows)if(row.checked&&row.state!=State::Done&&row.state!=State::Uncertain){row.options=commonOptions();row.prepared.reset();row.state=State::Pending;row.message="Common settings changed; prepare again.";}++mGeneration;refresh();});
  getChild<LLButton>("use_folder")->setClickedCallback([this](LLUICtrl*,const LLSD&){
-  auto* panel=LLInventoryPanel::getActiveInventoryPanel(false);if(!panel){status("Select a destination folder in Inventory, then press Use selected inventory folder.");return;}
-  const auto selected=panel->getSelectedItems();if(selected.size()!=1){status("Select exactly one inventory folder.");return;}
-  auto* model=dynamic_cast<LLFolderViewModelItemInventory*>((*selected.begin())->getViewModelItem());auto* category=model?gInventory.getCategory(model->getUUID()):nullptr;
+  const auto selected=LLFloaterAeloInventoryFlow::chosen();if(selected.size()!=1){status("Choose one folder in Inventory, then press Use selected inventory folder.");return;}
+  auto* category=gInventory.getCategory(selected.front());
   const LLUUID trash=gInventory.findCategoryUUIDForType(LLFolderType::FT_TRASH);
   if(!category||category->getOwnerID()!=gAgent.getID()||category->getUUID()==trash||gInventory.isObjectDescendentOf(category->getUUID(),trash)){status("Choose an owned folder outside Trash.");return;}
   mDestination=category->getUUID();getChild<LLTextBox>("destination")->setText("Destination: "+category->getName());for(auto& row:mRows)if(row.state!=State::Done&&row.state!=State::Uncertain){row.options["destination"]=mDestination;row.prepared.reset();row.state=State::Pending;}++mGeneration;refresh();
@@ -394,7 +394,7 @@ bool LLPanelAeloBulkMesh::postBuild(){
  getChild<LLCheckBoxCtrl>("skip_errors")->setCommitCallback([this](LLUICtrl*,const LLSD&){refreshActions();});
  getChild<LLButton>("upload")->setClickedCallback([this](LLUICtrl*,const LLSD&){confirm(false);});
  getChild<LLButton>("upload_all")->setClickedCallback([this](LLUICtrl*,const LLSD&){confirm(true);});
- getChild<LLButton>("open_inventory")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_inventory");});
+ getChild<LLButton>("open_inventory")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aelo_inventory_flow");});
  getChild<LLButton>("pause")->setClickedCallback([this](LLUICtrl*,const LLSD&){mPaused=true;mConfirmAfterPrepare=0;clearReview();++mFileTicket;mChecking=false;for(auto& row:mRows)if(row.state==State::Preparing){row.state=State::Pending;row.message="Preparation paused. Resume continues validation.";}status(mSending>=0?"Pausing after the current server response.":"Queue paused. Completed uploads are retained.");refresh();});
  getChild<LLButton>("resume")->setClickedCallback([this](LLUICtrl*,const LLSD&){mPaused=false;if(mAuthorized)nextUpload();else{mPreparing=true;nextPrepare();}refresh();});
  getChild<LLButton>("cancel")->setClickedCallback([this](LLUICtrl*,const LLSD&){mAuthorized=false;mPaused=true;mConfirmAfterPrepare=0;clearReview();++mFileTicket;mChecking=mReading=false;if(mSending<0)++mGeneration;for(auto& row:mRows)if(row.state==State::Pending||row.state==State::Ready||row.state==State::Preparing){row.state=State::Cancelled;row.prepared.reset();}status(mSending>=0?"Remaining files cancelled. The submitted upload still needs its server response.":"Remaining queue cancelled. Uploaded inventory is unchanged.");refresh();});

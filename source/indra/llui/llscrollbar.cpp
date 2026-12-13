@@ -27,6 +27,7 @@
 #include "linden_common.h"
 
 #include "llscrollbar.h"
+#include "llaurexaglass.h"
 #include "llaeloappearance.h"
 
 #include "llmath.h"
@@ -533,6 +534,35 @@ void LLScrollbar::draw()
         }
         AeloAppearance::shape(thumb, 3.f, (focus || hasMouseCapture() ? token.accent : token.ink)
             % (getDrawContext().mAlpha * strength));
+        return;
+    }
+
+    if (const auto isoline = AurexaGlass::isoline(this))
+    {
+        // A thin line that thickens under the pointer, and glows while it is held.
+        using namespace AeloNativePremium::Isoline;
+        const bool held = hasMouseCapture(), focus = gFocusMgr.getKeyboardFocus() == this;
+        const F32 over = llclamp(glide(this, AeloFluid::Part::Show, hovered || focus ? 1.f : 0.f, AeloFluid::quick), 0.f, 1.f);
+        const S32 room = (mOrientation == VERTICAL ? mThumbRect.getWidth() : mThumbRect.getHeight()) - 2;
+        const S32 thick = llmin(ll_round(4.f + 3.f * over), llmax(3, room));
+        LLRect thumb(mThumbRect);
+        if (mOrientation == VERTICAL)
+        {
+            thumb.mLeft = mThumbRect.getCenterX() - thick / 2;
+            thumb.mRight = thumb.mLeft + thick;
+            thumb.mTop -= 1;
+            thumb.mBottom += 1;
+        }
+        else
+        {
+            thumb.mBottom = mThumbRect.getCenterY() - thick / 2;
+            thumb.mTop = thumb.mBottom + thick;
+            thumb.mLeft += 1;
+            thumb.mRight -= 1;
+        }
+        const auto tone = (held ? signal() : AurexaProfileDraw::mix(isoline->rule, isoline->ink, .38f + .42f * over)) % getDrawContext().mAlpha;
+        AurexaProfileDraw::rounded(thumb, F32(thick) * .5f, tone, tone);
+        LLView::draw();
         return;
     }
 

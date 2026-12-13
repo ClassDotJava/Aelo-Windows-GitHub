@@ -26,14 +26,14 @@ struct HaloHeader
 {
     int youLeft, youWidth, alertsLeft, alertsWidth, whereLeft, whereWidth;
     int keySize, placeWidth, timeWidth;
-    bool arrows, performance, mixer;
+    bool arrows, performance, mixer, voice;
 };
 
 struct OrbitInstrument { int x=0,width=0; };
 struct OrbitHeader
 {
     int left=0,top=8,width=0,height=46;
-    OrbitInstrument compass,place,favorite,search,wallet,clock,performance,mute,mixer,renderer,alerts,settings,avatar;
+    OrbitInstrument compass,place,back,forward,favorite,search,wallet,clock,performance,voice,mute,mixer,renderer,alerts,settings,avatar;
 };
 
 // One navigation instrument with a fixed maximum width. Optional readouts
@@ -50,6 +50,7 @@ inline OrbitHeader orbitHeader(int viewportWidth)
     if (h.width>=996) h.renderer=take(28);
     if (h.width>=930) h.mixer=take(28);
     if (h.width>=720) h.mute=take(28);
+    h.voice=take(28);
     if (h.width>=980) h.performance=take(62);
     if (h.width>=800) h.clock=take(82);
     h.wallet=take(h.width>=800?86:74);
@@ -59,8 +60,60 @@ inline OrbitHeader orbitHeader(int viewportWidth)
     const int searchWidth=std::clamp(spare*48/100,104,246);
     h.search={end-searchWidth,searchWidth};
     h.favorite={h.search.x-33,26};
-    h.place={placeLeft,h.favorite.x-placeLeft-3};
+    int placeEnd=h.favorite.x-3;
+    if (h.width>=1060)
+    {
+        h.forward={placeEnd-26,26};
+        h.back={h.forward.x-28,26};
+        placeEnd=h.back.x-3;
+    }
+    h.place={placeLeft,placeEnd-placeLeft};
     return h;
+}
+
+// Horizontal hit lanes shared by the inlaid and compact Halo controls.
+struct KeyStrip
+{
+    int left=0,width=0,key=0;
+    OrbitInstrument voice,mute,mixer,back,forward,favorite,label,pause,clock,performance;
+
+    void moveTo(int x)
+    {
+        for (auto* lane : {&voice,&mute,&mixer,&back,&forward,&favorite,&label,&pause,&clock,&performance})
+            if (lane->width) lane->x+=x-left;
+        left=x;
+    }
+};
+inline KeyStrip keyStrip(int centre,int leftLimit,int rightLimit,int key,bool roleplay,bool compact=false)
+{
+    constexpr int labelWidth=108,pauseWidth=100;
+    const int pad=compact?3:4,gap=compact?0:1,divide=compact?8:9;
+    const int clockWidth=roleplay?96:compact?58:88,performanceWidth=compact?28:54;
+    KeyStrip s;
+    s.key=key;
+    const int room=2*std::min(centre-leftLimit,rightLimit-centre);
+    int total=2*pad+3*key+2*gap;
+    const auto add=[&](int w){ if (total+w>room) return false; total+=w; return true; };
+    const bool star=add(divide+key);
+    const bool needs=roleplay && add(divide+labelWidth+gap+pauseWidth);
+    const bool clock=add(divide+clockWidth);
+    const bool arrows=star && add(2*(key+gap));
+    const bool performance=clock && add(gap+performanceWidth);
+    s.width=total;
+    s.left=centre-total/2;
+    int x=s.left+pad;
+    const auto put=[&](OrbitInstrument& at,int w){ at={x,w}; x+=w+gap; };
+    put(s.voice,key); put(s.mute,key); put(s.mixer,key);
+    if (star)
+    {
+        x+=divide-gap;
+        if (arrows) { put(s.back,key); put(s.forward,key); }
+        put(s.favorite,key);
+    }
+    if (needs) { x+=divide-gap; put(s.label,labelWidth); put(s.pause,pauseWidth); }
+    if (clock) { x+=divide-gap; put(s.clock,clockWidth); }
+    if (performance) put(s.performance,performanceWidth);
+    return s;
 }
 
 // Use the header's reading well, rather than the viewport edge: illustrated
@@ -82,7 +135,9 @@ inline HaloHeader haloHeader(int left, int right, int preferredPlace, int clockW
     // Renderer settings stays beside sound in both layouts. At narrow widths,
     // keep the main actions reachable and leave the mixer in All tools.
     const bool mixer = right - left >= youWidth + 5 * key + 4 * 8 + 2 * gap + fixed + 160;
-    const int keys = mixer ? 5 : 4;
+    // Voice joins them wherever the place name keeps its full width.
+    const bool voice = right - left >= youWidth + 6 * key + 5 * 8 + 2 * gap + fixed + 160;
+    const int keys = (mixer ? 5 : 4) + (voice ? 1 : 0);
     const int alertsWidth = keys * key + (keys - 1) * 8;
     const int available = std::max(0, right - left - youWidth - alertsWidth - 2 * gap);
     // Drop the optional heading-history arrows and performance label before
@@ -96,7 +151,7 @@ inline HaloHeader haloHeader(int left, int right, int preferredPlace, int clockW
     const int highest = std::max(lowest, right - alertsWidth - gap - whereWidth);
     const int whereLeft = std::clamp((left + right - whereWidth) / 2, lowest, highest);
     return {left, youWidth, right - alertsWidth, alertsWidth, whereLeft, whereWidth,
-            key, place, time, arrows, performance, mixer};
+            key, place, time, arrows, performance, mixer, voice};
 }
 
 inline int travelSlot(bool arcOpen, bool controlOnly, bool textFocus, int key)

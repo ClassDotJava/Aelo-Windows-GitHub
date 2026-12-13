@@ -10,6 +10,7 @@
 #include <string>
 
 class LLChat;
+class LLLineEditor;
 
 namespace AeloNearbyRibbon
 {
@@ -34,6 +35,9 @@ bool handleMouseDown(S32 x, S32 y);
 // Where the say box is this frame (empty when hidden): the HUD puts its own
 // text box there, so you can type nearby chat right in the corner.
 LLRect sayRect();
+// Leave text, caret, selection and sending to the HUD's native editor.
+void fitInput(LLLineEditor& input, bool isoline);
+void drawInputDetails(LLLineEditor& input);
 void setCalm(bool calm);
 // The HUD draws its own text box as the say box (no second pill behind it).
 void setInputShown(bool shown);

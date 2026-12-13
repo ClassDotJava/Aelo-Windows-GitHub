@@ -2,6 +2,7 @@
 #pragma once
 #include "llui.h"
 #include "llaeloappearance.h"
+#include "llaelomeridianpalette.h"
 #include "llaelopremiumreference.h"
 #include "llaurexaatelier.h"
 #include "lllocalcliprect.h"
@@ -10,8 +11,22 @@
 #include <cmath>
 #include <string>
 namespace AurexaPremium {
-inline bool light(const std::string& s){if(const auto* p=AeloReference::find(s))return p->ink==0x272223u;return s=="sample_room" || s=="pixel_blush" || s=="contact_sheet" || s=="kitty_hotline" || AeloCoastal::supported(s) || s=="sakura_daydream" || s=="seaside_reverie" || s=="macos";}
+inline bool geometric(const std::string& s){return s=="isoline"||s=="isoline_dark"||s=="meridian";}
+inline bool light(const std::string& s){
+ if(s=="meridian")return AeloNativePremium::Meridian::palette().light;
+ if(geometric(s))return s=="isoline";
+ if(const auto* p=AeloReference::find(s)){
+  // Determine the reading surface from the painted paper and its ink. A
+  // material can use its own dark ink (e.g. jade) on a light window.
+  constexpr auto brightness=[](U32 rgb){
+   return 299u*((rgb>>16)&255u)+587u*((rgb>>8)&255u)+114u*(rgb&255u);
+  };
+  return brightness(p->body)>brightness(p->ink);
+ }
+ return s=="sample_room" || s=="pixel_blush" || s=="contact_sheet" || s=="kitty_hotline" || AeloCoastal::supported(s) || s=="sakura_daydream" || s=="seaside_reverie" || s=="macos";
+}
 inline LLColor4 accent(const std::string& s){
+ if(s=="meridian")return AeloNativePremium::Meridian::palette().accent;
  if(const auto* theme=AeloAppearance::findTheme(AeloAppearance::collectionThemes,s))
   return AeloAppearance::rgb(light(s)?theme->lightAccent:theme->darkAccent);
  if(s=="roleplay_survival")return AurexaRPStyle::accentColor;
@@ -31,6 +46,7 @@ inline LLColor4 accent(const std::string& s){
  return LLColor4(.75f,.70f,.94f,1.f);
 }
 inline LLColor4 ink(const std::string& s){
+ if(s=="meridian")return AeloNativePremium::Meridian::palette().ink;
  if(const auto* theme=AeloAppearance::findTheme(AeloAppearance::collectionThemes,s))
   return AeloAppearance::rgb(light(s)?theme->lightInk:theme->darkInk);
  if(s=="roleplay_survival")return AurexaRPStyle::inkColor;
@@ -42,6 +58,7 @@ inline LLColor4 ink(const std::string& s){
 }
 inline LLColor4 textInk(const std::string& s,F32 age,F32 strength,bool motion){
  LLColor4 color=ink(s);
+ if(geometric(s))return color;
  if(s=="moonveil"&&motion){const F32 pulse=.5f+.5f*std::sin(age*1.6f);for(S32 i=0;i<3;++i)color.mV[i]=.90f+.08f*pulse*llclamp(strength,0.f,1.f);return color;}
  if(AeloCoastal::supported(s))return color;
  if(!motion || age<0.f || age>=6.f)return color;
@@ -54,6 +71,7 @@ inline LLColor4 textInk(const std::string& s,F32 age,F32 strength,bool motion){
 // Decorations occupy a reserved gutter, not the text. No per-frame allocation,
 // randomness or asset requests; the UI image cache owns these local sprites.
 inline void ornament(const std::string& s,const LLRect& rect,F32 age,F32 intensity,bool motion,F32 alpha=1.f){
+ if(geometric(s))return;
  if(s=="roleplay_survival"){AurexaRPStyle::edge(rect,age,motion,alpha*intensity);return;}
  if(s=="contact_sheet"){if(age>=0.f&&age<2.f)AeloContactSheet::proofMark(rect,age,motion,alpha*intensity);return;}
  if(s=="moonveil"){AeloMoonveil::edge(rect,age,motion,alpha*intensity);return;}
@@ -88,6 +106,7 @@ inline void ornament(const std::string& s,const LLRect& rect,F32 age,F32 intensi
 // 0.73 native theme identities. Fixed buffers; no off-screen blur passes.
 inline F32 cycle(F32 t){return t-std::floor(t);}
 inline LLColor4 surface(const std::string& s,bool raised=false){
+ if(s=="meridian"){const auto& p=AeloNativePremium::Meridian::palette();return raised?p.raised:p.face;}
  if(const auto* theme=AeloAppearance::findTheme(AeloAppearance::collectionThemes,s)){
   const auto base=AeloAppearance::rgb(light(s)?theme->light:theme->dark);
   return raised?AurexaProfileDraw::mix(base,ink(s),.045f):base;
@@ -195,6 +214,7 @@ inline void buttonSurface(const std::string& s,const LLRect& box,F32 alpha,bool 
 }
 // Animation travels along reserved edges, never over the label or icon center.
 inline void buttonAccent(const std::string& s,const LLRect& box,F32 phase,bool motion,F32 alpha){
+ if(geometric(s))return;
  if(s=="roleplay_survival"){AurexaRPStyle::edge(box,phase,motion,alpha);return;}
  if(s=="contact_sheet")return;
  if(s=="moonveil"){AeloMoonveil::controlMotion(box,phase,motion,alpha);return;}
@@ -228,6 +248,7 @@ inline void buttonAccent(const std::string& s,const LLRect& box,F32 phase,bool m
  }
 }
 inline void frame(const std::string& s,const LLRect& box,F32 seconds,bool motion,F32 alpha,bool compact=false,bool base=true){
+ if(geometric(s))return;
  if(s=="roleplay_survival"){AurexaRPStyle::edge(box,seconds,motion,alpha);return;}
  if(s=="glasshouse"){
   if(base) AeloGlasshouse::foliage(box,alpha);
@@ -250,6 +271,7 @@ inline void dockAccent(const std::string& s,const LLRect& box,F32 phase,bool mot
  buttonAccent(s,box,phase,motion,alpha*.8f);if(selected){const S32 x=(box.mLeft+box.mRight)/2;line(x-5,box.mBottom+2,x+5,box.mBottom+2,accent(s)%alpha);}
 }
 inline void illustration(const std::string& s,const LLRect& box,F32 alpha){
+ if(geometric(s))return;
  if(s=="roleplay_survival"||s=="moonveil"||s=="contact_sheet"||AeloPremiumScenes::style(s)!=AeloPremiumScenes::Style::None)return;
  if(AeloCoastal::supported(s))return; // Keep reading areas free of illustrations.
  const S32 height=llmin(112,box.getHeight()-12);if(height<24)return;

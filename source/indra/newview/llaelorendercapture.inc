@@ -165,6 +165,58 @@ U32 shownTypes()
 }
 constexpr U32 SHOW_AVATARS=1u, SHOW_OBJECTS=2u, SHOW_GROUND=4u, SHOW_WATER=8u;
 
+// The display necklace has a rigid frame for each link, the bail and the
+// pendant. Its local positions and normals stay on the GPU between poses.
+glm::mat4 accessoryMatrix(const AeloAccessoryMotion::Frame& frame)
+{
+    return glm::mat4(glm::vec4(glm::make_vec3(frame.x.mV),0.f),
+                     glm::vec4(glm::make_vec3(frame.y.mV),0.f),
+                     glm::vec4(glm::make_vec3(frame.z.mV),0.f),
+                     glm::vec4(glm::make_vec3(frame.origin.mV),1.f));
+}
+
+void appendAccessory(Snapshot& scene, const LLUUID& wearer)
+{
+    const auto& model=AeloAccessoryMotion::sampleModel();
+    const auto& frames=AeloAccessoryMotion::sampleFrames();
+    const auto point_limit=scene.world ? worldVertexBudget() : std::size_t(AELO_RENDERER_MAX_VERTICES);
+    const auto index_limit=scene.world ? std::min<std::size_t>(AELO_RENDERER_MAX_INDICES,point_limit*3)
+                                      : std::size_t(AELO_RENDERER_MAX_INDICES);
+    // Leave the same terrain reserve as the rest of a world capture.
+    if (scene.vertices.size()+model.vertices.size()+(scene.world?2500u:0u)>point_limit ||
+        scene.indices.size()+model.indices.size()+(scene.world?13900u:0u)>index_limit ||
+        scene.draws.size()>=AELO_RENDERER_MAX_DRAWS)
+    { scene.truncated=true; ++scene.skipped; return; }
+    if (model.vertices.empty() || model.indices.empty() || model.indices.size()%3 ||
+        std::any_of(model.vertices.begin(),model.vertices.end(),[&](const auto& v){return v.frame>=frames.size();}) ||
+        std::any_of(model.indices.begin(),model.indices.end(),[&](auto i){return i>=model.vertices.size();}))
+    { ++scene.skipped; return; }
+
+    std::vector<glm::mat4> matrices;
+    matrices.reserve(frames.size());
+    for (const auto& frame:frames) matrices.push_back(accessoryMatrix(frame));
+    BoneSource source; source.avatar=wearer; source.accessory=true;
+    const U32 bone_base=static_cast<U32>(scene.bones.size());
+    if (!appendPalette(scene,std::move(source),matrices)) { ++scene.skipped; return; }
+    const U32 base=static_cast<U32>(scene.vertices.size());
+    for (const auto& v:model.vertices)
+    {
+        AeloRenderVertex vertex{};
+        std::copy_n(v.position.mV,3,vertex.position);
+        std::copy_n(v.normal.mV,3,vertex.normal);
+        std::copy_n(v.color.mV,3,vertex.color);
+        vertex.color[3]=1.f;
+        scene.vertices.push_back(vertex);
+        AeloRenderInfluence influence{};
+        influence.joints[0]=bone_base+v.frame;
+        influence.weights[0]=1.f;
+        scene.influences.push_back(influence);
+    }
+    const U32 first=static_cast<U32>(scene.indices.size());
+    for (const auto i:model.indices) scene.indices.push_back(base+i);
+    scene.draws.push_back(aelo_renderer_draw(first,static_cast<U32>(model.indices.size()),AELO_RENDERER_NO_TEXTURE,0));
+}
+
 // jelly: an avatar the viewer shows as a plain figure (too complex for the
 // Graphics menu's avatar limit, or set to show that way): its body only, in
 // the viewer's flat colour for it, without textures or attachments.
@@ -231,14 +283,27 @@ void appendAvatar(Snapshot& scene, LLVOAvatar& avatar, std::map<LLUUID,U32>& tex
         scene.needs_texture.insert(scene.draws.size());
         scene.draws.push_back(aelo_renderer_draw(first_index,static_cast<U32>(indices),surfaceTexture(scene,image,textures,textureEdge(scene,distance)),AELO_RENDERER_ALPHA_MASK));
     }
+    if (avatar.isSelf())
+    {
+        scene.sample_gem=AeloAccessoryMotion::sampleGem();
+        scene.motion=AeloAccessoryMotion::motionKey();
+        if (!jelly && scene.sample_gem>=0) appendAccessory(scene,avatar.getID());
+    }
     if (scene.vertices.size()!=before) ++scene.objects;
 }
 
 // sections: a flexible prim's sections as captured, inverted, to find the
 // one each vertex rides on.
-struct VolumePalette { U32 base=0,count=0; glm::mat4 bind{1.f}; glm::mat3 normal{1.f}; std::vector<glm::mat4> sections; };
+struct VolumePalette { U32 base=0,count=0; bool sway=false; glm::mat4 bind{1.f}; glm::mat3 normal{1.f}; std::vector<glm::mat4> sections; };
 glm::mat4 partWorld(LLVOVolume& part)
 {
+    // Animated children use their own drawable pose. Multiplying by their
+    // parent-relative pose again would leave them behind.
+    if (part.mDrawable->isActive() && part.mDrawable->isState(LLDrawable::ANIMATED_CHILD) && !part.isRiggedMesh())
+    {
+        const auto& matrix=part.mDrawable->getWorldMatrix();
+        return glm::scale(glm::make_mat4(&matrix.mMatrix[0][0]),glm::make_vec3(part.getScale().mV));
+    }
     const LLMatrix4 render=part.getRenderMatrix(); // returned by value: keep it alive
     auto world=glm::make_mat4(&render.mMatrix[0][0]);
     if (part.mDrawable->isActive()) world*=glm::make_mat4(&part.getRelativeXform().mMatrix[0][0]);
@@ -355,6 +420,17 @@ void noteMovers(const Snapshot& scene)
     }
 }
 
+// A worn necklace that swings: the same part, moved a little further by each
+// bone down its hanging line.
+std::vector<glm::mat4> swayBones(LLVOVolume& part)
+{
+    const auto world=partWorld(part);
+    std::vector<glm::mat4> result;
+    for (const auto& offset:AeloAccessoryMotion::swayPose(part))
+        result.push_back(glm::translate(glm::mat4(1.f),glm::make_vec3(offset.mV))*world);
+    return result;
+}
+
 VolumePalette volumePalette(Snapshot& scene, LLVOVolume& part)
 {
     VolumePalette result;
@@ -390,6 +466,7 @@ VolumePalette volumePalette(Snapshot& scene, LLVOVolume& part)
         matrices.assign(flexi.size(),partWorld(part));
         for (const auto& frame:flexi) result.sections.push_back(glm::inverse(frame.place));
     }
+    else if (AeloAccessoryMotion::swings(part)) { matrices=swayBones(part); source.sway=result.sway=true; }
     else matrices.push_back(partWorld(part));
     // Followed every frame: moving it needs no new capture.
     if (!part.isRiggedMesh()) scene.followed.insert(part.getID());
@@ -576,6 +653,21 @@ std::vector<AeloRenderBone> currentBones(const Snapshot& scene)
     {
         std::vector<glm::mat4> matrices;
         auto* avatar=dynamic_cast<LLVOAvatar*>(gObjectList.findObject(source.avatar));
+        if (source.accessory)
+        {
+            // A capture may outlive the sample. Collapse it to a point
+            // immediately while the replacement scene is being prepared.
+            glm::mat4 folded(0.f);
+            folded[3][3]=1.f;
+            const bool visible=avatar && avatar->isSelf() && !avatar->isDead() &&
+                (!scene.world || !avatar->isVisuallyMuted()) && scene.sample_gem>=0 &&
+                AeloAccessoryMotion::sampleGem()==scene.sample_gem;
+            const auto* frames=visible ? &AeloAccessoryMotion::sampleFrames() : nullptr;
+            for (U32 i=0;i<source.count;++i)
+                storeBone(result[source.base+i],frames && i<frames->size()
+                    ? scene.normalization*accessoryMatrix((*frames)[i]) : folded);
+            continue;
+        }
         if (source.system_mesh>=0 && avatar)
         {
             if (auto* part=avatar->getRenderPreviewMesh(source.system_mesh)) matrices=systemPalette(*part);
@@ -597,7 +689,8 @@ std::vector<AeloRenderBone> currentBones(const Snapshot& scene)
         else if (auto* part=dynamic_cast<LLVOVolume*>(gObjectList.findObject(source.object)); part && part->mDrawable)
         {
             const auto world=partWorld(*part);
-            if (source.flexi.empty()) matrices.push_back(world);
+            if (source.sway) matrices=swayBones(*part);
+            else if (source.flexi.empty()) matrices.push_back(world);
             else
             {
                 // A flexible prim: each section where the viewer has swung it

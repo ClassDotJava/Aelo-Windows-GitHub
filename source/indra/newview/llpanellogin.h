@@ -32,6 +32,7 @@
 #include "llpointer.h"          // LLPointer<>
 #include "llmediactrl.h"    // LLMediaCtrlObserver
 
+class AeloLoginHome;
 class LLViewerTexture;
 class LLLineEditor;
 class LLUIImage;
@@ -115,6 +116,8 @@ public:
     static void aeloUseThemeBackground();
     static void aeloFocusPassword();
     static LLPanelLogin* aeloInstance() { return sInstance; }
+    // The account home is the login screen; the stock card only lends its fields.
+    static bool aeloHomeShown() { return sInstance && sInstance->mAeloHome; }
 
 private:
     friend class LLPanelLoginListener;
@@ -170,6 +173,7 @@ private:
     LLLayoutStack* mLoginStack;
 
     LLMediaCtrl* mWebBrowser;
+    AeloLoginHome* mAeloHome = nullptr; // a child of this panel
 };
 
 class LLFloaterAurexaLoginBackground final : public LLFloater

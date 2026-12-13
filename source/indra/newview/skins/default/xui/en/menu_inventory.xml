@@ -423,11 +423,19 @@
          parameter="open_in_current_window" />
     </menu_item_call>
     <menu_item_call
-     label="Open in new window"
+     label="Show in new window"
      layout="topleft"
      name="open_in_new_window">
         <menu_item_call.on_click
          function="Inventory.OpenNewFolderWindow"/>
+    </menu_item_call>
+    <menu_item_call
+     label="Show its folder in new window"
+     layout="topleft"
+     name="Aelo Folder Window">
+        <menu_item_call.on_click
+         function="Inventory.DoToSelected"
+         parameter="aelo_folder_window" />
     </menu_item_call>
     <menu_item_separator
      layout="topleft"
@@ -439,6 +447,14 @@
         <menu_item_call.on_click
          function="Inventory.DoToSelected"
          parameter="rename" />
+    </menu_item_call>
+    <menu_item_call
+     label="Move to..."
+     layout="topleft"
+     name="Aelo Move">
+        <menu_item_call.on_click
+         function="Inventory.DoToSelected"
+         parameter="aelo_move" />
     </menu_item_call>
     <menu_item_call
      label="Cut"

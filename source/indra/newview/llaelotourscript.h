@@ -64,7 +64,7 @@ inline constexpr Lesson lessons[] = {
     // Chat & friends
     {"Chat & friends", "Nearby chat",
      "Nearby chat is public: everyone within 20 metres can read it.\n\nClick the box at the bottom of this window, type, and press Enter. Ctrl+Enter shouts (100 m); Shift+Enter whispers (10 m).",
-     "floater:aurexa_nearby", "aurexa_nearby", "", ""},
+     "floater:im_container", "im_container", "", ""},
     {"Chat & friends", "Private messages",
      "Instant messages (IMs) are private and reach people anywhere in Second Life, even when they're offline.\n\nOpen someone's profile and choose IM. All your conversations gather in this window.",
      "floater:im_container", "im_container", "", ""},

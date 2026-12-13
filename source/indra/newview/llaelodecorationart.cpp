@@ -385,7 +385,8 @@ void profileArtwork(const AeloDecorationData::Entry& art,const AeloProfileFrames
    gGL.begin(LLRender::TRIANGLES);
    for(S32 r=0;r<rows;++r)for(S32 c=0;c<columns;++c){
     vertex(c,r);vertex(c,r+1);vertex(c+1,r+1);vertex(c,r);vertex(c+1,r+1);vertex(c+1,r);
-   }gGL.end();
+   }
+   gGL.end();
   };
   if(complete)paint(F32(box.mLeft),F32(box.mTop),F32(box.mRight),F32(box.mBottom),0.f,0.f,1.f,1.f);
   else AeloProfileFrames::compose(layout,paint,std::string_view(art.kind)!="card");

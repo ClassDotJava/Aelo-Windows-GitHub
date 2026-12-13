@@ -19,17 +19,19 @@
 #include <ctime>
 namespace {
 // Owner deployment endpoint, deliberately independent of shop/customer settings.
-const std::string server="https://decoration-shop-production-94e1.up.railway.app";
+const std::string server="https://shop.aeloviewer.com";
+// Activations are filed under the first address, so nobody has to enter a key again.
+const std::string filed="https://decoration-shop-production-94e1.up.railway.app";
 bool checking=false,allowed=false,prompted=false;
 F64 retryAt=0.;
 std::string message="Checking alpha access...",device;
 LLSD cache;
 std::string hex(const unsigned char* bytes,size_t size){static const char digits[]="0123456789abcdef";std::string s;for(size_t i=0;i<size;++i){s+=digits[bytes[i]>>4];s+=digits[bytes[i]&15];}return s;}
 bool unhex(const std::string& s,unsigned char* out,size_t size){if(s.size()!=size*2)return false;for(size_t i=0;i<size;++i){unsigned v=0;for(size_t j=0;j<2;++j){char c=s[i*2+j];if(c>='0'&&c<='9')v=v*16+unsigned(c-'0');else if(c>='a'&&c<='f')v=v*16+unsigned(c-'a'+10);else return false;}out[i]=static_cast<unsigned char>(v);}return true;}
-void save(){try{if(gSecAPIHandler){gSecAPIHandler->setProtectedData("aurexa_alpha",server,cache);gSecAPIHandler->syncProtectedMap();}}catch(const LLProtectedDataException&) {}}
+void save(){try{if(gSecAPIHandler){gSecAPIHandler->setProtectedData("aurexa_alpha",filed,cache);gSecAPIHandler->syncProtectedMap();}}catch(const LLProtectedDataException&) {}}
 void init(){
  if(!device.empty())return;
- try{if(gSecAPIHandler)cache=gSecAPIHandler->getProtectedData("aurexa_alpha",server);}catch(const LLProtectedDataException&) {}
+ try{if(gSecAPIHandler)cache=gSecAPIHandler->getProtectedData("aurexa_alpha",filed);}catch(const LLProtectedDataException&) {}
  std::array<unsigned char,6> machine{};const S32 count=LLMachineID::getUniqueID(machine.data(),machine.size());
  std::string identity="Aelo alpha device v1/";
  if(count>0)identity+=hex(machine.data(),machine.size());

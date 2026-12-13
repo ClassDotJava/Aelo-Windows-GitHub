@@ -31,6 +31,7 @@
 #include "llbutton.h"
 #include "llaurexacomponents.h"
 #include "llaeloappearance.h"
+#include "llaurexaglass.h"
 #include "llrptopbar.h"
 #include "lluicolortable.h"
 #include "llfocusmgr.h"
@@ -471,6 +472,28 @@ void LLToast::draw()
         LLUI::popMatrix();
         return;
     }
+    if (const auto isoline = AurexaGlass::isoline(this); isoline && mWrapperPanel && mNotification && !isModal())
+    {
+        // A card with a ridge for its top edge. Its own panels stay clear, so
+        // the words and buttons sit straight on it.
+        const auto slide = toastSlide(this);
+        LLUI::pushMatrix();
+        LLUI::translate(std::round(slide.x), std::round(slide.y));
+        const F32 opacity = getCurrentTransparency();
+        const auto box = mWrapperPanel->getRect();
+        AeloStandard::shadow(box, 11.f, opacity);
+        AeloNativePremium::Isoline::crest(this, box, 11.f, 9.f, *isoline, opacity,
+            mNotification->getPriority() >= NOTIFICATION_PRIORITY_HIGH ? 1.f : 0.f);
+        const bool showBackground = mWrapperPanel->isBackgroundVisible();
+        const bool panelBackground = mPanel && mPanel->isBackgroundVisible();
+        mWrapperPanel->setBackgroundVisible(false);
+        if (mPanel) mPanel->setBackgroundVisible(false);
+        LLFloater::draw();
+        mWrapperPanel->setBackgroundVisible(showBackground);
+        if (mPanel) mPanel->setBackgroundVisible(panelBackground);
+        LLUI::popMatrix();
+        return;
+    }
     if (mWrapperPanel && mNotification && !isModal() && RPTopBar::notificationCenter() && RPTopBar::presented())
     {
         static const LLUIColor surface = LLUIColorTable::instance().getColor("AurexaOrbitSurface");
@@ -495,6 +518,20 @@ void LLToast::draw()
         if (mPanel) mPanel->setBackgroundVisible(panelBackground);
         LLUI::popMatrix();
         return;
+    }
+    if (isModal() && mWrapperPanel)
+    {
+        // A question in the middle of the screen: a soft, round shadow under its card.
+        static const LLUIColor shade = LLUIColorTable::instance().getColor("ColorDropShadow");
+        const F32 alpha = getCurrentTransparency();
+        for (S32 grow = 12; grow > 0; grow -= 3)
+        {
+            LLRect shadow = mWrapperPanel->getRect();
+            shadow.stretch(grow);
+            shadow.translate(0, -3);
+            const LLColor4 tone = shade.get() % (.10f * alpha);
+            AurexaProfileDraw::rounded(shadow, 10.f + grow, tone, tone);
+        }
     }
     LLFloater::draw();
 

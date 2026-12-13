@@ -28,6 +28,7 @@
 #include "llaeloflycam.h"
 #include "llaelophotostudio.h"
 #include "llaelosmartcamera.h"
+#include "llaelodollhouse.h"
 #include "llagentcamera.h"
 #include "llaurexaviewcontrols.h"
 
@@ -1561,7 +1562,7 @@ void LLAgentCamera::updateCamera()
         frame.freeLook = !mFocusOnAvatar && !isAurexaTracking();
         frame.blocked = gDisconnected || gAgent.getTeleportState() != LLAgent::TELEPORT_NONE ||
             LLViewerJoystick::instance().getOverrideCamera() || LLToolMgr::instance().inBuildMode() ||
-            AeloPhoto::cameraMode() || AeloFlycam::active() ||
+            AeloPhoto::cameraMode() || AeloFlycam::active() || AeloDollhouse::active() ||
             (mSitCameraEnabled && isAgentAvatarValid() && gAgentAvatarp->isSitting());
         frame.leftAxis = gAgent.getLeftAxis();
         AeloSmartCamera::apply(frame, camera_pos_global, mFocusGlobal);
@@ -1586,12 +1587,15 @@ void LLAgentCamera::updateCamera()
 
     // Try to move the camera
 
+    // Dollhouse glides its own view over the normal camera and back off it.
+    AeloDollhouse::camera(position_agent, focus_agent, mCameraUpVector);
+
     if (!LLViewerCamera::getInstance()->updateCameraLocation(position_agent, mCameraUpVector, focus_agent))
         return;
 
     // Change FOV
-    LLViewerCamera::instance().setView(AeloFlycam::fieldOfView(
-        LLViewerCamera::instance().getDefaultFOV(), 1.f + mCameraCurrentFOVZoomFactor));
+    LLViewerCamera::instance().setView(AeloDollhouse::fieldOfView(AeloFlycam::fieldOfView(
+        LLViewerCamera::instance().getDefaultFOV(), 1.f + mCameraCurrentFOVZoomFactor)));
 
     // follow camera when in customize mode
     if (cameraCustomizeAvatar())

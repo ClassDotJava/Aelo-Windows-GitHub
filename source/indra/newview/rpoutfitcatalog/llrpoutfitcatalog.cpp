@@ -74,7 +74,7 @@ class OutfitUrl final : public LLUrlEntryBase
 public:
     OutfitUrl()
     {
-        mPattern = boost::regex("(?:secondlife:///app/aelo_outfit/|https://(?:aelo-outfit-catalog-production\\.up\\.railway\\.app|decoration-shop-production-94e1\\.up\\.railway\\.app)/outfits/)(?:[2-9A-HJ-NP-Z]{12}|[A-Za-z0-9_-]{22})/?(?![A-Za-z0-9_/-])", boost::regex::icase);
+        mPattern = boost::regex("(?:secondlife:///app/aelo_outfit/|https://(?:(?:outfits|shop)\\.aeloviewer\\.com|aelo-outfit-catalog-production\\.up\\.railway\\.app|decoration-shop-production-94e1\\.up\\.railway\\.app)/outfits/)(?:[2-9A-HJ-NP-Z]{12}|[A-Za-z0-9_-]{22})/?(?![A-Za-z0-9_/-])", boost::regex::icase);
         mMenuName = "menu_url_slapp.xml";
         mTooltip = "Open this outfit in Aelo's native Outfit Catalog";
     }
@@ -1291,7 +1291,7 @@ void Catalog::drawDetail()
 {
     const auto c = AeloRPDraw::colors();
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
-    const S32 ax = W - 380, previewTop = H - 64, previewBottom = H - 364;
+    const S32 ax = W - 380, previewBottom = H - 364;
     const bool loaded = mDetail.has("id");
     const LLColor4 glass(0.f, 0.f, 0.f, .45f);
     if (!loaded)

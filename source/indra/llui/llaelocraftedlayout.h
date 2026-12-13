@@ -55,6 +55,16 @@ inline float windowScale(Theme t,float w,float h)
     return AeloWindowFrame::fitScale(w,h,float(c[2]-c[0]),float(c[3]-c[1]),
         windowHeader(t)/(t==Theme::SampleRoom?135.f:82.f),windowJoins(t));
 }
+// Sample Room's window title is sewn to a leather label. These are the label in the
+// window artwork's own pixels: the room for words, its middle, and its plain part.
+namespace TitleLabel
+{
+inline constexpr float left=146.f,right=467.f,middle=87.f,stitched=72.f;
+inline constexpr float plainFrom=300.f,plainTo=440.f,capTo=512.f,top=28.f,bottom=152.f;
+}
+// How much wider than drawn the label is, for a title that needs it. Set by the
+// window just before it paints itself.
+inline float titleGrowth=0.f;
 inline int headerExtra(Theme t,int base,bool eligible)
 { return eligible?std::max(0,windowHeader(t)-base):0; }
 inline std::array<int,2> dockInsets(Theme t,int h)
@@ -143,6 +153,20 @@ template<class Emit> void chrome(Theme t,Part part,int width,int height,Emit emi
             [&](float x,float y,float dw,float dh,float u,float v,float sw,float sh){
                 emit(Patch{2,x,y,dw,dh,u,v,sw,sh});
             });
+        if(sample&&titleGrowth>=1.f)
+        {
+            // Carry the plain leather on at its own stitch, then finish with the real end.
+            namespace Label=TitleLabel;
+            const float scale=windowScale(t,w,h),from=Label::plainTo*scale,y=Label::top*scale,tall=(Label::bottom-Label::top)*scale;
+            const float piece=(Label::plainTo-Label::plainFrom)*scale;
+            for(float x=0.f;x<titleGrowth;x+=piece)
+            {
+                const float n=std::min(piece,titleGrowth-x);
+                emit(Patch{2,from+x,y,n,tall,Label::plainTo-n/scale,Label::top,n/scale,Label::bottom-Label::top});
+            }
+            emit(Patch{2,from+titleGrowth,y,(Label::capTo-Label::plainTo)*scale,tall,Label::plainTo,Label::top,
+                Label::capTo-Label::plainTo,Label::bottom-Label::top});
+        }
         return;
     }
     if(part==Part::Rail)

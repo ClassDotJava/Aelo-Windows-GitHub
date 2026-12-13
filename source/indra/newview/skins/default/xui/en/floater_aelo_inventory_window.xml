@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_inventory_window" title="Inventory" width="440" height="620" min_width="400" min_height="480"
+         can_resize="true" can_minimize="true" single_instance="false" reuse_instance="false" save_rect="true" layout="topleft">
+  <!-- A folder in a window of its own; several can be open at once.
+       Drawn in code: the buttons, the list, the bar at the bottom and the menus (llaeloinventoryflow.cpp). -->
+  <line_editor name="search" left="12" top="36" width="416" height="34" layout="topleft" follows="left|top|right"
+               max_length_chars="80" text_pad_left="10" text_pad_right="34" label="Search, any words in any order"
+               tool_tip="Search the names of your things and of the folders they are in" />
+  <line_editor name="answer" left="12" top="560" width="416" height="34" layout="topleft" follows="left|bottom|right"
+               max_length_chars="63" text_pad_left="10" visible="false" />
+</floater>

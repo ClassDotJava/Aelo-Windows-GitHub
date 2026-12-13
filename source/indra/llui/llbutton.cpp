@@ -373,6 +373,7 @@ void LLButton::onCommit()
     }
 
     // do this last, as it can result in destroying this button
+    AeloNativePremium::Meridian::strike(this);
     LLUICtrl::onCommit();
 }
 
@@ -491,6 +492,7 @@ bool LLButton::handleUnicodeCharHere(llwchar uni_char)
             toggleState();
         }
 
+        AeloNativePremium::Meridian::strike(this);
         LLUICtrl::onCommit();
 
         handled = true;
@@ -511,6 +513,7 @@ bool LLButton::handleKeyHere(KEY key, MASK mask )
 
         handled = true;
 
+        AeloNativePremium::Meridian::strike(this);
         LLUICtrl::onCommit();
     }
     return handled;
@@ -567,6 +570,7 @@ bool LLButton::handleMouseDown(S32 x, S32 y, MASK mask)
     {
         // Route future Mouse messages here preemptively.  (Release on mouse up.)
         gFocusMgr.setMouseCapture( this );
+        AeloFluid::touch(this, F32(x) / F32(llmax(1, getRect().getWidth())), F32(y) / F32(llmax(1, getRect().getHeight())));
 
         if (hasTabStop() && !getIsChrome())
         {
@@ -645,6 +649,8 @@ bool LLButton::handleMouseUp(S32 x, S32 y, MASK mask)
                 toggleState();
             }
 
+            AeloNativePremium::Meridian::strike(this, F32(x) / F32(llmax(1, getRect().getWidth())),
+                F32(y) / F32(llmax(1, getRect().getHeight())));
             LLUICtrl::onCommit();
         }
     }
@@ -1002,13 +1008,17 @@ void LLButton::draw()
     LLUIImage* const native_image = imagep;
     const bool modern = modernSurface();
     const bool modern_ui = AeloAppearance::enabled() && AurexaGlass::enabled(this);
-    const bool native_theme=AeloNativePremium::find(AurexaGlass::premiumStyle())&&AurexaGlass::enabled(this);
+    const auto nativeStyle = AurexaGlass::premiumStyle();
+    const bool native_theme = AeloNativePremium::find(nativeStyle) && AurexaGlass::enabled(this);
+    std::optional<AeloNativePremium::Isoline::Paper> isoline;
+    if (native_theme && AeloNativePremium::isSignature(nativeStyle)) isoline = AeloNativePremium::Isoline::paper(nativeStyle);
     const auto appearance_role = AeloAppearance::Role(mAeloRole);
     const auto& unselected_name = mImageUnselected ? mImageUnselected->getName() : LLStringUtil::null;
     const bool shared_pack = AurexaGlass::drawPackSurface && AurexaGlass::enabled(this);
     if(native_theme)label_color=AurexaGlass::ink(label_color,this);
-    const bool check = (modern_ui || shared_pack || native_theme) && !mScaleImage && unselected_name.find("Checkbox") != std::string::npos;
-    const bool radio = (modern_ui || shared_pack || native_theme) && !mScaleImage && unselected_name.find("Radio") != std::string::npos;
+    const bool flat = AurexaGlass::standard() && AurexaGlass::enabled(this);
+    const bool check = (modern_ui || shared_pack || native_theme || flat) && !mScaleImage && unselected_name.find("Checkbox") != std::string::npos;
+    const bool radio = (modern_ui || shared_pack || native_theme || flat) && !mScaleImage && unselected_name.find("Radio") != std::string::npos;
     if (!modern_ui && !native_theme && AurexaGlass::enabled(this))
     {
         label_color = AurexaGlass::ink(label_color, this);
@@ -1079,6 +1089,10 @@ void LLButton::draw()
         AurexaGlass::orbitChrome() && !AurexaGlass::loginView(this);
     const bool title_glyph = appearance_role == AeloAppearance::Role::Icon &&
         mAeloGlyph > S32(AeloAppearance::Glyph::None) && mAeloGlyph <= S32(AeloAppearance::Glyph::Help);
+    const bool isoline_key = isoline && !title_glyph && !check && !radio && (modern || theme_chrome) &&
+        appearance_role != AeloAppearance::Role::HitOnly && appearance_role != AeloAppearance::Role::Compass;
+    const bool isoline_solid = isoline_key && enabled && ((selected && mAeloMarked) || appearance_role == AeloAppearance::Role::Primary) &&
+        !ll::ui::SearchableControl::getHighlighted();
     const bool pack_dock_key = shared_pack && appearance_role == AeloAppearance::Role::Toolbar &&
         AurexaGlass::drawPackDockKey;
     const bool custom_chrome = title_glyph || modern || check || radio || theme_chrome || premium_chrome ||
@@ -1120,6 +1134,20 @@ void LLButton::draw()
     const F32 hover_target = enabled && mNeedsHighlight && !pressed ? 1.f : 0.f;
     mAurexaHover = reduced_motion ? hover_target : lerp(mAurexaHover, hover_target, transition);
     const F32 emphasis = llmax(mAurexaHover, aurexaReleaseGlow());
+    // Overview uses reversed ink for the current choice and primary action.
+    // Keep focus independent of selection and use the same ink for icon and label.
+    const auto drawIsolineControl = [&](const LLRect& rect)
+    {
+        const F32 radius = appearance_role == AeloAppearance::Role::Primary ? 18.f : 8.f;
+        // A tab is marked by the ground that rises under it, so it has no plate of its own.
+        AeloNativePremium::Isoline::button(this, rect, radius, *isoline, isoline_solid, pressed, focused, emphasis, alpha, mAeloMarked);
+        AeloStandard::ripple(this, rect, radius, (isoline->meridian ? AeloNativePremium::Meridian::palette().accent : AeloNativePremium::Isoline::signal()) % (.30f * alpha));
+    };
+    const auto isolineInk = [&]
+    {
+        return isoline_solid ? isoline->face : !enabled ? isoline->muted : mAeloMarked || selected ? isoline->ink :
+            AurexaProfileDraw::mix(isoline->muted, isoline->ink, llclamp(emphasis, 0.f, 1.f));
+    };
 
     // Draw button image, if available.
     // Otherwise draw basic rectangular button.
@@ -1127,6 +1155,36 @@ void LLButton::draw()
         emphasis, selected || focused, pressed, 0.f))
     {
         label_color = AurexaGlass::packInk % (enabled ? 1.f : .65f);
+    }
+    else if (title_glyph && isoline)
+    {
+        // Use the full caption target for optical alignment. The icon paths
+        // already have breathing room around their strokes.
+        const auto& page = *isoline;
+        const auto mark = AeloAppearance::Glyph(mAeloGlyph);
+        const F32 opacity = alpha * (enabled ? 1.f : .55f);
+        LLRect face = getLocalRect();
+        face.stretch(-1);
+        using AeloAppearance::Glyph;
+        using AeloNativePremium::Isoline::glide;
+        const bool closes = mark == Glyph::Close;
+        const F32 over = llclamp(emphasis, 0.f, 1.f);
+        const F32 down = llclamp(glide(this, AeloFluid::Part::Press, pressed ? 1.f : 0.f, AeloFluid::quick), 0.f, 1.f);
+        face.stretch(-ll_round(1.2f * down));
+        const F32 radius = .5f * F32(llmin(face.getWidth(), face.getHeight()));
+        // Closing is the one that glows; the rest darken like any other key.
+        const auto wash = closes ? AurexaProfileDraw::mix(AurexaProfileDraw::mix(page.raised, AeloNativePremium::Isoline::signal(), llmax(over, down)),
+            LLColor4::black, .16f * down) : AurexaProfileDraw::mix(page.raised, page.ink, .14f * over + .86f * down * (1.f - .14f * over));
+        AeloNativePremium::Isoline::plate(face, radius, (focused ? page.ink : wash) % opacity, wash % opacity);
+        const auto ink = closes ? AurexaProfileDraw::mix(page.ink, LLColor4::white, llmax(over, down)) :
+            AurexaProfileDraw::mix(page.ink, page.face, down);
+        // The cross turns a quarter, the others lift a little.
+        const F32 moved = glide(this, AeloFluid::Part::Tilt, enabled && (mNeedsHighlight || pressed) ? 1.f : 0.f, AeloFluid::springy);
+        const F32 x = F32(face.mLeft + face.mRight) * .5f, y = F32(face.mTop + face.mBottom) * .5f;
+        std::optional<AurexaProfileDraw::Placed> sway;
+        if (std::abs(moved) > .004f)
+            sway.emplace(x, y, closes ? 90.f * moved : 0.f, 1.f + .08f * moved, 1.f + .08f * moved, x, y);
+        AeloAppearance::glyph(mark, face, ink % opacity);
     }
     else if (title_glyph)
     {
@@ -1166,6 +1224,10 @@ void LLButton::draw()
             if (mark == Glyph::Close)
             {
                 const F32 cx = F32(box.getCenterX()), cy = F32(box.getCenterY());
+                // A cross turned by a quarter is the same cross, so it can spin as the pointer arrives.
+                std::optional<AurexaProfileDraw::Placed> spin;
+                if (AurexaGlass::standard() && !tokens.reduceMotion && mAurexaHover > .01f)
+                    spin.emplace(cx, cy, 90.f * mAurexaHover, 1.f, 1.f, cx, cy);
                 const F32 half = llclamp(F32(llmin(box.getWidth(), box.getHeight())) * .18f, 3.5f, 5.5f);
                 const F32 width = llmax(1.25f, half * .32f);
                 const auto stroke = [&](F32 x1, F32 y1, F32 x2, F32 y2)
@@ -1268,14 +1330,20 @@ void LLButton::draw()
         bool pack_drawn = false;
         if (appearance_role != AeloAppearance::Role::HitOnly && appearance_role != AeloAppearance::Role::Compass)
         {
-            pack_drawn = !check && !radio && AurexaGlass::packSurface(
+            if (isoline_key)
+            {
+                drawIsolineControl(getLocalRect());
+                pack_drawn = true;
+            }
+            else pack_drawn = !check && !radio && AurexaGlass::packSurface(
                 selected || pressed || focused ? AurexaGlass::PackSurface::Selected :
                 emphasis > .15f ? AurexaGlass::PackSurface::Hover : AurexaGlass::PackSurface::Button,
                 getLocalRect(), alpha * (enabled ? 1.f : .55f));
             if (!pack_drawn)
                 AeloAppearance::button(getLocalRect(), appearance_role, alpha, selected, pressed, focused, emphasis, enabled);
         }
-        const auto ink = pack_drawn ? (AeloReference::enabled() ? AeloNativePremium::referenceKeyInk() :
+        const auto ink = isoline_key ? isolineInk() :
+            pack_drawn ? (AeloReference::enabled() ? AeloNativePremium::referenceKeyInk() :
             native_theme ? AeloAppearance::tokens.ink : AurexaGlass::packInk) % (enabled ? 1.f : .65f) :
             AeloAppearance::buttonInk(appearance_role, selected, enabled);
         if (!ll::ui::SearchableControl::getHighlighted())
@@ -1305,19 +1373,54 @@ void LLButton::draw()
             selected || pressed || focused ? AurexaGlass::PackSurface::Selected :
             emphasis > .15f ? AurexaGlass::PackSurface::Hover : AurexaGlass::PackSurface::Button,
             indicator, alpha * (enabled ? 1.f : .55f));
-        if (!pack_indicator)
-            AeloAppearance::shape(indicator, radius, (focused ? token.accent : token.edge) % alpha);
+        const bool carved = flat && !pack_indicator;
+        F32 drawn = 1.f; // how much of the mark is there yet
+        if (carved) drawn = AeloStandard::check(indicator, radius, alpha * (enabled ? 1.f : .55f), selected, focused || emphasis > .15f,
+            AeloStandard::look, this);
+        if (isoline)
+        {
+            const auto& page = *isoline;
+            const F32 opacity = alpha * (enabled ? 1.f : .55f);
+            // The ink fills out from the middle, then the mark is written on it.
+            const F32 full = AeloNativePremium::Isoline::glide(this, AeloFluid::Part::On, selected ? 1.f : 0.f,
+                selected ? AeloFluid::springy : AeloFluid::quick);
+            if (selected) drawn = llclamp((full - .35f) / .65f, 0.f, 1.f);
+            const auto edge = selected || focused ? page.ink :
+                AurexaProfileDraw::mix(page.raised, page.ink, .51f + .34f * emphasis);
+            const auto rest = AurexaProfileDraw::mix(page.raised, page.ink, .08f * emphasis);
+            const auto fill = full > .98f ? page.ink : rest;
+            AeloNativePremium::Isoline::plate(indicator, radius, edge % opacity, fill % opacity);
+            if (full > .02f && full <= .98f)
+            {
+                LLRect part(indicator);
+                part.stretch(-ll_round(F32(size) * .5f * (1.f - full)));
+                if (part.getWidth() > 1) AeloNativePremium::Isoline::plate(part, radius * full, page.ink % opacity, page.ink % opacity);
+            }
+            if (focused)
+            {
+                LLRect inset = indicator;
+                inset.stretch(-1);
+                AeloNativePremium::Isoline::plate(inset, radius - 1.f, (selected ? page.face : edge) % opacity, fill % opacity);
+            }
+        }
+        else if (!pack_indicator && !carved)
+            AeloAppearance::shape(indicator, radius, (focused || (flat && selected) ? token.accent :
+                flat ? AurexaProfileDraw::mix(token.surface, token.ink, .52f) : token.edge) % alpha);
         LLRect inner(indicator);
         inner.stretch(-1);
-        if (!pack_indicator)
+        if (!isoline && !pack_indicator && !carved)
             AeloAppearance::shape(inner, radius - 1.f, (selected ? token.accent : token.surface) % alpha);
         if (selected || getTentative())
         {
-            const auto mark = native_theme?AeloAppearance::readable(token.ink,selected?token.accent:token.surface,4.5f):
+            const auto mark = isoline ? (selected ? isoline->face : isoline->ink) :
+                native_theme?AeloAppearance::readable(token.ink,selected?token.accent:token.surface,4.5f):
                 pack_indicator ? LLColor4::white : selected ? token.onAccent : token.ink;
             if (radio)
             {
                 inner.stretch(-4);
+                const F32 x = F32(inner.mLeft + inner.mRight) * .5f, y = F32(inner.mBottom + inner.mTop) * .5f;
+                std::optional<AurexaProfileDraw::Placed> grown;
+                if (drawn < .999f) grown.emplace(x, y, 0.f, drawn, drawn, x, y);
                 AeloAppearance::shape(inner, size * .5f - 5.f, mark % alpha);
             }
             else
@@ -1325,11 +1428,19 @@ void LLButton::draw()
                 gGL.color4fv((mark % alpha).mV);
                 LLUI::setLineWidth(1.7f);
                 if (getTentative()) AeloAppearance::stroke(indicator, {{.25f,.5f},{.75f,.5f}});
-                else AeloAppearance::stroke(indicator, {{.21f,.52f},{.42f,.31f},{.78f,.70f}});
+                else if (drawn >= .999f) AeloAppearance::stroke(indicator, {{.21f,.52f},{.42f,.31f},{.78f,.70f}});
+                else
+                {
+                    // Written in one go: down the short arm, then up the long one.
+                    const F32 down = llmin(drawn / .36f, 1.f), up = llmax(0.f, (drawn - .36f) / .64f);
+                    AeloAppearance::stroke(indicator, {{.21f,.52f},{.21f+.21f*down,.52f-.21f*down}});
+                    if (up > 0.f) AeloAppearance::stroke(indicator, {{.42f,.31f},{.42f+.36f*up,.31f+.39f*up}});
+                }
                 LLUI::setLineWidth(1.f);
             }
         }
-        label_color = pack_indicator ? (native_theme?token.ink:LLColor4::white) % (enabled ? 1.f : .65f) :
+        label_color = isoline ? (enabled ? isoline->ink : isoline->muted) :
+            pack_indicator ? (native_theme?token.ink:LLColor4::white) % (enabled ? 1.f : .65f) :
             enabled ? token.ink : token.muted;
     }
     else if (imagep != NULL)
@@ -1343,11 +1454,11 @@ void LLButton::draw()
             {
                 const bool primary = appearance_role == AeloAppearance::Role::Primary;
                 AurexaGlass::redesignButton(art_rect, alpha * (enabled ? 1.f : .5f), selected, pressed, focused,
-                    emphasis, primary);
+                    emphasis, primary, this, mAeloMarked);
                 if (!ll::ui::SearchableControl::getHighlighted())
-                    label_color = primary ? LLColor4::white % (enabled ? 1.f : .7f) :
-                        AurexaGlass::orbitInk() % (enabled ? 1.f : .55f);
+                    label_color = AeloStandard::buttonInk(primary) % (enabled ? 1.f : primary ? .7f : .55f);
             }
+            else if (isoline_key) drawIsolineControl(art_rect);
             else if (theme_chrome)
             {
                 AurexaGlass::buttonChrome(art_rect, alpha * (enabled ? 1.f : .48f), selected || (native_theme && appearance_role==AeloAppearance::Role::Primary), pressed,
@@ -1481,6 +1592,8 @@ void LLButton::draw()
             overlay_color=AeloNativePremium::craftedKeyInk(enabled?1.f:.5f);
         if(AeloReference::enabled()&&!title_glyph&&(theme_chrome||modern)&&!check&&!radio)
             overlay_color=AeloNativePremium::referenceKeyInk(enabled?1.f:.5f);
+        if (isoline_key) overlay_color = isolineInk();
+        if (mAeloTinted) overlay_color = mImageOverlayColor.get() % (enabled ? 1.f : .45f);
         overlay_color.mV[VALPHA] *= alpha;
 
         const auto drawOverlay = [&](S32 x, S32 y, S32 width, S32 height, const LLColor4& tint)
@@ -1553,6 +1666,8 @@ void LLButton::draw()
     if(AeloReference::enabled()&&!title_glyph&&!check&&!radio&&(theme_chrome||modern)&&
         appearance_role!=AeloAppearance::Role::HitOnly&&appearance_role!=AeloAppearance::Role::Compass&&
         !ll::ui::SearchableControl::getHighlighted())label_color=AeloNativePremium::referenceKeyInk(enabled?1.f:.6f);
+    if (isoline_key && !ll::ui::SearchableControl::getHighlighted())
+        label_color = isolineInk();
     // Draw label
     if (text_width > 0 && !getCurrentLabel().empty())
     {
@@ -1598,7 +1713,7 @@ void LLButton::draw()
             label_color % alpha,
             mHAlign, LLFontGL::VCENTER,
             LLFontGL::NORMAL,
-            mDropShadowedText ? LLFontGL::DROP_SHADOW_SOFT : LLFontGL::NO_SHADOW,
+            mDropShadowedText && !isoline_key ? LLFontGL::DROP_SHADOW_SOFT : LLFontGL::NO_SHADOW,
             S32_MAX, text_width,
             NULL, mUseEllipses, mUseFontColor);
         if(labelHop)gGL.popMatrix();
@@ -1887,6 +2002,7 @@ void LLButton::onMouseCaptureLost()
             toggleState();
         }
 
+        AeloNativePremium::Meridian::strike(this);
         LLUICtrl::onCommit();
     }
     resetMouseDownTimer();

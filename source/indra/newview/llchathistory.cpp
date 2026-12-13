@@ -52,6 +52,8 @@
 #include <mutex>
 #include <optional>
 #include <list>
+#include <map>
+#include <set>
 
 #include "llavatarnamecache.h"
 #include "llinstantmessage.h"
@@ -101,6 +103,7 @@
 #include "llcombobox.h"
 #include "llviewerobjectlist.h"
 #include "llviewertexture.h"
+#include "llimagejpeg.h"
 #include "workqueue.h"
 #include "tinygltf/stb_image.h"
 
@@ -1349,7 +1352,8 @@ bool chatMediaSenderAllowed(const LLUUID& sender)
 
 bool chatGifAudienceAllows(const LLUUID& sender, const LLUUID& session)
 {
-    if (gSavedSettings.getString("AeloGifAutoLoadAudience") != "friends_groups") return true;
+    static LLCachedControl<std::string> audience(gSavedSettings, "AeloChatGifsFrom", "everyone");
+    if (audience() != "friends_groups") return true;
     return sender == gAgent.getID() || LLAvatarTracker::instance().isBuddy(sender) ||
         (session.notNull() && gAgent.isInGroup(session));
 }
@@ -1422,18 +1426,6 @@ public:
         mBrowser->setTrustedContent(false);
         mBrowser->setFrequentUpdates(true);
         mBrowser->addObserver(this);
-        getChild<LLButton>("aelo_send_saved_gif")->setClickedCallback([this](LLUICtrl*,const LLSD&) {
-            if (mAccount!=gAgent.getID()) return;
-            const auto selected=getChild<LLComboBox>("aelo_saved_gifs")->getValue().asString();
-            const auto link=AeloChatMedia::classify(selected,mOrigin);
-            auto* editor=dynamic_cast<LLChatEntry*>(mEditor.get());
-            if (!editor || !editor->getEnabled() || !link.isGif()) return;
-            const auto draft=editor->getText();
-            editor->setText(draft.empty() ? link.source : draft+" "+link.source);
-            editor->setFocus(true);
-            editor->endOfDoc();
-            closeFloater();
-        });
         return LLFloater::postBuild();
     }
 
@@ -1442,40 +1434,41 @@ public:
         if (mBrowser) mBrowser->remObserver(this);
     }
 
+    // The page is loaded once and kept. Later opens only change the part after
+    // '#', which the page reads without reloading, so the picker shows at once.
+    void warm(const std::string& origin)
+    {
+        if (!mLoaded.empty() || !AeloChatMedia::approvedOrigin(origin)) return;
+        mOrigin = origin;
+        mAccount = gAgent.getID();
+        LLUUID token;
+        token.generate();
+        load(token);
+    }
+
     void choose(LLChatEntry& editor, const std::string& origin)
     {
         mEditor = editor.getHandle();
+        if (mAccount != gAgent.getID()) mLoaded.clear();
         mAccount = gAgent.getID();
-        mNonce.generate();
         mOrigin = origin;
-        auto* saved = getChild<LLComboBox>("aelo_saved_gifs");
-        saved->removeall();
-        S32 number = 0;
-        for (const auto& item : llsd::inArray(gSavedPerAccountSettings.getLLSD("AeloFavoriteChatGifs")))
-        {
-            const auto link = AeloChatMedia::classify(item.asString(), origin);
-            if (link.isGif())
-                saved->add("Saved GIF " + std::to_string(++number) + " · " + link.host, LLSD(link.source));
-        }
-        if (number) saved->setCurrentByIndex(0);
-        getChild<LLButton>("aelo_send_saved_gif")->setEnabled(number>0);
-        mPage = origin + "/chat-gifs?v=4#" + mNonce.asString();
-        mBrowser->unloadMediaSource();
-        mBrowser->navigateTo(mPage, "text/html");
+        mNonce.generate();
+        load(mNonce);
+        mBrowser->setFocus(true);
     }
 
     void onClose(bool quitting) override
     {
         mEditor = {};
         mNonce.setNull();
-        mBrowser->unloadMediaSource();
+        if (quitting) mBrowser->unloadMediaSource();
         LLFloater::onClose(quitting);
     }
 
     void handleMediaEvent(LLPluginClassMedia* media, EMediaEvent event) override
     {
         if (event != MEDIA_EVENT_CLICK_LINK_NOFOLLOW || !media || media->getClickNavType() != "clicked" || mNonce.isNull() ||
-            mAccount != gAgent.getID() || media->getLocation() != mPage) return;
+            mAccount != gAgent.getID() || withoutFragment(media->getLocation()) != mLoaded) return;
         const auto url = media->getClickURL();
         const std::string prefix = "aelo-gif://select/" + mNonce.asString() + "/";
         if (!url.starts_with(prefix)) return;
@@ -1483,9 +1476,10 @@ public:
         std::string link;
         if (selected.starts_with("link/") && selected.size() <= 1505)
         {
-            const auto mediaLink = AeloChatMedia::classify(LLURI::unescape(selected.substr(5)));
+            const auto mediaLink = AeloChatMedia::classify(LLURI::unescape(selected.substr(5)), mOrigin);
             if (!mediaLink.isGif() || (mediaLink.host != "fonts.gstatic.com" &&
-                !AeloChatMedia::giphyMedia(mediaLink.host) && !AeloChatMedia::klipyMedia(mediaLink.host))) return;
+                !AeloChatMedia::giphyMedia(mediaLink.host) && !AeloChatMedia::klipyMedia(mediaLink.host) &&
+                !AeloChatMedia::firstPartyGif(mediaLink.source, mOrigin))) return;
             link = mediaLink.source;
         }
         else if (AeloChatMedia::isReaction(selected))
@@ -1516,10 +1510,61 @@ public:
     }
 
 private:
+    static std::string withoutFragment(const std::string& url)
+    {
+        return url.substr(0, url.find('#'));
+    }
+
+    static std::string hex(const LLColor4& color)
+    {
+        static constexpr char digits[] = "0123456789abcdef";
+        std::string out;
+        for (S32 i = 0; i < 3; ++i)
+        {
+            const S32 value = llclamp(ll_round(color.mV[i] * 255.f), 0, 255);
+            out += digits[value >> 4];
+            out += digits[value & 15];
+        }
+        return out;
+    }
+
+    // The page takes the theme's colours and the resident's saved GIFs.
+    std::string base() const
+    {
+        const auto& palette = AurexaThemePalette::current();
+        std::string url = mOrigin + "/chat-gifs?v=5&bg=" + hex(palette.surface) + "&ink=" + hex(palette.text) +
+            "&muted=" + hex(palette.muted) + "&accent=" + hex(palette.accent) + "&frame=" + hex(palette.frame);
+        std::vector<std::string> saved;
+        if (gAgent.getID().notNull())
+            for (const auto& item : llsd::inArray(gSavedPerAccountSettings.getLLSD("AeloFavoriteChatGifs")))
+            {
+                const auto link = AeloChatMedia::classify(item.asString(), mOrigin);
+                if (link.isGif()) saved.push_back(link.source);
+            }
+        std::string list;
+        for (size_t i = saved.size(), count = 0; i-- > 0 && count < 24; ++count)
+            list += (list.empty() ? "" : "|") + saved[i];
+        if (!list.empty()) url += "&saved=" + AeloChatMedia::escapeQuery(list);
+        return url;
+    }
+
+    void load(const LLUUID& token)
+    {
+        const auto page = base();
+        mPage = page + "#" + token.asString();
+        if (page == mLoaded) mBrowser->navigateTo(mPage, "text/html");
+        else
+        {
+            mLoaded = page;
+            mBrowser->unloadMediaSource();
+            mBrowser->navigateTo(mPage, "text/html");
+        }
+    }
+
     LLHandle<LLView> mEditor;
     LLMediaCtrl* mBrowser = nullptr;
     LLUUID mAccount, mNonce;
-    std::string mOrigin, mPage;
+    std::string mOrigin, mPage, mLoaded;
 };
 
 class AeloCompactChatBadge final : public LLPanel
@@ -1587,9 +1632,9 @@ public:
         size_t bytes=0;
         for (const auto& image : added->images)
             bytes+=size_t(image->getWidth())*image->getHeight()*4;
-        constexpr size_t maxBytes=32u*1024u*1024u;
+        constexpr size_t maxBytes=64u*1024u*1024u;
         if (bytes > maxBytes) return added;
-        while (!mEntries.empty() && (mBytes+bytes>maxBytes || mEntries.size()>=12))
+        while (!mEntries.empty() && (mBytes+bytes>maxBytes || mEntries.size()>=32))
         {
             mBytes-=mEntries.back().bytes;
             mEntries.pop_back();
@@ -1692,46 +1737,215 @@ AeloGifFrames decodeChatGif(const LLSD::Binary& bytes)
     return result;
 }
 
+LLCore::HttpOptions::ptr_t chatMediaOptions()
+{
+    auto options = std::make_shared<LLCore::HttpOptions>();
+    options->setTimeout(6);
+    options->setTransferTimeout(12);
+    options->setRetries(0);
+    options->setFollowRedirects(false);
+    options->setSSLVerifyPeer(true);
+    options->setSSLVerifyHost(true);
+    return options;
+}
+
+// GIFs are downloaded once through Aelo's media service, decoded away from the
+// main thread and shared by every card that shows them. A card asks as soon as
+// its message arrives, so the picture is usually ready before it is seen.
+class AeloGifLoader
+{
+public:
+    static AeloGifLoader& instance()
+    {
+        static AeloGifLoader loader;
+        return loader;
+    }
+
+    std::shared_ptr<const AeloGifFrames> find(const std::string& url) { return mCache.get(url); }
+    bool pending(const std::string& url) const { return mPending.count(url) != 0; }
+    bool failed(const std::string& url) const
+    {
+        const auto found = mFailed.find(url);
+        return found != mFailed.end() && LLFrameTimer::getElapsedSeconds() < found->second;
+    }
+
+    void forget(const std::string& url) { mFailed.erase(url); }
+
+    // False while too many downloads are running; the card asks again later.
+    bool request(const std::string& url)
+    {
+        if (url.empty() || pending(url) || failed(url) || mCache.get(url)) return true;
+        if (mPending.size() >= 6) return false;
+        mPending.insert(url);
+        LLCoros::instance().launch("AeloChatGif", [url] {
+            auto adapter = std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>(
+                "AeloChatGif", LLCore::HttpRequest::DEFAULT_POLICY_ID);
+            const LLSD response = adapter->getRawAndSuspend(std::make_shared<LLCore::HttpRequest>(), url, chatMediaOptions());
+            const auto status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(
+                response[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
+            auto bytes = response[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW].asBinary();
+            auto main = LL::WorkQueue::getInstance("mainloop");
+            auto worker = LL::WorkQueue::getInstance("General");
+            if (status && bytes.size() >= 14 && bytes.size() <= 4 * 1024 * 1024 && main && worker &&
+                main->postTo(worker, [bytes = std::move(bytes)] { return decodeChatGif(bytes); },
+                    [url](AeloGifFrames frames) { instance().finish(url, std::move(frames)); })) return;
+            instance().finish(url, {});
+        });
+        return true;
+    }
+
+private:
+    void finish(const std::string& url, AeloGifFrames frames)
+    {
+        mPending.erase(url);
+        const F64 now = LLFrameTimer::getElapsedSeconds();
+        if (frames.images.empty()) mFailed[url] = now + 60.;
+        else mCache.insert(url, std::move(frames));
+        for (auto it = mFailed.begin(); mFailed.size() > 64 && it != mFailed.end();)
+            it = it->second <= now ? mFailed.erase(it) : std::next(it);
+    }
+
+    AeloGifCache mCache;
+    std::set<std::string> mPending;
+    std::map<std::string, F64> mFailed;
+};
+
+// YouTube cards show a thumbnail, title and channel straight away. Both come
+// through Aelo's media service; YouTube itself is only contacted on Play.
+class AeloVideoPreviews
+{
+public:
+    struct Preview
+    {
+        LLPointer<LLViewerTexture> thumbnail;
+        LLWString title, channel;
+        bool thumbnailAsked = false, infoAsked = false;
+        F64 used = 0.;
+    };
+
+    static AeloVideoPreviews& instance()
+    {
+        static AeloVideoPreviews previews;
+        return previews;
+    }
+
+    const Preview* find(const std::string& id)
+    {
+        const auto found = mEntries.find(id);
+        if (found == mEntries.end()) return nullptr;
+        found->second.used = LLFrameTimer::getElapsedSeconds();
+        return &found->second;
+    }
+
+    void request(const std::string& id, const std::string& origin)
+    {
+        if (id.empty() || !AeloChatMedia::approvedOrigin(origin)) return;
+        if (!mEntries.count(id))
+            while (mEntries.size() >= 96)
+                mEntries.erase(std::min_element(mEntries.begin(), mEntries.end(),
+                    [](const auto& a, const auto& b) { return a.second.used < b.second.used; }));
+        auto& entry = mEntries[id];
+        entry.used = LLFrameTimer::getElapsedSeconds();
+        if (!entry.infoAsked)
+        {
+            entry.infoAsked = true;
+            LLCoros::instance().launch("AeloChatVideoInfo", [id, url = origin + "/v1/chat/youtube/" + id] {
+                auto adapter = std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>(
+                    "AeloChatVideoInfo", LLCore::HttpRequest::DEFAULT_POLICY_ID);
+                const LLSD result = adapter->getJsonAndSuspend(std::make_shared<LLCore::HttpRequest>(), url, chatMediaOptions());
+                const auto status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(
+                    result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
+                auto& entries = instance().mEntries;
+                const auto found = entries.find(id);
+                if (!status || found == entries.end()) return;
+                const auto text = [](const LLSD& value)
+                {
+                    LLWString line = value.isString() ? utf8str_to_wstring(value.asString()) : LLWString();
+                    if (line.size() > 160) line.resize(160);
+                    return line;
+                };
+                found->second.title = text(result["title"]);
+                found->second.channel = text(result["author_name"]);
+            });
+        }
+        if (!entry.thumbnailAsked)
+        {
+            entry.thumbnailAsked = true;
+            LLCoros::instance().launch("AeloChatVideoThumb", [id, url = origin + "/v1/chat/youtube-thumb/" + id + ".jpg"] {
+                auto adapter = std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>(
+                    "AeloChatVideoThumb", LLCore::HttpRequest::DEFAULT_POLICY_ID);
+                const LLSD result = adapter->getRawAndSuspend(std::make_shared<LLCore::HttpRequest>(), url, chatMediaOptions());
+                const auto status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(
+                    result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
+                const auto bytes = result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW].asBinary();
+                auto& entries = instance().mEntries;
+                const auto found = entries.find(id);
+                if (!status || found == entries.end() || bytes.size() < 4 || bytes.size() > 262144 ||
+                    bytes[0] != 0xff || bytes[1] != 0xd8) return;
+                LLPointer<LLImageJPEG> jpeg = new LLImageJPEG();
+                auto* buffer = jpeg->allocateData(static_cast<S32>(bytes.size()));
+                if (!buffer) return;
+                std::memcpy(buffer, bytes.data(), bytes.size());
+                if (!jpeg->updateData() || jpeg->getWidth() < 1 || jpeg->getWidth() > 1280 ||
+                    jpeg->getHeight() < 1 || jpeg->getHeight() > 720) return;
+                LLPointer<LLImageRaw> raw = new LLImageRaw();
+                if (!jpeg->decode(raw, 0.f)) return;
+                found->second.thumbnail = LLViewerTextureManager::getLocalTexture(raw.get(), false);
+            });
+        }
+    }
+
+private:
+    std::map<std::string, Preview> mEntries;
+};
+
 class AeloChatMediaCard final : public LLPanel
 {
 public:
-    static constexpr S32 HEIGHT = 32;
-    static constexpr S32 IMAGE_HEIGHT = 152;
-    // Strip under a GIF for its source and Open, as in the redesign.
-    static constexpr S32 GIF_CAPTION = 24;
+    // The title strip under a video.
+    static constexpr S32 HEIGHT = 44;
+    static constexpr S32 IMAGE_HEIGHT = 168;
+    static constexpr F32 RADIUS = 12.f;
 
     AeloChatMediaCard(AeloChatMedia::Link link, const LLUUID& sender, const LLUUID& session, LLTextEditor& editor)
     : LLPanel(LLPanel::Params()), mLink(std::move(link)), mSender(sender), mSession(session), mAccount(gAgent.getID()), mEditor(editor)
     {
-        mInlineGifUrl = AeloChatMedia::inlineGifUrl(mLink.source, gSavedSettings.getString("AeloChatMediaOrigin"));
+        const auto origin = gSavedSettings.getString("AeloChatMediaOrigin");
+        mInlineGifUrl = AeloChatMedia::inlineGifUrl(mLink.source, origin);
+        mVideoId = AeloChatMedia::youtubeId(mLink);
         LLButton::Params params;
         params.name = "aelo_chat_open_media";
-        params.label = isGif() ? "Load GIF" : "Pop out";
+        params.label = isGif() ? "Try again" : "Pop out";
         mOpen = LLUICtrlFactory::create<LLButton>(params);
         addChild(mOpen);
         mOpen->setClickedCallback([this](LLUICtrl*, const LLSD&) {
-            if (canPreviewGif() && !mGifFailed && !mGifTexture && !mBrowser)
+            if (canPreviewGif() && !mGifTexture)
             {
+                mGifFailed = false;
+                AeloGifLoader::instance().forget(mInlineGifUrl);
                 mManuallyRequested = true;
                 if (!mGifRequested && inViewport()) startMedia(false);
             }
-            else if (!isKlipyGif()) openPlayer();
+            else openPlayer();
         });
-        mOpen->setToolTip(!mInlineGifUrl.empty() ? std::string("Load GIF through Aelo") :
-            "Open media from " + mLink.host + " in a separate window. The provider may receive your IP address.");
-        if (mLink.isGif())
-        {
-            if (mLink.host == "fonts.gstatic.com") setToolTip(std::string("Google Noto Emoji · CC BY 4.0"));
-            else if (AeloChatMedia::giphyMedia(mLink.host)) setToolTip(std::string("Powered by GIPHY"));
-            else if (AeloChatMedia::klipyMedia(mLink.host)) setToolTip(std::string("GIF from KLIPY"));
-        }
+        mOpen->setToolTip(isGif() ? std::string("Get this GIF again") :
+            "Open in a separate window. " + providerName() + " may receive your IP address.");
+        if (isGif()) setToolTip(gifSource());
         if (!isImage())
         {
             params.name = "aelo_chat_play_video";
-            params.label = "Play video";
+            params.label = "Stop";
             mPlay = LLUICtrlFactory::create<LLButton>(params);
             addChild(mPlay);
+            mPlay->setVisible(false);
             mPlay->setClickedCallback([this](LLUICtrl*, const LLSD&) { toggleVideo(); });
+        }
+        // Start downloading as soon as the message arrives, so the card is
+        // ready by the time it is seen.
+        if (mayUseMedia())
+        {
+            if (canPreviewGif() && autoLoad()) AeloGifLoader::instance().request(mInlineGifUrl);
+            if (!mVideoId.empty()) AeloVideoPreviews::instance().request(mVideoId, origin);
         }
     }
 
@@ -1743,58 +1957,76 @@ public:
 
     bool isImage() const { return mLink.kind == AeloChatMedia::Kind::Image; }
     bool isGif() const { return mLink.isGif(); }
-    bool isKlipyGif() const { return isGif() && AeloChatMedia::klipyMedia(mLink.host); }
     S32 preferredHeight() const
     {
-        if (isImage()) return isGif() ? IMAGE_HEIGHT + GIF_CAPTION : IMAGE_HEIGHT;
+        if (isImage()) return IMAGE_HEIGHT;
         return mLink.kind == AeloChatMedia::Kind::Twitch ? 350 : 264;
     }
 
     void reshape(S32 width, S32 height, bool called_from_parent = true) override
     {
         LLPanel::reshape(width, height, called_from_parent);
-        const S32 openWidth = mPlay ? llmin(76, width / 2) : llmin(112, width);
-        if (mLink.isGif())
+        if (!isImage())
         {
-            const S32 left = (width - openWidth) / 2;
-            mOpen->setShape(LLRect(left, height / 2 + 13, left + openWidth, height / 2 - 13));
+            const LLRect info = infoRect();
+            const S32 middle = info.getCenterY();
+            const S32 openWidth = llmin(72, llmax(40, info.getWidth() / 4));
+            mOpen->setShape(LLRect(info.mRight - openWidth, middle + 11, info.mRight, middle - 11));
+            if (mPlay) mPlay->setShape(LLRect(info.mRight - openWidth - 60, middle + 11, info.mRight - openWidth - 6, middle - 11));
         }
-        else mOpen->setShape(LLRect(width - llmin(76, width / 3), HEIGHT - 4, width, 4));
-        // Videos: Play on the left, the source in the middle, Pop out on the right.
-        if (mPlay) mPlay->setShape(LLRect(0, HEIGHT - 4, llmin(96, width / 3), 4));
         if (mBrowser) mBrowser->setShape(browserRect());
     }
 
     void draw() override
     {
         const bool allowed = mayUseMedia();
-        const bool display = allowed && mayDisplay();
-        if (display && !mBrowser && !mGifRequested && !mGifFailed) startMedia(false);
-        const bool ready = display && bool(mGifTexture);
-        const bool embeddedGif = display && isKlipyGif() && mBrowser;
-        const bool loading = display && mGifRequested && !ready && !mGifFailed;
-        if (isGif() && !embeddedGif)
-            layoutGifButton(ready, loading);
-        // The well carries the loading state; a disabled button in the middle
-        // of an empty box read as something broken.
-        mOpen->setVisible(!embeddedGif && !loading);
-        mOpen->setEnabled(allowed && !loading);
-        if (mPlay) mPlay->setEnabled(allowed);
-        const F32 shown = ready ? gifFade() : 0.f;
-        // The card keeps its picture-sized well while waiting for a click or a
-        // download, so "Load GIF" sits on a GIF card rather than on nothing.
-        if (isGif() && allowed && !embeddedGif && shown < 1.f) drawGifWell(loading, 1.f - shown);
-        if (ready) drawGif(shown);
-        if (isGif() && allowed) drawGifChrome(getDrawContext().mAlpha);
-        if (!isImage()) drawVideoChrome(getDrawContext().mAlpha);
+        const F32 alpha = getDrawContext().mAlpha;
+        if (isImage())
+        {
+            const bool display = allowed && mayDisplay();
+            // One that did not arrive is asked for again, a few times, by itself.
+            if (display && mGifFailed && mGifRetries < 3 && !AeloGifLoader::instance().failed(mInlineGifUrl))
+            {
+                ++mGifRetries;
+                mGifFailed = mGifRequested = false;
+            }
+            if (display && !mGifRequested && !mGifFailed) startMedia(false);
+            if (mGifRequested && !mGifTexture && !mGifFailed) pollGif();
+            const bool ready = display && bool(mGifTexture);
+            const bool loading = display && mGifRequested && !ready && !mGifFailed;
+            layoutImageButton(ready, loading);
+            // The well carries the loading state; Open appears on hover once ready.
+            // A GIF waiting for its turn, or still out of view, only shows its well:
+            // the button is for pictures nothing will load by itself.
+            const bool waiting = canPreviewGif() && !mGifFailed && (mManuallyRequested || autoLoad());
+            mOpen->setVisible(allowed && !ready && !loading && !waiting);
+            mOpen->setEnabled(allowed);
+            const F32 shown = ready ? gifFade() : 0.f;
+            if (allowed && shown < 1.f) drawGifWell(loading || waiting, 1.f - shown);
+            if (ready) drawGif(shown);
+            if (allowed && isGif()) drawGifChrome(alpha, ready);
+        }
+        else
+        {
+            mOpen->setEnabled(allowed);
+            if (mPlay)
+            {
+                mPlay->setVisible(mPlaying);
+                mPlay->setEnabled(allowed);
+            }
+            if (allowed && !mVideoId.empty() && !AeloVideoPreviews::instance().find(mVideoId))
+                AeloVideoPreviews::instance().request(mVideoId, gSavedSettings.getString("AeloChatMediaOrigin"));
+            drawVideoCard(alpha, allowed);
+        }
         LLPanel::draw();
         if (mBrowser) drawBrowserCover();
     }
 
     bool handleMouseDown(S32 x, S32 y, MASK mask) override
     {
-        if (((mPlay && !mPlaying && y >= HEIGHT && mBrowser) ||
-            (mGifTexture && !mOpen->getRect().pointInRect(x,y))) && mayUseMedia())
+        const bool videoWell = !isImage() && !mPlaying && videoRect().pointInRect(x, y);
+        const bool picture = mGifTexture && !(mOpen->getVisible() && mOpen->getRect().pointInRect(x, y));
+        if ((videoWell || picture) && mayUseMedia())
         {
             gFocusMgr.setMouseCapture(this);
             return true;
@@ -1809,7 +2041,7 @@ public:
         if (getLocalRect().pointInRect(x, y))
         {
             if (mGifTexture) openPlayer();
-            else if (y >= HEIGHT) toggleVideo();
+            else if (!isImage() && videoRect().pointInRect(x, y)) toggleVideo();
         }
         return true;
     }
@@ -1852,6 +2084,7 @@ public:
                     gSavedPerAccountSettings.setLLSD("AeloFavoriteChatGifs",favorites);
                 });
             }
+            if (!isImage()) add("Open in a window", [this] { openPlayer(); });
             add("Hide this media", [this] { mHidden=true;stopBrowser(); });
             add("Hide media from this sender", [this] {
                 auto senders = gSavedPerAccountSettings.getLLSD("AeloHiddenMediaSenders");
@@ -1872,7 +2105,7 @@ public:
     }
 
 private:
-    using Slots = std::array<AeloChatMediaCard*, 10>;
+    using Slots = std::array<AeloChatMediaCard*, 18>;
     static Slots& slots() { static Slots active{}; return active; }
     static AeloChatMediaCard*& inlineVideo() { static AeloChatMediaCard* active = nullptr; return active; }
 
@@ -1884,28 +2117,40 @@ private:
     };
     static Player& player() { static Player active; return active; }
 
-    void layoutGifButton(bool ready, bool loading)
+    std::string providerName() const
     {
-        const S32 label = ready ? 3 : loading ? 1 : isKlipyGif() ? 4 :
-            (canPreviewGif() && !mGifFailed ? 0 : 2);
-        if (mGifLabel != label)
+        switch (mLink.kind)
+        {
+        case AeloChatMedia::Kind::YouTube: return "YouTube";
+        case AeloChatMedia::Kind::Twitch: return "Twitch";
+        case AeloChatMedia::Kind::Vimeo: return "Vimeo";
+        default: return mLink.host;
+        }
+    }
+
+    std::string gifSource() const
+    {
+        if (mLink.host == "fonts.gstatic.com") return "Google Noto Emoji · CC BY 4.0";
+        if (AeloChatMedia::giphyMedia(mLink.host)) return "Powered by GIPHY";
+        if (AeloChatMedia::klipyMedia(mLink.host)) return "GIF from KLIPY";
+        return "Aelo GIF";
+    }
+
+    void layoutImageButton(bool ready, bool loading)
+    {
+        const S32 label = ready || loading ? -1 : !canPreviewGif() ? 1 : mGifFailed ? 0 : 2;
+        if (label >= 0 && mGifLabel != label)
         {
             mGifLabel = label;
-            constexpr const char* labels[]{"Load GIF", "Loading GIF…", "Open in player", "Open",
-                "Load GIF"};
-            mOpen->setLabel(labels[label]);
-            if (label == 4)
-                mOpen->setToolTip(LLStringExplicit("Load this GIF in chat. KLIPY may receive your IP address."));
-            else if (label == 2)
-                mOpen->setToolTip(LLStringExplicit("Open in the media player. The provider may receive your IP address."));
+            mOpen->setLabel(label == 0 ? "Try again" : label == 1 ? "Open" : "Show GIF");
+            mOpen->setToolTip(label == 0 ? LLStringExplicit("Get this GIF again") : label == 2 ?
+                LLStringExplicit("GIFs do not load by themselves: that is switched off in Preferences, Chat media") :
+                LLStringExplicit("Open in the media player. The provider may receive your IP address."));
         }
-        const auto width = getRect().getWidth(), height = getRect().getHeight();
         const LLRect picture = pictureRect();
-        const S32 center = picture.getCenterX(), middle = picture.getCenterY(), half = llmin(64, picture.getWidth() / 2);
-        LLRect button(center - half, middle + 13, center + half, middle - 13);
-        // Once playing, Open sits at the right of the source line.
-        if (ready) button.set(llmax(0, picture.mRight - 56), GIF_CAPTION - 2, picture.mRight, 2);
-        (void)width; (void)height;
+        const S32 half = llmin(52, picture.getWidth() / 2);
+        const LLRect button(picture.getCenterX() - half, picture.getCenterY() + 13,
+            picture.getCenterX() + half, picture.getCenterY() - 13);
         if (mOpen->getRect() != button) mOpen->setShape(button);
     }
 
@@ -1918,32 +2163,40 @@ private:
             chatMediaSenderAllowed(mSender);
     }
 
-    // GIFs drawn by the viewer itself only pause without focus; web players
-    // (videos, KLIPY) still stop.
-    bool localGif() const { return isGif() && !isKlipyGif(); }
+    bool autoLoad() const
+    {
+        static LLCachedControl<bool> wanted(gSavedSettings, "AeloChatGifsLoad", true);
+        return wanted() && chatGifAudienceAllows(mSender, mSession);
+    }
+
+    // Unrated Wikimedia files remain click-to-view outside Adult regions.
+    bool unratedHere() const
+    {
+        return mLink.host == "upload.wikimedia.org" && (!gAgent.getRegion() ||
+            gAgent.getRegion()->getSimAccess() != SIM_ACCESS_ADULT || !gAgent.canAccessAdult());
+    }
 
     bool inViewport() const
     {
-        if (!mayUseMedia() || (!localGif() && !mPlaying && !gFocusMgr.getAppHasFocus()) || !isInVisibleChain())
+        // GIFs are drawn by the viewer and only pause without focus; web
+        // players stop.
+        if (!mayUseMedia() || (!isGif() && !mPlaying && !gFocusMgr.getAppHasFocus()) || !isInVisibleChain())
             return false;
-        // Unrated Wikimedia files remain click-to-view outside Adult regions.
-        if (mLink.host == "upload.wikimedia.org" &&
-            (gAgent.getRegion()->getSimAccess() != SIM_ACCESS_ADULT || !gAgent.canAccessAdult()))
-            return false;
+        if (unratedHere()) return false;
         LLRect viewport;
         mEditor.localRectToScreen(mEditor.getVisibleTextRect(), &viewport);
         if (isGif())
         {
-            viewport.mTop += 320;
-            viewport.mBottom -= 320;
+            viewport.mTop += 480;
+            viewport.mBottom -= 480;
         }
         const LLRect box = calcScreenRect();
-        return viewport.overlaps(box) && (mLink.isGif() || viewport.mTop >= box.mBottom + HEIGHT + 12);
+        return viewport.overlaps(box) && (isGif() || viewport.mTop >= box.mBottom + HEIGHT + 12);
     }
 
     bool canPreviewGif() const
     {
-        return isGif() && (!mInlineGifUrl.empty() || isKlipyGif());
+        return isGif() && !mInlineGifUrl.empty() && !unratedHere();
     }
 
     bool mayDisplay() const
@@ -1951,11 +2204,7 @@ private:
         if (!inViewport()) return false;
         if (!isImage()) return true;
         if (!canPreviewGif()) return false;
-        if (mManuallyRequested) return true;
-        if (!chatGifAudienceAllows(mSender, mSession)) return false;
-        if (isKlipyGif())
-            return gSavedSettings.getBOOL("AeloKlipyGifAutoLoadConsent") && automaticGif();
-        return gSavedSettings.getBOOL("AeloChatGifAutoLoadConsent");
+        return mManuallyRequested || autoLoad();
     }
 
     static void installWatch()
@@ -1974,7 +2223,7 @@ private:
             if (card->mayDisplay()) { card->mOutSince = 0.; continue; }
             // Scrolled away: wait, so scrolling past and back does not restart it.
             if (card->mOutSince <= 0.) card->mOutSince = now;
-            else if (now - card->mOutSince > (card->localGif() ? 6. : card->mPlaying ? 2.5 : 1.5))
+            else if (now - card->mOutSince > (card->isGif() ? 6. : card->mPlaying ? 2.5 : 1.5))
             {
                 card->mOutSince = 0.;
                 card->stopBrowser();
@@ -2018,7 +2267,6 @@ private:
                 mBrowser = nullptr;
                 releaseSlot();
                 mPlaying = false;
-                mPlay->setLabel("Play video");
                 window->adopt(browser);
             }
             else
@@ -2063,54 +2311,22 @@ private:
     void loadGif()
     {
         mGifRequested = true;
-        if (auto existing=gifCache().get(mInlineGifUrl))
+        auto& loader = AeloGifLoader::instance();
+        // Usually already downloaded when the message arrived: show it at once.
+        if (auto existing = loader.find(mInlineGifUrl)) useGif(std::move(existing), true);
+        else loader.request(mInlineGifUrl);
+    }
+
+    void pollGif()
+    {
+        auto& loader = AeloGifLoader::instance();
+        if (auto frames = loader.find(mInlineGifUrl)) useGif(std::move(frames));
+        else if (loader.failed(mInlineGifUrl))
         {
-            // Already seen: show it at once instead of fading in again.
-            useGif(std::move(existing), true);
-            return;
+            mGifFailed = true;
+            releaseSlot();
         }
-        const auto generation = ++mGifGeneration;
-        const auto handle = getHandle();
-        LLCoros::instance().launch("AeloChatGif", [handle, generation, url = mInlineGifUrl] {
-            auto options = std::make_shared<LLCore::HttpOptions>();
-            options->setTimeout(6);
-            options->setTransferTimeout(12);
-            options->setRetries(0);
-            options->setFollowRedirects(false);
-            options->setSSLVerifyPeer(true);
-            options->setSSLVerifyHost(true);
-            auto adapter = std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>(
-                "AeloChatGif", LLCore::HttpRequest::DEFAULT_POLICY_ID);
-            const LLSD response = adapter->getRawAndSuspend(std::make_shared<LLCore::HttpRequest>(), url, options);
-            auto* card = static_cast<AeloChatMediaCard*>(handle.get());
-            if (!card || card->mGifGeneration != generation) return;
-
-            const auto status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(
-                response[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
-            auto bytes = response[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW].asBinary();
-            auto main = LL::WorkQueue::getInstance("mainloop");
-            auto worker = LL::WorkQueue::getInstance("General");
-            if (status && bytes.size() >= 14 && bytes.size() <= 4 * 1024 * 1024 && main && worker &&
-                main->postTo(worker, [bytes = std::move(bytes)] { return decodeChatGif(bytes); },
-                    [handle, generation](AeloGifFrames frames) {
-                        auto* current = static_cast<AeloChatMediaCard*>(handle.get());
-                        if (current && current->mGifGeneration == generation)
-                            current->setGif(std::move(frames));
-                    })) return;
-            card->setGif({});
-        });
-    }
-
-    void setGif(AeloGifFrames frames)
-    {
-        if (frames.images.empty()) useGif({});
-        else useGif(gifCache().insert(mInlineGifUrl,std::move(frames)));
-    }
-
-    static AeloGifCache& gifCache()
-    {
-        static AeloGifCache cache;
-        return cache;
+        else if (!loader.pending(mInlineGifUrl)) loader.request(mInlineGifUrl);
     }
 
     void useGif(std::shared_ptr<const AeloGifFrames> frames, bool instant = false)
@@ -2148,7 +2364,7 @@ private:
         if (!mGif) return well;
         const LLRect target = gifRect(mGif->aspect);
         const F32 t = gSavedSettings.getBOOL("AurexaReducedMotion") ? 1.f :
-            llclamp(F32((LLFrameTimer::getElapsedSeconds() - mGifStarted) / .32), 0.f, 1.f);
+            llclamp(F32((LLFrameTimer::getElapsedSeconds() - mGifStarted) / .24), 0.f, 1.f);
         const F32 e = 1.f - (1.f - t) * (1.f - t) * (1.f - t);
         const auto blendSide = [e](S32 from, S32 to) { return from + ll_round(F32(to - from) * e); };
         return LLRect(blendSide(well.mLeft, target.mLeft), blendSide(well.mTop, target.mTop),
@@ -2159,79 +2375,140 @@ private:
     // well uses 4:3, so the card never changes size when it arrives.
     LLRect gifRect(F32 aspect) const
     {
-        const S32 caption = isGif() ? GIF_CAPTION : 0;
-        const S32 room = llmax(1, getRect().getHeight() - caption);
+        const S32 room = llmax(1, getRect().getHeight());
         const S32 height = llmin(room, ll_round(getRect().getWidth() / aspect));
         const S32 width = llmin(getRect().getWidth(), ll_round(height * aspect));
         // GIFs sit on the left like any other message content.
         const S32 left = isGif() ? 0 : (getRect().getWidth() - width) / 2;
-        const S32 bottom = caption + (room - height) / 2;
+        const S32 bottom = (room - height) / 2;
         return LLRect(left, bottom + height, left + width, bottom);
     }
 
-    // Video cards share the GIF card's look: a dark well until the player
-    // draws over it, a badge, and the source between the two buttons.
-    void drawVideoChrome(F32 alpha)
+    // The 16:9 picture area of a video card, above its title strip.
+    LLRect videoRect() const
     {
-        const LLRect well(0, getRect().getHeight(), getRect().getWidth(), HEIGHT + 4);
-        if (well.getHeight() > 20 && !mBrowser)
-        {
-            const LLColor4 fill(.06f, .07f, .09f, .92f * alpha);
-            AurexaProfileDraw::rounded(well, 8.f, fill, fill);
-            const S32 cx = well.getCenterX(), cy = well.getCenterY();
-            S32 mx = 0, my = 0;
-            LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
-            const bool over = well.pointInRect(mx, my);
-            AurexaProfileDraw::ellipse(LLRect(cx - 26, cy + 26, cx + 26, cy - 26), LLColor4(1.f, 1.f, 1.f, (over ? .28f : .16f) * alpha));
-            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-            const LLColor4 mark(1.f, 1.f, 1.f, .95f * alpha);
-            gl_triangle_2d(cx - 7, cy + 11, cx - 7, cy - 11, cx + 12, cy, mark, true);
-        }
-        if (well.getHeight() > 20)
-        {
-            static const LLWString badgeText = utf8str_to_wstring("VIDEO");
-            const auto* bold = LLFontGL::getFontSansSerifBold();
-            const LLRect badge(well.mLeft + 6, well.mTop - 6, well.mLeft + 50, well.mTop - 22);
-            const LLColor4 shade(0.f, 0.f, 0.f, .55f * alpha);
-            AurexaProfileDraw::rounded(badge, 4.f, shade, shade);
-            bold->render(badgeText, 0, F32(badge.getCenterX()), F32(badge.getCenterY()), LLColor4::white % alpha,
-                LLFontGL::HCENTER, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW);
-        }
-        if (mHostCaption.empty() && !mLink.host.empty()) mHostCaption = utf8str_to_wstring(mLink.host);
-        LLColor4 muted = LLUIColorTable::instance().getColor("AurexaMuted").get();
-        muted.mV[3] = alpha;
-        const S32 left = mPlay ? mPlay->getRect().mRight + 8 : 4;
-        const S32 right = mOpen ? mOpen->getRect().mLeft - 8 : getRect().getWidth() - 4;
-        if (right - left > 30)
-            LLFontGL::getFontSansSerifSmall()->render(mHostCaption, 0, F32((left + right) / 2), F32(HEIGHT / 2), muted,
-                LLFontGL::HCENTER, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, right - left,
-                nullptr, true);
+        const S32 room = llmax(1, getRect().getHeight() - HEIGHT - 4);
+        const S32 width = llmin(getRect().getWidth(), ll_round(room * 16.f / 9.f));
+        const S32 height = llmin(room, ll_round(width * 9.f / 16.f));
+        return LLRect(0, HEIGHT + 4 + height, width, HEIGHT + 4);
     }
 
-    // The "GIF" badge on the picture and the source line under it.
-    void drawGifChrome(F32 alpha)
+    LLRect infoRect() const
+    {
+        return LLRect(0, HEIGHT, videoRect().getWidth(), 0);
+    }
+
+    bool hovered(const LLRect& area) const
+    {
+        S32 x = 0, y = 0;
+        LLUI::getInstance()->getMousePositionLocal(this, &x, &y);
+        return area.pointInRect(x, y) && getVisible();
+    }
+
+    static void drawPill(const LLRect& area, const LLWString& text, F32 alpha)
+    {
+        const LLColor4 shade(0.f, 0.f, 0.f, .58f * alpha);
+        AurexaProfileDraw::rounded(area, F32(area.getHeight()) * .5f, shade, shade);
+        LLFontGL::getFontSansSerifSmallBold()->render(text, 0, F32(area.getCenterX()), F32(area.getCenterY()),
+            LLColor4::white % alpha, LLFontGL::HCENTER, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW);
+    }
+
+    // A modern video card: the thumbnail with a play button, then the title
+    // and channel underneath. Pressing play keeps the picture until the
+    // player has drawn.
+    void drawVideoCard(F32 alpha, bool allowed)
+    {
+        const LLRect well = videoRect();
+        const auto* preview = mVideoId.empty() ? nullptr : AeloVideoPreviews::instance().find(mVideoId);
+        const bool over = allowed && !mPlaying && hovered(well);
+        const auto& palette = AurexaThemePalette::current();
+        if (!mBrowser)
+        {
+            const LLColor4 fill(.07f, .08f, .10f, alpha);
+            AurexaProfileDraw::rounded(well, RADIUS, fill, fill);
+            drawThumbnail(preview, well, alpha * (over ? 1.f : .92f));
+            const S32 cx = well.getCenterX(), cy = well.getCenterY();
+            const S32 r = over ? 28 : 25;
+            LLColor4 disc = over ? palette.accent : LLColor4(0.f, 0.f, 0.f, 1.f);
+            disc.mV[3] = (over ? .96f : .55f) * alpha;
+            AurexaProfileDraw::ellipse(LLRect(cx - r, cy + r, cx + r, cy - r), disc);
+            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+            const bool lightAccent = over &&
+                palette.accent.mV[0] * .3f + palette.accent.mV[1] * .59f + palette.accent.mV[2] * .11f > .62f;
+            const LLColor4 mark = (lightAccent ? LLColor4(.06f, .07f, .1f, 1.f) : LLColor4::white) % alpha;
+            gl_triangle_2d(cx - 7, cy + 11, cx - 7, cy - 11, cx + 12, cy, mark, true);
+            if (well.getHeight() > 40)
+            {
+                if (mProviderLabel.empty()) mProviderLabel = utf8str_to_wstring(providerName());
+                const auto* small = LLFontGL::getFontSansSerifSmallBold();
+                const S32 width = llmin(well.getWidth() - 16, S32(small->getWidth(mProviderLabel.c_str())) + 16);
+                drawPill(LLRect(well.mLeft + 8, well.mTop - 8, well.mLeft + 8 + width, well.mTop - 28), mProviderLabel, alpha);
+            }
+        }
+        const LLRect info = infoRect();
+        if (mFallbackTitle.empty())
+            mFallbackTitle = utf8str_to_wstring(mLink.kind == AeloChatMedia::Kind::Video ?
+                std::string("Video") : providerName() + " video");
+        const LLWString& title = preview && !preview->title.empty() ? preview->title : mFallbackTitle;
+        LLWString detail = utf8str_to_wstring(providerName());
+        if (preview && !preview->channel.empty()) detail += utf8str_to_wstring(" · ") + preview->channel;
+        const S32 right = (mPlay && mPlay->getVisible() ? mPlay->getRect().mLeft : mOpen->getRect().mLeft) - 8;
+        if (right - info.mLeft > 30)
+        {
+            LLColor4 ink = LLUIColorTable::instance().getColor("AurexaText").get();
+            LLColor4 muted = LLUIColorTable::instance().getColor("AurexaMuted").get();
+            ink.mV[3] = muted.mV[3] = alpha;
+            LLFontGL::getFontSansSerifBold()->render(title, 0, F32(info.mLeft + 2), F32(info.mTop - 13), ink,
+                LLFontGL::LEFT, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, right - info.mLeft - 2,
+                nullptr, true);
+            LLFontGL::getFontSansSerifSmall()->render(detail, 0, F32(info.mLeft + 2), F32(info.mBottom + 12), muted,
+                LLFontGL::LEFT, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, right - info.mLeft - 2,
+                nullptr, true);
+        }
+    }
+
+    void drawThumbnail(const AeloVideoPreviews::Preview* preview, const LLRect& well, F32 alpha)
+    {
+        if (!preview || preview->thumbnail.isNull()) return;
+        const F64 now = LLFrameTimer::getElapsedSeconds();
+        if (mThumbnailShown <= 0.) mThumbnailShown = now;
+        const F32 shown = gSavedSettings.getBOOL("AurexaReducedMotion") ? 1.f :
+            llclamp(F32((now - mThumbnailShown) / .18), 0.f, 1.f);
+        const LLColor4 tint = LLColor4::white % (alpha * shown);
+        AurexaProfileDraw::rounded(well, RADIUS, tint, tint, preview->thumbnail.get(), LLRectf(0.f, 1.f, 1.f, 0.f));
+    }
+
+    // A small "GIF" tag on the picture, and on hover where it came from and
+    // that a click opens it larger.
+    void drawGifChrome(F32 alpha, bool ready)
     {
         const LLRect picture = pictureRect();
-        const auto* bold = LLFontGL::getFontSansSerifBold();
-        const auto* small = LLFontGL::getFontSansSerifSmall();
-        static const LLWString badgeText = utf8str_to_wstring("GIF");
-        const LLRect badge(picture.mLeft + 6, picture.mTop - 6, picture.mLeft + 36, picture.mTop - 22);
-        const LLColor4 shade(0.f, 0.f, 0.f, .55f * alpha);
-        AurexaProfileDraw::rounded(badge, 4.f, shade, shade);
-        bold->render(badgeText, 0, F32(badge.getCenterX()), F32(badge.getCenterY()), LLColor4::white % alpha,
-            LLFontGL::HCENTER, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW);
-        LLColor4 muted = LLUIColorTable::instance().getColor("AurexaMuted").get();
-        muted.mV[3] = alpha;
-        if (mHostCaption.empty() && !mLink.host.empty()) mHostCaption = utf8str_to_wstring(mLink.host);
-        small->render(mHostCaption, 0, F32(picture.mLeft + 2), F32(GIF_CAPTION / 2), muted, LLFontGL::LEFT,
-            LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, llmax(20, picture.getWidth() - 64),
-            nullptr, true);
+        if (picture.getWidth() < 48 || picture.getHeight() < 36) return;
+        const bool over = ready && hovered(picture);
+        static const LLWString gifText = utf8str_to_wstring("GIF");
+        static const LLWString openText = utf8str_to_wstring("Open");
+        if (mSourceLabel.empty())
+        {
+            const char* source = AeloChatMedia::giphyMedia(mLink.host) ? "GIF · GIPHY" :
+                AeloChatMedia::klipyMedia(mLink.host) ? "GIF · KLIPY" : mLink.host == "fonts.gstatic.com" ? "GIF · Noto" : "GIF";
+            mSourceLabel = utf8str_to_wstring(source);
+        }
+        const LLWString& tag = over ? mSourceLabel : gifText;
+        const auto* small = LLFontGL::getFontSansSerifSmallBold();
+        const S32 tagWidth = llmin(picture.getWidth() - 12, S32(small->getWidth(tag.c_str())) + 14);
+        drawPill(LLRect(picture.mLeft + 6, picture.mBottom + 24, picture.mLeft + 6 + tagWidth, picture.mBottom + 6), tag,
+            alpha * (over ? 1.f : .85f));
+        if (over && picture.getWidth() > 110)
+        {
+            const S32 width = S32(small->getWidth(openText.c_str())) + 16;
+            drawPill(LLRect(picture.mRight - 6 - width, picture.mTop - 6, picture.mRight - 6, picture.mTop - 24), openText, alpha);
+        }
     }
 
     F32 gifFade() const
     {
         if (gSavedSettings.getBOOL("AurexaReducedMotion")) return 1.f;
-        return llclamp(F32((LLFrameTimer::getElapsedSeconds() - mGifStarted) / .22), 0.f, 1.f);
+        return llclamp(F32((LLFrameTimer::getElapsedSeconds() - mGifStarted) / .14), 0.f, 1.f);
     }
 
     void drawGifWell(bool loading, F32 strength)
@@ -2242,7 +2519,7 @@ private:
         LLColor4 fill = LLUIColorTable::instance().getColor("AurexaMuted").get();
         const F32 alpha = getDrawContext().mAlpha * strength;
         fill.mV[3] = (.14f + .03f * breath) * alpha;
-        AurexaProfileDraw::rounded(well, 8.f, fill, fill);
+        AurexaProfileDraw::rounded(well, RADIUS, fill, fill);
         if (loading && !still && well.getWidth() > 20)
         {
             const LLLocalClipRect clip(well);
@@ -2258,14 +2535,6 @@ private:
                 gl_rect_2d(x0, well.mTop, x1, well.mBottom, LLColor4(1.f, 1.f, 1.f, .07f * middle * alpha), true);
             }
         }
-        if (loading && well.getWidth() >= 96)
-        {
-            static const LLWString label = utf8str_to_wstring("Loading GIF…");
-            LLColor4 ink = LLUIColorTable::instance().getColor("AurexaMuted").get();
-            ink.mV[3] = alpha;
-            LLFontGL::getFontSansSerifSmall()->render(label, 0, F32(well.getCenterX()), F32(well.getCenterY()), ink,
-                LLFontGL::HCENTER, LLFontGL::VCENTER, LLFontGL::NORMAL, LLFontGL::NO_SHADOW);
-        }
     }
 
     void drawGif(F32 shown)
@@ -2277,7 +2546,7 @@ private:
             // A few frames per draw; the GIF starts moving once every frame is
             // ready, so its first loop is as smooth as the rest.
             size_t made = 0;
-            for (size_t i = 0; i < count && made < 4; ++i)
+            for (size_t i = 0; i < count && made < 8; ++i)
                 if (mGif->textures[i].isNull())
                 {
                     mGif->textures[i] = LLViewerTextureManager::getLocalTexture(mGif->images[i].get(), false);
@@ -2306,13 +2575,19 @@ private:
             }
         }
         const LLRect image = pictureRect();
-        const LLColor4 tint=LLColor4::white % (getDrawContext().mAlpha * shown);
-        AurexaProfileDraw::rounded(image,8.f,tint,tint,texture,LLRectf(0.f,1.f,1.f,0.f));
+        const F32 alpha = getDrawContext().mAlpha * shown;
+        const LLColor4 tint = LLColor4::white % alpha;
+        AurexaProfileDraw::rounded(image, RADIUS, tint, tint, texture, LLRectf(0.f, 1.f, 1.f, 0.f));
+        if (hovered(image))
+        {
+            const LLColor4 lift(1.f, 1.f, 1.f, .06f * alpha);
+            AurexaProfileDraw::rounded(image, RADIUS, lift, lift);
+        }
     }
 
-    // Web players (videos, KLIPY) start white or half-drawn. A dark cover with
-    // a spinner stays over them until the page reports it has loaded and has
-    // had a moment to paint, then fades away.
+    // Web players start white or half-drawn. The thumbnail (or a dark cover)
+    // with a spinner stays over them until the page has loaded and had a
+    // moment to paint, then fades away.
     void drawBrowserCover()
     {
         const F64 now = LLFrameTimer::getElapsedSeconds();
@@ -2330,7 +2605,13 @@ private:
         const LLRect box = browserRect();
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
         const LLColor4 fill(.06f, .07f, .09f, .97f * alpha);
-        AurexaProfileDraw::rounded(box, 8.f, fill, fill);
+        AurexaProfileDraw::rounded(box, RADIUS, fill, fill);
+        const auto* preview = mVideoId.empty() ? nullptr : AeloVideoPreviews::instance().find(mVideoId);
+        if (preview && preview->thumbnail.notNull())
+        {
+            const LLColor4 tint(.55f, .55f, .55f, alpha);
+            AurexaProfileDraw::rounded(box, RADIUS, tint, tint, preview->thumbnail.get(), LLRectf(0.f, 1.f, 1.f, 0.f));
+        }
         if (box.getHeight() > 40) drawSpinner(box.getCenterX(), box.getCenterY(), alpha);
     }
 
@@ -2348,34 +2629,36 @@ private:
 
     void startMedia(bool playing)
     {
-        if (isImage() && std::count_if(slots().begin(), slots().end(), [](const AeloChatMediaCard* card)
-            { return card && card->isImage(); }) >= 8) return;
-        if (isKlipyGif() && std::count_if(slots().begin(), slots().end(), [](const AeloChatMediaCard* card)
-            { return card && card->isKlipyGif(); }) >= 2) return;
-        auto free = std::find(slots().begin(), slots().end(), nullptr);
-        if (playing && free == slots().end())
+        if (isImage())
         {
-            free = slots().begin();
-            (*free)->stopBrowser();
-        }
-        if (free == slots().end()) return;
-        if (isGif() && !isKlipyGif())
-        {
-            if (mInlineGifUrl.empty()) return;
+            // GIFs are drawn by the viewer itself; other pictures open in the player.
+            if (!canPreviewGif()) return;
+            if (std::count_if(slots().begin(), slots().end(), [](const AeloChatMediaCard* card)
+                { return card && card->isImage(); }) >= 16) return;
+            const auto free = std::find(slots().begin(), slots().end(), nullptr);
+            if (free == slots().end()) return;
             *free = this;
             installWatch();
             loadGif();
             return;
         }
-        if (startBrowserSurface(playing)) *free = this;
+        // Video cards draw their own preview; a web player starts only on Play.
+        if (!playing) return;
+        auto free = std::find(slots().begin(), slots().end(), nullptr);
+        if (free == slots().end())
+        {
+            free = slots().begin();
+            (*free)->stopBrowser();
+        }
+        if (startBrowserSurface()) *free = this;
     }
 
     LLRect browserRect() const
     {
-        return LLRect(0, getRect().getHeight(), getRect().getWidth(), isKlipyGif() ? GIF_CAPTION : HEIGHT);
+        return isImage() ? getLocalRect() : videoRect();
     }
 
-    bool startBrowserSurface(bool playing)
+    bool startBrowserSurface()
     {
         const auto url = playerURL();
         if (url.empty()) return false;
@@ -2385,22 +2668,19 @@ private:
         params.rect = browserRect();
         params.border_visible = false;
         params.trusted_content = false;
-        params.focus_on_click = playing;
+        params.focus_on_click = true;
         mBrowser = LLUICtrlFactory::create<LLMediaCtrl>(params);
         mBrowserStarted = LLFrameTimer::getElapsedSeconds();
         mBrowserReadyAt = 0.;
         addChild(mBrowser);
         sendChildToFront(mOpen);
-        mBrowser->setMouseOpaque(playing);
-        mBrowser->setTabStop(playing);
-        mBrowser->setFrequentUpdates(playing || isImage());
-        mPlaying = playing;
-        if (playing)
-        {
-            inlineVideo() = this;
-            mPlay->setLabel("Stop video");
-        }
-        mBrowser->navigateTo(url + (playing ? "&embedded" : isImage() ? "&inline" : "&preview"), "text/html");
+        if (mPlay) sendChildToFront(mPlay);
+        mBrowser->setMouseOpaque(true);
+        mBrowser->setTabStop(true);
+        mBrowser->setFrequentUpdates(true);
+        mPlaying = true;
+        inlineVideo() = this;
+        mBrowser->navigateTo(url + "&embedded", "text/html");
         return true;
     }
 
@@ -2408,12 +2688,10 @@ private:
     {
         releaseSlot();
         mPlaying = false;
-        ++mGifGeneration;
         mGifRequested = false;
         mGifTexture = nullptr;
         mGif = {};
         mGifFrame = 0;
-        if (mPlay) mPlay->setLabel("Play video");
         if (!mBrowser) return;
         mBrowser->unloadMediaSource();
         mBrowser->die();
@@ -2429,7 +2707,8 @@ private:
 
     AeloChatMedia::Link mLink;
     std::string mInlineGifUrl;
-    LLWString mHostCaption;
+    std::string mVideoId;
+    LLWString mProviderLabel, mFallbackTitle, mSourceLabel;
     LLUUID mSender;
     LLUUID mSession;
     LLUUID mAccount;
@@ -2441,10 +2720,11 @@ private:
     bool mHidden = false;
     bool mPlaying = false;
     bool mGifRequested = false, mGifFailed = false, mManuallyRequested = false;
+    S32 mGifRetries = 0;
     S32 mGifLabel = -1;
-    U32 mGifGeneration = 0;
     size_t mGifFrame = 0;
     F64 mGifStarted = 0.;
+    F64 mThumbnailShown = 0.;
     F64 mOutSince = 0., mBrowserStarted = 0., mBrowserReadyAt = 0.;
     std::shared_ptr<const AeloGifFrames> mGif;
     LLPointer<LLViewerTexture> mGifTexture;
@@ -2583,9 +2863,7 @@ public:
   LLRect box=getLocalRect();if(mMine)box.mLeft+=pad;else box.mRight-=pad;
   const F32 age=F32(LLFrameTimer::getTotalSeconds()-mBirth);
   const bool modern = AeloAppearance::enabled();
-  static LLCachedControl<bool> conversationLayout(gSavedSettings,"AeloConversationLayout",true);
-  const bool animated=(conversationLayout || mStyle==Style::Legacy) &&
-      mTopCap&&mBottomCap&&mBirth>0. && age<.25f && !gSavedSettings.getBOOL("AurexaReducedMotion");
+  const bool animated=mTopCap&&mBottomCap&&mBirth>0. && age<.25f && !gSavedSettings.getBOOL("AurexaReducedMotion");
   LLViewDrawContext arrival_context(animated ? AurexaShop::chatFade(age) : 1.f);
   LLUI::pushMatrix();
   if (animated) LLUI::translate(0.f, -AurexaShop::chatArrival(age));
@@ -2625,11 +2903,14 @@ public:
           AeloAppearance::shape(box, 14.f, surface % getDrawContext().mAlpha);
       }
       else if (orbit) AurexaConversation::drawMessageSurface(box, mMine, getDrawContext().mAlpha);
+      else if (AurexaGlass::standard()) AeloStandard::bubble(box, mMine, getDrawContext().mAlpha);
       else
       {
           const bool solid = AurexaGlass::solidStyle();
           auto image = solid ? AurexaGlass::themedImage("Card") : LLUI::getUIImage("AurexaConversationBubble");
           if (image) image->draw(box, (!solid && mMine ? LLColor4(.66f,.82f,1.f,1.f) : LLColor4::white) % getDrawContext().mAlpha);
+          else if (!AurexaGlass::nativeSurface(AeloNativePremium::Surface::Chat, box, getDrawContext().mAlpha))
+              AurexaConversation::drawMessageSurface(box, mMine, getDrawContext().mAlpha);
       }
   }
   const LLColor4 ink = mStyle==Style::Compact || plain ? (modern ? AeloAppearance::tokens.ink : AurexaThemePalette::current().text) :
@@ -2752,6 +3033,14 @@ void AeloChatMedia::chooseGif(LLChatEntry& editor)
     if (!approvedOrigin(origin) || gAgent.getID().isNull()) return;
     if (auto* picker = LLFloaterReg::showTypedInstance<AeloChatGifPicker>("aelo_chat_gif_picker", LLSD(), true))
         picker->choose(editor, origin);
+}
+
+void AeloChatMedia::warmGifPicker()
+{
+    const auto origin = gSavedSettings.getString("AeloChatMediaOrigin");
+    if (!approvedOrigin(origin) || gAgent.getID().isNull() || !gSavedSettings.getBOOL("AeloChatMediaEnabled")) return;
+    if (auto* picker = LLFloaterReg::getTypedInstance<AeloChatGifPicker>("aelo_chat_gif_picker", LLSD()))
+        picker->warm(origin);
 }
 
 void LLChatHistory::appendMessage(const LLChat& incoming, const LLSD &args, const LLStyle::Params& input_append_params)

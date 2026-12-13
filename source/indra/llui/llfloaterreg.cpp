@@ -290,11 +290,6 @@ bool LLFloaterReg::hideInstance(std::string_view name, const LLSD& key)
     LLFloater* instance = findInstance(name, key);
     if (instance)
     {
-        auto* host = instance->getHost();
-        auto* window = host ? static_cast<LLFloater*>(host) : instance;
-        if (AeloOriginMotion::enabled() && !AeloOriginMotion::currentWidget.rect.isEmpty() &&
-            window->startCloseMotion(LLFloater::CloseAction::Hosted))
-            return true;
         instance->closeHostedFloater();
     }
     return (instance != NULL);
@@ -307,10 +302,9 @@ bool LLFloaterReg::toggleInstance(std::string_view name, const LLSD& key)
     if (const auto* moved = AeloFloaterRedirect::find(name))
         return toggleInstance(moved->name, moved->keyFor(key));
     LLFloater* instance = findInstance(name, key);
-    if (instance && instance->isShown() && instance->mAeloCloseStart < 0.)
+    if (instance && instance->isShown())
     {
-        if (!instance->startCloseMotion(LLFloater::CloseAction::Hosted))
-            instance->closeHostedFloater();
+        instance->closeHostedFloater();
         return false;
     }
 
@@ -521,13 +515,6 @@ void LLFloaterReg::toggleInstanceOrBringToFront(const LLSD& sdname, const LLSD& 
 
     // If hosted, we need to take that into account
     LLFloater* host = instance->getHost();
-    auto* window = host ? host : instance;
-    if (AeloOriginMotion::enabled() && window->mAeloCloseStart >= 0.)
-    {
-        instance->setVisibleAndFrontmost(true, key);
-        return;
-    }
-
     if (host)
     {
         if (host->isMinimized() || !host->isShown() || !host->isFrontmost())
@@ -544,8 +531,7 @@ void LLFloaterReg::toggleInstanceOrBringToFront(const LLSD& sdname, const LLSD& 
         }
         else
         {
-            if (!AeloOriginMotion::enabled() || !host->startCloseMotion(LLFloater::CloseAction::Hosted))
-                instance->closeHostedFloater();
+            instance->closeHostedFloater();
         }
     }
     else
@@ -566,8 +552,7 @@ void LLFloaterReg::toggleInstanceOrBringToFront(const LLSD& sdname, const LLSD& 
         }
         else
         {
-            if (!AeloOriginMotion::enabled() || !instance->startCloseMotion(LLFloater::CloseAction::Hosted))
-                instance->closeHostedFloater();
+            instance->closeHostedFloater();
         }
     }
 }

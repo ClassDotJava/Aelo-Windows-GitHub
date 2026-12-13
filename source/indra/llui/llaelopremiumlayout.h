@@ -81,6 +81,8 @@ inline constexpr std::array dockSpecs{
     DockSpec{"chromaforge",1.32984293f,0.31629393f,0.53354633f},
     DockSpec{"lumen_grove",1.43386243f,0.28434505f,0.64856230f},
     DockSpec{"sunstone_relay",1.37837838f,0.27476038f,0.57188498f},
+    DockSpec{"ink_mischief",.43674f,.035f,.965f},
+    DockSpec{"koi_garden",1.18589744f,.15731293f,.88605442f},
 };
 inline float dockEndRatio(std::string_view id)
 {
@@ -128,6 +130,8 @@ inline constexpr std::array topBarSpecs{
     TopBarSpec{"chromaforge",{0.03821656f,0.42492013f,0.96178344f,0.61661342f},{0.43769968f,0.60063898f}},
     TopBarSpec{"lumen_grove",{0.02866242f,0.41853035f,0.97452229f,0.60383387f},{0.42172524f,0.59744409f}},
     TopBarSpec{"sunstone_relay",{0.01910828f,0.41214058f,0.96178344f,0.58466454f},{0.42172524f,0.58146965f}},
+    TopBarSpec{"ink_mischief",{.04232f,.00833f,.95768f,.35000f},{.05417f,.31042f}},
+    TopBarSpec{"koi_garden",{0.f,0.f,1.f,.53125f},{.025f,.51f}},
 };
 inline std::array<float,2> topBarBand(std::string_view id)
 {

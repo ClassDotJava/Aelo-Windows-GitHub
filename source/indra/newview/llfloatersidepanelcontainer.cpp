@@ -28,6 +28,7 @@
 
 #include "llfloaterreg.h"
 #include "llfloatersidepanelcontainer.h"
+#include "llaelofloaterredirect.h"
 #include "llnotificationsutil.h"
 #include "llpaneleditwearable.h"
 
@@ -196,6 +197,11 @@ LLPanel* LLFloaterSidePanelContainer::openChildPanel(std::string_view panel_name
 
 void LLFloaterSidePanelContainer::showPanel(std::string_view floater_name, const LLSD& key)
 {
+    if (AeloFloaterRedirect::find(floater_name))
+    {
+        LLFloaterReg::showInstance(floater_name, key);
+        return;
+    }
     LLFloaterSidePanelContainer* floaterp = LLFloaterReg::getTypedInstance<LLFloaterSidePanelContainer>(floater_name);
     if (floaterp)
     {
@@ -205,6 +211,18 @@ void LLFloaterSidePanelContainer::showPanel(std::string_view floater_name, const
 
 void LLFloaterSidePanelContainer::showPanel(std::string_view floater_name, std::string_view panel_name, const LLSD& key)
 {
+    if (floater_name == "people" && (panel_name == "panel_group_info_sidetray" || panel_name == "panel_group_creation_sidetray"))
+    {
+        // Every group setting and making a group still live in this window.
+        AeloFloaterRedirect::Direct direct;
+        if (auto* groups = LLFloaterReg::getTypedInstance<LLFloaterSidePanelContainer>(floater_name)) groups->openChildPanel(panel_name, key);
+        return;
+    }
+    if (AeloFloaterRedirect::find(floater_name))
+    {
+        LLFloaterReg::showInstance(floater_name, key);
+        return;
+    }
     LLFloaterSidePanelContainer* floaterp = LLFloaterReg::getTypedInstance<LLFloaterSidePanelContainer>(floater_name);
     if (floaterp)
     {

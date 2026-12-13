@@ -32,10 +32,14 @@
 #include "llfloateraelorenderpreview.h"
 #include "llaelochatswitcher.h"
 #include "llaelooutfits.h"
+#include "llfloateraeloaccessorymotion.h"
 #include "llaelotryon.h"
 #include "llaeloshapemixer.h"
 #include "llaelosmartcamera.h"
+#include "llaelodollhouse.h"
+#include "llaelodollhousethings.h"
 #include "llaelobodymotion.h"
+#include "llaelomotionshare.h"
 #include "llaelotogether.h"
 #include "llaeloinventoryflow.h"
 #include "llaelosearcheverything.h"
@@ -54,7 +58,6 @@
 #include "llfloateraeloareasearch.h"
 #include "llfloateraelosettings.h"
 #include "llfloateraelovolumemixer.h"
-#include "llfloateraelopeople.h"
 #include "llfloateraeloprofile.h"
 #include "llfloateraeloprofileedit.h"
 #include "llfloateraelodecorgrid.h"
@@ -399,17 +402,14 @@ void LLViewerFloaterReg::registerFloaters()
         return;
     }
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AurexaRP.Toggle", [](LLUICtrl*,const LLSD&){RPCreatorMode::roleplay();});
-    // People menu items open the redesign's People window on their tab.
+    // People menu items open the People & chat window on their tab.
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AeloPeople.Show", [](LLUICtrl*, const LLSD& tab)
     {
-        if (auto* people = dynamic_cast<LLFloaterAeloPeople*>(LLFloaterReg::showInstance("aelo_people")))
-            people->showTab(tab.asString());
+        LLFloaterReg::showInstance("im_container", LLSD().with("aelo_tab", tab.asString()));
     });
-    // Who's nearby: the People window, straight on its Nearby tab.
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AeloNearby.Show", [](LLUICtrl*, const LLSD&)
     {
-        if (auto* people = dynamic_cast<LLFloaterAeloPeople*>(LLFloaterReg::showInstance("aelo_people")))
-            people->showTab("nearby");
+        LLFloaterReg::showInstance("im_container", LLSD().with("aelo_tab", "nearby"));
     });
     RPCreatorMode::registerUI();
     RPSpaces::registerUI();
@@ -455,7 +455,6 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aelo_rp_label", "floater_aelo_rp_label.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloRPLabel>);
     LLFloaterReg::add("aelo_rp_label_banner", "floater_aelo_rp_label_banner.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloRPLabelBanner>);
     LLFloaterReg::add("aelo_rp_label_home", "floater_aelo_rp_label_home.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloRPLabelHome>);
-    LLFloaterReg::add("aelo_people", "floater_aelo_people.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloPeople>);
     LLFloaterReg::add("aelo_settings", "floater_aelo_settings.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloSettings>);
     LLFloaterReg::add("aelo_area_search", "floater_aelo_area_search.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloAreaSearch>);
     LLFloaterReg::add("aelo_group", "floater_aelo_group.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloGroup>);
@@ -471,7 +470,6 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aurexa_shape_import","floater_aurexa_shape_import.xml",(LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaShapeImport>);
     LLFloaterReg::add("aurexa_people", "floater_aurexa_people.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaPeople>);
     LLFloaterReg::add("aurexa_nearby", "floater_aurexa_nearby.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaNearby>);
-    LLFloaterReg::add("aelo_nearby_people", "floater_aelo_nearby_people.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloNearbyPeople>);
     LLFloaterReg::add("aurexa_camera_motion", "floater_aurexa_camera_motion.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaCameraMotion>);
     LLFloaterReg::add("aurexa_live_preview", "floater_aurexa_live_preview.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaLivePreview>);
     LLFloaterReg::add("aurexa_alpha", "floater_aurexa_alpha.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaAlpha>);
@@ -515,8 +513,8 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("buy_currency", "floater_buy_currency.xml", &LLFloaterBuyCurrency::buildFloater);
     LLFloaterReg::add("buy_currency_html", "floater_buy_currency_html.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterBuyCurrencyHTML>);
     LLFloaterReg::add("buy_land", "floater_buy_land.xml", &LLFloaterBuyLand::buildFloater);
-    LLFloaterReg::add("buy_object", "floater_buy_object.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterBuy>);
-    LLFloaterReg::add("buy_object_contents", "floater_buy_contents.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterBuyContents>);
+    LLFloaterReg::add("buy_object", "floater_aelo_buy.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterBuy>);
+    LLFloaterReg::add("buy_object_contents", "floater_aelo_buy.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterBuyContents>);
     LLFloaterReg::add("build", "floater_tools.xml", &LLFloaterReg::build<LLAeloBuildTools>);
     LLFloaterReg::add("build_options", gSavedSettings.getBOOL("AeloScrollableBuildTools") ?
         "floater_aelo_build_options.xml" : "floater_build_options.xml",
@@ -580,9 +578,34 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aelo_shape_mixer", "floater_aelo_shape_mixer.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloShapeMixer>);
     LLFloaterReg::add("aelo_together", "floater_aelo_together.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloTogether>);
     LLFloaterReg::add("aelo_smart_camera", "floater_aelo_smart_camera.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloSmartCamera>);
+    LLFloaterReg::add("aelo_dollhouse", "floater_aelo_dollhouse.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloDollhouse>);
+    LLFloaterReg::add("aelo_dollhouse_help", "floater_aelo_dollhouse_help.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloDollhouseHelp>);
+    LLFloaterReg::add("aelo_dollhouse_menu", "floater_aelo_dollhouse_menu.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloDollhouseMenu>);
     LLFloaterReg::add("aelo_body_motion", "floater_aelo_body_motion.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloBodyMotion>);
+    AeloMotionShare::registerMenu();
+    LLFloaterReg::add("aelo_accessory_motion", "floater_aelo_accessory_motion.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloAccessoryMotion>);
     LLFloaterReg::add("aelo_tryon_queue", "floater_aelo_tryon_queue.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloTryOn>);
     LLFloaterReg::add("aelo_inventory_flow", "floater_aelo_inventory_flow.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloInventoryFlow>);
+    LLFloaterReg::add("aelo_inventory_window", "floater_aelo_inventory_window.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloInventoryFlow>);
+    // One window for people and chats. "people" is still built for the group
+    // pages inside it; see LLFloaterSidePanelContainer::showPanel.
+    const auto peopleTab = [](const LLSD& key)
+    {
+        std::string tab = key.isMap() ? key["people_panel_tab_name"].asString() : key.asString();
+        if (tab == "groups_panel") tab = "groups";
+        else if (tab == "nearby_panel") tab = "nearby";
+        else if (tab == "blocked_panel") tab = "blocked";
+        else if (tab == "friends_panel") tab = "friends";
+        return LLSD().with("aelo_tab", tab.empty() ? std::string("all") : tab);
+    };
+    AeloFloaterRedirect::add("aelo_people", "im_container", peopleTab);
+    AeloFloaterRedirect::add("people", "im_container", peopleTab);
+    AeloFloaterRedirect::add("aelo_nearby_people", "im_container", [](const LLSD&) { return LLSD().with("aelo_tab", "nearby"); });
+    AeloFloaterRedirect::add("aurexa_nearby", "im_container", [](const LLSD&) { return LLSD().with("aelo_tab", "nearby_chat"); });
+    // One inventory. The classic window is still built hidden, for its rules and
+    // for code that reads from it, but every way to show it opens the new one.
+    AeloFloaterRedirect::add("inventory", "aelo_inventory_flow", [](const LLSD& key) { return key.isMap() ? key : LLSD(); });
+    AeloFloaterRedirect::add("aurexa_inventory", "aelo_inventory_flow", [](const LLSD& key) { return key.isMap() ? key : LLSD(); });
     LLFloaterReg::add("aelo_updater", "floater_aelo_updater.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloUpdater>);
     LLFloaterReg::add("aelo_search_everything", "floater_aelo_search_everything.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloSearchEverything>);
     LLFloaterReg::add("inventory", "floater_aurexa_inventory.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexa>);

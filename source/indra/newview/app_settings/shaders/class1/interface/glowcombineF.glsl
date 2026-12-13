@@ -37,6 +37,7 @@ uniform int aurexaDiamondGlints;
 uniform int aurexaSparkleDebug;
 uniform int aurexaSparkleReady;
 uniform float aurexaDiamondFire;
+uniform float aeloPhotoScale; // photo pixels per screen pixel (0 or 1 on screen)
 in vec2 tc;
 vec3 aurexaSeed(vec2 uv)
 {
@@ -62,7 +63,7 @@ void main()
     }
     if (aurexaSparkleStrength > 0.0)
     {
-        vec2 pixel = 1.0 / vec2(textureSize(diffuseMap, 0));
+        vec2 pixel = max(aeloPhotoScale, 1.0) / vec2(textureSize(diffuseMap, 0));
         if (aurexaDiamondGlints != 0)
         {
             // Channel separation of actual highlights approximates gem dispersion.

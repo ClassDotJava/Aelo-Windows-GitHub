@@ -418,7 +418,15 @@ void LLToolTip::draw()
     // draw tooltip contents with appropriate alpha
     {
         LLViewDrawContext context(alpha);
-        if (AeloNativePremium::find(AurexaGlass::premiumStyle()))
+        if (const auto isoline = AurexaGlass::isoline(this))
+        {
+            AeloNativePremium::Isoline::crest(this, getLocalRect(), 6.f, 4.f, *isoline, getDrawContext().mAlpha);
+            const LLUIColor ink(isoline->ink);
+            mTextBox->setColor(ink);
+            mTextBox->setReadOnlyColor(ink);
+            LLView::draw();
+        }
+        else if (AeloNativePremium::find(AurexaGlass::premiumStyle()))
         {
             const auto& tokens=AeloAppearance::tokens;
             const auto opacity=getDrawContext().mAlpha;

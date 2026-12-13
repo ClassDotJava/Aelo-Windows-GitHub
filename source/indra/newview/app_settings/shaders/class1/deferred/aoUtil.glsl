@@ -38,6 +38,7 @@ uniform vec4 aelo_light_projection; // UV scale and center of the deferred proje
 uniform float aelo_contact_strength;
 uniform int aelo_ao_slices;
 uniform float aelo_ao_strength; // strength + 1 (0 when unset: full strength)
+uniform vec2 aelo_photo_view; // photo pixels per screen pixel, on-screen height (0 on screen)
 
 float aeloAoStrength()
 {
@@ -101,7 +102,9 @@ float stableAmbientOcclusion(vec3 position, vec3 normal, vec2 uv)
     float radius = clamp(ssao_radius * 0.00115, 0.18, 0.95);
     float inverseRadiusSquared = 1.0 / (radius * radius);
     vec2 texel = 1.0 / max(screen_res, vec2(1.0));
-    float reach = min(ssao_max_radius, 28.0 * clamp(screen_res.y / 1080.0, 0.75, 2.0));
+    // A large photo darkens the same share of the picture as the screen does.
+    float viewHeight = aelo_photo_view.y > 0.0 ? aelo_photo_view.y : screen_res.y;
+    float reach = min(ssao_max_radius, 28.0 * clamp(viewHeight / 1080.0, 0.75, 2.0)) * max(aelo_photo_view.x, 1.0);
     vec2 extent = min(radius * aelo_light_projection.xy / max(-position.z, 0.1), texel * reach);
     vec2 pixel = floor(uv * screen_res);
     float phase = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
@@ -157,7 +160,7 @@ float calcAmbientOcclusion(vec4 pos, vec3 norm, vec2 pos_screen)
     float angle_hidden = 0.0;
     float points = 0.0;
 
-    float scale = min(ssao_radius / -pos_world.z, ssao_max_radius);
+    float scale = min(ssao_radius / -pos_world.z, ssao_max_radius) * max(aelo_photo_view.x, 1.0);
 
     int stride = aelo_ao_slices == 2 ? 2 : 1;
     for (int i = 0; i < 8; i += stride)

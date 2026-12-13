@@ -90,7 +90,7 @@ LLLineEditor::Params::Params()
     background_image_disabled("background_image_disabled"),
     background_image_focused("background_image_focused"),
     bg_image_always_focused("bg_image_always_focused", false),
-    show_label_focused("show_label_focused", false),
+    show_label_focused("show_label_focused", true),
     select_on_focus("select_on_focus", false),
     revert_on_esc("revert_on_esc", true),
     spellcheck("spellcheck", false),
@@ -1783,6 +1783,12 @@ void LLLineEditor::drawBackground()
             if (p->getName()=="panel_profile_secondlife" || p->getName()=="panel_profile") return;
 
     F32 alpha = getCurrentTransparency();
+    if (const auto isoline = AurexaGlass::isoline(this))
+    {
+        AeloNativePremium::Isoline::field(getLocalRect(), AeloNativePremium::Isoline::glide(this, AeloFluid::Part::Focus,
+            hasFocus() && mDrawFocusBorder ? 1.f : 0.f), *isoline, alpha);
+        return;
+    }
     if (AurexaGlass::enabled(this) && AurexaGlass::nativeSurface(hasFocus()&&mDrawFocusBorder?
         AeloNativePremium::Surface::FieldFocused:AeloNativePremium::Surface::Field,getLocalRect(),alpha)) return;
     // Login fields have their own light surface and matching dark ink.
@@ -1799,6 +1805,12 @@ void LLLineEditor::drawBackground()
     }
     else if (AurexaGlass::enabled(this) && (AurexaGlass::loginStyle() || !(mBgImage && mBgImage->getName().find("LoginField") == 0)))
     {
+        if (AurexaGlass::standard() && !AeloAppearance::enabled())
+        {
+            AeloStandard::field(getLocalRect(), alpha, AeloStandard::look,
+                AeloStandard::glide(this, AeloStandard::Part::Focus, hasFocus() && mDrawFocusBorder ? 1.f : 0.f));
+            return;
+        }
         AurexaGlass::draw(getLocalRect(), alpha, .7f);
         if (hasFocus() && mDrawFocusBorder)
             gl_rect_2d(getLocalRect(), gFocusMgr.getFocusColor() % alpha, false);

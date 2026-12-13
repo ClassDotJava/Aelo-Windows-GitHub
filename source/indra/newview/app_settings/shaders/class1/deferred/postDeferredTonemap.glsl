@@ -42,6 +42,7 @@ vec3 clampHDRRange(vec3 color);
 
 // Original Aurexa grade, applied in display space and returned to linear space
 // before the existing gamma/CAS path. UI is rendered later and is not graded.
+uniform float aelo_photo_scale; // photo pixels per screen pixel (0 or 1 on screen)
 uniform vec4 aurexa_fx; // vignette, grain, chromatic displacement, vibrance
 uniform vec4 aurexa_levels; // black, white, gamma, lifted blacks
 uniform vec2 aurexa_lut_params; // blend, animation seed
@@ -573,7 +574,7 @@ vec3 aeloLookClarity(vec3 color)
     {
         float a=float(i)*0.7853982;
         float reach=(i-(i/2)*2)==0?5.0:9.0;
-        vec2 offset=vec2(cos(a),sin(a))*texel*reach;
+        vec2 offset=vec2(cos(a),sin(a))*texel*reach*max(aelo_photo_scale,1.0);
         average+=dot(texture(diffuseRect,vary_fragcoord+offset).rgb,vec3(0.2126,0.7152,0.0722));
     }
     average/=8.0;
@@ -715,7 +716,9 @@ vec3 aurexaColorGrade(vec3 color)
     }
     if (aurexa_fx.y > 0.0)
     {
-        float noise = fract(sin(dot(gl_FragCoord.xy + vec2(aurexa_lut_params.y), vec2(12.9898, 78.233))) * 43758.5453) - .5;
+        // Grain as coarse as on screen, so a large photo keeps it.
+        vec2 grainPixel = aelo_photo_scale > 1.0 ? floor(gl_FragCoord.xy / aelo_photo_scale) + 0.5 : gl_FragCoord.xy;
+        float noise = fract(sin(dot(grainPixel + vec2(aurexa_lut_params.y), vec2(12.9898, 78.233))) * 43758.5453) - .5;
         c += noise * aurexa_fx.y * .10;
     }
     c = clamp(c, vec3(0.0), vec3(1.0));

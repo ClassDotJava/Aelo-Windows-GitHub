@@ -3341,14 +3341,22 @@ The folder '[FOLDERNAME]' is a system folder. Deleting system folders can cause 
     <usetemplate ignoretext="Confirm before I delete a system folder" name="okcancelignore" notext="Cancel" yestext="OK" />
   </notification>
   <notification icon="alertmodal.tga" name="PurgeSelectedItems" type="alertmodal">
-[COUNT] item(s) will be permanently deleted. Are you sure you want to permanently delete selected item(s) from your Trash?
+Delete for good?
+Items that will be gone for good: [COUNT]. This can't be undone.
     <tag>confirm</tag>
-    <usetemplate name="okcancelbuttons" notext="Cancel" yestext="OK" />
+    <form name="form">
+      <button default="true" index="1" name="Keep" text="Keep" />
+      <button index="0" name="Delete" text="Delete for good" />
+    </form>
   </notification>
   <notification icon="alertmodal.tga" name="ConfirmEmptyTrash" type="alertmodal">
-[COUNT] items and folders will be permanently deleted. Are you sure you want to permanently delete the contents of your Trash?
+Empty the bin?
+Items that will be gone for good: [COUNT]. This can't be undone.
     <tag>confirm</tag>
-    <usetemplate name="okcancelbuttons" notext="Cancel" yestext="OK" />
+    <form name="form">
+      <button default="true" index="1" name="Keep" text="Keep them" />
+      <button index="0" name="Empty" text="Empty the bin" />
+    </form>
   </notification>
   <notification icon="alertmodal.tga" name="TrashIsFull" type="alertmodal">
 Your trash is overflowing. This may cause problems logging in.
@@ -3975,27 +3983,31 @@ A valid landing point could not be found.
 No valid parcel could be found.
   </notification>
   <notification icon="notify.tga" name="ObjectGiveItem" type="offer">
-An object named &lt;nolink&gt;[OBJECTFROMNAME]&lt;/nolink&gt; owned by [NAME_SLURL] has given you this [OBJECTTYPE]:
-&lt;nolink&gt;[ITEM_SLURL]&lt;/nolink&gt;
+&lt;nolink&gt;[OBJECTFROMNAME]&lt;/nolink&gt; gave you something
+&lt;nolink&gt;[ITEM_SLURL]&lt;/nolink&gt; ([OBJECTTYPE])
+Owned by [NAME_SLURL]
     <form name="form">
       <button index="0" name="Keep" text="Keep" />
-      <button index="1" name="Discard" text="Discard" />
-      <button index="2" name="Mute" text="Block Owner" />
+      <button index="1" name="Discard" text="Decline" />
+      <button index="2" name="Mute" text="Block owner" />
     </form>
   </notification>
   <notification icon="notify.tga" name="OwnObjectGiveItem" type="offer">
-Your object named &lt;nolink&gt;[OBJECTFROMNAME]&lt;/nolink&gt; has given you this [OBJECTTYPE]:
-&lt;nolink&gt;[ITEM_SLURL]&lt;/nolink&gt;
+&lt;nolink&gt;[OBJECTFROMNAME]&lt;/nolink&gt; gave you something
+&lt;nolink&gt;[ITEM_SLURL]&lt;/nolink&gt; ([OBJECTTYPE])
+This is your own object.
     <form name="form">
       <button index="0" name="Keep" text="Keep" />
-      <button index="1" name="Discard" text="Discard" />
+      <button index="1" name="Discard" text="Decline" />
     </form>
   </notification>
   <notification icon="notify.tga" name="UserGiveItem" log_to_im="true" type="offer" sound="UISndNewIncomingIMSession">
-[NAME_SLURL] gave you [ITEM_SLURL]
+[NAME_SLURL] gave you something
+[ITEM_SLURL]
     <form name="form">
-      <button index="3" name="Show" text="Show" />
-      <button index="1" name="Discard" text="Discard" />
+      <button index="0" name="Keep" text="Keep" />
+      <button index="3" name="Show" text="Keep and open" />
+      <button index="1" name="Discard" text="Decline" />
       <button index="2" name="Mute" text="Block" />
     </form>
   </notification>
@@ -4247,7 +4259,7 @@ Do not allow access if you do not fully understand why it wants access to your a
 [NAME]'s '&lt;nolink&gt;[TITLE]&lt;/nolink&gt;'
 [MESSAGE]
     <form name="form">
-      <button index="-2" name="Client_Side_Mute" text="Block" />
+      <button index="-2" name="Client_Side_Mute" text="Mute this object" />
       <button index="-1" name="Client_Side_Ignore" text="Ignore" />
     </form>
   </notification>
@@ -4256,7 +4268,7 @@ Do not allow access if you do not fully understand why it wants access to your a
 &lt;nolink&gt;[GROUPNAME]&lt;/nolink&gt;'s '&lt;nolink&gt;[TITLE]&lt;/nolink&gt;'
 [MESSAGE]
     <form name="form">
-      <button index="-2" name="Client_Side_Mute" text="Block" />
+      <button index="-2" name="Client_Side_Mute" text="Mute this object" />
       <button index="-1" name="Client_Side_Ignore" text="Ignore" />
     </form>
   </notification>
@@ -6336,7 +6348,7 @@ This transfers your owned item and removes your access unless another owned bund
 <tag>confirm</tag>
     <usetemplate name="okcancelbuttons" yestext="Send gift" notext="Cancel" />
   </notification>
-  <notification name="AurexaThemesUnlocked" type="notify">Your premium themes are ready in Aelo Studio. Your current theme has not changed.<usetemplate name="okcancelbuttons" yestext="Open Studio" notext="Later" />
+  <notification name="AurexaThemesUnlocked" type="notify">Your new themes are ready in Aelo Studio. Your current theme has not changed.<usetemplate name="okcancelbuttons" yestext="Open Studio" notext="Later" />
   </notification>
   <notification name="AurexaToolsNotice" type="notifytip">[MESSAGE]</notification>
   <notification name="AeloBulkMeshConfirm" type="alertmodal">

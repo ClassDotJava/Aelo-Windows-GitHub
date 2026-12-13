@@ -78,6 +78,22 @@ void paintInventoryControl(const LLView* root, LLButton* button, const Inventory
     const bool hover = enabled && AeloRPDraw::hovered(root, button);
     const bool pressed = hover && button->hasMouseCapture();
     const bool focus = enabled && button->hasFocus();
+    if (kind == InventoryLabel::Sidebar && AeloInventoryFrame::exposureSheet())
+    {
+        const auto tint = pressed ? .105f : hover ? .075f : selected ? .04f : 0.f;
+        const auto paper = AurexaProfileDraw::mix(material.face, AeloAppearance::rgb(0x354F91), tint);
+        const auto ink = enabled || AeloAppearance::tokens.increaseContrast ? material.ink :
+                         AurexaProfileDraw::mix(material.ink, material.face, .20f);
+        LLRect well(box);
+        well.stretch(-2);
+        AurexaProfileDraw::rounded(well, 2.f, paper, paper);
+        if (selected) AeloInventoryFrame::pencilBox(box, 1.f);
+        else gl_line_2d(box.mLeft + 8, box.mBottom, box.mRight - 8, box.mBottom, ink % .19f);
+        if (focus) gl_rect_2d(box, ink, false);
+        AeloRPDraw::text(label, box.mLeft + 16, box.getCenterY(), ink, selected,
+                         box.getWidth() - 27 - badgeWidth, 0, false);
+        return;
+    }
     using Surface = AeloNativePremium::Surface;
     const Surface role = pressed ? Surface::UtilityPressed : selected ? Surface::UtilitySelected :
         hover ? Surface::UtilityHover : Surface::Utility;

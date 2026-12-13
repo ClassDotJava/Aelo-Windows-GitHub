@@ -47,7 +47,8 @@
               <combo_box.item label="Keyboard and mouse" value="keyboard" />
               <combo_box.item label="Controller" value="controller" />
             </combo_box>
-            <button name="focus_selected" left="16" top="492" width="452" height="30" label="Focus selected subject / object" layout="topleft" />
+            <button name="focus_selected" left="16" top="492" width="222" height="30" label="Focus selected subject" layout="topleft" />
+            <button name="focus_everyone" left="246" top="492" width="222" height="30" label="Focus on everyone in view" layout="topleft" />
             <check_box name="focus_lock" left="16" top="538" width="452" height="30" label="Lock focus distance to my subject" layout="topleft" />
             <check_box name="follow_target" left="16" top="580" width="452" height="30" label="Keep the camera aimed at my subject" layout="topleft" />
           </panel>

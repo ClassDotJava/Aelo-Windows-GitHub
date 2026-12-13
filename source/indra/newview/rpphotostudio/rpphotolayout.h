@@ -24,8 +24,9 @@ struct Layout
     Rect quick;std::array<Rect,kTools> actions{};
     // Capture deck: dock (gallery, shutter, quick settings), modes and lenses.
     Rect bottom,dock,shutter,gallery,timer,guides,aspect,quality,modeRow,lensRow;
-    // The face key, between the gallery and the shutter: one tap locks focus on a face.
-    Rect focus;
+    // Head focus: one press locks focus on a head. A labelled key beside the
+    // lens chips, or a round key by the shutter when the deck is too narrow.
+    Rect focus;bool focusLabelled=false;
     std::array<Rect,4> lenses{};
     std::array<Rect,5> modes{};
     // Short status messages float above the deck.
@@ -100,6 +101,7 @@ inline Layout layout(int w,int h)
     // Lens chips.
     p.lensRow={(deckW-170)/2,y,170,40};
     for(int i=0;i<4;++i)p.lenses[i]={p.lensRow.x+8+i*40,y+3,34,34};
+    if(deckW>=500){p.focusLabelled=true;p.focus={p.lensRow.x+p.lensRow.w+8,y,148,40};}
     y+=40;
     p.bottom={(w-deckW)/2,m,deckW,y};
     const int deckTop=p.bottom.y+p.bottom.h;

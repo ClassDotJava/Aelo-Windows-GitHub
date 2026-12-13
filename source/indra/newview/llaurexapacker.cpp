@@ -1,6 +1,7 @@
 /** Aelo product packing workbench. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexapacker.h"
+#include "llaeloinventoryflow.h"
 #include "llagent.h"
 #include "llbutton.h"
 #include "llclipboard.h"
@@ -26,7 +27,7 @@
 
 bool LLFloaterAurexaPacker::postBuild()
 {
-    getChild<LLButton>("inventory")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_inventory");});
+    getChild<LLButton>("inventory")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aelo_inventory_flow");});
     getChild<LLButton>("capture")->setClickedCallback([this](LLUICtrl*,const LLSD&){capture();});
     getChild<LLButton>("target")->setClickedCallback([this](LLUICtrl*,const LLSD&){target();});
     getChild<LLButton>("preview")->setClickedCallback([this](LLUICtrl*,const LLSD&){preview();});
@@ -82,10 +83,7 @@ bool LLFloaterAurexaPacker::eligible(LLViewerInventoryItem* item,LLViewerObject*
 void LLFloaterAurexaPacker::capture()
 {
     mSources.clear();mPlan.clear();
-    if(auto* f=LLFloaterReg::findTypedInstance<LLFloaterAurexa>("aurexa_inventory"))
-        if(f->getVisible())mSources=f->creatorSelection();
-    if(mSources.empty())if(auto* panel=LLInventoryPanel::getActiveInventoryPanel(false))
-        for(auto* row:panel->getSelectedItems())if(auto* model=dynamic_cast<LLFolderViewModelItemInventory*>(row->getViewModelItem()))mSources.push_back(model->getUUID());
+    mSources=LLFloaterAeloInventoryFlow::chosen();
     getChild<LLScrollListCtrl>("items")->deleteAllItems();
     getChild<LLTextBox>("source_label")->setText(std::to_string(mSources.size())+" selected items / folders");
     report("Select your rezzed unpacker with Edit, then Use selected unpacker. Preview expands ordinary subfolders into flat object contents. Links and standalone scripts are skipped.");controls();

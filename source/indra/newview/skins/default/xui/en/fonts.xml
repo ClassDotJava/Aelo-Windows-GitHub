@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <fonts>
+  <font name="AeloInk" comment="Kaushan Script, SIL OFL 1.1; Ink and Mischief headings">
+    <file>KaushanScript-Regular.ttf</file>
+    <file>DejaVuSans.ttf</file>
+  </font>
   <font name="AurexaCafe" comment="DejaVu Serif; cafe headings only">
     <file>DejaVuSerif.ttf</file>
     <file>DejaVuSans.ttf</file>
@@ -230,4 +234,9 @@
   <font_size name="LoginField" size="16.0" />
   <font_size name="AeloLoginDisplay" size="30.0" />
   <font_size name="AeloLoginTitle" size="14.0" />
+  <font_size name="AeloLobbyTitle" size="22.0" />
+  <font_size name="AeloLobbySmall" size="12.0" />
+  <!-- The amount on the pay note, and the same for long amounts. -->
+  <font_size name="AeloMoney" size="38.0" />
+  <font_size name="AeloMoneySmall" size="25.0" />
 </fonts>

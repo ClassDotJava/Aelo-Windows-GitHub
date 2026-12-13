@@ -42,7 +42,7 @@ std::string quoteError(const LLSD& value){
  if(value["http_status"].asInteger()==503||value["error_code"].asString()=="service_offline")return "The shop payment service is offline. Its dedicated avatar service must be online before buying. No new payment was sent.";
  const auto detail=value["error"].asString();return (detail.empty()?"The shop did not return a usable price quote.":detail)+" No new payment was sent.";
 }
-std::string key(){return origin+"/"+avatar.asString();}
+std::string key(){return AurexaShopAPI::filed(origin)+"/"+avatar.asString();}
 bool identity(U64 serial){return serial==generation&&avatar==gAgent.getID()&&session==gAgent.getSessionID()&&origin==AurexaShopAPI::endpoint();}
 void reset(){clearQuote();++generation;avatar=gAgent.getID();session=gAgent.getSessionID();origin=AurexaShopAPI::endpoint();loaded=true;busy=capsBusy=proofBusy=false;orders.clear();confirming.clear();ownedIDs.clear();me=caps=LLSD();next=capAt=0;failures=0;sessionToken=avatar.notNull()?AurexaShopCredentials::get(key()):"";message=sessionToken.empty()?"Browse freely. Connect to buy.":"Checking your linked shop account…";gSavedSettings.setBOOL("AurexaShopConnected",false);
  // Migrate only the shop token. Keep unrelated viewer credentials/preferences intact.

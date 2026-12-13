@@ -26,7 +26,6 @@
 
 
 #include "llviewerprecompiledheaders.h"
-#include "llpanelpeople.h"
 #include "llfloateravatarpicker.h"
 #include "llavataractions.h"
 
@@ -65,9 +64,8 @@
 #include "llnearbyvoicemoderation.h"
 #include "llrptopbar.h"
 #include "llaeloframepolicy.h"
+#include "llaeloinventoryframe.h"
 #include "llfloateraelopeople.h"
-#include "lllineeditor.h"
-#include "llscrolllistctrl.h"
 
 
 const S32 EVENTS_PER_IDLE_LOOP_CURRENT_SESSION = 80;
@@ -224,74 +222,9 @@ void LLFloaterIMContainer::onCurrentChannelChanged(const LLUUID& session_id)
     }
 }
 
-// The redesign keeps your chats in a list on the left, as in the mockup.
-bool LLFloaterIMContainer::aeloRail()
-{
-    return gSavedSettings.getBOOL("AeloConversationLayout") && gSavedSettings.getBOOL("AeloChatRail");
-}
-
-void LLFloaterIMContainer::showAurexaDirectory(const std::string& section)
-{
-    const bool chats=section=="chats";
-    mConversationsListPanel->setVisible(chats);
-    auto* directory=getChild<LLPanel>("aurexa_directory");
-    directory->setVisible(!chats);
-    for(const std::string key:{"chats","friends","groups"})
-        getChild<LLButton>("aurexa_"+key)->setToggleState(key==section);
-    if(!chats)if(auto* people=dynamic_cast<LLPanelPeople*>(directory)){
-        LLSD key;key["people_panel_tab_name"]=section=="groups"?"groups_panel":"friends_panel";people->onOpen(key);
-    }
-    if (mConversationsRoot)
-        refreshAeloConversationSearch();
-}
-
-void LLFloaterIMContainer::refreshAeloConversationSearch()
-{
-    auto* search = getChild<LLLineEditor>("aelo_conversation_search");
-    auto* results = getChild<LLScrollListCtrl>("aelo_conversation_results");
-    const bool chats = getChild<LLButton>("aurexa_chats")->getToggleState();
-    const bool collapsed = isConversationsPaneCollapsed();
-    const bool modern = gSavedSettings.getBOOL("AeloConversationLayout");
-    search->setVisible(modern && chats && !collapsed);
-    getChild<LLButton>("aurexa_find")->setVisible(!search->getVisible());
-    getChild<LLButton>("aurexa_offer_tp")->setVisible(!search->getVisible());
-    std::string query = search->getText();
-    LLStringUtil::trim(query);
-    LLStringUtil::toLower(query);
-    const bool filtering = search->getVisible() && !query.empty();
-    results->setVisible(filtering);
-    mConversationsListPanel->setVisible(collapsed || (chats && !filtering));
-    if (!filtering) return;
-
-    results->deleteAllItems();
-    for (const auto& [session, item] : mConversationsItems)
-    {
-        if (!item) continue;
-        const auto name = AeloFramePolicy::systemDisplay(item->getDisplayName());
-        auto match = name;
-        LLStringUtil::toLower(match);
-        if (match.find(query) != std::string::npos)
-            results->addSimpleElement(name, ADD_BOTTOM, LLSD(session));
-    }
-    results->sortByColumnIndex(0, true);
-    results->selectFirstItem();
-}
-
-void LLFloaterIMContainer::openAeloConversationResult()
-{
-    auto* results = getChild<LLScrollListCtrl>("aelo_conversation_results");
-    if (!results->getVisible() || !results->getFirstSelected()) return;
-    const LLUUID session = results->getSelectedValue().asUUID();
-    if (!mConversationsItems.count(session)) return;
-    getChild<LLLineEditor>("aelo_conversation_search")->setText(LLStringExplicit(""));
-    refreshAeloConversationSearch();
-    showConversation(session);
-}
-
 bool LLFloaterIMContainer::postBuild()
 {
-    if(gSavedPerAccountSettings.getS32("ConversationsListPaneWidth")<333)
-        gSavedPerAccountSettings.setS32("ConversationsListPaneWidth",333);
+    gSavedPerAccountSettings.setS32("ConversationsListPaneWidth", llclamp(gSavedPerAccountSettings.getS32("ConversationsListPaneWidth"), 260, 400));
     mOrigMinWidth = getMinWidth();
     mOrigMinHeight = getMinHeight();
 
@@ -309,27 +242,6 @@ bool LLFloaterIMContainer::postBuild()
     mMessagesPane = getChild<LLLayoutPanel>("messages_layout_panel");
 
     mConversationsListPanel = getChild<LLPanel>("conversations_list_panel");
-    auto* search = getChild<LLLineEditor>("aelo_conversation_search");
-    search->setKeystrokeCallback([](LLLineEditor*, void* data) {
-        static_cast<LLFloaterIMContainer*>(data)->refreshAeloConversationSearch();
-    }, this);
-    search->setCommitCallback([this](LLUICtrl*, const LLSD&) { openAeloConversationResult(); });
-    search->setCommitOnFocusLost(false);
-    auto* results = getChild<LLScrollListCtrl>("aelo_conversation_results");
-    results->setDoubleClickCallback([this] { openAeloConversationResult(); });
-    results->setCommitCallback([this](LLUICtrl*, const LLSD&) { openAeloConversationResult(); });
-    results->setCommitOnSelectionChange(false);
-    for(const std::string section:{"chats","friends","groups"})
-        getChild<LLButton>("aurexa_"+section)->setClickedCallback([this,section](LLUICtrl*,const LLSD&){showAurexaDirectory(section);});
-    for(const auto& action:{std::make_pair("aurexa_find",false),std::make_pair("aurexa_offer_tp",true)})
-        getChild<LLButton>(action.first)->setClickedCallback([teleport=action.second](LLUICtrl*,const LLSD&){
-            LLFloaterAvatarPicker::show([teleport](const uuid_vec_t& ids,const std::vector<LLAvatarName>&){
-                if(ids.empty()||ids.front().isNull()||ids.front()==gAgent.getID())return;
-                if(teleport)LLAvatarActions::offerTeleport(ids.front());else LLAvatarActions::startIM(ids.front());
-            },false,true,true);
-        });
-
-    showAurexaDirectory("chats");
     // Open IM session with selected participant on double click event
     mConversationsListPanel->setDoubleClickCallback(boost::bind(&LLFloaterIMContainer::doToSelected, this, LLSD("im")));
 
@@ -385,34 +297,17 @@ bool LLFloaterIMContainer::postBuild()
 
     childSetAction("add_btn", boost::bind(&LLFloaterIMContainer::onAddButtonClicked, this));
 
-    collapseMessagesPane(gSavedPerAccountSettings.getBOOL("ConversationsMessagePaneCollapsed"));
-    // The redesign is a single chat pane; the list opens from the Conversations button.
-    collapseConversationsPane(aeloRail() ? false : gSavedSettings.getBOOL("AeloConversationLayout") ||
-        gSavedPerAccountSettings.getBOOL("ConversationsListPaneCollapsed"), false);
-    refreshAeloConversationSearch();
-    if (gSavedSettings.getBOOL("AeloConversationLayout"))
-    {
-        // People and the conversation list, shown inside the chat card.
-        if ((mAeloPeople = LLPanelAeloPeople::create(true))) { addChild(mAeloPeople); mAeloPeople->setVisible(false); }
-        if ((mAeloConversations = LLPanelAeloConversations::create())) { addChild(mAeloConversations); mAeloConversations->setVisible(false); }
-        if (aeloRail() && (mAeloRail = LLPanelAeloConversations::create(true)))
-        {
-            // It covers the stock list pane and takes its place and width.
-            mConversationsPane->addChild(mAeloRail);
-            mAeloRail->setFollowsAll();
-            mAeloRail->setShape(mConversationsPane->getLocalRect());
-        }
-    }
+    // The conversation widgets still track every chat behind the scenes; people
+    // only ever see the new list, which takes their place.
+    mConversationsListPanel->setVisible(false);
+    getChild<LLView>("conversations_pane_buttons_stack")->setVisible(false);
+    mAeloAboutPane = getChild<LLLayoutPanel>("about_layout_panel");
+    if ((mAeloPeople = LLPanelAeloPeople::create())) addChild(mAeloPeople);
+    if ((mAeloAbout = LLPanelAeloAbout::create())) addChild(mAeloAbout);
     LLAvatarNameCache::getInstance()->addUseDisplayNamesCallback(boost::bind(&LLFloaterIMSessionTab::processChatHistoryStyleUpdate, false));
     mMicroChangedSignal = LLVoiceClient::getInstance()->MicroChangedCallback(boost::bind(&LLFloaterIMContainer::updateSpeakBtnState, this));
 
-    if (! mMessagesPane->isCollapsed() && ! mConversationsPane->isCollapsed())
-    {
-        S32 conversations_panel_width = gSavedPerAccountSettings.getS32("ConversationsListPaneWidth");
-        LLRect conversations_panel_rect = mConversationsPane->getRect();
-        conversations_panel_rect.mRight = conversations_panel_rect.mLeft + conversations_panel_width;
-        mConversationsPane->handleReshape(conversations_panel_rect, true);
-    }
+    mConversationsPane->setTargetDim(gSavedPerAccountSettings.getS32("ConversationsListPaneWidth"));
 
     // Init the sort order now that the root had been created
     setSortOrder(LLConversationSort(gSavedSettings.getU32("ConversationSortOrder")));
@@ -444,7 +339,7 @@ bool LLFloaterIMContainer::postBuild()
     if (RPTopBar::enabled())
     {
         assignResizeLimits();
-        reshape(llmax(getMinWidth(), 864), llmax(getMinHeight(), 552));
+        reshape(llmax(getMinWidth(), 1000), llmax(getMinHeight(), 620));
     }
 
     return true;
@@ -453,8 +348,20 @@ bool LLFloaterIMContainer::postBuild()
 void LLFloaterIMContainer::onOpen(const LLSD& key)
 {
     LLMultiFloater::onOpen(key);
-    // Every open starts as the redesign's single pane.
-    if (gSavedSettings.getBOOL("AeloConversationLayout")) collapseConversationsPane(!aeloRail(), false);
+    if (!gSavedSettings.getBOOL("AeloPeopleWindowPlaced") && gFloaterView)
+    {
+        // The first time, room for all three parts, in the middle of the screen.
+        gSavedSettings.setBOOL("AeloPeopleWindowPlaced", true);
+        const LLRect screen = gFloaterView->getLocalRect();
+        const S32 width = llmax(getMinWidth(), llmin(1000, screen.getWidth() - 40)), height = llmax(getMinHeight(), llmin(620, screen.getHeight() - 80));
+        const S32 left = screen.getCenterX() - width / 2, top = screen.getCenterY() + height / 2;
+        setShape(LLRect(left, top, left + width, top - height), true);
+        gFloaterView->adjustToFitScreen(this, false);
+    }
+    if (key.isMap() && key.has("aelo_tab")) showAeloPeople(key["aelo_tab"].asString());
+    // Nearby chat that was popped out and then closed belongs in here again.
+    if (auto* nearby = LLFloaterReg::findTypedInstance<LLFloaterIMNearbyChat>("nearby_chat"); nearby && !nearby->getHost() && !nearby->getVisible())
+        nearby->backToChats(true);
     reSelectConversation();
     assignResizeLimits();
 
@@ -572,17 +479,7 @@ void LLFloaterIMContainer::onSpeakButtonReleased()
 
 void LLFloaterIMContainer::onExpandCollapseButtonClicked()
 {
-    if (mConversationsPane->isCollapsed() && mMessagesPane->isCollapsed()
-            && gSavedPerAccountSettings.getBOOL("ConversationsExpandMessagePaneFirst"))
-    {
-        // Expand the messages pane from ultra minimized state
-        // if it was collapsed last in order.
-        collapseMessagesPane(false);
-    }
-    else
-    {
-        collapseConversationsPane(!mConversationsPane->isCollapsed());
-    }
+    showAeloList(!mAeloListOver);
     reSelectConversation();
 }
 
@@ -864,46 +761,91 @@ void LLFloaterIMContainer::handleConversationModelEvent(const LLSD& event)
 
 void LLFloaterIMContainer::draw()
 {
-    if (mAeloRail && mConversationsPane && mAeloRail->getRect() != mConversationsPane->getLocalRect())
-        mAeloRail->setShape(mConversationsPane->getLocalRect());
-    placeAeloOverlay();
+    placeAeloPanels();
     LLFloater::draw();
 }
 
-void LLFloaterIMContainer::showAeloOverlay(const std::string& which)
+void LLFloaterIMContainer::showAeloPeople(const std::string& tab)
 {
-    mAeloOverlay = which;
-    if (mAeloPeople)
+    if (tab == "nearby_chat") // the chat around you, not a list
     {
-        mAeloPeople->setVisible(which == "people");
-        if (which == "people") mAeloPeople->showTab("nearby");
+        selectConversationPair(LLUUID::null, true, true);
+        showAeloList(false);
+        return;
     }
-    if (mAeloConversations) mAeloConversations->setVisible(which == "conversations");
-    placeAeloOverlay();
+    if (mAeloPeople) mAeloPeople->showTab(tab);
+    showAeloList(true);
 }
 
-// Over the messages, below the chat's own header row and above nothing else.
-void LLFloaterIMContainer::placeAeloOverlay()
+void LLFloaterIMContainer::showAeloList(bool show)
 {
-    if (mAeloOverlay.empty() || !mMessagesPane) return;
-    LLRect area;
-    mMessagesPane->localRectToOtherView(mMessagesPane->getLocalRect(), &area, this);
-    // Start right under the open chat's own header row (Nearby, Conversations,
-    // the people count), so no strip of chat shows above the overlay.
-    S32 top = area.mTop - 46;
-    if (auto* current = mTabContainer ? mTabContainer->getCurrentPanel() : nullptr)
-        if (auto* header = current->findChildView("toolbar_panel", true); header && header->isInVisibleChain())
-        {
-            LLRect row;
-            header->localRectToOtherView(header->getLocalRect(), &row, this);
-            top = row.mBottom;
-        }
-    area.mTop = llmin(area.mTop, top);
-    area.mLeft += 2;
-    area.mRight -= 2;
-    area.mBottom += 2;
-    for (LLView* panel : {static_cast<LLView*>(mAeloPeople), static_cast<LLView*>(mAeloConversations)})
-        if (panel && panel->getVisible() && panel->getRect() != area) panel->setShape(area);
+    mAeloListOver = show;
+    if (show) mAeloAboutOver = false;
+}
+
+void LLFloaterIMContainer::toggleAeloAbout()
+{
+    const bool show = !aeloAboutShown();
+    gSavedSettings.setBOOL("AeloChatAbout", show);
+    mAeloAboutOver = show; // only used where it does not fit beside the chat
+    if (show) mAeloListOver = false;
+}
+
+// The list and About sit over their own panes of the layout. Where a pane does
+// not fit, it goes and its panel opens over the chat instead.
+void LLFloaterIMContainer::placeAeloPanels()
+{
+    if (!mConversationsStack || !mAeloPeople || !mAeloAbout || !mAeloAboutPane || isMinimized()) return;
+    constexpr S32 chatWidth = 350, aboutWidth = 280;
+    // Inside an illustrated theme's frame, never over it.
+    const LLRect inside = AeloInventoryFrame::active() ? AeloInventoryFrame::body(getLocalRect(), getHeaderHeight()) :
+        LLRect(0, getRect().getHeight() - getHeaderHeight(), getRect().getWidth() - 1, 5);
+    if (mConversationsStack->getRect() != inside) mConversationsStack->setShape(inside);
+    const S32 room = mConversationsStack->getRect().getWidth();
+    if (mConversationsPane->getVisible() && mConversationsPane->getRect().getWidth() >= 200)
+    {
+        const S32 width = mConversationsPane->getRect().getWidth();
+        if (gSavedPerAccountSettings.getS32("ConversationsListPaneWidth") != width && width <= 400)
+            gSavedPerAccountSettings.setS32("ConversationsListPaneWidth", width);
+    }
+    const S32 listWidth = llclamp(gSavedPerAccountSettings.getS32("ConversationsListPaneWidth"), 260, 400);
+    mAeloSlim = room < listWidth + chatWidth;
+    const bool fits = room >= listWidth + chatWidth + aboutWidth;
+    mAeloAboutDocked = fits && gSavedSettings.getBOOL("AeloChatAbout");
+    if (fits) mAeloAboutOver = false;
+    if (!mAeloSlim) mAeloListOver = false;
+    if (mConversationsPane->getVisible() == mAeloSlim || mAeloAboutPane->getVisible() != mAeloAboutDocked)
+    {
+        mConversationsPane->setVisible(!mAeloSlim);
+        mAeloAboutPane->setVisible(mAeloAboutDocked);
+        mConversationsStack->updateLayout();
+    }
+
+    const auto areaOf = [this](LLView* pane)
+    {
+        LLRect area;
+        pane->localRectToOtherView(pane->getLocalRect(), &area, this);
+        return area;
+    };
+    const auto put = [](LLView* panel, bool show, const LLRect& area)
+    {
+        if (show && panel->getRect() != area) panel->setShape(area);
+        if (panel->getVisible() != show) panel->setVisible(show);
+    };
+    const LLRect whole = areaOf(mConversationsStack);
+    put(mAeloPeople, !mAeloSlim || mAeloListOver, mAeloSlim ? whole : areaOf(mConversationsPane));
+    LLRect about = whole;
+    if (mAeloAboutDocked) about = areaOf(mAeloAboutPane);
+    else
+    {
+        // Under the chat's own header, so the button that opened it closes it.
+        about.mLeft = llmax(whole.mLeft, whole.mRight - 320);
+        if (auto* current = mTabContainer ? mTabContainer->getCurrentPanel() : nullptr)
+            if (auto* header = current->findChildView("toolbar_panel", true); header && header->isInVisibleChain())
+                about.mTop = llmin(about.mTop, areaOf(header).mBottom);
+    }
+    put(mAeloAbout, aeloAboutShown(), about);
+    mAeloAbout->setSession(mSelectedSession);
 }
 
 void LLFloaterIMContainer::tabClose()
@@ -1090,143 +1032,14 @@ bool LLFloaterIMContainer::isConversationsPaneCollapsed()
     return mConversationsPane->isCollapsed();
 }
 
-void LLFloaterIMContainer::collapseMessagesPane(bool collapse)
+// The chat always stays; a chat in its own window leaves a way back in its place.
+void LLFloaterIMContainer::collapseMessagesPane(bool)
 {
-    if (mMessagesPane->isCollapsed() == collapse)
-    {
-        return;
-    }
-
-    // Save current width of panels before collapsing/expanding right pane.
-    S32 conv_pane_width = mConversationsPane->getRect().getWidth();
-    S32 msg_pane_width = mMessagesPane->getRect().getWidth();
-
-    if (collapse)
-    {
-        // Save the messages pane width before collapsing it.
-        gSavedPerAccountSettings.setS32("ConversationsMessagePaneWidth", msg_pane_width);
-
-        // Save the order in which the panels are closed to reverse user's last action.
-        gSavedPerAccountSettings.setBOOL("ConversationsExpandMessagePaneFirst", mConversationsPane->isCollapsed());
-    }
-
-    mConversationsPane->setIgnoreReshape(collapse);
-
-    // Show/hide the messages pane.
-    mConversationsStack->collapsePanel(mMessagesPane, collapse);
-
-    // Make sure layout is updated before resizing conversation pane.
-    mConversationsStack->updateLayout();
-
-    reshapeFloaterAndSetResizeLimits(collapse, gSavedPerAccountSettings.getS32("ConversationsMessagePaneWidth"));
-
-    if (!collapse)
-    {
-        // Restore conversation's pane previous width after expanding messages pane.
-        mConversationsPane->setTargetDim(conv_pane_width);
-    }
-}
-
-void LLFloaterIMContainer::collapseConversationsPane(bool collapse, bool save_is_allowed /*=true*/)
-{
-    if (gSavedSettings.getBOOL("AeloConversationLayout")) collapse = !aeloRail();
-    getChild<LLView>("aurexa_social_nav")->setVisible(!collapse);
-    const bool chats=getChild<LLButton>("aurexa_chats")->getToggleState();
-    getChild<LLView>("aurexa_directory")->setVisible(!collapse&&!chats);
-    mConversationsListPanel->setVisible(collapse||chats);
-    getChild<LLView>("aelo_conversation_search")->setVisible(!collapse && chats && gSavedSettings.getBOOL("AeloConversationLayout"));
-    getChild<LLView>("aelo_conversation_results")->setVisible(false);
-    getChild<LLView>("aurexa_find")->setVisible(collapse || !chats || !gSavedSettings.getBOOL("AeloConversationLayout"));
-    getChild<LLView>("aurexa_offer_tp")->setVisible(collapse || !chats || !gSavedSettings.getBOOL("AeloConversationLayout"));
-    if (gSavedSettings.getBOOL("AeloConversationLayout")) mConversationsPane->setVisible(!collapse);
-    if (mConversationsPane->isCollapsed() == collapse)
-    {
-        return;
-    }
-
-    LLView* button_panel = getChild<LLView>("conversations_pane_buttons_expanded");
-    button_panel->setVisible(!collapse);
-    mExpandCollapseBtn->setImageOverlay(getString(collapse ? "expand_icon" : "collapse_icon"));
-
-    // Save current width of Conversation panel before collapsing/expanding right pane.
-    S32 conv_pane_width = mConversationsPane->getRect().getWidth();
-
-    if (collapse && save_is_allowed)
-    {
-        // Save the conversations pane width before collapsing it.
-        gSavedPerAccountSettings.setS32("ConversationsListPaneWidth", conv_pane_width);
-
-        // Save the order in which the panels are closed to reverse user's last action.
-        gSavedPerAccountSettings.setBOOL("ConversationsExpandMessagePaneFirst", !mMessagesPane->isCollapsed());
-    }
-
-    mConversationsStack->collapsePanel(mConversationsPane, collapse);
-    // No leftover strip: a collapsed list takes no space at all in the redesign.
-    if (gSavedSettings.getBOOL("AeloConversationLayout")) mConversationsPane->setVisible(!collapse);
-    if (!collapse)
-    {
-        // Make sure layout is updated before resizing conversation pane.
-        mConversationsStack->updateLayout();
-        // Restore conversation's pane previous width.
-        mConversationsPane->setTargetDim(gSavedPerAccountSettings.getS32("ConversationsListPaneWidth"));
-    }
-
-    S32 delta_width = gSavedPerAccountSettings.getS32("ConversationsListPaneWidth")
-        - mConversationsPane->getMinDim() - mConversationsStack->getPanelSpacing() + 1;
-
-    reshapeFloaterAndSetResizeLimits(collapse, delta_width);
-
-    for (conversations_widgets_map::iterator widget_it = mConversationsWidgets.begin();
-            widget_it != mConversationsWidgets.end(); ++widget_it)
-    {
-        LLConversationViewSession* widget = dynamic_cast<LLConversationViewSession*>(widget_it->second);
-        if (widget)
-        {
-            widget->toggleCollapsedMode(collapse);
-
-            // force closing all open conversations when collapsing to minimized state
-            if (collapse)
-            {
-                widget->setOpen(false);
-            }
-            widget->requestArrange();
-        }
-    }
-}
-
-void LLFloaterIMContainer::reshapeFloaterAndSetResizeLimits(bool collapse, S32 delta_width)
-{
-    LLRect floater_rect = getRect();
-    floater_rect.mRight += ((collapse ? -1 : 1) * delta_width);
-
-    // Set by_user = true so that reshaped rect is saved in user_settings.
-    setShape(floater_rect, true);
-    updateResizeLimits();
-
-    bool at_least_one_panel_is_expanded =
-            ! (mConversationsPane->isCollapsed() && mMessagesPane->isCollapsed());
-
-    setCanResize(at_least_one_panel_is_expanded);
-    setCanMinimize(at_least_one_panel_is_expanded);
-
-    assignResizeLimits();
 }
 
 void LLFloaterIMContainer::assignResizeLimits()
 {
-    bool is_conv_pane_expanded = !mConversationsPane->isCollapsed();
-    bool is_msg_pane_expanded = !mMessagesPane->isCollapsed();
-
-    S32 summary_width_of_visible_borders = (is_msg_pane_expanded ? mConversationsStack->getPanelSpacing() : 0) + 1;
-
-    S32 conv_pane_target_width = is_conv_pane_expanded
-        ? ( is_msg_pane_expanded?mConversationsPane->getRect().getWidth():mConversationsPane->getExpandedMinDim() )
-            : mConversationsPane->getMinDim();
-
-    S32 msg_pane_min_width  = is_msg_pane_expanded ? mMessagesPane->getExpandedMinDim() : 0;
-    S32 new_min_width = conv_pane_target_width + msg_pane_min_width + summary_width_of_visible_borders;
-
-    setResizeLimits(new_min_width, getMinHeight());
+    setResizeLimits(380, getMinHeight());
 
     mConversationsStack->updateLayout();
 }
@@ -2222,7 +2035,6 @@ LLConversationViewSession* LLFloaterIMContainer::createConversationItemWidget(LL
     params.listener = item;
     params.tool_tip = params.name;
     params.container = this;
-    if (gSavedSettings.getBOOL("AeloConversationLayout")) params.item_height = 38;
 
     //Indentation for aligning the p2p converstation image with the nearby chat arrow
     if(item->getType() == LLConversationItem::CONV_SESSION_1_ON_1)
@@ -2766,7 +2578,6 @@ bool LLFloaterIMContainer::isFrontmost()
 // This is intentional so it doesn't confuse the user. onClickCloseBtn() closes the whole floater.
 void LLFloaterIMContainer::onClickCloseBtn(bool app_quitting/* = false*/)
 {
-    gSavedPerAccountSettings.setS32("ConversationsListPaneWidth", mConversationsPane->getRect().getWidth());
     LLMultiFloater::closeFloater(app_quitting);
 }
 

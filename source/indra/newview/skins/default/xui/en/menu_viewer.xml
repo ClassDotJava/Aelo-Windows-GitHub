@@ -105,12 +105,19 @@
     <menu_item_call label="Smart Camera settings…" name="AeloSmartCameraSettings">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_smart_camera" />
     </menu_item_call>
+    <menu_item_check label="Dollhouse" name="AeloDollhouse" shortcut="control|alt|J">
+      <menu_item_check.on_check function="Floater.Visible" parameter="aelo_dollhouse" />
+      <menu_item_check.on_click function="Floater.Toggle" parameter="aelo_dollhouse" />
+    </menu_item_check>
     <menu_item_check label="Aelo Motion" name="AeloBodyMotion">
       <menu_item_check.on_click function="ToggleControl" parameter="AeloBodyMotion" />
       <menu_item_check.on_check function="CheckControl" parameter="AeloBodyMotion" />
     </menu_item_check>
     <menu_item_call label="Aelo Motion settings…" name="AeloBodyMotionSettings">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_body_motion" />
+    </menu_item_call>
+    <menu_item_call label="Hair and jewelry motion…" name="AeloAccessoryMotion">
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_accessory_motion" />
     </menu_item_call>
     <menu_item_call label="Notifications..." name="Notifications" shortcut="alt|shift|N">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="notification_well_window" />
@@ -326,19 +333,19 @@
     </menu_item_check>
     <menu_item_separator />
     <menu_item_check label="Friends" name="My Friends" shortcut="control|shift|F">
-      <menu_item_check.on_check function="Floater.Visible" parameter="aelo_people" />
+      <menu_item_check.on_check function="Floater.Visible" parameter="im_container" />
       <menu_item_check.on_click function="AeloPeople.Show" parameter="friends" />
     </menu_item_check>
     <menu_item_check label="Groups" name="My Groups" shortcut="control|shift|G">
-      <menu_item_check.on_check function="Floater.Visible" parameter="aelo_people" />
+      <menu_item_check.on_check function="Floater.Visible" parameter="im_container" />
       <menu_item_check.on_click function="AeloPeople.Show" parameter="groups" />
     </menu_item_check>
     <menu_item_check label="Nearby people" name="Active Speakers" shortcut="control|shift|A">
-      <menu_item_check.on_check function="Floater.Visible" parameter="aelo_people" />
+      <menu_item_check.on_check function="Floater.Visible" parameter="im_container" />
       <menu_item_check.on_click function="AeloPeople.Show" parameter="nearby" />
     </menu_item_check>
     <menu_item_check label="Block List" name="Block List">
-      <menu_item_check.on_check function="Floater.Visible" parameter="aelo_people" />
+      <menu_item_check.on_check function="Floater.Visible" parameter="im_container" />
       <menu_item_check.on_click function="AeloPeople.Show" parameter="blocked" />
     </menu_item_check>
     <menu_item_separator />

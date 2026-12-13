@@ -14,6 +14,8 @@ struct Palette {
  bool compassAnimated=false;
 };
 void refresh();
+// Sets the shared look every free theme is drawn from.
+void useStandardLook(const std::string& theme);
 void updateEnvironment();
 const Palette& current();
 LLSD login();

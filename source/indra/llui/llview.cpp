@@ -1279,7 +1279,7 @@ void LLView::drawChildren()
             }
 
             auto* transition = AeloMotionRender::animation(viewp);
-            if ((viewp->getVisible() || (transition && transition->to == 0.f)) && viewp->getRect().isValid())
+            if ((viewp->getVisible() || (transition && transition->closing())) && viewp->getRect().isValid())
             {
                 LLRect screen_rect = viewp->calcScreenRect();
                 if ( rootp->getLocalRect().overlaps(screen_rect)  && sDirtyRect.overlaps(screen_rect))

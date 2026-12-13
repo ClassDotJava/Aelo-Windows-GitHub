@@ -96,6 +96,8 @@ Colors colors()
     c.muted = theme.muted;
     c.accent = theme.accent;
     c.light = luminance(theme.surface) > .5f;
+    const bool meridian = !AurexaGlass::drawPackSurface && AeloNativePremium::isMeridian(AurexaGlass::premiumStyle());
+    if (meridian) c.light = AeloNativePremium::Meridian::palette().light;
     c.rim = theme.text % .14f;
     c.good = c.light ? LLColor4(.10f, .52f, .30f, 1.f) : LLColor4(.56f, .88f, .69f, 1.f);
     c.warn = c.light ? LLColor4(.72f, .40f, .04f, 1.f) : LLColor4(1.f, .79f, .54f, 1.f);
@@ -103,6 +105,23 @@ Colors colors()
     c.bad = theme.fills[0];
     c.bar = c.light ? LLColor4(.20f, .66f, .42f, 1.f) : LLColor4(.435f, .812f, .592f, 1.f);
     c.track = theme.text % .14f;
+    using AurexaProfileDraw::mix;
+    c.side = c.light ? mix(c.surface, c.text, .045f) : mix(c.surface, LLColor4::black, .22f);
+    c.raised = c.light ? mix(c.surface, LLColor4::white, .75f) : mix(c.surface, c.text, .085f);
+    c.hover = mix(c.surface, c.text, c.light ? .085f : .13f);
+    c.soft = mix(c.surface, c.accent, c.light ? .13f : .20f);
+    const LLColor4 ink = c.light ? LLColor4(.067f, .067f, .067f, 1.f) : mix(LLColor4::black, c.surface, .5f);
+    c.on = AeloAppearance::contrast(LLColor4::white, c.accent) >= AeloAppearance::contrast(ink, c.accent) ? LLColor4::white : ink;
+    if (meridian)
+    {
+        const auto& p = AeloNativePremium::Meridian::palette();
+        c.rim = p.rule;
+        c.side = p.shade;
+        c.raised = p.raised;
+        c.on = p.face;
+        c.hover = mix(p.face,p.accent,.085f);
+        c.soft = mix(p.face,p.accent,.125f);
+    }
     return c;
 }
 
@@ -111,12 +130,39 @@ void card(const LLRect& box, bool highlight, F32 radius, F32 alpha)
     if (box.getWidth() < 4 || box.getHeight() < 4) return;
     const auto c = colors();
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    if (!AurexaGlass::drawPackSurface && AeloNativePremium::isMeridian(AurexaGlass::premiumStyle()))
+    {
+        namespace M = AeloNativePremium::Meridian;
+        if (!highlight && radius>=14.f && box.getHeight()>210 && box.getWidth()>320)
+            M::casework(box,M::seconds(),alpha);
+        else if (highlight) AeloNativePremium::Isoline::plate(box,radius,c.accent%alpha,c.raised%alpha);
+        else M::plate(box,radius,alpha);
+        return;
+    }
     const LLColor4 rim = (highlight ? c.accent : c.rim) % alpha;
     AurexaProfileDraw::rounded(box, radius, rim, rim);
     LLRect face(box);
     face.stretch(-1);
     const LLColor4 fill = c.surface % (.94f * alpha);
     AurexaProfileDraw::rounded(face, radius - 1.f, fill, fill);
+}
+
+void ground(const LLView* view, const LLRect& box, const LLColor4& fill)
+{
+    const LLView* window = view;
+    while (window && !dynamic_cast<const LLFloater*>(window)) window = window->getParent();
+    const F32 radius = AurexaGlass::standard() ? AeloStandard::look.radius - 1.f : 9.f;
+    LLRect placed(box), shape(box);
+    if (window && window != view) view->localRectToOtherView(box, &placed, window);
+    const S32 reach = llceil(radius);
+    const bool low = window && placed.mBottom <= 2;
+    shape.mTop += reach;
+    if (!low) shape.mBottom -= reach;
+    if (!low || placed.mLeft > 2) shape.mLeft -= reach;
+    if (!low || placed.mRight < window->getRect().getWidth() - 2) shape.mRight += reach;
+    const LLLocalClipRect clip(box);
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    AurexaProfileDraw::rounded(shape, radius, fill, fill);
 }
 
 void icon(AeloIcons::Icon key, const LLRect& box, const LLColor4& color, F32)
@@ -213,11 +259,28 @@ void wash(const LLView* root, const LLButton* button, bool selected, F32 radius)
     }
 }
 
+// The ISOLINE version of a labelled button; false under every other theme.
+static bool isolineButton(const LLButton* button, const std::string& label, bool main, bool hover)
+{
+    const auto page = AurexaGlass::isoline(button);
+    if (!page) return false;
+    namespace Isoline = AeloNativePremium::Isoline;
+    const auto& box = button->getRect();
+    const bool usable = button->getEnabled();
+    const F32 radius = main ? 18.f : 8.f, alpha = usable ? 1.f : .5f;
+    Isoline::button(button, box, radius, *page, main, gFocusMgr.getMouseCapture() == button, button->hasFocus(),
+        Isoline::glide(button, AeloFluid::Part::Show, hover && usable ? 1.f : 0.f, AeloFluid::quick), alpha);
+    AeloStandard::ripple(button, box, radius, Isoline::signal() % .30f);
+    text(label, box.getCenterX(), box.getCenterY(), main ? page->face : usable ? page->ink : page->muted, main, box.getWidth() - 16, 1);
+    return true;
+}
+
 void outlined(const LLView* root, const LLButton* button, const std::string& label)
 {
     if (!button || !button->getVisible()) return;
     const auto c = colors();
     const bool hoverNative=hovered(root,button)||button->hasFocus();
+    if(isolineButton(button,label,false,hoverNative))return;
     using Surface=AeloNativePremium::Surface;
     if(AurexaGlass::nativeSurface(gFocusMgr.getMouseCapture()==button?Surface::UtilityPressed:hoverNative?Surface::UtilityHover:Surface::Utility,
         button->getRect(),button->getEnabled()?1.f:.5f,hoverNative?1.f:0.f))
@@ -244,6 +307,7 @@ void primary(const LLView* root, const LLButton* button, const std::string& labe
     if (!button || !button->getVisible()) return;
     const auto c = colors();
     const bool hoverNative=hovered(root,button)||button->hasFocus();
+    if(isolineButton(button,label,true,hoverNative))return;
     using Surface=AeloNativePremium::Surface;
     if(AurexaGlass::nativeSurface(gFocusMgr.getMouseCapture()==button?Surface::Pressed:Surface::Selected,
         button->getRect(),button->getEnabled()?1.f:.5f,hoverNative?1.f:0.f))

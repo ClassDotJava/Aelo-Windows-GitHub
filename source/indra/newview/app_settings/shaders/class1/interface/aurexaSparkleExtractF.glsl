@@ -9,6 +9,7 @@ uniform sampler2D depthMap;
 uniform float aurexaThreshold;
 uniform int aurexaMaterialsOnly;
 uniform int aurexaSparkleDebug;
+uniform float aeloPhotoScale;     // how much larger than the screen a photo is
 
 // Diamond fire: tiny stones on shiny, finely detailed surfaces (pave, iced
 // chains) each get their own facet. A stone flashes when its facet lines up
@@ -95,7 +96,7 @@ vec3 diamondFire(vec2 pixel, float depth)
 void main()
 {
     frag_color = vec4(0);
-    vec2 pixel = 1.0 / vec2(textureSize(diffuseRect, 0));
+    vec2 pixel = max(aeloPhotoScale, 1.0) / vec2(textureSize(diffuseRect, 0));
     if (any(lessThan(tc, pixel*2.0)) || any(greaterThan(tc, vec2(1)-pixel*2.0))) return;
     if (aurexaSparkleDebug == 3) { frag_color = vec4(texture(diffuseRect, tc).rgb, 1); return; }
     if (aurexaSparkleDebug == 4) { frag_color = vec4(vec3(texture(depthMap, tc).r), 1); return; }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-only
 #pragma once
+#include "llaelowind.h"
 #include "llfloater.h"
+#include "v3math.h"
 #include <functional>
 #include <vector>
 class LLGLSLShader;
@@ -18,6 +20,26 @@ bool restore(const LLSD& value);
 // up while it rains or snows and dry or melt slowly afterwards.
 F32 groundWetness();
 F32 snowCover();
+
+// The wind on what you wear, for this frame. It follows the weather, or is
+// its own when you ask for that in Appearance, Motion.
+struct Air
+{
+    LLVector3 wind;      // metres a second, region axes
+    F32 strength=0.f;    // after gusts, 0 to about 1.4
+    F32 wet=0.f;         // how rain-soaked you are, 0 to 1
+    bool sheltered=false;
+};
+const Air& air();
+// The strength and gusts the wind has now, wherever they come from.
+AeloWind::Setting wind();
+// Somebody else's wind at this moment, in the open.
+LLVector3 blowing(const AeloWind::Setting& wind);
+// A look by its name, as in the window ("clear", "rain" or one you saved).
+void choose(const std::string& id);
+std::string chosen();
+struct Look{const char* id;const char* name;const char* icon;};
+std::vector<Look> looks(); // the built-in ones
 
 // The weather window: presets as cards, live sliders, wind dial, ground
 // state and your saved looks. Everything stays local to your view.

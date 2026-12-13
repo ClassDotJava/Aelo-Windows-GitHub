@@ -190,8 +190,15 @@ void LLDragHandleTop::draw()
         const bool themed = AurexaGlass::drawPackSurface && AurexaGlass::enabled(this);
         const auto* owner=dynamic_cast<LLFloater*>(getParent());
         const bool framed=owner&&owner->hasIllustratedFrame();
-        mTitleBox->setEnabled(getForeground() || themed || framed);
-        if(framed&&!owner->hasArtworkHeader()&&mTitleBox->getVisible())
+        const auto style = AurexaGlass::premiumStyle();
+        const bool isoline = owner && AeloNativePremium::isSignature(style) && AurexaGlass::enabled(owner);
+        mTitleBox->setEnabled(getForeground() || themed || framed || isoline);
+        if (isoline)
+        {
+            const auto page = AeloNativePremium::Isoline::paper(style);
+            mTitleBox->setColor(getForeground() ? page.ink : page.muted);
+        }
+        else if(framed&&!owner->hasArtworkHeader()&&mTitleBox->getVisible())
         {
             // The mounted title tab can be shorter than the native text at compact
             // scale. Back only the visible caption, keeping adjacent hardware and buttons free.
@@ -206,7 +213,23 @@ void LLDragHandleTop::draw()
             const auto ink=AeloReference::active?AeloNativePremium::referenceInk(AeloReference::active->ink):AeloAppearance::tokens.ink;
             mTitleBox->setColor(ink%(getForeground()?1.f:.82f));
         }
-        else if(AeloReference::active&&framed)mTitleBox->setColor(AeloNativePremium::referenceInk(AeloReference::active->titleInk,getForeground()?1.f:.82f));
+        else if(AeloReference::active&&framed)
+        {
+            mTitleBox->setColor(AeloNativePremium::referenceInk(AeloReference::active->titleInk,getForeground()?1.f:.82f));
+            if (std::string_view(AeloReference::active->id)=="ink_mischief" && mTitleBox->getVisible())
+            {
+                const LLRect title=mTitleBox->getRect();
+                const auto* face=LLFontGL::getFont(LLFontDescriptor("AeloInk","Large",LLFontGL::NORMAL));
+                const S32 length=face ? llmin(title.getWidth(),face->getWidth(mTitleBox->getText())) : 0;
+                const S32 x=title.mLeft, y=title.mBottom-2;
+                if (length>10 && y>=3)
+                {
+                    const auto red=AeloAppearance::rgb(0xCE4625) % getDrawContext().mAlpha;
+                    gl_line_2d(x,y-1,x+length-2,y+1,red);
+                    gl_line_2d(x+length/4,y-2,x+3*length/4,y,red);
+                }
+            }
+        }
         else if (themed) mTitleBox->setColor(getForeground() ? AurexaGlass::packInk : AurexaGlass::packMuted);
         else if (AurexaGlass::enabled(this))
             mTitleBox->setColor(getForeground() ? AeloAppearance::tokens.ink : AeloAppearance::tokens.muted);
@@ -267,12 +290,23 @@ void LLDragHandleTop::reshapeTitleBox()
         return;
     }
     const auto* floater=dynamic_cast<LLFloater*>(getParent());
+    const bool isoline = floater && AeloNativePremium::isSignature(AurexaGlass::premiumStyle()) && AurexaGlass::enabled(floater);
     const bool editorial=AeloEditorial::active&&floater&&floater->hasArtworkHeader();
     const bool crafted=AeloCrafted::enabled()&&floater&&floater->hasArtworkHeader();
     const bool sample=crafted&&AeloCrafted::active==AeloCrafted::Theme::SampleRoom;
     const bool reference=AeloReference::active&&floater&&floater->hasArtworkHeader();
-    const LLFontGL* font=editorial||sample||(reference&&AeloReference::active->serif)?LLFontGL::getFont(LLFontDescriptor("AurexaCafe","Large",LLFontGL::BOLD)):
+    const LLFontGL* font=reference&&std::string_view(AeloReference::active->id)=="ink_mischief"?LLFontGL::getFont(LLFontDescriptor("AeloInk","Large",LLFontGL::NORMAL)):
+        editorial||sample||(reference&&AeloReference::active->serif)?LLFontGL::getFont(LLFontDescriptor("AurexaCafe","Large",LLFontGL::BOLD)):
         crafted||reference?LLFontGL::getFont(LLFontDescriptor("SansSerif","Medium",LLFontGL::BOLD)):mFont;
+    const F32 craftedScale=crafted?AeloCrafted::windowScale(AeloCrafted::active,F32(floater->getRect().getWidth()),F32(floater->getRect().getHeight())):1.f;
+    if(sample)
+        // On a small window the label is small too; keep the words between its stitches.
+        for(const char* size:{"Medium","Small"})
+            if(!font||F32(font->getLineHeight())>AeloCrafted::TitleLabel::stitched*craftedScale)
+                font=LLFontGL::getFont(LLFontDescriptor("AurexaCafe",size,LLFontGL::BOLD));
+    if (isoline) font = AeloNativePremium::isMeridian(AurexaGlass::premiumStyle()) ?
+        AeloNativePremium::Meridian::titleFace(llmin(floater->getHeaderHeight(),getRect().getHeight())) :
+        LLFontGL::getFontSansSerifBold();
     if(!font)font=LLFontGL::getFontSansSerif();
     mTitleBox->setFont(font);
     S32 title_width = getRect().getWidth();
@@ -285,7 +319,21 @@ void LLDragHandleTop::reshapeTitleBox()
         title_width,
         title_height);
 
-    if (AurexaGlass::leftWindowControls() || AeloPixelBlush::active)
+    if (isoline)
+    {
+        const auto buttons = getButtonsRect();
+        S32 start = 14, end = getRect().getWidth() - 14;
+        if (buttons.getWidth() > 0)
+        {
+            if (AurexaGlass::leftWindowControls()) start = llmax(start, buttons.mRight + 8);
+            else end = llmin(end, buttons.mLeft - 8);
+        }
+        const S32 caption = llmin(floater->getHeaderHeight(), getRect().getHeight());
+        title_rect.setLeftTopAndSize(start, getRect().getHeight() - llmax(0, (caption - title_height) / 2),
+                                    llmax(0, end - start), title_height);
+        mTitleBox->setHAlign(LLFontGL::LEFT);
+    }
+    else if (AurexaGlass::leftWindowControls() || AeloPixelBlush::active)
     {
         const bool centered = AurexaGlass::macOS();
         const auto buttons = getButtonsRect();
@@ -322,19 +370,22 @@ void LLDragHandleTop::reshapeTitleBox()
         title_rect.mRight=ll_round(552.f*scale);
         if(!AurexaGlass::leftWindowControls()&&buttons.getWidth()>0)title_rect.mRight=llmin(title_rect.mRight,buttons.mLeft-8);
         title_rect.mRight=llmax(title_rect.mLeft,title_rect.mRight);
-        title_rect.mTop=getRect().getHeight()-llmax(3,ll_round(56.f*scale));title_rect.mBottom=title_rect.mTop-title_height;
+        title_rect.mTop=getRect().getHeight()-llmax(3,ll_round(98.f*scale-F32(title_height)*.5f));title_rect.mBottom=title_rect.mTop-title_height;
         mTitleBox->setHAlign(LLFontGL::LEFT);
     }
     if(crafted)
     {
         const auto buttons=getButtonsRect();
-        const F32 scale=AeloCrafted::windowScale(AeloCrafted::active,F32(floater->getRect().getWidth()),F32(floater->getRect().getHeight()));
-        const S32 left=ll_round((sample?100.f:113.f)*scale);
+        namespace Label=AeloCrafted::TitleLabel;
+        const F32 scale=craftedScale;
+        const S32 left=ll_round((sample?Label::left:113.f)*scale);
         title_rect.mLeft=AurexaGlass::leftWindowControls()?llmax(left,buttons.mRight+12):left;
-        title_rect.mRight=sample?ll_round(478.f*scale):getRect().getWidth()-left;
-        if(!AurexaGlass::leftWindowControls()&&buttons.getWidth()>0)title_rect.mRight=llmin(title_rect.mRight,buttons.mLeft-8);
+        // Sample Room's label grows to the right for a long title; see LLFloater::draw().
+        title_rect.mRight=sample?llmin(getRect().getWidth()-ll_round(90.f*scale),
+            llmax(ll_round(Label::right*scale),title_rect.mLeft+S32(font->getWidth(mTitleBox->getText()))+2)):getRect().getWidth()-left;
+        if(!AurexaGlass::leftWindowControls()&&buttons.getWidth()>0)title_rect.mRight=llmin(title_rect.mRight,buttons.mLeft-8-(sample?ll_round(24.f*scale):0));
         title_rect.mRight=llmax(title_rect.mLeft,title_rect.mRight);
-        title_rect.mTop=getRect().getHeight()-llmax(3,ll_round((sample?33.f:24.f)*scale));title_rect.mBottom=title_rect.mTop-title_height;
+        title_rect.mTop=getRect().getHeight()-llmax(3,sample?ll_round(Label::middle*scale-F32(title_height)*.5f):ll_round(24.f*scale));title_rect.mBottom=title_rect.mTop-title_height;
         mTitleBox->setHAlign(sample?LLFontGL::LEFT:LLFontGL::HCENTER);
     }
 
@@ -363,7 +414,8 @@ void LLDragHandleTop::reshapeTitleBox()
         if(buttons.getWidth()>0){if(AurexaGlass::leftWindowControls())title_rect.mLeft=llmax(title_rect.mLeft,buttons.mRight+5);
             else title_rect.mRight=llmin(title_rect.mRight,buttons.mLeft-5);}
         title_rect.mRight=llmax(title_rect.mLeft,title_rect.mRight);
-        title_rect.mTop=getRect().getHeight()-llmax(0,(getRect().getHeight()-title_height)/2);
+        // The handle covers the whole window; the title belongs in its title bar.
+        title_rect.mTop=getRect().getHeight()-llmax(0,(floater->getHeaderHeight()-title_height)/2);
         title_rect.mBottom=title_rect.mTop-title_height;
         mTitleBox->setHAlign(LLFontGL::LEFT);
     }

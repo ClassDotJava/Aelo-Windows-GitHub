@@ -101,6 +101,7 @@ void restartDrawing()
 namespace AeloRPBuild
 {
 bool active() { return sActive; }
+F32 floorBelow(const LLVector3d& at, F32 guess) { return floorUnder(at, guess); }
 
 void begin()
 {

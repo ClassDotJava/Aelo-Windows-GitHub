@@ -223,9 +223,9 @@ void initializePreset(Space &space)
         return;
     std::vector<const char *> names;
     if (space.id == "social")
-        names = {"im_container", "people", "aurexa_nearby"};
+        names = {"im_container"};
     else if (space.id == "shopping")
-        names = {"aurexa_inventory", "aurexa_shop", "aelo_outfit_catalog"};
+        names = {"aelo_inventory_flow", "aurexa_shop", "aelo_outfit_catalog"};
     // Creator Mode owns its inspector and tool rail; do not also put a second
     // full-screen creator window over that workspace.
     else if (space.id == "creating")
@@ -325,7 +325,7 @@ bool commit(const std::string &id)
         return false;
     initializePreset(*target);
     if (target->theme != "inherit" &&
-        (!AeloNativePremium::migrated(target->theme) || !AurexaShop::ownsTheme(target->theme)))
+        (!AeloNativePremium::localSelection(target->theme) || !AurexaShop::ownsTheme(target->theme)))
     {
         message("This space's local theme is unavailable. Choose Inherit theme in Edit space.");
         return false;
@@ -968,7 +968,7 @@ void edit(const std::string &name, const std::string &icon, const std::string &c
     s->color = color;
     s->mode = mode;
     s->theme = bindTheme ? gSavedSettings.getString("AurexaActivePremiumTheme") : "inherit";
-    if (s->theme.empty() || !AeloNativePremium::migrated(s->theme))
+    if (s->theme.empty() || !AeloNativePremium::localSelection(s->theme))
         s->theme = "inherit";
     changed();
 }

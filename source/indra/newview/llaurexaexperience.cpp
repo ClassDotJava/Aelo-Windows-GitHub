@@ -49,7 +49,7 @@ bool LLFloaterAurexaExperience::postBuild(){
  getChild<LLButton>("shop_packs")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_shop");});
  getChild<LLButton>("open_chat")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto* row=getChild<LLScrollListCtrl>("chats")->getFirstSelected();if(row)LLFloaterIMSession::show(row->getValue().asUUID());});
  getChild<LLButton>("unpin_chat")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto* row=getChild<LLScrollListCtrl>("chats")->getFirstSelected();if(!row)return;LLSD pins=gSavedPerAccountSettings.getLLSD("AurexaPinnedConversations");pins.erase(row->getValue().asString());gSavedPerAccountSettings.setLLSD("AurexaPinnedConversations",pins);mNextChats=0.;});
- getChild<LLButton>("nearby_chat")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("aurexa_nearby");});
+ getChild<LLButton>("nearby_chat")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("im_container",LLSD().with("aelo_tab","nearby_chat"));});
 
  for(const auto* key:keys)if(auto* c=findChild<LLUICtrl>(key)){
   const std::string setting=key;c->setValue(gSavedSettings.getControl(key)->getValue());

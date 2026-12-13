@@ -1,6 +1,7 @@
 /** Roleplay panels/HUD. Bounded drawing; no per-frame world scans. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraurexarp.h"
+#include "llaeloinventoryflow.h"
 #include "llaurexarphudrenderer.h"
 #include "llaurexarphudpolicy.h"
 #include "llaurexarp.h"
@@ -1482,11 +1483,9 @@ void LLFloaterAurexaRP::bindFood()
         else AurexaRP::setStatus("Wear or hold an item and select it from the list.");
     });
     getChild<LLButton>("food_inventory")->setClickedCallback([learn](LLUICtrl*,const LLSD&){
-        auto* inventory=LLInventoryPanel::getActiveInventoryPanel(false);
-        const auto ids=inventory?inventory->getSelectedItems():LLInventoryPanel::selected_items_t();
-        const auto* model=ids.size()==1?dynamic_cast<LLFolderViewModelItemInventory*>((*ids.begin())->getViewModelItem()):nullptr;
-        if(model)
-            if(auto* item=gInventory.getItem(model->getUUID()))
+        const auto ids=LLFloaterAeloInventoryFlow::chosen();
+        if(ids.size()==1)
+            if(auto* item=gInventory.getItem(ids.front()))
             {
                 learn(item->getLinkedUUID(),item->getName());
                 return;

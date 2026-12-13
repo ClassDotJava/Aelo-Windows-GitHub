@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
+#include "llaelomotion.h"
 #include "rpphotostudio/rpphotostudio.h"
 #include "rpphotostudio/rpphotocapturepolicy.h"
 #include "llaurexarlv.h"
@@ -61,6 +62,7 @@
 #include "lltoolmgr.h"
 #include "llnotificationsutil.h"
 #include <set>
+#include <map>
 #include <vector>
 #include <new>
 #include <limits>
@@ -90,6 +92,15 @@ F64 began=0.,pausedAt=0.;
 bool moving=false,paused=false,looping=false;
 LLUUID trackedObject;
 LLUUID focusObject;
+LLUUID heldHead;F64 headSince=0.;bool blurOffered=false; // the head auto focus stays on
+// Turning depth of field on rebuilds the render buffers, which leaves no shader
+// bound. Heads are picked while the screen is drawn, so it waits for the next idle.
+bool blurWanted=false;
+void wantBlur(){blurWanted=true;}
+void turnOnBlur(){
+ if(!blurWanted)return;blurWanted=false;
+ if(studioActive&&!gSavedSettings.getBOOL("RenderDepthOfField"))gSavedSettings.setBOOL("RenderDepthOfField",true);
+}
 bool focusLocked=false,followSubject=false;
 const char* lookKeys[]={"RenderHDREnabled","RenderExposure","RenderCASSharpness","RenderDepthOfField","CameraFNumber","CameraFocalLength",
  "AurexaGraphicsEnabled","AurexaGraphicsContrast","AurexaGraphicsSaturation","AurexaGraphicsWarmth","AurexaGraphicsStrength","AurexaGraphicsToneMix",
@@ -272,12 +283,13 @@ bool LLFloaterAeloPhotoStudio::takeNativeCamera(){
  const bool overriding=AeloFlycam::controlsCamera();
  if(overriding)AeloFlycam::setNavigation(false);
  AeloPhoto::stop();
- focusObject.setNull();focusLocked=followSubject=false;
+ focusObject.setNull();heldHead.setNull();focusLocked=followSubject=false;
  getChild<LLCheckBoxCtrl>("focus_lock")->setValue(false);
  getChild<LLCheckBoxCtrl>("follow_target")->setValue(false);
  return overriding;
 }
 void AeloPhoto::updateWorkspace(){
+ turnOnBlur();
  if(studioActive)if(auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio"))studio->updateWorkspace();
 }
 // Following turns the camera, so it only ever follows a subject you locked.
@@ -292,7 +304,33 @@ LLVector3 facePoint(LLVOAvatar* avatar){
  if(auto* head=avatar->getJoint("mHead"))return head->getWorldPosition();
  return avatar->getRenderPosition();
 }
-struct Face{LLUUID id;LLVector3 point;F32 screen=0.f;};
+// Half the head's height on screen, in interface pixels.
+F32 headPixels(const LLVector3& point){
+ auto* camera=LLViewerCamera::getInstance();const F32 distance=(point-camera->getOrigin())*camera->getAtAxis();
+ return distance<.05f?0.f:.14f/(distance*std::tan(camera->getView()*.5f))*F32(gViewerWindow->getWorldViewRectScaled().getHeight())*.5f;
+}
+// Something solid stands between the camera and this head.
+bool headHidden(const LLVector3& point,S32 x,S32 y){
+ LLVector4a hit;hit.clear();
+ if(!gViewerWindow->cursorIntersect(x,y,512.f,nullptr,-1,false,true,true,false,nullptr,nullptr,nullptr,&hit))return false;
+ const LLVector3 eye=LLViewerCamera::getInstance()->getOrigin(),at(hit.getF32ptr());
+ return !at.isExactlyZero()&&(at-eye).length()<(point-eye).length()-.6f; // hair and hats are nearer than this
+}
+LLVOAvatar* heldAvatar(){auto* avatar=heldHead.isNull()?nullptr:dynamic_cast<LLVOAvatar*>(gObjectList.findObject(heldHead));return avatar&&!avatar->isDead()?avatar:nullptr;}
+struct Face{LLUUID id;LLVector3 point;F32 screen=0.f;S32 x=0,y=0;};
+// The heads you chose. focusObject is always the first of them, so everything
+// that locks or releases a single subject keeps working without knowing.
+std::vector<LLUUID>& heads(){
+ static std::vector<LLUUID> chosen;
+ if(!studioActive||!focusLocked||focusObject.isNull()){chosen.clear();return chosen;}
+ if(chosen.empty()||chosen.front()!=focusObject)chosen.assign(1,focusObject);
+ if(chosen.size()>1){
+  chosen.erase(std::remove_if(chosen.begin(),chosen.end(),[](const LLUUID& id){auto* object=gObjectList.findObject(id);return !object||object->isDead();}),chosen.end());
+  if(chosen.empty())chosen.assign(1,focusObject);else focusObject=chosen.front();
+ }
+ return chosen;
+}
+LLVOAvatar* avatarOf(const LLUUID& id){auto* avatar=id.isNull()?nullptr:dynamic_cast<LLVOAvatar*>(gObjectList.findObject(id));return avatar&&!avatar->isDead()?avatar:nullptr;}
 // Faces in view, nearest the screen point (x,y) first.
 std::vector<Face> facesNear(S32 x,S32 y,bool chosenOnly){
  std::vector<Face> found;auto* camera=LLViewerCamera::getInstance();const LLRect view=gViewerWindow->getWorldViewRectScaled();
@@ -302,7 +340,7 @@ std::vector<Face> facesNear(S32 x,S32 y,bool chosenOnly){
   if(AeloPhoto::isolatingSubjects()&&AeloPhoto::hideObject(avatar))continue;
   const LLVector3 point=facePoint(avatar);LLCoordGL screen;
   if(!camera->projectPosAgentToScreen(point,screen,false)||!view.pointInRect(screen.mX,screen.mY))continue;
-  const F32 dx=F32(screen.mX-x),dy=F32(screen.mY-y);found.push_back({avatar->getID(),point,std::sqrt(dx*dx+dy*dy)});
+  const F32 dx=F32(screen.mX-x),dy=F32(screen.mY-y);found.push_back({avatar->getID(),point,std::sqrt(dx*dx+dy*dy),screen.mX,screen.mY});
  }
  std::sort(found.begin(),found.end(),[](const Face& a,const Face& b){return a.screen<b.screen;});
  return found;
@@ -318,6 +356,20 @@ bool autoFocus(LLVector3d& target){
   const bool pointer=gFocusMgr.getAppHasFocus()&&!gFocusMgr.getMouseCapture()&&view.pointInRect(mx,my)&&!(pointerTest&&pointerTest(mx,my));
   const S32 x=pointer?mx:view.getCenterX(),y=pointer?my:view.getCenterY();
   bool found=false;LLVector3 point;
+  // 0. A head the pointer came near. It keeps the focus while it is in view.
+  if(pointer)for(const auto& face:facesNear(mx,my,!subjects.empty())){
+   if(!AeloPhotoPolicy::nearHead(face.screen,headPixels(face.point)))continue;
+   if(face.id!=heldHead&&headHidden(face.point,face.x,face.y))continue;
+   if(face.id!=heldHead){heldHead=face.id;headSince=now;}
+   break;
+  }
+  if(heldHead.notNull()){
+   LLCoordGL screen;auto* avatar=heldAvatar();
+   if(!avatar||!LLViewerCamera::getInstance()->projectPosAgentToScreen(facePoint(avatar),screen,false)||!view.pointInRect(screen.mX,screen.mY))heldHead.setNull();
+   // Focus only shows with depth of field. Turned on once; switching it off again is respected.
+   else if(!blurOffered&&now-headSince>.25){blurOffered=true;wantBlur();}
+  }
+  if(heldHead.isNull()){
   // 1. The subjects you chose: the one nearest the pointer (or the centre).
   if(!subjects.empty()){
    const auto chosen=facesNear(x,y,true);
@@ -326,41 +378,113 @@ bool autoFocus(LLVector3d& target){
     for(const auto& id:subjects)if(auto* object=gObjectList.findObject(id);object&&!object->isDead()){LLCoordGL screen;const LLVector3 at=object->getRenderPosition();
      if(!camera->projectPosAgentToScreen(at,screen,false))continue;const F32 dx=F32(screen.mX-x),dy=F32(screen.mY-y),d=dx*dx+dy*dy;if(d<best){best=d;point=at;found=true;}}}
   }
-  // 2. A face close to the pointer.
-  if(!found&&pointer){const auto nearby=facesNear(mx,my,false);if(!nearby.empty()&&nearby.front().screen<90.f){point=nearby.front().point;found=true;}}
-  // 3. Whatever is under the pointer.
+  // 2. Whatever is under the pointer.
   if(!found&&pointer){LLVector4a hit;hit.clear();
    if(gViewerWindow->cursorIntersect(mx,my,512.f,nullptr,-1,true,true,true,false,nullptr,nullptr,nullptr,&hit)){point.set(hit.getF32ptr());found=!point.isExactlyZero();}}
+  }
   if(found){autoPoint=gAgent.getPosGlobalFromAgent(point);autoHave=true;}
  }
+ // Follow the head itself every frame, so a dancer stays sharp.
+ if(auto* avatar=heldAvatar()){autoPoint=gAgent.getPosGlobalFromAgent(facePoint(avatar));autoHave=true;}
  if(!autoHave)return false;target=autoPoint;return true;
 }
 }
 void AeloPhoto::setPointerTest(std::function<bool(S32,S32)> test){pointerTest=std::move(test);}
 bool AeloPhoto::faceLocked(){return studioActive&&focusLocked&&focusObject.notNull()&&dynamic_cast<LLVOAvatar*>(gObjectList.findObject(focusObject));}
+bool AeloPhoto::headHeld(){return autoFocusing()&&heldAvatar()!=nullptr;}
 bool AeloPhoto::autoFocusing(){static LLCachedControl<bool> on(gSavedSettings,"RPPhotoStudioAutoFocus",true);return studioActive&&!focusLocked&&!manualFocus&&on();}
-std::string AeloPhoto::focusFace(){
- if(!studioActive||!gViewerWindow)return {};
+namespace {
+void showLock(bool on){if(auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio"))studio->getChild<LLCheckBoxCtrl>("focus_lock")->setValue(on);}
+void releaseHeads(){focusLocked=false;focusObject.setNull();heads();heldHead.setNull();manualFocus=false;autoHave=false;nextAutoFocus=0.;showLock(false);}
+void keepHead(const LLUUID& id){
+ auto& chosen=heads();
+ // A locked object gives way to people.
+ if(!chosen.empty()&&!avatarOf(chosen.front()))chosen.clear();
+ if(std::find(chosen.begin(),chosen.end(),id)==chosen.end()){
+  if(chosen.size()>=16)return;
+  chosen.push_back(id);
+ }
+ focusObject=chosen.front();focusLocked=true;manualFocus=false;showLock(true);
+ wantBlur();
+}
+void dropHead(const LLUUID& id){
+ auto& chosen=heads();chosen.erase(std::remove(chosen.begin(),chosen.end(),id),chosen.end());
+ if(chosen.empty())releaseHeads();else focusObject=chosen.front();
+}
+std::string whose(const LLUUID& id){LLAvatarName name;return id==gAgent.getID()?std::string("your"):LLAvatarNameCache::get(id,&name)?name.getDisplayName()+"'s":std::string("this avatar's");}
+std::vector<Face> facesInView(){
  const LLRect view=gViewerWindow->getWorldViewRectScaled();
  auto faces=facesNear(view.getCenterX(),view.getCenterY(),!subjects.empty());
  if(faces.empty()&&!subjects.empty())faces=facesNear(view.getCenterX(),view.getCenterY(),false);
- size_t next=0;
- if(focusLocked)for(size_t i=0;i<faces.size();++i)if(faces[i].id==focusObject){next=i+1;break;}
- if(faces.empty()||(focusLocked&&next>=faces.size()&&next>0)){
-  focusLocked=false;focusObject.setNull();manualFocus=false;autoHave=false;nextAutoFocus=0.;
-  if(auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio"))studio->getChild<LLCheckBoxCtrl>("focus_lock")->setValue(false);
-  return faces.empty()?std::string("No faces in view \xC2\xB7 auto focus follows your subjects and pointer"):std::string("Auto focus \xC2\xB7 follows your subjects and pointer");
+ return faces;
+}
+const char* noHeads="No heads in view \xC2\xB7 turn the camera toward someone";
+// The head under the pointer, unless something solid is in front of it.
+LLUUID headAt(S32 x,S32 y){
+ for(const auto& face:facesNear(x,y,false))if(AeloPhotoPolicy::onHead(face.screen,headPixels(face.point))&&!headHidden(face.point,face.x,face.y))return face.id;
+ return LLUUID::null;
+}
+S32 pressX=0,pressY=0;F64 pressedAt=0.;
+// A click, not a drag: dragging from a face still turns the camera.
+void finishPress(){
+ if(pressedAt<=0.||!gViewerWindow)return;
+ const S32 x=gViewerWindow->getCurrentMouseX(),y=gViewerWindow->getCurrentMouseY();
+ if(std::abs(x-pressX)>4||std::abs(y-pressY)>4||std::abs(gViewerWindow->getCurrentMouseDX())>4||std::abs(gViewerWindow->getCurrentMouseDY())>4||LLFrameTimer::getElapsedSeconds()-pressedAt>.6){pressedAt=0.;return;}
+ if(gViewerWindow->getLeftMouseDown())return;
+ pressedAt=0.;
+ const LLUUID id=headAt(pressX,pressY);if(id.isNull())return;
+ const auto& chosen=heads();const bool had=std::find(chosen.begin(),chosen.end(),id)!=chosen.end();
+ if(had)dropHead(id);else keepHead(id);
+ const S32 count=AeloPhoto::headsInFocus();
+ if(auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio"))
+  studio->say(count==0?std::string("Head focus off"):count==1?"Focus on "+whose(heads().front())+" head \xC2\xB7 click another head to add it":
+   std::to_string(count)+" heads in focus \xC2\xB7 click a head to add or remove it");
+}
+}
+void AeloPhoto::pressHead(S32 x,S32 y){if(studioActive&&!capturing){pressX=x;pressY=y;pressedAt=LLFrameTimer::getElapsedSeconds();}}
+S32 AeloPhoto::headsInFocus(){const auto& chosen=heads();return S32(std::count_if(chosen.begin(),chosen.end(),[](const LLUUID& id){return avatarOf(id)!=nullptr;}));}
+bool AeloPhoto::focusReach(F32& nearest,F32& farthest){
+ if(!studioActive)return false;
+ auto* camera=LLViewerCamera::getInstance();AeloPhotoPolicy::Reach reach;
+ for(const auto& id:heads())if(auto* avatar=avatarOf(id)){
+  const LLVector3 away=facePoint(avatar)-camera->getOrigin();const F32 depth=away*camera->getAtAxis();
+  // Someone beside or behind the camera has no say in the picture.
+  if(depth>away.length()*.5f)AeloPhotoPolicy::include(reach,depth);
  }
- focusObject=faces[next].id;focusLocked=true;manualFocus=false;
- if(auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio"))studio->getChild<LLCheckBoxCtrl>("focus_lock")->setValue(true);
- gSavedSettings.setBOOL("RenderDepthOfField",true);
- std::string name="this avatar";LLAvatarName av;
- if(focusObject==gAgent.getID())name="your";else if(LLAvatarNameCache::get(focusObject,&av))name=av.getDisplayName()+"'s";
- return "Focus locked on "+name+(name=="this avatar"?"'s":"")+" face \xC2\xB7 tap again for the next face";
+ nearest=reach.nearest;farthest=reach.farthest;return reach.valid();
+}
+std::string AeloPhoto::focusEveryone(){
+ if(!studioActive||!gViewerWindow)return {};
+ const auto faces=facesInView();if(faces.empty())return noHeads;
+ for(const auto& face:faces)keepHead(face.id);
+ const S32 count=headsInFocus();
+ return count==1?"Focus on "+whose(heads().front())+" head":std::to_string(count)+" heads in focus \xC2\xB7 click a head to add or remove it";
+}
+std::string AeloPhoto::focusFace(){
+ if(!studioActive||!gViewerWindow)return {};
+ auto faces=facesInView();
+ const bool locked=faceLocked();
+ // The head already in focus comes first.
+ if(!locked&&heldHead.notNull())std::stable_partition(faces.begin(),faces.end(),[](const Face& face){return face.id==heldHead;});
+ if(locked){const auto& chosen=heads();faces.erase(std::remove_if(faces.begin(),faces.end(),[&chosen](const Face& face){return std::find(chosen.begin(),chosen.end(),face.id)!=chosen.end();}),faces.end());}
+ if(faces.empty()){
+  if(!locked)return noHeads;
+  releaseHeads();return "Head focus off \xC2\xB7 click a head to focus on it";
+ }
+ keepHead(faces.front().id);
+ const S32 count=headsInFocus();const bool more=faces.size()>1;
+ return (count==1?"Focus on "+whose(faces.front().id)+" head":std::to_string(count)+" heads in focus")+
+  (more?" \xC2\xB7 press again to add the next person":" \xC2\xB7 press again to turn off");
 }
 bool AeloPhoto::focusTarget(LLVector3d& target){
  if(!studioActive)return false;
  if(!focusLocked||focusObject.isNull())return autoFocus(target);
+ // Several heads: the middle of the group.
+ if(const auto& chosen=heads();chosen.size()>1){
+  LLVector3 sum;S32 count=0;
+  for(const auto& id:chosen)if(auto* avatar=avatarOf(id)){sum+=facePoint(avatar);++count;}
+  if(count>0){target=gAgent.getPosGlobalFromAgent(sum/F32(count));return target.isFinite();}
+ }
  auto* object=gObjectList.findObject(focusObject);if(!object||object->isDead())return false;
  LLVector3 point=object->getRenderPosition();
  if(auto* avatar=dynamic_cast<LLVOAvatar*>(object)){
@@ -419,7 +543,8 @@ bool AeloPhoto::hideObject(LLViewerObject* object){
 }
 bool AeloPhoto::pickSubject(S32 x,S32 y,MASK mask){
  if(!studioActive)return false;
- if(auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio"))return studio->pickSubject(x,y,mask);
+ if(auto* studio=LLFloaterReg::findTypedInstance<LLFloaterAeloPhotoStudio>("aelo_photo_studio");studio&&studio->pickSubject(x,y,mask))return true;
+ pressHead(x,y);
  return false;
 }
 AeloPhoto::RenderScope::RenderScope(){
@@ -434,6 +559,59 @@ AeloPhoto::RenderScope::RenderScope(){
  gPipeline.clearRenderTypeMask(LLPipeline::RENDER_TYPE_HUD,LLPipeline::RENDER_TYPE_HUD_PARTICLES,LLPipeline::END_RENDER_TYPES);
 }
 AeloPhoto::RenderScope::~RenderScope(){if(mActive){gPipeline.popRenderTypeMask();LLPipeline::sUseOcclusion=mOcclusion;}}
+namespace {
+// Four small corners around each head in focus. They close in as the focus
+// lands, then rest faintly; chosen heads keep them in the theme's accent. A
+// head you could click shows them faintly under the pointer.
+void drawFocusMarks(){
+ enum class Kind{Pointed,Held,Chosen};
+ struct Mark{AeloMotion::Spring shown;F64 since=0.;Kind kind=Kind::Pointed;bool wanted=false;};
+ static std::map<LLUUID,Mark> marks;static LLUUID pointed;static F64 nextLook=0.;
+ finishPress();
+ if(AeloPhoto::cleanView()){marks.clear();pointed.setNull();return;}
+ const F64 now=LLFrameTimer::getElapsedSeconds();
+ const LLRect view=gViewerWindow->getWorldViewRectScaled();
+ if(now>=nextLook){
+  nextLook=now+.12;
+  const S32 x=gViewerWindow->getCurrentMouseX(),y=gViewerWindow->getCurrentMouseY();
+  const bool free=gFocusMgr.getAppHasFocus()&&!gFocusMgr.getMouseCapture()&&view.pointInRect(x,y)&&!(pointerTest&&pointerTest(x,y));
+  pointed=free?headAt(x,y):LLUUID::null;
+ }
+ for(auto& [id,mark]:marks)mark.wanted=false;
+ const auto want=[now](const LLUUID& id,Kind kind){
+  auto [at,fresh]=marks.try_emplace(id);auto& mark=at->second;
+  if(fresh||mark.kind!=kind){if(fresh||kind==Kind::Chosen)mark.shown.snap(0.f);mark.since=now;mark.kind=kind;}
+  mark.wanted=true;
+ };
+ if(pointed.notNull())want(pointed,Kind::Pointed);
+ if(AeloPhoto::headHeld())want(heldHead,Kind::Held);
+ for(const auto& id:heads())if(avatarOf(id))want(id,Kind::Chosen);
+ gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+ for(auto it=marks.begin();it!=marks.end();){
+  auto& mark=it->second;auto* avatar=avatarOf(it->first);
+  AeloMotion::step(mark.shown,mark.wanted?1.f:0.f);
+  if(!avatar||(!mark.wanted&&mark.shown.value<.03f)){it=marks.erase(it);continue;}
+  ++it;
+  const LLVector3 point=facePoint(avatar);LLCoordGL at;
+  if(!LLViewerCamera::getInstance()->projectPosAgentToScreen(point,at,false)||!view.pointInRect(at.mX,at.mY))continue;
+  const F32 amount=llclamp(mark.shown.value,0.f,1.f);
+  const S32 half=S32(std::lround(AeloPhotoPolicy::markSize(headPixels(point),F32(view.getHeight()))*(1.f+.3f*(1.f-amount))));
+  const S32 arm=llclamp(half/3,6,20);
+  // Bright for a moment, then quiet.
+  const F32 rest=mark.kind==Kind::Chosen?.9f:mark.kind==Kind::Pointed?.5f:lerp(.95f,.45f,llclamp(F32(now-mark.since-1.2)/.4f,0.f,1.f));
+  LLColor4 ink=mark.kind==Kind::Chosen?LLUIColorTable::instance().getColor("AurexaAccent").get():LLColor4::white;ink.mV[VALPHA]=amount*rest;
+  const LLColor4 shade(0.f,0.f,0.f,amount*rest*.45f);
+  for(S32 pass=0;pass<2;++pass){
+   const LLColor4& color=pass?ink:shade;const S32 drop=pass?0:1;
+   for(const S32 sx:{-1,1})for(const S32 sy:{-1,1}){
+    const S32 x=at.mX+sx*half+drop,y=at.mY+sy*half-drop;
+    gl_rect_2d(llmin(x,x-sx*arm),llmax(y,y-sy*2),llmax(x,x-sx*arm),llmin(y,y-sy*2),color,true);
+    gl_rect_2d(llmin(x,x-sx*2),llmax(y-sy*2,y-sy*arm),llmax(x,x-sx*2),llmin(y-sy*2,y-sy*arm),color,true);
+   }
+  }
+ }
+}
+}
 void AeloPhoto::renderBackground(){
  LLColor4 background;if(!backgroundColor(background))return;
  gGL.flush();LLGLDisable blend(GL_BLEND);LLGLDisable cull(GL_CULL_FACE);LLGLDepthTest depth(AurexaVisibility::active()&&AurexaVisibility::empty()?GL_FALSE:GL_TRUE,GL_FALSE,GL_LEQUAL);
@@ -450,6 +628,7 @@ void AeloPhoto::renderBackground(){
  gGL.flush();gDebugProgram.unbind();gGL.popMatrix();gGL.matrixMode(LLRender::MM_PROJECTION);gGL.popMatrix();gGL.matrixMode(LLRender::MM_MODELVIEW);
 }
 void AeloPhoto::drawGuides(S32 width,S32 height){
+ if(studioActive&&!capturing)drawFocusMarks();
  if(capturing||!gAgent.getRegion()||gAgentCamera.cameraMouselook()||!gSavedSettings.getBOOL("AurexaCreatorPhotoGuides"))return;
  const auto f=AeloPhotoPolicy::frame(width,height,studioActive?frameAspect:F64(width)/llmax(1,height));
  const LLColor4 ink(1,1,1,studioActive?guideOpacity:.6f),shadow(0,0,0,.6f);
@@ -880,6 +1059,7 @@ bool LLFloaterAeloPhotoStudio::postBuild(){
   state["position"]=ll_sd_from_vector3d(position);state["yaw"]=std::atan2(delta.mdV[1],delta.mdV[0]);state["pitch"]=F64(AeloFlycamPolicy::pitch(F32(std::asin(llclamp(delta.mdV[2]/distance,-1.,1.)))));state["focus_distance"]=distance;
   status(AeloFlycam::restore(state)?"Focused on your avatar. Orbit controls now move around this point.":"Camera control is unavailable right now.");
  });
+ getChild<LLButton>("focus_everyone")->setClickedCallback([this](LLUICtrl*,const LLSD&){status(AeloPhoto::focusEveryone());});
  getChild<LLButton>("focus_selected")->setClickedCallback([this](LLUICtrl*,const LLSD&){
   auto selection=LLSelectMgr::instance().getSelection();LLViewerObject* chosen=nullptr;for(auto it=selection->begin();it!=selection->end();++it)if(auto* object=(*it)->getObject()){chosen=object;break;}
   if(!chosen&&subjects.size()==1)chosen=gObjectList.findObject(*subjects.begin());
@@ -972,7 +1152,7 @@ void LLFloaterAeloPhotoStudio::onOpen(const LLSD& key){
   mRestoreNativeView=RPPoser::enabled()||mPhoneRequested;
   if(mRestoreNativeView)mBeforeNativeView=gAgentCamera.capturePhotoView();
   if(!mWasFlycam&&!AeloFlycam::start(false,true)){if(mStudio)mStudio->finish();LLSD args;args["MESSAGE"]="Camera Mode is unavailable during teleport, avatar editing or joystick camera override. Finish that action and reopen Camera Mode.";LLNotificationsUtil::add("GenericAlert",args);setVisible(false);return;}
-  mSession=studioActive=true;manualFocus=false;autoHave=false;nextAutoFocus=0.;phoneStudio=mPhoneRequested;AeloFlycam::setNavigation(false);choosingSubject=false;mSubjectPick=0;if(!AurexaVisibility::active()){subjects.clear();excludedSubjects.clear();}getChild<LLCheckBoxCtrl>("keep_attachments")->setValue(true);
+  mSession=studioActive=true;manualFocus=false;autoHave=false;nextAutoFocus=0.;heldHead.setNull();blurOffered=false;phoneStudio=mPhoneRequested;AeloFlycam::setNavigation(false);choosingSubject=false;mSubjectPick=0;if(!AurexaVisibility::active()){subjects.clear();excludedSubjects.clear();}getChild<LLCheckBoxCtrl>("keep_attachments")->setValue(true);
   getChild<LLCheckBoxCtrl>("cutout")->setValue(AurexaVisibility::active());getChild<LLCheckBoxCtrl>("keep_self")->setValue(AurexaVisibility::category(AurexaVisibilityPolicy::MyAvatar)||subjects.count(gAgent.getID())!=0);getChild<LLCheckBoxCtrl>("keep_look")->setValue(false);getChild<LLCheckBoxCtrl>("freeze_avatars")->setValue(false);
   auto* subject=getChild<LLComboBox>("isolation_subject");subject->removeall();subject->add("My avatar and all attachments",LLSD("self"));
   for(S32 i=0;i<gObjectList.getNumObjects();++i)if(auto* object=gObjectList.getObject(i))if(object->isAvatar()&&!object->isDead()&&object->getID()!=gAgent.getID()){

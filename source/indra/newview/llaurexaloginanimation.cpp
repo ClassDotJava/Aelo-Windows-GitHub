@@ -25,6 +25,7 @@ void AurexaLoginAnimation::update(){const auto settings=AurexaThemePalette::logi
 F32 AurexaLoginAnimation::time(){return elapsed;}
 LLRect AurexaLoginAnimation::logo(const LLRect& rect){LLRect result=rect;if(enabled()&&AurexaThemePalette::key()!="contact_sheet"){const S32 grow=ll_round(F32(rect.getWidth())*.02f*(.5f+.5f*std::sin(elapsed*1.3f)));result.stretch(grow);}return result;}
 LLSD AurexaLoginAnimation::audio(){
+ if(AurexaThemePalette::key()=="koi_garden"&&!gSavedSettings.getBOOL("AeloKoiGardenSounds"))return LLSD();
  const auto key=AurexaThemePalette::key();const auto value=AurexaThemePalette::login()["audio"];if(key.empty()||key.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_")!=std::string::npos||value["asset"].asString()!="aurexa_audio/login_"+key+".wav"||!LLUUID::validate(value["uuid"].asString()))return LLSD();return value;
 }
 bool AurexaLoginAnimation::draw(const LLRect& rect){

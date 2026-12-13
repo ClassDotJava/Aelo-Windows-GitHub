@@ -346,7 +346,7 @@ void update()
     if (session->workWindows && !session->opened && elapsed >= 5.)
     {
         session->opened = true;
-        const char *names[] = {"aurexa_inventory", "im_container"};
+        const char *names[] = {"aelo_inventory_flow", "im_container"};
         for (std::size_t n = 0; n < 2; ++n)
         {
             const bool existing = LLFloaterReg::findInstance(names[n]) != nullptr;

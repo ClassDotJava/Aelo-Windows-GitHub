@@ -286,7 +286,8 @@ void RPPhotoStudio::Controller::drawChrome(const LLRect& rect)
         }
         if (gSavedSettings.getBOOL("RenderDepthOfField"))
         {
-            chips.push_back(AeloPhoto::faceLocked() ? "Face lock" : AeloPhoto::autoFocusing() ? "Auto focus" : "Manual focus");
+            const S32 heads = AeloPhoto::headsInFocus();
+            chips.push_back(heads > 1 ? std::to_string(heads) + " heads in focus" : AeloPhoto::faceLocked() ? "Head locked" : AeloPhoto::headHeld() ? "Head focus" : AeloPhoto::autoFocusing() ? "Auto focus" : "Manual focus");
         }
         const std::string title = "Photo Studio";
         S32 width = 16 + fontBody(true)->getWidth(title) + 16;
@@ -388,19 +389,29 @@ void RPPhotoStudio::Controller::drawChrome(const LLRect& rect)
     // Capture deck.
     const S32 bx = p.bottom.x, by = p.bottom.y;
     glass(box(p.dock, bx, by), 32.f);
-    // Face key: lock focus on the face nearest the centre; tap again for the next.
+    // Head focus: keeps the head in focus (or nearest the centre); press again to add the next person.
     {
         const LLRect b = box(p.focus, bx, by);
         const bool on = AeloPhoto::faceLocked(), over = hot(b);
-        disc(b, on ? accent % .42f : LLColor4(1.f, 1.f, 1.f, over ? .18f : .1f));
-        const S32 r = b.getWidth() / 2 - 8;
+        const S32 heads = AeloPhoto::headsInFocus();
+        const std::string name = heads > 1 ? std::to_string(heads) + " heads" : on ? "Head locked" : "Focus on head";
+        if (p.focusLabelled)
+        {
+            glass(b, 20.f);
+            if (on) Draw::rounded(b, 20.f, accent % .34f, accent % .34f);
+            else if (over) Draw::rounded(b, 20.f, LLColor4(1.f, 1.f, 1.f, .1f), LLColor4(1.f, 1.f, 1.f, .1f));
+        }
+        else disc(b, on ? accent % .42f : LLColor4(1.f, 1.f, 1.f, over ? .18f : .1f));
+        const S32 r = p.focusLabelled ? 9 : b.getWidth() / 2 - 8;
+        const S32 cx = p.focusLabelled ? b.mLeft + 21 : b.getCenterX();
+        if (p.focusLabelled) label(fontSmall(true), name, cx + r + 8, b.getCenterY(), ink, LLFontGL::LEFT, b.mRight - 10 - (cx + r + 8));
         AeloRPDraw::icon("path:3,8 3,3 8,3|16,3 21,3 21,8|21,16 21,21 16,21|8,21 3,21 3,16|c12,10.5,3.5|6.5,19.5 8.5,16.5 12,15.5 15.5,16.5 17.5,19.5",
-            LLRect(b.getCenterX() - r, b.getCenterY() + r, b.getCenterX() + r, b.getCenterY() - r), ink, 1.8f);
+            LLRect(cx - r, b.getCenterY() + r, cx + r, b.getCenterY() - r), ink, 1.8f);
         key(b, [this] { const auto message = AeloPhoto::focusFace(); if (!message.empty()) notify(message); });
-        if (over)
+        if (over && !p.focusLabelled)
         {
             mTip = LLRect(b.getCenterX() - 70, b.mTop + 38, b.getCenterX() + 70, b.mTop + 10);
-            mTipText = on ? "Next face" : "Focus on a face";
+            mTipText = name;
         }
     }
     // Quick settings: timer, frame, size and grid.

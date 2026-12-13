@@ -314,6 +314,8 @@ public:
     bool            hasArtworkHeader() const;
     bool            hasIllustratedFrame() const;
     F32             artworkFrameScale() const;
+    // Title bar height added by illustrated themes, for windows that set their own size.
+    S32             artworkHeaderExtra() const { return mAeloArtworkHeaderExtra; }
 
     virtual bool    handleMouseDown(S32 x, S32 y, MASK mask);
     virtual bool    handleMouseUp(S32 x, S32 y, MASK mask);
@@ -437,13 +439,6 @@ protected:
     void            destroy(); // Don't call this directly.  You probably want to call closeFloater()
 
     virtual void    onClickCloseBtn(bool app_quitting = false);
-    enum class CloseAction { Button, Direct, Hosted, Minimize, Hide };
-    bool            startCloseMotion(CloseAction action);
-    // Runs the action a close or minimize animation was started for. Called
-    // when its timer fires, or by drawing if the animation outlives its time.
-    void            finishCloseMotion();
-    CloseAction     mAeloCloseAction = CloseAction::Direct;
-
     virtual void    updateTitleButtons();
 
     // Draws a cone from this floater to parent floater or view (owner)
@@ -539,20 +534,26 @@ private:
     void            showAurexaViewMenu(S32 x, S32 y);
     bool            mRestoringAurexaView = false;
     S32             mAurexaViewPercent = 100;
-    F64             mOpenMotionStart = -1.;
-    LLRect          mOpenMotionAnchor;
+    // How this window is arriving. Leaving is a picture of it (AeloMotionRender::leave).
+    struct AeloArrival
+    {
+        AeloWindowMotion::Drive drive;
+        AeloWindowMotion::Feel feel;
+        AeloWindowMotion::Kind kind = AeloWindowMotion::Kind::Arrive;
+        AeloWindowMotion::Pose pose;
+        unsigned        frame = 0;
+        bool            active = false;
+    };
+    AeloArrival     mAeloArrival;
     AeloOriginMotion::Anchor mAeloOrigin;
-    AeloOriginMotion::Pose mAeloInputPose;
     LLRect          mAeloMinimizeTarget;
-    F32             mAeloCloseDuration = 0.f;
+    void            aeloArrive(AeloWindowMotion::Kind kind);
+    bool            aeloLeave(AeloWindowMotion::Kind kind, const AeloOriginMotion::Anchor& anchor);
+    AeloWindowMotion::Pose aeloPose() const;
     S32             mAeloTitleLayout = -1;
     S32             mAeloArtworkHeaderExtra = 0;
+    S32             mAeloArtworkGrowth = 0;
     void            updateArtworkHeader(bool eligible);
-    F64             mAeloCloseStart = -1.;
-    U32             mAeloCloseTicket = 0;
-    F32             mAeloMotionFrom = 0.f;
-    F32             mAeloMotionProgress = 0.f;
-    bool            mAeloAttachedSheet = false;
     bool            mAeloUserPlaced = false;
     bool            mAeloWorkspaceHidden = false;
     F32             mAurexaEffectiveScale = 1.f;

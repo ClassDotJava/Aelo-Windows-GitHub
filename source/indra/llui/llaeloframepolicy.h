@@ -23,6 +23,23 @@ struct Frame
     }
 };
 
+// An illustrated title bar is taller than the native one. The window grows to
+// make room for it, so the controls below keep the space they were designed
+// for. Fixed windows grow by the whole difference; resizable ones only when
+// they would end up below their minimum. growth is how much was added, so
+// switching theme takes off exactly that and the saved size never drifts.
+struct HeaderFit { int height = 0, growth = 0; };
+constexpr HeaderFit fitHeader(int outer, int growth, int oldExtra, int extra,
+                              int minimum, bool resizable, int screen)
+{
+    // A window the resident has since enlarged keeps its chosen size.
+    const int natural = resizable && outer > minimum + oldExtra ? outer : outer - growth;
+    int added = !extra ? 0 : resizable ? minimum + extra - natural : extra;
+    if (added > screen - natural) added = screen - natural;
+    if (added < 0) added = 0;
+    return {natural + added, added};
+}
+
 struct Axis { std::array<int, 4> source{}, destination{}; };
 
 // Start/end coordinates are device pixels. Inner edges keep their thickness at

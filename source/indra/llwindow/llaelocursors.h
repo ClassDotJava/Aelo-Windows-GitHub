@@ -13,7 +13,7 @@
 
 namespace AeloCursors
 {
-enum class Style { Viewer, Aelo, Frosted, Rose, PixelBlush=4096, InkMischief };
+enum class Style { Viewer, Aelo, Frosted, Rose, PixelBlush=4096, InkMischief, KoiGarden, Meridian };
 struct Design
 {
     ECursorType type;
@@ -64,12 +64,18 @@ inline constexpr std::array<std::string_view, 36> themePacks{
 inline constexpr std::size_t designCount = designs.size() + themePacks.size() * themedDesigns;
 inline constexpr std::size_t firstThemeStyle = std::size_t(Style::Rose) + 1;
 // Generated-only native themes reserve a cache slot without claiming bundled files.
-inline constexpr std::array<std::string_view,2> generatedThemes{"pixel_blush", "ink_mischief"};
+inline constexpr std::array<std::string_view,4> generatedThemes{"pixel_blush", "ink_mischief", "koi_garden", "meridian"};
 inline constexpr std::size_t firstGeneratedStyle = std::size_t(Style::PixelBlush);
-inline constexpr std::size_t generatedStyleCount = themePacks.size()+generatedThemes.size();
-static_assert(std::size_t(Style::InkMischief) == firstGeneratedStyle + generatedThemes.size() - 1);
+// The OS cursor caches have a separate slot for each wing position, including
+// resized pointers on Windows. Animation never replaces handles in use.
+inline constexpr std::size_t dragonflyPoses = 3;
+inline constexpr std::size_t firstPose = themePacks.size()+generatedThemes.size();
+inline constexpr std::size_t generatedStyleCount = firstPose+dragonflyPoses;
+inline std::size_t wingFrame=0;
+static_assert(std::size_t(Style::Meridian) == firstGeneratedStyle + generatedThemes.size() - 1);
 inline std::size_t generatedIndex(Style selected)
 {
+    if(selected==Style::KoiGarden && wingFrame) return firstPose+wingFrame-1;
     const auto chosen = std::size_t(selected);
     return chosen >= firstGeneratedStyle ? themePacks.size() + chosen - firstGeneratedStyle : chosen - firstThemeStyle;
 }
@@ -77,6 +83,8 @@ inline std::size_t generatedIndex(Style selected)
 inline Style select(int preference, std::string_view theme)
 {
     if (preference >= 1 && preference <= 4) return Style(preference - 1);
+    if (theme == "isoline") theme = "white_matte";
+    if (theme == "isoline_dark") theme = "dashboard";
     for (std::size_t i = 0; i < generatedThemes.size(); ++i)
         if (generatedThemes[i] == theme) return Style(firstGeneratedStyle + i);
     for (std::size_t i = 0; i < themePacks.size(); ++i)
@@ -91,10 +99,16 @@ struct PixelCursor
     std::vector<unsigned char> rgba;
     std::uint64_t fingerprint=0;
 };
+using CursorSizes = std::array<PixelCursor,sizes.size()>;
+struct CursorPose
+{
+    CursorSizes pointer,link;
+};
 struct GeneratedArtwork
 {
     std::string theme;
-    std::array<PixelCursor,sizes.size()> pointer,link;
+    CursorSizes pointer,link;
+    std::vector<CursorPose> poses;
 };
 inline GeneratedArtwork generatedArtwork;
 inline std::string pendingGeneratedTheme;
@@ -102,11 +116,11 @@ inline std::uint64_t generatedRevision=0;
 inline void clearGenerated()
 {
     if(generatedArtwork.theme.empty()&&pendingGeneratedTheme.empty())return;
-    generatedArtwork={};pendingGeneratedTheme.clear();++generatedRevision;
+    generatedArtwork={};pendingGeneratedTheme.clear();wingFrame=0;++generatedRevision;
 }
 inline void beginGenerated(const std::string& theme)
 {
-    generatedArtwork={};pendingGeneratedTheme=theme;++generatedRevision;
+    generatedArtwork={};pendingGeneratedTheme=theme;wingFrame=0;++generatedRevision;
 }
 inline bool waitingForGenerated(Style selected)
 {
@@ -114,13 +128,23 @@ inline bool waitingForGenerated(Style selected)
 }
 inline void publishGenerated(GeneratedArtwork value)
 {
-    generatedArtwork=std::move(value);pendingGeneratedTheme.clear();++generatedRevision;
+    generatedArtwork=std::move(value);pendingGeneratedTheme.clear();wingFrame=0;++generatedRevision;
+}
+inline void updateDragonfly(double seconds,bool motion)
+{
+    if(style!=Style::KoiGarden || generatedArtwork.poses.size()!=dragonflyPoses) return;
+    // Two short wingbeats, then a rest. Reduced motion uses the spread wings.
+    constexpr std::array<std::size_t,18> poses{0,1,2,3,2,1,0,1,2,3,2,1,0,0,0,0,0,0};
+    const auto index=std::size_t(std::max(0.,seconds)*12.)%poses.size();
+    const auto next=motion?poses[index]:0;
+    if(next!=wingFrame){wingFrame=next;++generatedRevision;}
 }
 inline const PixelCursor* generatedFor(ECursorType cursor,Style selected,size_t size)
 {
     if(generatedArtwork.theme.empty()||selected!=select(0,generatedArtwork.theme)||size>=sizes.size())return nullptr;
-    const auto* frame=cursor==UI_CURSOR_HAND?&generatedArtwork.link[size]:
-        cursor==UI_CURSOR_ARROW||cursor==UI_CURSOR_WORKING?&generatedArtwork.pointer[size]:nullptr;
+    const auto* pose=wingFrame && wingFrame<=generatedArtwork.poses.size()?&generatedArtwork.poses[wingFrame-1]:nullptr;
+    const auto* frame=cursor==UI_CURSOR_HAND?&(pose?pose->link:generatedArtwork.link)[size]:
+        cursor==UI_CURSOR_ARROW||cursor==UI_CURSOR_WORKING?&(pose?pose->pointer:generatedArtwork.pointer)[size]:nullptr;
     return frame&&!frame->rgba.empty()?frame:nullptr;
 }
 
@@ -162,6 +186,47 @@ inline PixelCursor resized(const PixelCursor& source, int side)
                 o[c] = (unsigned char)std::clamp(int(std::lround(weight > 0.f ? sum[c] / weight : 0.f)), 0, 255);
         }
     return out;
+}
+
+// An enamel compass needle with a jewel at the pivot. Its tip stays fixed
+// when a link opens the brass sight. Rasterize once per style, never per tick.
+inline GeneratedArtwork meridianNeedle()
+{
+    GeneratedArtwork art;
+    art.theme="meridian";
+    for (bool link : {false,true})
+    {
+        PixelCursor src;
+        src.side=128;
+        src.hotX=12;
+        src.hotY=8;
+        src.fingerprint=link?0x4d4552494449414eULL:0x4d4552494449414fULL;
+        src.rgba.resize(128*128*4);
+        constexpr unsigned ink=0x0c1b35u, sea=0x14575du, gilt=0xe3aa58u, ivory=0xfff9deu;
+        for (int j=0;j<128;++j)
+        for (int i=0;i<128;++i)
+        {
+            const float x=(i+.5f)/4.f-3.f, y=(j+.5f)/4.f-2.f;
+            const float along=x*.55f+y*.835f, across=std::abs(x*.835f-y*.55f);
+            const float r=std::hypot(x-10.f,y-15.f);
+            unsigned paint=0;
+            if (link && r<10.7f && r>7.4f) paint=r<9.9f && r>8.2f?gilt:ink;
+            const float edge=std::min(along*.36f,(27.f-along)*.62f)-across;
+            if (edge>-.75f && x>-.8f && y>-.8f)
+                paint=edge<.35f?ink:edge<1.2f?ivory:x*.835f>y*.55f?sea:ink;
+            if (r<5.f) paint=r>4.f?ink:r>3.f?gilt:sea;
+            if (std::abs(x-10.f)*1.3f+std::abs(y-15.f)<3.2f) paint=ivory;
+            if (!paint) continue;
+            auto* pixel=&src.rgba[(j*128+i)*4];
+            pixel[0]=(paint>>16)&255u;
+            pixel[1]=(paint>>8)&255u;
+            pixel[2]=paint&255u;
+            pixel[3]=255;
+        }
+        auto& frames=link?art.link:art.pointer;
+        for(size_t i=0;i<sizes.size();++i) frames[i]=resized(src,sizes[i]);
+    }
+    return art;
 }
 
 // The drawn size closest above the wanted side, so art is only shrunk.

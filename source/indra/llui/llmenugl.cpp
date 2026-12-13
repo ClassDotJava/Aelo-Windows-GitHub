@@ -489,7 +489,9 @@ void LLMenuItemGL::draw( void )
 
     // HACK: Brief items don't highlight.  Pie menu takes care of it.  JC
     // let disabled items be highlighted, just don't draw them as such
-    if( getEnabled() && getHighlight() && !mBriefItem)
+    const bool slides = getMenu() && getMenu()->slidesHighlight();
+    const bool isoline = !mBriefItem && getMenu() && getMenu()->usesIsolinePanel();
+    if( getEnabled() && getHighlight() && !mBriefItem && !slides)
     {
         if (AeloAppearance::enabled())
         {
@@ -509,7 +511,7 @@ void LLMenuItemGL::draw( void )
 
     if ( getEnabled() && getHighlight() )
     {
-        color = mHighlightForeground.get();
+        color = slides ? AeloStandard::look.ink : mHighlightForeground.get();
     }
     else if( getEnabled() && !mDrawTextDisabled )
     {
@@ -520,11 +522,17 @@ void LLMenuItemGL::draw( void )
         color = mDisabledColor.get();
     }
 
+    if (isoline)
+    {
+        // The row's mark slides under the words, so they keep their ink.
+        const auto& theme = AeloAppearance::tokens;
+        color = getEnabled() && (getHighlight() || !mDrawTextDisabled) ? theme.ink : theme.muted;
+    }
     // Highlight if needed
     if( ll::ui::SearchableControl::getHighlighted() )
         color = ll::ui::SearchableControl::getHighlightFontColor();
 
-    if (!(getEnabled() && getHighlight())) color = AurexaGlass::ink(color, this);
+    if (!isoline && !(getEnabled() && getHighlight())) color = AurexaGlass::ink(color, this);
 
     // Draw the text on top.
     if (mBriefItem)
@@ -773,7 +781,7 @@ void LLMenuItemTearOffGL::onCommit()
 void LLMenuItemTearOffGL::draw()
 {
     // disabled items can be highlighted, but shouldn't render as such
-    if( getEnabled() && getHighlight() && !isBriefItem())
+    if( getEnabled() && getHighlight() && !isBriefItem() && !(getMenu() && getMenu()->slidesHighlight()))
     {
         gGL.color4fv( mHighlightBackground.get().mV );
         gl_rect_2d( 0, getRect().getHeight(), getRect().getWidth(), 0 );
@@ -3266,27 +3274,83 @@ void LLMenuGL::draw( void )
         arrange();
         mNeedsArrange = false;
     }
+    const bool isoline = usesIsolinePanel();
     if (mDropShadowed && !mTornOff && !AeloAppearance::enabled() &&
         (!AeloOriginMotion::drawing || AeloOriginMotion::configuredSettings(AeloAppearance::tokens.reduceMotion).shadow))
     {
-        static LLUIColor color_drop_shadow = LLUIColorTable::instance().getColor("ColorDropShadow");
-        gl_drop_shadow(0, getRect().getHeight(), getRect().getWidth(), 0,
-            color_drop_shadow.get() % (AeloOriginMotion::drawing ? getDrawContext().mAlpha : 1.f), DROP_SHADOW_FLOATER);
+        if (isoline)
+            AeloStandard::shadow(getLocalRect(), 8.f, getCurrentTransparency() * getDrawContext().mAlpha);
+        else
+        {
+            static LLUIColor color_drop_shadow = LLUIColorTable::instance().getColor("ColorDropShadow");
+            gl_drop_shadow(0, getRect().getHeight(), getRect().getWidth(), 0,
+                color_drop_shadow.get() % (AeloOriginMotion::drawing ? getDrawContext().mAlpha : 1.f), DROP_SHADOW_FLOATER);
+        }
     }
 
     if( mBgVisible )
     {
         const F32 opacity = getCurrentTransparency() * (AeloOriginMotion::drawing ? getDrawContext().mAlpha : 1.f);
-        if (AeloAppearance::enabled())
+        if (isoline && mTornOff)
+            AurexaGlass::nativeSurface(AeloNativePremium::Surface::Panel, getLocalRect(), opacity);
+        else if (isoline)
+            AeloNativePremium::Isoline::crest(this, getLocalRect(), 8.f, 6.f,
+                AeloNativePremium::Isoline::paper(AurexaGlass::premiumStyle()), opacity);
+        else if (AeloAppearance::enabled())
             AeloAppearance::surface(getLocalRect(), AeloAppearance::Material::Popover, opacity);
         else if (AurexaGlass::enabled(this)) AurexaGlass::draw(getLocalRect(), opacity);
         else gl_rect_2d( 0, getRect().getHeight(), getRect().getWidth(), 0, mBackgroundColor.get() % fade.mAlpha );
     }
+    if (slidesHighlight())
+    {
+        using AeloStandard::Part;
+        const auto* item = getHighlightedItem();
+        const bool on = item && item->getVisible() && item->getEnabled();
+        const F32 shown = AeloStandard::glide(this, Part::Show, on ? 1.f : 0.f, AeloFluid::quick);
+        if (on)
+        {
+            // It slides between rows, but arrives in place when there was none.
+            const F32 low = F32(item->getRect().mBottom), high = F32(item->getRect().mTop);
+            if (shown < .08f)
+            {
+                AeloFluid::place(this, Part::Low, low);
+                AeloFluid::place(this, Part::High, high);
+            }
+            mAeloLow = ll_round(AeloStandard::glide(this, Part::Low, low, AeloFluid::quick));
+            mAeloHigh = ll_round(AeloStandard::glide(this, Part::High, high, AeloFluid::quick));
+        }
+        if (shown > .02f && mAeloHigh - mAeloLow > 4)
+        {
+            const F32 strength = shown * getCurrentTransparency() * (AeloOriginMotion::drawing ? getDrawContext().mAlpha : 1.f);
+            const LLRect row(4, mAeloHigh, getRect().getWidth() - 4, mAeloLow);
+            if (isoline)
+                AeloNativePremium::Isoline::row(row, AeloNativePremium::Isoline::paper(AurexaGlass::premiumStyle()), .4f, 1.f, strength);
+            else AeloStandard::even(row, llmin(6.f, AeloStandard::innerRadius()), AeloStandard::look.soft % strength);
+        }
+    }
     LLView::draw();
+}
+
+bool LLMenuGL::slidesHighlight() const
+{
+    return usesIsolinePanel() || (!mHorizontalLayout && mBgVisible && AurexaGlass::standard() &&
+        !AeloAppearance::enabled() && AurexaGlass::enabled(this));
+}
+
+bool LLMenuGL::usesIsolinePanel() const
+{
+    return !mHorizontalLayout && mBgVisible &&
+        AeloNativePremium::isSignature(AurexaGlass::premiumStyle()) && AurexaGlass::enabled(this);
 }
 
 void LLMenuGL::drawBackground(LLMenuItemGL* itemp, F32 alpha)
 {
+    if (usesIsolinePanel())
+    {
+        const auto tone = AeloAppearance::tokens.surface % alpha;
+        AurexaProfileDraw::rounded(itemp->getLocalRect(), 6.f, tone, tone);
+        return;
+    }
     LLColor4 color = itemp->getHighlightBgColor() % alpha;
     gGL.color4fv( color.mV );
     LLRect item_rect = itemp->getRect();

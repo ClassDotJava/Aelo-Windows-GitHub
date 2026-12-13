@@ -28,6 +28,7 @@
 
 #include "lltabcontainer.h"
 #include "llaelomotionrender.h"
+#include "llaurexaglass.h"
 #include "llviewereventrecorder.h"
 #include "llfocusmgr.h"
 #include "lllocalcliprect.h"
@@ -466,6 +467,11 @@ void LLTabContainer::draw()
         }
     }
 
+    const auto isoline = AurexaGlass::isoline(this);
+    const bool marked = (isoline || AurexaGlass::standard()) && !AeloAppearance::enabled() && AurexaGlass::enabled(this) &&
+        !getTabsHidden() && mCurrentTabIdx >= 0 && mCurrentTabIdx < S32(mTabList.size()) && mTabList[mCurrentTabIdx]->mVisible;
+    for (auto* tuple : mTabList) tuple->mButton->setAeloMarked(!marked);
+
     {
         LLRect clip_rect = getLocalRect();
         clip_rect.mLeft+=(LLPANEL_BORDER_WIDTH + 2);
@@ -522,6 +528,53 @@ void LLTabContainer::draw()
             idx++;
         }
 
+
+        if (marked)
+        {
+            // One bar for all the tabs. The side it moves towards leads and the
+            // other follows, so it stretches across and then draws itself in.
+            const auto* tab = mTabList[mCurrentTabIdx]->mButton;
+            const LLRect& spot = tab->getRect();
+            const F32 scrolled = F32(getScrollPosPixels());
+            using AeloStandard::Part;
+            // It stays on the straight part of a rounded tab.
+            const F32 ends = llmax(mIsVertical ? 5.f : 10.f, AeloStandard::buttonRadius(spot));
+            const F32 low = mIsVertical ? F32(spot.mBottom) - scrolled + ends : F32(spot.mLeft) + scrolled + ends;
+            const F32 high = mIsVertical ? F32(spot.mTop) - scrolled - ends : F32(spot.mRight) + scrolled - ends;
+            if (mCurrentTabIdx != mAeloTab)
+            {
+                mAeloForward = low > mAeloLow;
+                mAeloTab = mCurrentTabIdx;
+            }
+            mAeloLow = AeloStandard::glide(this, Part::Low, low, mAeloForward ? AeloFluid::smooth : AeloFluid::quick);
+            const F32 ending = AeloStandard::glide(this, Part::High, high, mAeloForward ? AeloFluid::quick : AeloFluid::smooth);
+            const S32 from = ll_round(mAeloLow + (mIsVertical ? scrolled : -scrolled));
+            const S32 to = ll_round(ending + (mIsVertical ? scrolled : -scrolled));
+            const S32 arrows = has_scroll_arrows ? (mIsVertical ? tabcntrv_arrow_btn_size : tabcntr_arrow_btn_size * 2) : 0;
+            LLRect room(getLocalRect());
+            if (mIsVertical) { room.mTop -= arrows; room.mBottom += arrows; }
+            else { room.mLeft += arrows; room.mRight -= arrows; }
+            const LLLocalClipRect keep(room);
+            const LLRect bar = mIsVertical ? LLRect(spot.mLeft + 1, to, spot.mLeft + 4, from) :
+                getTabPosition() == BOTTOM ? LLRect(from, spot.mTop, to, spot.mTop - 3) : LLRect(from, spot.mBottom + 3, to, spot.mBottom);
+            if (isoline && mIsVertical)
+            {
+                // Beside a column of tabs the mark travels on a soft row of its own.
+                const LLRect row(spot.mLeft + 1, to + ll_round(ends) - 1, spot.mRight - 1, from - ll_round(ends) + 1);
+                if (tab->getVisible()) AeloNativePremium::Isoline::row(row, *isoline, 0.f, 1.f, getDrawContext().mAlpha);
+            }
+            else if (isoline)
+            {
+                // The ground under the tabs rises beneath the chosen one.
+                const bool below = getTabPosition() == BOTTOM;
+                if (tab->getVisible())
+                    AeloNativePremium::Isoline::shelf(F32(room.mLeft) + 3.f, F32(room.mRight) - 3.f,
+                        below ? F32(spot.mTop) - 1.f : F32(spot.mBottom) + 1.f, F32(from) - ends, F32(to) + ends,
+                        llmax(6.f, F32(spot.getHeight()) - 3.f), below ? -1.f : 1.f, *isoline, getDrawContext().mAlpha);
+            }
+            else if (tab->getVisible() && to > from)
+                AeloStandard::even(bar, 1.5f, AeloStandard::look.accent % getDrawContext().mAlpha);
+        }
 
         if( mIsVertical && has_scroll_arrows )
         {

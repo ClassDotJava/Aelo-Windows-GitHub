@@ -1,12 +1,14 @@
 /** Aelo Settings: the redesigned preferences window. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelosettings.h"
+#include "llaelomeridianclock.h"
 #include "llfloateraelorenderpreview.h"
 #include "llaelologinportrait.h"
 #include "llaeloupdater.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaelolook.h"
 #include "llaurexacomponents.h"
+#include "llaurexaglass.h"
 #include "llaurexarlv.h"
 #include "llaurexashopaccount.h"
 #include "llaurexashopservice.h"
@@ -54,6 +56,11 @@ bool callback_clear_browser_cache(const LLSD& notification, const LLSD& response
 namespace
 {
 namespace Draw = AurexaProfileDraw;
+namespace MeridianPaint = AeloNativePremium::Meridian;
+bool meridianSettings()
+{
+    return !AurexaGlass::drawPackSurface && AeloNativePremium::isMeridian(AurexaGlass::premiumStyle());
+}
 
 F64 secondsNow() { return F64(LLFrameTimer::getElapsedSeconds().value()); }
 
@@ -185,10 +192,12 @@ const std::vector<Entry>& entries()
             {"graphics", "Rust picture", "Reflections", "Shiny floors, glass and water reflect the room", "AeloRustPreviewReflections", false, Kind::Toggle, 0, 1, {}},
             {"graphics", "Rust picture", "Smooth edges", "Blends shifted frames so edges are not jagged", "AeloRustPreviewSmoothEdges", false, Kind::Toggle, 0, 1, {}},
             {"graphics", "Rust picture", "Resolution", "Below 1 is faster, above 1 is crisper", "AeloRustPreviewScale", false, Kind::Slider, .5f, 2, {}},
+            {"general", "When you log in", "Lobby", "Sign in from a room with a record player, a window and an elevator", "AeloLobbyRoom", false, Kind::Toggle, 0, 1, {}},
+            {"general", "When you log in", "Quick login", "Keeps the Lobby's sign-in bar and leaves the room off", "AeloLobbyQuick", false, Kind::Toggle, 0, 1, {}},
             {"general", "When you log in", "Account cards", "Saved accounts as cards on the login screen", "AeloLoginAccountHome", false, Kind::Toggle, 0, 1, {}},
             {"general", "When you log in", "Account pictures", "A picture of your look, kept on this computer", "AeloLoginPortraits", false, Kind::Toggle, 0, 1, {}},
             {"general", "When you log in", "Living pictures", "Your picture breathes and waves hello at the login screen", "AeloLoginLivePortraits", false, Kind::Toggle, 0, 1, {}},
-            {"general", "When you log in", "Record my login picture now", "About 8 seconds; it is also recorded each time you log out", "login.record", false, Kind::Action, 0, 0, {}},
+            {"general", "When you log in", "Record my login picture now", "A few seconds; it also updates by itself when you change your look", "login.record", false, Kind::Action, 0, 0, {}},
             {"general", "When you log in", "Loading scene", "You fly toward a bright horizon while the viewer loads", "AeloLoadingScreen", false, Kind::Toggle, 0, 1, {}},
             {"general", "Teleports", "Portals", "The world draws into a glowing portal, then opens onto where you arrive", "AeloPortals", false, Kind::Toggle, 0, 1, {}},
             {"general", "Teleports", "Quick portals", "A shorter transition, for when you hop around a lot", "AeloPortalQuick", false, Kind::Toggle, 0, 1, {}},
@@ -206,7 +215,14 @@ const std::vector<Entry>& entries()
             {"general", "HUD", "Minimap", "A round radar of people near you in the bottom-right corner", "AeloHaloMinimap", false, Kind::Toggle, 0, 1, {}},
             {"general", "HUD", "Nearby chat on screen", "The last few nearby lines float in the bottom-left corner", "AeloHaloNearbyRibbon", false, Kind::Toggle, 0, 1, {}},
             {"general", "HUD", "Calm mode", "Ctrl+Alt+C tucks the HUD away; touch the top or bottom edge to peek", "hud.calm_help", false, Kind::Action, 0, 0, {}},
-            {"inventory", "Window", "Flowing inventory", "Inventory opens as the slim Halo list; the classic one stays under More", "AeloInventoryFlow", false, Kind::Toggle, 0, 1, {}},
+            {"general", "Signature theme", "Meridian clock", "Match your device or the sun in your region, or hold the dial at a favorite time", "AeloMeridianTime", false, Kind::Choice, 0, 0, {{"Local clock", "0"}, {"Region sun", "1"}, {"Hold time", "2"}}},
+            {"general", "Signature theme", "Meridian fixed hour", "Drag to hold this hour, or turn the clock on the dock", "AeloMeridianHour", false, Kind::Slider, 0, 23.99f, {}},
+            {"general", "Signature theme", "People in the sky", "Show nearby people as stars on the Meridian map", "AeloMeridianPeople", false, Kind::Toggle, 0, 1, {}},
+            {"general", "Signature theme", "Ridge follows the land", "The HUD's hills take the shape of the real land around you", "AeloIsolineLand", false, Kind::Toggle, 0, 1, {}},
+            {"general", "Signature theme", "People on the ridge", "Friends and people nearby stand on the line where they really are; click one for a menu", "AeloIsolinePeople", false, Kind::Toggle, 0, 1, {}},
+            {"general", "Signature theme", "Light from the sky", "The region's sun and moon rise over the ridge and colour its line", "AeloIsolineSkyLight", false, Kind::Toggle, 0, 1, {}},
+            {"general", "Signature theme", "White by day, Dark by night", "Switches the finish at the region's sunrise and sunset", "AeloIsolineDayNight", false, Kind::Toggle, 0, 1, {}},
+            {"inventory", "Window", "Newest first", "Inside each folder, what you got last comes first", "AeloInventoryNewest", false, Kind::Toggle, 0, 1, {}},
             {"inventory", "Tidying", "Sorting rules", "Open the sorter to review and change how loose items are filed", "inventory.sort", false, Kind::Action, 0, 0, {}},
             {"general", "Holographic interface", "Holographic interface", "The interface floats as a pane that leans toward your pointer (Ctrl+Alt+H)", "AeloHoloInterface", false, Kind::Toggle, 0, 1, {}},
             {"general", "Holographic interface", "Tilt", "How far the pane leans, up to 3 degrees", "AeloHoloStrength", false, Kind::Slider, 0, 1, {}},
@@ -576,7 +592,7 @@ void LLFloaterAeloSettings::runAction(const std::string& id)
     else if (id == "privacy.clear_browser") LLNotificationsUtil::add("ConfirmClearBrowserCache", LLSD(), LLSD(), callback_clear_browser_cache);
     else if (id == "privacy.block_list")
     {
-        if (LLFloaterReg::isRegistered("aelo_people")) show("aelo_people", LLSD("blocked"));
+        show("im_container", LLSD().with("aelo_tab", "blocked"));
     }
     else if (id == "privacy.hide_online")
     {
@@ -721,7 +737,13 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
     const auto set = [this, name, account](const LLSD& value)
     {
         remember(name, account);
-        if (auto v = control(name, account)) v->setValue(value);
+        if (name == "AeloMeridianTime") AeloMeridianClock::setMode(value.asInteger());
+        else if (name == "AeloMeridianHour")
+        {
+            remember("AeloMeridianTime",false);
+            AeloMeridianClock::setHour(F32(value.asReal()),false);
+        }
+        else if (auto v = control(name, account)) v->setValue(value);
         // Rust drawing the world needs the Rust renderer: one switch does both.
         if (name == "AeloRustMainView" && value.asBoolean() && gSavedSettings.controlExists("AeloRustRendererEnabled"))
             gSavedSettings.setBOOL("AeloRustRendererEnabled", true);
@@ -760,6 +782,11 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
         else if (name == "IndirectMaxNonImpostors") shown = value <= 0.f || value >= 66.f ? "No limit" : llformat("%d", S32(value));
         else if (name == "RenderFarClip") shown = llformat("%d m", S32(std::lround(value)));
         else if (name == "AeloCursorScale" || name == "AeloNameTagScale") shown = llformat("%d%%", S32(std::lround(value * 100.f)));
+        else if (name == "AeloMeridianHour")
+        {
+            const S32 minute = llclamp(S32(std::floor(value*60.f+.0005f)),0,1439);
+            shown = llformat("%02d:%02d",minute/60,minute%60);
+        }
         else if (whole) shown = llformat("%d", S32(std::lround(value)));
         else if (low >= 0.f && high <= 1.f) shown = llformat("%d%%", S32(std::lround(value * 100.f)));
         else shown = llformat("%.2f", value);
@@ -1089,9 +1116,24 @@ void LLFloaterAeloSettings::drawSidebar(const LLRect& area)
     Draw::rounded(area, 16.f, c.text % .03f, c.text % .03f);
     S32 y = area.mTop - 30;
     const LLRect logo(area.mLeft + 18, y + 13, area.mLeft + 44, y - 13);
-    Draw::rounded(logo, 8.f, c.accent, c.accent);
-    AeloRPDraw::icon("path:c12,12,3|12,3 12,6|12,18 12,21|3,12 6,12|18,12 21,12", LLRect(logo.mLeft + 3, logo.mTop - 3, logo.mRight - 3, logo.mBottom + 3), c.surface, 2.2f);
-    write(font("Huge", true), "Settings", logo.mRight + 10, y, c.text);
+    const bool meridian = meridianSettings();
+    if (meridian)
+    {
+        const auto& p = MeridianPaint::palette();
+        LLRect watch(logo);
+        watch.stretch(6);
+        MeridianPaint::dial(watch,MeridianPaint::seconds());
+        write(MeridianPaint::titleFace(28), "Settings", logo.mRight + 13, y, p.ink);
+        const S32 minute=llclamp(S32(std::floor(p.hour*60.f+.0005f)),0,1439);
+        if (area.getWidth()>=205)
+            write(font("Medium",true),llformat("%02d:%02d",minute/60,minute%60),area.mRight-16,y,p.accent,LLFontGL::RIGHT);
+    }
+    else
+    {
+        Draw::rounded(logo, 8.f, c.accent, c.accent);
+        AeloRPDraw::icon("path:c12,12,3|12,3 12,6|12,18 12,21|3,12 6,12|18,12 21,12", LLRect(logo.mLeft + 3, logo.mTop - 3, logo.mRight - 3, logo.mBottom + 3), c.surface, 2.2f);
+        write(font("Huge", true), "Settings", logo.mRight + 10, y, c.text);
+    }
     y -= 38;
     const LLRect field(area.mLeft + 12, y + 18, area.mRight - 12, y - 18);
     if (mSearch->getRect() != field) mSearch->setShape(field);
@@ -1110,9 +1152,14 @@ void LLFloaterAeloSettings::drawSidebar(const LLRect& area)
             const LLRect row(area.mLeft + 8, y + rowH / 2, area.mRight - 8, y - rowH / 2);
             if (!row.overlaps(navigation)) { y -= rowH; continue; }
             const bool on = !searching && mSection == section.id;
-            if (on) Draw::rounded(row, 10.f, c.accent % .18f, c.accent % .18f);
+            if (on && meridian)
+            {
+                Draw::rounded(row,rowH*.5f,c.accent,c.accent);
+                MeridianPaint::star(row.mRight-10.f,F32(y),4.f,c.surface);
+            }
+            else if (on) Draw::rounded(row, 10.f, c.accent % .18f, c.accent % .18f);
             else if (over(row)) Draw::rounded(row, 10.f, c.text % .06f, c.text % .06f);
-            const LLColor4 ink = on ? c.accent : c.text;
+            const LLColor4 ink = on ? (meridian?c.surface:c.accent) : c.text;
             const LLRect icon(row.mLeft + 10, y + 8, row.mLeft + 26, y - 8);
             if (std::string(section.id) == "renderer") AeloRPDraw::icon(AeloIcons::Icon::Renderer, icon, ink);
             else AeloRPDraw::icon(section.icon, icon, ink, 1.8f);
@@ -1220,7 +1267,18 @@ void LLFloaterAeloSettings::drawSection(const LLRect& area)
     for (const auto& s : sections()) if (mSection == s.id) section = &s;
     const std::string id = section->id;
     S32 y = area.mTop + (id == "controls" ? 0 : mScroll);
-    write(font("AeloLoginTitle", true), section->title, area.mLeft, y - 16, c.text);
+    if (meridianSettings())
+    {
+        const auto* serif = MeridianPaint::titleFace(30);
+        write(serif,section->title,area.mLeft,y-16,c.text);
+        const LLRect stripe(area.mLeft,y,area.mRight-34,y-34);
+        if (stripe.getWidth()>220 && stripe.mTop<=area.mTop+32)
+        {
+            const F32 titleEnd = F32(area.mLeft + serif->getWidth(section->title));
+            MeridianPaint::horizon(stripe, 31, titleEnd, F32(stripe.mRight), 1.f, 1.f, MeridianPaint::seconds(), 1.f);
+        }
+    }
+    else write(font("AeloLoginTitle", true), section->title, area.mLeft, y - 16, c.text);
     write(font("Medium", false), section->subtitle, area.mLeft, y - 42, c.muted, LLFontGL::LEFT, area.getWidth());
     y -= 70;
     if (id != "controls")

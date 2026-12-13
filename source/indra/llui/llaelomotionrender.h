@@ -8,6 +8,8 @@
 #include "lllocalcliprect.h"
 #include "llrendertarget.h"
 
+#include <functional>
+
 namespace AeloMotionRender
 {
 using namespace AeloOriginMotion;
@@ -36,42 +38,33 @@ inline void release()
     lastCapture = -1.;
 }
 
+// Draws a view into a picture of its own. The picture is complete and correctly
+// see-through, so it can fade as one piece.
 template<class Draw>
-const Frame* snapshot(LLView& view, const LLRect& rect, F64 freshSince, Draw&& draw, bool boundedOverview = false)
+bool capture(Frame& slot, LLView& view, const LLRect& rect, S32 longest, S32 most, bool grow, Draw&& draw)
 {
-    if (AeloUIBlend::capturing || rect.isEmpty() || (adaptive && !boundedOverview)) return nullptr;
+    if (AeloUIBlend::capturing || rect.isEmpty()) return false;
     const auto& scale = LLUI::getScaleFactor();
     const F32 sx = scale.mV[VX], sy = scale.mV[VY];
     const S32 left = llfloor(static_cast<F32>(rect.mLeft) * sx);
     const S32 bottom = llfloor(static_cast<F32>(rect.mBottom) * sy);
     const S32 width = llceil(static_cast<F32>(rect.mRight) * sx) - left;
     const S32 height = llceil(static_cast<F32>(rect.mTop) * sy) - bottom;
-    if (width <= 0 || height <= 0 || width > 2048 || height > 2048 || width * height > 1572864) return nullptr;
-
-    const F64 now = LLFrameTimer::getElapsedSeconds();
-    Frame* slot = &frames.front();
-    for (auto& item : frames)
-    {
-        if (item.view.get() == &view)
-        {
-            if (item.captured >= freshSince && item.rect == rect && item.scaleX == sx && item.scaleY == sy &&
-                item.target.isComplete()) return &item;
-            slot = &item;
-            break;
-        }
-        if (item.captured < slot->captured) slot = &item;
-    }
-    if (now == lastCapture) return nullptr;
-    lastCapture = now;
+    if (width <= 0 || height <= 0 || width > longest || height > longest || width * height > most) return false;
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
     const auto tile = [](S32 value) { return U32((value + 63) / 64 * 64); };
-    const U32 spaceX = tile(width), spaceY = tile(height);
+    U32 spaceX = tile(width), spaceY = tile(height);
 
     gGL.flush();
-    if (!slot->target.isComplete() || slot->target.getWidth() != spaceX || slot->target.getHeight() != spaceY)
+    if (grow && slot.target.isComplete())
     {
-        slot->view.markDead();
-        if (!slot->target.allocate(spaceX, spaceY, GL_RGBA8)) return nullptr;
+        spaceX = llmax(spaceX, U32(slot.target.getWidth()));
+        spaceY = llmax(spaceY, U32(slot.target.getHeight()));
+    }
+    if (!slot.target.isComplete() || slot.target.getWidth() != spaceX || slot.target.getHeight() != spaceY)
+    {
+        slot.view.markDead();
+        if (!slot.target.allocate(spaceX, spaceY, GL_RGBA8)) return false;
     }
     const auto oldTransform = AeloAppearance::windowTransform;
     const auto oldDirty = LLView::sDirtyRect;
@@ -81,7 +74,7 @@ const Frame* snapshot(LLView& view, const LLRect& rect, F64 freshSince, Draw&& d
     glGetBooleanv(GL_COLOR_WRITEMASK, colorMask);
     GLint scissorBox[4];
     glGetIntegerv(GL_SCISSOR_BOX, scissorBox);
-    slot->target.bindTarget();
+    slot.target.bindTarget();
     gGL.setColorMask(true, true);
     {
         LLGLDisable scissor(GL_SCISSOR_TEST);
@@ -118,21 +111,45 @@ const Frame* snapshot(LLView& view, const LLRect& rect, F64 freshSince, Draw&& d
     gGL.matrixMode(LLRender::MM_PROJECTION);
     gGL.popMatrix();
     gGL.matrixMode(LLRender::MM_MODELVIEW);
-    slot->target.flush();
+    slot.target.flush();
     glScissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]);
     gGL.setColorMask(colorMask[0], colorMask[1], colorMask[2], colorMask[3]);
     if (shader && shader != LLGLSLShader::sCurBoundShaderPtr) shader->bind();
-    slot->view = view.getHandle();
-    slot->rect = rect;
-    slot->width = width;
-    slot->height = height;
-    slot->scaleX = sx;
-    slot->scaleY = sy;
-    slot->captured = now;
+    slot.view = view.getHandle();
+    slot.rect = rect;
+    slot.width = width;
+    slot.height = height;
+    slot.scaleX = sx;
+    slot.scaleY = sy;
+    slot.captured = LLFrameTimer::getElapsedSeconds();
+    return true;
+}
+
+// A kept picture, taken at most once a frame. Only the Overview's cards use it.
+template<class Draw>
+const Frame* snapshot(LLView& view, const LLRect& rect, F64 freshSince, Draw&& draw)
+{
+    const auto& scale = LLUI::getScaleFactor();
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    Frame* slot = &frames.front();
+    for (auto& item : frames)
+    {
+        if (item.view.get() == &view)
+        {
+            if (item.captured >= freshSince && item.rect == rect && item.scaleX == scale.mV[VX] &&
+                item.scaleY == scale.mV[VY] && item.target.isComplete()) return &item;
+            slot = &item;
+            break;
+        }
+        if (item.captured < slot->captured) slot = &item;
+    }
+    if (now == lastCapture) return nullptr;
+    if (!capture(*slot, view, rect, 2048, 1572864, false, std::forward<Draw>(draw))) return nullptr;
+    lastCapture = now;
     return slot;
 }
 
-inline void composite(const Frame& frame, const Pose& pose, F32 elapsed = 1.f, F32 stagger = 0.f)
+inline void composite(const Frame& frame, const Pose& pose)
 {
     const auto origin = gGL.getUITranslation();
     const F32 left = F32(frame.rect.mLeft), bottom = F32(frame.rect.mBottom);
@@ -147,14 +164,12 @@ inline void composite(const Frame& frame, const Pose& pose, F32 elapsed = 1.f, F
     unit->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);
     unit->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
     gGL.blendFunc(LLRender::BF_ONE, LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
-    const S32 strips = pose.pinch == 0.f && stagger == 0.f ? 1 : 24;
+    const S32 strips = pose.pinch == 0.f && pose.bend == 0.f ? 1 : 24;
     gGL.begin(LLRender::TRIANGLE_STRIP);
+    gGL.color4f(alpha, alpha, alpha, alpha);
     for (S32 i = 0; i <= strips; ++i)
     {
         const F32 v = F32(i) / F32(strips);
-        const F32 delay = stagger * (1.f - v) * 4.f;
-        const F32 rowAlpha = alpha * (stagger == 0.f ? 1.f : llclamp((elapsed - delay) / .08f, 0.f, 1.f));
-        gGL.color4f(rowAlpha, rowAlpha, rowAlpha, rowAlpha);
         const F32 y = pose.scaleY * (bottom + height * v) + pose.y - origin.mV[VY];
         const F32 textureY = (.5f + v * F32(frame.height - 1)) * pixelY;
         gGL.texCoord2f(u0, textureY);
@@ -196,7 +211,7 @@ public:
             Frame* victim=nullptr;for(auto& f:cards)if(f.target.isComplete()&&(!victim||f.captured<victim->captured))victim=&f;
             if(!victim)return find(view);victim->target.release();victim->view.markDead();victim->captured=-1.;
         }
-        const auto* source=snapshot(view,rect,freshSince,std::forward<Draw>(draw),true);
+        const auto* source=snapshot(view,rect,freshSince,std::forward<Draw>(draw));
         if(!source)return find(view);
         const F32 ratio=llmin(1.f,llmin(F32(llclamp(displayWidth,64,1024))/F32(source->width),F32(llclamp(displayHeight,64,576))/F32(source->height)));
         const S32 width=llmax(1,ll_round(source->width*ratio)),height=llmax(1,ll_round(source->height*ratio));
@@ -256,6 +271,118 @@ void live(const Pose& pose, Draw&& draw)
     drawing = priorDraw;
 }
 
+// One shared picture, redrawn every frame for whatever is moving. Nothing inside
+// a moving window freezes, and moving several things at once needs no more memory.
+inline Frame scratch;
+inline F64 scratchUsed = -1.;
+inline constexpr S32 layerLongest = 4096, layerMost = 10485760;
+
+template<class Draw>
+void layer(LLView& view, const LLRect& rect, Pose pose, Draw&& draw)
+{
+    if (capture(scratch, view, rect, layerLongest, layerMost, true, draw))
+    {
+        scratchUsed = LLFrameTimer::getElapsedSeconds();
+        composite(scratch, pose);
+        return;
+    }
+    pose.pinch = pose.bend = 0.f;
+    live(pose, draw);
+}
+
+// ---------------------------------------------------------------- leaving
+// A window that closes or minimizes is finished at once. What fades away is a
+// picture of it, so no window is ever half closed and nothing waits on a timer.
+struct Ghost
+{
+    Frame frame;
+    LLHandle<LLView> parent, owner;
+    std::string name;
+    LLRect bounds;
+    Anchor anchor;
+    Kind kind = Kind::Arrive;
+    Feel feel;
+    AeloWindowMotion::Drive drive;
+    bool active = false;
+    F64 used = -1.;
+};
+inline std::array<Ghost, 6> ghosts;
+
+// The viewer readies the 2D interface state so a picture can be taken between frames.
+inline void (*betweenFrames)(const std::function<void()>&) = nullptr;
+
+// `from` is how far the window had arrived, if it was still opening.
+inline bool leave(LLView& window, std::string_view name, const LLRect& picture, const Anchor& anchor, Kind kind,
+    const AeloWindowMotion::Drive* from = nullptr)
+{
+    if (!betweenFrames || LLView::sIsDrawing || AeloUIBlend::capturing || !available() ||
+        !window.getParent() || !window.isInVisibleChain() || (overviewOwns && overviewOwns(&window))) return false;
+    Ghost* slot = &ghosts.front();
+    for (auto& ghost : ghosts)
+    {
+        if (ghost.active && ghost.owner.get() == &window) { slot = &ghost; break; }
+        if (!ghost.active && slot->active) slot = &ghost;
+        else if (ghost.active == slot->active && ghost.used < slot->used) slot = &ghost;
+    }
+    const LLRect bounds = window.calcScreenRect();
+    bool taken = false;
+    betweenFrames([&]
+    {
+        LLUI::translate(F32(bounds.mLeft), F32(bounds.mBottom));
+        taken = capture(slot->frame, window, picture, layerLongest, layerMost, false, [&] { window.draw(); });
+    });
+    slot->active = taken;
+    if (!taken) return false;
+    slot->parent = window.getParent()->getHandle();
+    slot->owner = window.getHandle();
+    slot->name = std::string(name);
+    slot->bounds = bounds;
+    slot->anchor = anchor;
+    slot->kind = kind;
+    slot->feel = configuredFeel(AeloAppearance::tokens.reduceMotion);
+    slot->used = LLFrameTimer::getElapsedSeconds();
+    if (from)
+    {
+        slot->drive = *from;
+        slot->drive.turn(0.f);
+    }
+    else slot->drive.begin(1.f, 0.f, slot->feel.close);
+    window.getParent()->dirtyRect();
+    return true;
+}
+
+// Reopened while its picture was still fading: carry on from there.
+inline bool recall(const LLView& window, std::string_view name, AeloWindowMotion::Drive& drive)
+{
+    for (auto& ghost : ghosts)
+        if (ghost.active && (ghost.owner.get() == &window || (!name.empty() && ghost.name == name)))
+        {
+            drive = ghost.drive;
+            drive.turn(1.f);
+            ghost.active = false;
+            return true;
+        }
+    return false;
+}
+// The window stayed open after all.
+inline void forget(const LLView& window)
+{
+    for (auto& ghost : ghosts) if (ghost.owner.get() == &window) ghost.active = false;
+}
+
+inline void drawGhosts(LLView& parent)
+{
+    if (AeloUIBlend::capturing) return;
+    for (auto& ghost : ghosts)
+        if (ghost.active && ghost.parent.get() == &parent)
+        {
+            composite(ghost.frame, AeloWindowMotion::pose(box(ghost.bounds), box(ghost.anchor.bounds()),
+                ghost.drive.value, ghost.kind, ghost.feel));
+            parent.dirtyRect();
+        }
+}
+
+// ---------------------------------------------------------------- menus, lists, tooltips and tabs
 enum class Role { Popup, Tab };
 
 struct Surface
@@ -264,15 +391,17 @@ struct Surface
     Anchor anchor;
     LLRect exitRect;
     Role role = Role::Popup;
-    Settings recipe;
-    F64 start = 0.;
-    float from = 0.f, to = 1.f, seconds = 0.f;
-    S32 direction = 0, otherHeight = 0;
+    Feel feel;
+    float rate = 20.f;
+    AeloWindowMotion::Drive drive;
+    bool active = false, fresh = false;
+    F64 ended = -1., used = -1.;
+    S32 direction = 0;
     bool vertical = false;
     bool opacityOnly = false;
     Pose visual;
 
-    F32 sample(F64 now) const { return seconds > 0.f ? progress(from, to, F32((now - start) / seconds), recipe) : to; }
+    bool closing() const { return drive.closing(); }
 };
 
 inline std::array<Surface, 20> surfaces;
@@ -284,17 +413,40 @@ inline Surface* find(const LLView* view)
     return nullptr;
 }
 
-inline void advance()
+// Once a frame, before anything is drawn.
+inline void advance(F32 frameSeconds)
 {
-    if (!activeSurfaces) return;
+    auto& clock = AeloWindowMotion::clock;
+    clock.tick(frameSeconds);
     const F64 now = LLFrameTimer::getElapsedSeconds();
+    const bool allowed = available();
+    for (auto& ghost : ghosts)
+    {
+        if (ghost.active)
+        {
+            ghost.drive.step(clock.seconds, ghost.feel.close);
+            ghost.used = now;
+            if (!allowed || ghost.parent.isDead() || AeloWindowMotion::gone(ghost.drive)) ghost.active = false;
+        }
+        else if (ghost.frame.target.isComplete() && now - ghost.used > 8.) ghost.frame.target.release();
+    }
+    if (scratch.target.isComplete() && now - scratchUsed > 20.) scratch.target.release();
+    if (!activeSurfaces) return;
     unsigned playing = 0;
     for (auto& surface : surfaces)
     {
-        if (surface.seconds <= 0.f) continue;
-        if (surface.view.isDead() || now - surface.start >= surface.seconds || !available())
+        if (!surface.active) continue;
+        if (surface.fresh) surface.fresh = false;
+        else surface.drive.step(clock.seconds, surface.rate);
+        const bool done = surface.closing() ? AeloWindowMotion::gone(surface.drive) : surface.drive.value > .995f;
+        if (done && surface.ended < 0.) surface.ended = now;
+        auto* view = surface.view.get();
+        // Something that has faded out but is still about to be hidden stays faded out.
+        const bool waiting = done && surface.closing() && view && view->getVisible() && now - surface.ended < .4;
+        if (!view || !allowed || (done && !waiting))
         {
-            surface.seconds = 0.f;
+            surface.active = false;
+            surface.drive.snap(surface.drive.target);
             surface.visual = {};
         }
         else ++playing;
@@ -309,56 +461,49 @@ inline Surface& track(LLView& view, Role role)
     for (auto& slot : surfaces)
     {
         if (slot.view.isDead()) { replacement = &slot; break; }
-        if (slot.start < replacement->start) replacement = &slot;
+        // The one unused for longest; never one that is moving while another is free.
+        if (slot.active != replacement->active ? replacement->active : slot.used < replacement->used) replacement = &slot;
     }
     *replacement = {};
     replacement->view = view.getHandle();
     replacement->role = role;
+    replacement->drive.snap(0.f);
     return *replacement;
 }
 
-inline void retarget(LLView& view, Surface& surface, float to, float seconds, float from)
+inline void play(LLView& view, Surface& surface, float to, float rate)
 {
-    const auto now = LLFrameTimer::getElapsedSeconds();
-    surface.from = from;
-    surface.to = to;
-    surface.start = now;
-    surface.seconds = seconds;
-    surface.visual = {};
-    if (seconds > 0.f)
-    {
-        ++activeSurfaces;
-        view.dirtyRect();
-    }
+    if (surface.active) surface.drive.turn(to); // keeps its place and its speed
+    else surface.drive.begin(1.f - to, to, rate);
+    surface.rate = rate;
+    surface.ended = -1.;
+    surface.used = LLFrameTimer::getElapsedSeconds();
+    surface.active = surface.fresh = true;
+    ++activeSurfaces;
+    view.dirtyRect();
 }
 
 inline void open(LLView& view, LLView* source = nullptr, const LLRect& explicitOrigin = {}, bool opacityOnly = false)
 {
     if (!available() || !view.getParent() || !view.getParent()->isInVisibleChain()) return;
     auto& surface = track(view, Role::Popup);
-    const auto now = LLFrameTimer::getElapsedSeconds();
-    const auto prev = surface.seconds > 0.f ? surface.sample(now) : 0.f;
-    surface.recipe = configuredSettings(AeloAppearance::tokens.reduceMotion);
+    surface.feel = configuredFeel(AeloAppearance::tokens.reduceMotion);
     surface.opacityOnly = opacityOnly;
     if (opacityOnly)
     {
         if (userReducedMotion() || systemMotionLimited(AeloAppearance::tokens.reduceMotion))
         {
-            surface.seconds = 0.f;
+            surface.active = false;
             return;
         }
-        surface.recipe.style = AeloOriginMotion::Style::Fade;
-        surface.recipe.open = .19f;
-        surface.recipe.stagger = 0.f;
-        surface.recipe.overshoot = 0.f;
-        surface.recipe.shadow = false;
+        surface.feel.still = true;
     }
     if (source && source->isInVisibleChain()) surface.anchor = {source->calcScreenRect(), source->getHandle()};
     else if (!explicitOrigin.isEmpty()) surface.anchor = {explicitOrigin, {}};
     else if (const auto* root = LLUI::getInstance()->getRootView())
         surface.anchor = resolve({}, {}, root->calcScreenRect());
-    if (surface.seconds > 0.f && surface.to == 1.f) return;
-    retarget(view, surface, 1.f, llmin(surface.recipe.open, .24f), prev);
+    if (surface.active && !surface.closing()) return;
+    play(view, surface, 1.f, surface.feel.open * 1.6f);
 }
 
 inline void close(LLView& view)
@@ -366,56 +511,50 @@ inline void close(LLView& view)
     auto* surface = find(&view);
     if (surface && surface->opacityOnly)
     {
-        surface->seconds = 0.f;
+        surface->active = false;
         view.dirtyRect();
         return;
     }
-    if (!available() || !surface || surface->role != Role::Popup || surface->to == 0.f) return;
+    if (!available() || !surface || surface->role != Role::Popup || (surface->active && surface->closing())) return;
     surface->exitRect = view.calcScreenRect();
-    const float current = surface->sample(LLFrameTimer::getElapsedSeconds());
-    retarget(view, *surface, 0.f, llmin(surface->recipe.close, .18f), current);
+    play(view, *surface, 0.f, surface->feel.close * 1.5f);
 }
 
+// The old page goes quickly and stays put; the new one slides in a little way.
+// Two pages are never readable on top of each other.
 inline void tabs(LLView& oldPanel, LLView& newPanel, S32 direction, bool vertical)
 {
     if (!available() || &newPanel == &oldPanel || !oldPanel.isInVisibleChain()) return;
-    const Settings recipe = configuredSettings(AeloAppearance::tokens.reduceMotion);
-    auto& leave = track(oldPanel, Role::Tab);
-    auto& arrive = track(newPanel, Role::Tab);
-    const F64 now = LLFrameTimer::getElapsedSeconds();
-    const float leaveFrom = leave.seconds > 0.f ? leave.sample(now) : 1.f;
-    const float arriveFrom = arrive.seconds > 0.f ? arrive.sample(now) : 0.f;
-    const float duration = llmin(recipe.open, .16f);
-    leave.recipe = arrive.recipe = recipe;
-    leave.exitRect = oldPanel.calcScreenRect();
-    leave.direction = -direction;
-    arrive.direction = direction;
-    leave.otherHeight = newPanel.getRect().getHeight();
-    arrive.otherHeight = oldPanel.getRect().getHeight();
-    leave.vertical = arrive.vertical = vertical;
-    retarget(oldPanel, leave, 0.f, duration, leaveFrom);
-    retarget(newPanel, arrive, 1.f, duration, arriveFrom);
+    auto& leaving = track(oldPanel, Role::Tab);
+    if (!leaving.active) leaving.drive.snap(1.f);
+    leaving.exitRect = oldPanel.calcScreenRect();
+    leaving.feel = configuredFeel(AeloAppearance::tokens.reduceMotion);
+    leaving.direction = 0;
+    play(oldPanel, leaving, 0.f, leaving.feel.close * 2.6f);
+    auto& arriving = track(newPanel, Role::Tab);
+    arriving.feel = configuredFeel(AeloAppearance::tokens.reduceMotion);
+    arriving.direction = direction;
+    arriving.vertical = vertical;
+    play(newPanel, arriving, 1.f, arriving.feel.open * 1.3f);
 }
 
 inline Surface* animation(const LLView* view)
 {
     if (!activeSurfaces || AeloUIBlend::capturing || drawing) return nullptr;
     auto* surface = find(view);
-    return surface && surface->seconds > 0.f ? surface : nullptr;
+    return surface && surface->active ? surface : nullptr;
 }
 
 inline bool pointer(const LLView* view, S32& x, S32& y)
 {
     if (auto* surface = animation(view))
     {
-        if (surface->to == 0.f) return false;
+        if (surface->closing()) return false;
         if (surface->opacityOnly) return true;
-        if (surface->visual.alpha <= 0.f) return false;
         const auto& pose = surface->visual;
-        const LLRect box = view->calcScreenRect();
+        const LLRect bounds = view->calcScreenRect();
         const F32 localY = (F32(y) - pose.y) / pose.scaleY;
-        const F32 v = llclamp((localY - F32(box.mBottom)) / F32(llmax(1, box.getHeight())), 0.f, 1.f);
-        x = llfloor(pose.xFrom(F32(x), F32(box.mLeft) + F32(box.getWidth()) * .5f, v));
+        x = llfloor(pose.xFrom(F32(x), F32(bounds.mLeft) + F32(bounds.getWidth()) * .5f, 1.f));
         y = llfloor(localY);
     }
     return true;
@@ -424,38 +563,42 @@ inline bool pointer(const LLView* view, S32& x, S32& y)
 template<class Draw>
 void surface(LLView& child, Surface& state, Draw&& draw)
 {
-    const bool closing = state.to == 0.f;
-    const LLRect bounds = closing ? state.exitRect : child.calcScreenRect();
-    const F32 p = llclamp(state.sample(LLFrameTimer::getElapsedSeconds()), 0.f, 1.f + state.recipe.overshoot);
+    const LLRect bounds = state.closing() ? state.exitRect : child.calcScreenRect();
     Pose transform;
-    if (state.role == Role::Popup) transform = pose(bounds, state.anchor.bounds(), p, state.recipe.style);
+    if (state.role == Role::Popup)
+        transform = AeloWindowMotion::pose(box(bounds), box(state.anchor.bounds()), state.drive.value, Kind::Popup, state.feel);
     else
     {
-        const F32 phase = 1.f - llmin(p, 1.f);
-        transform.alpha = llmin(p, 1.f);
-        if (state.recipe.style != AeloOriginMotion::Style::Fade)
+        const F32 p = llclamp(state.drive.value, 0.f, 1.f);
+        transform.alpha = AeloWindowMotion::smooth(state.closing() ? p : p * 1.2f);
+        if (!state.feel.still)
         {
-            const F32 shift = F32(state.direction) * phase * 12.f;
-            if (state.vertical) transform.y = shift;
+            const F32 shift = F32(state.direction) * (1.f - p) * llmin(state.feel.travel, 14.f);
+            if (state.vertical) transform.y = -shift;
             else transform.x = shift;
-            const F32 ratio = F32(llmax(1, state.otherHeight)) / F32(llmax(1, bounds.getHeight()));
-            transform.scaleY = 1.f + (llclamp(ratio, .75f, 1.25f) - 1.f) * phase;
-            transform.y += (1.f - transform.scaleY) * F32(bounds.mTop);
         }
     }
-    const F64 elapsed = LLFrameTimer::getElapsedSeconds() - state.start;
-    const F64 refresh = state.start + .12 * std::floor(elapsed / .12);
-    const F64 freshSince = closing ? state.start : llmax(refresh, lastInteraction);
-    const auto* frame = snapshot(child, bounds, freshSince, draw);
-    const LLScreenClipRect clip(child.getParent() ? child.getParent()->calcScreenRect() : bounds,
-        state.role == Role::Tab);
-    if (frame) composite(*frame, transform, F32(elapsed), closing ? 0.f : state.recipe.stagger);
-    else
+    LLRect picture = bounds;
+    // Shadows and raised edges sit just outside a menu.
+    if (state.role == Role::Popup) picture.stretch(12);
     {
-        transform.pinch = transform.bend = 0.f;
-        live(transform, draw);
+        const LLScreenClipRect clip(child.getParent() ? child.getParent()->calcScreenRect() : bounds,
+            state.role == Role::Tab);
+        layer(child, picture, transform, draw);
     }
     state.visual = transform;
     child.dirtyRect();
+}
+
+// Drops every picture, for a lost graphics context or a window resize.
+inline void releaseAll()
+{
+    release();
+    scratch.target.release();
+    for (auto& ghost : ghosts)
+    {
+        ghost.frame.target.release();
+        ghost.active = false;
+    }
 }
 }

@@ -88,6 +88,8 @@ private:
     std::map<std::string, const LLFontGL*> mAuthoredFonts;
     LLRect mAuthoredRect;
     std::string mWorkspaceStyle = "uninitialized";
+    class LLPanel* mIsolineHome = nullptr;
+    class LLPanel* mMeridianHome = nullptr;
 };
 class LLFloaterAurexaGraphics final : public LLFloater
 {

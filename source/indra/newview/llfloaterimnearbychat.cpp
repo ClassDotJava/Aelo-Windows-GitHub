@@ -549,11 +549,56 @@ void LLFloaterIMNearbyChat::onClose(bool app_quitting)
 void LLFloaterIMNearbyChat::onClickCloseBtn(bool)
 
 {
-    if (!isTornOff())
+    if (getHost())
     {
         return;
     }
-    closeHostedFloater();
+    backToChats();
+}
+
+// Ctrl+W on the popped-out window does the same as its close button.
+void LLFloaterIMNearbyChat::closeFloater(bool app_quitting)
+{
+    if (!app_quitting && !isQuitRequested() && isTornOff() && !getHost() && isChatMultiTab())
+    {
+        backToChats();
+        return;
+    }
+    LLFloaterIMSessionTab::closeFloater(app_quitting);
+}
+
+void LLFloaterIMNearbyChat::backToChats(bool quietly)
+{
+    if (getHost()) return;
+    auto* container = LLFloaterIMContainer::getInstance();
+    if (!container || !isChatMultiTab())
+    {
+        closeHostedFloater();
+        return;
+    }
+    setMinimized(false);
+    if (!quietly && container->isInVisibleChain() && !container->isMinimized())
+    {
+        onTearOffClicked();
+        return;
+    }
+    // The chat window is closed or small: Nearby chat waits in it, ready for
+    // the next time it opens.
+    restoreFloater();
+    setVisible(false);
+    setFollows(FOLLOWS_ALL);
+    mSaveRect = true;
+    initRectControl();
+    storeRectControl();
+    setHostAttached(true);
+    container->addFloater(this, false, LLTabContainer::RIGHT_OF_CURRENT);
+    setTornOff(false);
+    updateTitleButtons();
+    setOpenPositioning(LLFloaterEnums::POSITIONING_RELATIVE);
+    gSavedPerAccountSettings.setBOOL("NearbyChatIsNotTornOff", true);
+    mInputButtonPanel->setVisible(false);
+    refreshConversation();
+    updateGearBtn();
 }
 
 void LLFloaterIMNearbyChat::onChatFontChange(LLFontGL* fontp)

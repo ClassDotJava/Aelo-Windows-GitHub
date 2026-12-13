@@ -287,6 +287,9 @@ private:
 
     S32                             mTopBorderHeight;
     TabPosition                     mTabPosition;
+    S32                             mAeloTab = -1; // the sliding bar: the tab it marks, its near end and its way
+    F32                             mAeloLow = 0.f;
+    bool                            mAeloForward = true;
     S32                             mLockedTabCount;
     S32                             mMinTabWidth;
     LLButton*                       mPrevArrowBtn;

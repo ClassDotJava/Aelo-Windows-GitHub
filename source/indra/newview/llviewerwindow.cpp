@@ -36,6 +36,7 @@
 #include "llaurexarpobjectpicker.h"
 #include "llaurexarpfood.h"
 #include "llaelophotostudio.h"
+#include "llaelophotomatch.h"
 #include "llaelophotosession.h"
 #include "llaelolookat.h"
 #include "llaelologinportrait.h"
@@ -54,6 +55,8 @@
 #include "llaurexahelp.h"
 #include "llviewerwindow.h"
 #include "llaelorpbuild.h"
+#include "llaelodollhouse.h"
+#include "llaelodollhousethings.h"
 #include "llaurexatheme.h"
 #include "llaurexathemepalette.h"
 
@@ -1267,7 +1270,7 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
         }
         // Modifier orbit passes through custom overlays except Edit Studio controls.
         if (down && clicktype == CLICK_LEFT && (mask & MASK_ALT) &&
-            LLModalDialog::activeCount() == 0 && !AeloPhoto::cameraMode())
+            LLModalDialog::activeCount() == 0 && !AeloPhoto::cameraMode() && !AeloDollhouse::active())
         {
             if (AeloFlycam::navigating()) return true;
             const auto* shop = LLFloaterReg::findInstance("aurexa_shop");
@@ -1369,6 +1372,10 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
     if(down&&(clicktype==CLICK_RIGHT||clicktype==CLICK_LEFT)&&AeloFlycam::beginWorldLook(x,y,mask))return true;
 
     if(down&&clicktype==CLICK_LEFT&&mask==MASK_NONE) AurexaRPZones::touch(x,y);
+
+    // Dollhouse: click the floor to walk, double-click to run, drag to look around.
+    if (!gDisconnected && (clicktype == CLICK_LEFT || clicktype == CLICK_DOUBLELEFT) &&
+        AeloDollhouse::pointer(x, y, mask, down, clicktype == CLICK_DOUBLELEFT)) return true;
 
     // Do not allow tool manager to handle mouseclicks if we have disconnected
     if(!gDisconnected && LLToolMgr::getInstance()->getCurrentTool()->handleAnyMouseClick( x, y, mask, clicktype, down ) )
@@ -2453,6 +2460,37 @@ void LLViewerWindow::initBase()
         return LLStartUp::getStartupState() < STATE_STARTED ||
             gAgentCamera.cameraMouselook() || (AeloPhoto::cameraMode()&&!AeloPhoto::studioMotion());
     };
+    // A closing window is pictured here, between frames, with the same state the
+    // interface is normally drawn in. Everything is put back afterwards.
+    AeloMotionRender::betweenFrames = [](const std::function<void()>& draw)
+    {
+        if (!gViewerWindow || gHeadlessClient || !gUIProgram.isComplete() || LLRenderTarget::getCurrentBoundTarget()) return;
+        auto* shader = LLGLSLShader::sCurBoundShaderPtr;
+        gGL.flush();
+        {
+            LLGLSUIDefault state;
+            gViewerWindow->setup2DViewport();
+            gUIProgram.bind();
+            gGL.color4f(1.f, 1.f, 1.f, 1.f);
+            gGL.matrixMode(LLRender::MM_MODELVIEW);
+            gGL.pushMatrix();
+            gGL.loadIdentity();
+            LLUI::pushMatrix();
+            gGL.loadUIIdentity();
+            LLFontGL::sCurOrigin.set(0, 0);
+            gGL.scaleUI(gViewerWindow->getDisplayScale().mV[VX], gViewerWindow->getDisplayScale().mV[VY], 1.f);
+            const auto sampler = AeloAppearance::sampleScene;
+            AeloAppearance::sampleScene = AeloAppearance::restingSampler;
+            draw();
+            AeloAppearance::sampleScene = sampler;
+            LLUI::popMatrix();
+            gGL.matrixMode(LLRender::MM_MODELVIEW);
+            gGL.popMatrix();
+            gGL.flush();
+        }
+        if (shader) shader->bind();
+        else gUIProgram.unbind();
+    };
     AurexaTheme::initializeChatPreferences();
     AurexaTheme::apply();
     S32 height = getWindowHeightScaled();
@@ -3113,7 +3151,7 @@ void LLViewerWindow::drawDebugText()
 void LLViewerWindow::draw()
 {
     AeloOriginMotion::updateAdaptive(LLFrameTimer::getFrameDeltaTimeF32(), gSavedSettings.getBOOL("RPOrbitAdaptiveEffects"));
-    AeloMotionRender::advance();
+    AeloMotionRender::advance(LLFrameTimer::getFrameDeltaTimeF32());
 
 //#if LL_DEBUG
     LLView::sIsDrawing = true;
@@ -3205,6 +3243,7 @@ void LLViewerWindow::draw()
         AeloPhoto::drawGuides(getWindowWidthScaled(),getWindowHeightScaled());
         AeloPhotoSession::drawCountdown(getWindowWidthScaled(),getWindowHeightScaled());
         AurexaRP::drawOverlay(getWindowWidthScaled(),getWindowHeightScaled());
+        AeloDollhouseThings::draw(); // what you can use, in Dollhouse
         if(!gAgentCamera.cameraMouselook()) AurexaRPZones::draw();
         AurexaVisibility::drawBadge(getWindowWidthScaled(),getWindowHeightScaled());
 
@@ -3352,6 +3391,7 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
     if(mask==MASK_CONTROL&&(key=='Z'||key=='Y')&&AurexaRPZones::undo(key=='Y'))return true;
     if(key==KEY_ESCAPE&&AurexaRPObjectPicker::active()){AurexaRPObjectPicker::cancel();return true;}
     if(key==KEY_ESCAPE&&AurexaRPFood::cancelWorldEat())return true;
+    if(key==KEY_ESCAPE&&AeloDollhouse::escape())return true;
     if(AeloFlycam::handlesKey(key,mask))return true;
     // hide tooltips on keypress
     LLToolTipMgr::instance().blockToolTips();
@@ -3733,7 +3773,7 @@ void LLViewerWindow::handleScrollWheel(S32 clicks)
         {
             AeloPhoto::takeNativeCamera();
         }
-        gAgentCamera.handleScrollWheel(clicks);
+        if (!AeloDollhouse::scroll(clicks)) gAgentCamera.handleScrollWheel(clicks);
     }
 
     return;
@@ -3909,7 +3949,7 @@ namespace
 void prewarmWindowLayouts()
 {
     static constexpr std::array<std::string_view, 5> windows{
-        "inventory", "aelo_settings", "aurexa_theme", "aurexa_creator", "aelo_bulk_mesh"};
+        "aelo_inventory_flow", "aelo_settings", "aurexa_theme", "aurexa_creator", "aelo_bulk_mesh"};
     static LLUUID session;
     static size_t nextWindow = 0;
     static F64 nextAttempt = 0.;
@@ -5651,6 +5691,7 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
             LLPipeline::toggleRenderDebugFeature(LLPipeline::RENDER_DEBUG_FEATURE_UI);
         LLPipeline::sShowHUDAttachments=saved_hud;gSnapshotNoPost=saved_post;gDisplaySwapBuffers=saved_swap;
         updateWorldViewRect();setCursor(UI_CURSOR_ARROW);
+        AeloPhotoMatch::state = {};
     }};
 
     // PRE SNAPSHOT
@@ -5729,6 +5770,9 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
                 original_height = gPipeline.mRT->deferredScreen.getHeight();
                 // Second matte pass: the buffers are already picture-sized.
                 const bool held = AeloPhoto::heldBuffers(image_width, image_height, original_width, original_height);
+                // Shadows keep their on-screen softness at any photo size.
+                AeloPhotoMatch::state.shadowWidth = U32(original_width);
+                AeloPhotoMatch::state.shadowHeight = U32(original_height);
 
                 if (held || gPipeline.allocateScreenBuffer(image_width, image_height))
                 {
@@ -5738,6 +5782,9 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
                     snapshot_width = image_width;
                     snapshot_height = image_height;
                     reset_deferred = true;
+                    AeloPhotoMatch::state.viewHeight = F32(original_height);
+                    AeloPhotoMatch::state.scale = AeloPhotoMatch::bounded(
+                        F32(gPipeline.mRT->deferredScreen.getHeight()) / F32(llmax(original_height, 1)));
                     mWorldViewRectRaw.set(0, image_height, image_width, 0);
                     LLViewerCamera::getInstance()->setViewHeightInPixels( mWorldViewRectRaw.getHeight() );
                     LLViewerCamera::getInstance()->setAspect( getWorldViewAspectRatio() );
@@ -5751,6 +5798,7 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
                 else
                 {
                     scratch_space.release();
+                    AeloPhotoMatch::state = {};
                     gPipeline.allocateScreenBuffer(original_width, original_height);
                 }
             }
@@ -5763,6 +5811,9 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
             snapshot_width  = (S32)(ratio * image_width) ;
             snapshot_height = (S32)(ratio * image_height) ;
             scale_factor = llmax(1.0f, 1.0f / ratio) ;
+            // Drawn a window at a time: each piece covers a smaller part of the view.
+            AeloPhotoMatch::state.scale = AeloPhotoMatch::bounded(scale_factor);
+            AeloPhotoMatch::state.viewHeight = F32(gPipeline.mRT->deferredScreen.getHeight());
         }
     }
 
@@ -6471,7 +6522,7 @@ void LLViewerWindow::dumpState()
 void LLViewerWindow::stopGL()
 {
     RPSpaces::releaseGL();
-    AeloMotionRender::release();
+    AeloMotionRender::releaseAll();
     //Note: --bao
     //if not necessary, do not change the order of the function calls in this function.
     //if change something, make sure it will not break anything.

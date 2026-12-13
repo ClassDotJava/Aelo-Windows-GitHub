@@ -194,7 +194,8 @@
         <combo_box.item label="Decoration bundles" value="bundle" />
         <combo_box.item label="Chat appearance packs" value="chat" />
         <combo_box.item label="Text effects" value="text_effect" />
-        <combo_box.item label="Themes" value="theme" />
+        <combo_box.item label="All themes" value="theme" />
+        <combo_box.item label="Signature themes" value="signature" />
         <combo_box.item label="Name effects" value="font_effect" />
         <combo_box.item label="Profile stickers" value="sticker" />
       </combo_box>
@@ -206,7 +207,7 @@
       <check_box name="show_name_portrait" left="790" top="136" width="266" height="24" layout="topleft" label="Profile picture beside name" control_name="AurexaNameTagPortrait" />
       <button name="remove_font_effect" label="Remove name effect" left="24" top="852" width="208" height="28" layout="topleft" />
       <button name="remove_chat" label="Remove chat pack" left="244" top="852" width="208" height="28" layout="topleft" />
-      <button name="remove_theme" label="Remove premium theme" left="464" top="852" width="208" height="28" layout="topleft" />
+      <button name="remove_theme" label="Remove paid theme" left="464" top="852" width="208" height="28" layout="topleft" />
       <button name="remove_text_effect" label="Remove text effect" left="684" top="852" width="208" height="28" layout="topleft" />
       <line_editor name="gift_recipient" left="24" top="894" width="490" height="32" layout="topleft" label="Gift recipient: paste avatar UUID from profile" max_length_chars="36" />
       <button name="gift" left="530" top="894" width="180" height="32" layout="topleft" label="Gift owned item" tool_tip="Transfer your selected owned item to another avatar; no extra payment" />

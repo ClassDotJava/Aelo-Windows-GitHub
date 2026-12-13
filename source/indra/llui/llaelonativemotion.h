@@ -6,7 +6,7 @@
 
 namespace AeloNativeMotion
 {
-enum class Kind { Paper, Cloth, Water, Leaves, Mist, Neon, Metal, Marquee, Embers, Clouds, Ribbon, Transit, Solar };
+enum class Kind { Paper, Cloth, Water, Leaves, Mist, Neon, Metal, Marquee, Embers, Clouds, Ribbon, Transit, Solar, Ink };
 struct Profile { const char* id;Kind kind;float period,amplitude; };
 inline constexpr std::array profiles{
     Profile{"mecha_pulse",Kind::Metal,8.f,.45f},
@@ -31,7 +31,9 @@ inline constexpr std::array profiles{
     Profile{"kitty_hotline",Kind::Ribbon,8.f,2.5f},
     Profile{"chromaforge",Kind::Metal,10.f,.5f},
     Profile{"lumen_grove",Kind::Leaves,10.f,2.8f},
-    Profile{"sunstone_relay",Kind::Solar,8.f,.5f}};
+    Profile{"sunstone_relay",Kind::Solar,8.f,.5f},
+    Profile{"ink_mischief",Kind::Ink,6.f,.23f},
+    Profile{"koi_garden",Kind::Water,12.f,2.2f}};
 inline const Profile* find(std::string_view id)
 {
     for(const auto& profile:profiles)if(id==profile.id)return &profile;
@@ -52,6 +54,10 @@ inline Point sample(const Profile& p,float phase,float x,float y,float gain=1.f)
     Point result;
     switch(p.kind)
     {
+    case Kind::Ink:
+        // Light catches the registration pins while the drawn page stays still.
+        result.light=1.f+a*ex*(.5f+.5f*std::sin(phase-x*tau*.5f));
+        break;
     case Kind::Paper:
         result.dy=a*wave*(.7f*ex+.3f*ey);
         result.dx=a*.28f*cross*ex;

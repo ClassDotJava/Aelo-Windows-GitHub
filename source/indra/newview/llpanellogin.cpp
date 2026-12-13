@@ -369,7 +369,9 @@ LLPanelLogin::LLPanelLogin(const LLRect &rect,
     mWebBrowser = getChild<LLMediaCtrl>("login_html");
     mWebBrowser->addObserver(this);
 
-    loadLoginPage();
+    // The account home shows its own screen; the web page waits until it is opened.
+    const bool account_home = gSavedSettings.getBOOL("AeloLoginAccountHome");
+    if (!account_home) loadLoginPage();
 
     LLComboBox* username_combo(getChild<LLComboBox>("username_combo"));
     username_combo->setTextChangedCallback(boost::bind(&LLPanelLogin::onUserNameTextEnty, this));
@@ -386,8 +388,11 @@ LLPanelLogin::LLPanelLogin(const LLRect &rect,
     updateLoginLayout();
 
     // The account home sits above the stock card and drives its fields.
-    if (gSavedSettings.getBOOL("AeloLoginAccountHome"))
-        addChild(AeloLoginHome::create(getLocalRect()));
+    if (account_home)
+    {
+        mAeloHome = AeloLoginHome::create(getLocalRect());
+        addChild(mAeloHome);
+    }
 
     mAlertListener = LLNotifications::instance().getChannel("Alerts")->connectChanged([this](const LLSD& notify){ return onUpdateNotification(notify); });
 }
@@ -1715,6 +1720,15 @@ void LLPanelLogin::draw()
     AurexaAlpha::poll();
     AeloHudPack::revision();
     AurexaThemePalette::updateEnvironment();
+    if (mAeloHome && mAeloHome->covers())
+    {
+        // No old backdrop, card or logo under the Lobby, not even for a frame.
+        const LLColor4 wall(.090f, .071f, .059f, 1.f);
+        gl_rect_2d(getLocalRect(), wall);
+        if (gLoginMenuBarView && gLoginMenuBarView->getVisible()) gLoginMenuBarView->setVisible(false);
+        LLPanel::draw();
+        return;
+    }
     const bool nativeTheme=AeloNativePremium::find(AurexaGlass::premiumStyle())!=nullptr;
     const bool themedChrome = nativeTheme || AeloHudPack::hasChromeArtwork();
     const bool modern = AeloAppearance::enabled();

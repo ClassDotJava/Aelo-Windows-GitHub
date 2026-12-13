@@ -20,6 +20,10 @@
 #include <array>
 #include "llviewerobjectlist.h"
 #include "llagent.h"
+#include "llagentui.h"
+#include "llslurl.h"
+#include "llviewerwindow.h"
+#include "llwindow.h"
 #include "llavataractions.h"
 #include "llavatarnamecache.h"
 #include "llbutton.h"
@@ -29,12 +33,14 @@
 #include "llrender2dutils.h"
 #include "llstring.h"
 #include "lltextbox.h"
+#include "llui.h"
 #include "llviewertexture.h"
 
 namespace
 {
-const char* const tabs[] = {"about", "picks", "groups", "classifieds", "notes"};
-const char* const tabTitles[] = {"About", "Picks", "Groups", "Classifieds", "Notes"};
+const char* const tabs[] = {"about", "picks", "groups", "classifieds", "notes", "details"};
+const char* const tabTitles[] = {"About", "Picks", "Groups", "Classifieds", "Notes", "My details"};
+constexpr S32 tabCount = S32(std::size(tabs));
 constexpr S32 coverHeight = 150;
 
 LLColor4 avatarColor(const LLUUID& id)
@@ -104,15 +110,16 @@ LLFloaterAeloProfile::~LLFloaterAeloProfile()
 
 bool LLFloaterAeloProfile::postBuild()
 {
-    for (S32 i = 0; i < 5; ++i)
+    for (S32 i = 0; i < tabCount; ++i)
     {
         auto* tab = getChild<LLButton>(std::string("tab_") + tabs[i]);
         tab->setLabel(LLStringUtil::null);
         tab->setClickedCallback([this, i](LLUICtrl*, const LLSD&) { showTab(tabs[i]); });
     }
-    for (const auto* name : {"prof_message", "prof_teleport", "prof_friend", "prof_more", "prof_full"})
+    for (const auto* name : {"prof_message", "prof_teleport", "prof_friend", "prof_more", "prof_full", "prof_copy_id"})
         getChild<LLButton>(name)->setLabel(LLStringUtil::null);
     getChild<LLButton>("prof_message")->setClickedCallback([this](LLUICtrl*, const LLSD&) { LLAvatarActions::startIM(mAvatar); });
+    getChild<LLButton>("prof_copy_id")->setClickedCallback([this](LLUICtrl*, const LLSD&) { copyDetail("My ID (UUID)", gAgentID.asString()); });
     getChild<LLButton>("prof_teleport")->setClickedCallback([this](LLUICtrl*, const LLSD&) { LLAvatarActions::offerTeleport(mAvatar); });
     getChild<LLButton>("prof_friend")->setClickedCallback([this](LLUICtrl*, const LLSD&)
     {
@@ -211,11 +218,12 @@ void LLFloaterAeloProfile::onOpen(const LLSD& key)
         mLoaded = false;
     }
     if (mAvatar.isNull()) return;
+    if (mTab == "details" && mAvatar != gAgentID) showTab("about");
     LLAvatarPropertiesProcessor::getInstance()->addObserver(mAvatar, this);
     LLAvatarPropertiesProcessor::getInstance()->sendAvatarPropertiesRequest(mAvatar);
     const auto tab = key["tab"].asString();
     for (const auto* name : tabs)
-        if (tab == name) showTab(tab);
+        if (tab == name && (tab != "details" || mAvatar == gAgentID)) showTab(tab);
 }
 
 void LLFloaterAeloProfile::processProperties(void* data, EAvatarProcessorType type)
@@ -297,6 +305,7 @@ void LLFloaterAeloProfile::layout()
     button("prof_more", "", !self);
     button("prof_favorite", AurexaSocial::favorite(mAvatar) ? "\xE2\x98\x85 Favorite" : "\xE2\x98\x86 Favorite", !self);
     button("prof_decorate", "Decorate", self);
+    button("prof_copy_id", "Copy ID", self);
     button("prof_friend", self ? "Edit profile" : friendNow ? "Friends" : "Add friend", true);
     button("prof_teleport", "Offer teleport", !self);
     button("prof_message", "Message", !self);
@@ -308,10 +317,15 @@ void LLFloaterAeloProfile::layout()
     S32 x = L + 24;
     // Name, username line and a row of status chips sit above the tabs.
     const S32 tabTop = TOP - coverHeight - 102;
-    for (S32 i = 0; i < 5; ++i)
+    for (S32 i = 0; i < tabCount; ++i)
     {
+        const std::string name = std::string("tab_") + tabs[i];
+        // Your own details are only ever offered on your own profile.
+        const bool offered = self || std::string(tabs[i]) != "details";
+        getChildView(name)->setVisible(offered);
+        if (!offered) continue;
         const S32 w = AeloRPDraw::textWidth(tabTitles[i], mTab == tabs[i], false) + 28;
-        place((std::string("tab_") + tabs[i]).c_str(), LLRect(x, tabTop, x + w, tabTop - 34));
+        place(name.c_str(), LLRect(x, tabTop, x + w, tabTop - 34));
         x += w + 4;
     }
     const S32 contentTop = tabTop - 34 - 20;
@@ -351,6 +365,84 @@ void LLFloaterAeloProfile::layout()
     place("prof_full", LLRect(L + 24, mInB + 64, L + 204, mInB + 30));
 }
 
+std::vector<LLFloaterAeloProfile::Detail> LLFloaterAeloProfile::details() const
+{
+    std::vector<Detail> rows;
+    const auto add = [&rows](const std::string& label, const std::string& value)
+    {
+        if (!value.empty()) rows.push_back({label, value});
+    };
+    add("My ID (UUID)", gAgentID.asString());
+    LLAvatarName name;
+    if (LLAvatarNameCache::get(gAgentID, &name))
+    {
+        add("Username", name.getAccountName());
+        add("Display name", name.getDisplayName(true));
+        add("Full name for scripts", name.getUserName());
+        add("Web profile", getProfileURL(name.getAccountName()));
+    }
+    add("Profile link", LLSLURL("agent", gAgentID, "about").getSLURLString());
+    LLSLURL here;
+    LLAgentUI::buildSLURL(here);
+    add("Link to where I am", here.getSLURLString());
+    if (gAgent.getGroupID().notNull()) add("Active group ID", gAgent.getGroupID().asString());
+    if (mLoaded && mBorn.secondsSinceEpoch() > 0.) add("Joined", mBorn.asString().substr(0, 10));
+    return rows;
+}
+
+void LLFloaterAeloProfile::copyDetail(const std::string& what, const std::string& value)
+{
+    if (value.empty()) return;
+    getWindow()->copyTextToClipboard(utf8str_to_wstring(value));
+    mCopied = what;
+    mCopiedUntil = LLFrameTimer::getElapsedSeconds() + 2.;
+}
+
+void LLFloaterAeloProfile::drawDetails(const LLRect& area)
+{
+    const auto c = AeloRPDraw::colors();
+    const auto rows = details();
+    const bool fresh = LLFrameTimer::getElapsedSeconds() < mCopiedUntil;
+    S32 mouseX = 0, mouseY = 0;
+    LLUI::getInstance()->getMousePositionLocal(this, &mouseX, &mouseY);
+
+    // One button takes everything as plain text, ready to paste.
+    const std::string everything = "everything";
+    const std::string label = fresh && mCopied == everything ? "Copied" : "Copy everything";
+    const S32 buttonWidth = AeloRPDraw::textWidth("Copy everything", true) + 28;
+    const LLRect all(area.mRight - buttonWidth, area.mTop, area.mRight, area.mTop - 30);
+    AeloRPDraw::text("Click a line to copy it. Your ID is safe to share: nobody can sign in with it.",
+        area.mLeft, all.getCenterY(), c.muted, false, all.mLeft - area.mLeft - 12);
+    const auto fill = all.pointInRect(mouseX, mouseY) ? AurexaProfileDraw::mix(c.accent, c.text, .12f) : c.accent;
+    AurexaProfileDraw::rounded(all, 8.f, fill, fill);
+    AeloRPDraw::text(label, all.getCenterX(), all.getCenterY(),
+        AeloAppearance::readable(c.surface, fill, 4.5f), true, buttonWidth - 12, 1, false);
+    std::string text;
+    for (const auto& row : rows) text += row.label + ": " + row.value + "\n";
+    mDetailHits.emplace_back(all, Detail{everything, text});
+
+    // Rows share the room there is, so a short window still shows the list.
+    const S32 first = all.mBottom - 10;
+    const S32 pitch = llclamp((first - area.mBottom) / llmax(1, S32(rows.size())), 26, 42);
+    const S32 column = llclamp(area.getWidth() / 4, 130, 190), copyWidth = 64;
+    S32 y = first;
+    for (const auto& row : rows)
+    {
+        if (y - pitch < area.mBottom) break;
+        const LLRect box(area.mLeft, y, area.mRight, y - pitch + 4);
+        const bool over = box.pointInRect(mouseX, mouseY), done = fresh && mCopied == row.label;
+        const auto face = AurexaProfileDraw::mix(c.surface, c.text, over ? .12f : .05f);
+        AurexaProfileDraw::rounded(box, 8.f, face, face);
+        AeloRPDraw::text(row.label, box.mLeft + 14, box.getCenterY(), c.muted, false, column - 20);
+        AeloRPDraw::text(row.value, box.mLeft + column, box.getCenterY(), c.text, row.label == rows.front().label,
+            box.getWidth() - column - copyWidth - 16);
+        AeloRPDraw::text(done ? "Copied" : "Copy", box.mRight - 14, box.getCenterY(),
+            done ? c.good : over ? c.text : c.muted, done, copyWidth, 2, false);
+        mDetailHits.emplace_back(box, row);
+        y -= pitch;
+    }
+}
+
 S32 LLFloaterAeloProfile::appearance() const
 {
     if (!gSavedSettings.getBOOL("AurexaProfileDecorations")) return 2;
@@ -360,7 +452,8 @@ S32 LLFloaterAeloProfile::appearance() const
 
 bool LLFloaterAeloProfile::stickersShown() const
 {
-    if (appearance() != 0) return false;
+    // Stickers could cover the rows you came here to copy.
+    if (appearance() != 0 || mTab == "details") return false;
     for (const auto& entry : llsd::inArray(gSavedPerAccountSettings.getLLSD("AeloHiddenProfileStickers")))
         if (entry.asUUID() == mAvatar) return false;
     return true;
@@ -368,6 +461,12 @@ bool LLFloaterAeloProfile::stickersShown() const
 
 bool LLFloaterAeloProfile::handleHover(S32 x, S32 y, MASK mask)
 {
+    for (const auto& [box, detail] : mDetailHits)
+        if (box.pointInRect(x, y))
+        {
+            getWindow()->setCursor(UI_CURSOR_HAND);
+            return true;
+        }
     return (stickersShown() && AurexaStickers::hover(this, x, y)) || LLFloater::handleHover(x, y, mask);
 }
 
@@ -391,6 +490,12 @@ bool LLFloaterAeloProfile::handleMouseDown(S32 x, S32 y, MASK mask)
         showTab("groups");
         return true;
     }
+    for (const auto& [box, detail] : mDetailHits)
+        if (box.pointInRect(x, y))
+        {
+            copyDetail(detail.label, detail.value);
+            return true;
+        }
     for (const auto& [box, id] : mGroupHits)
         if (box.pointInRect(x, y))
         {
@@ -477,7 +582,7 @@ void LLFloaterAeloProfile::draw()
         }
         if (border) AurexaShop::drawProfile(mAvatar, this, nullptr, getChildView("deco_picture"));
     }
-    const S32 nameRight = getChild<LLButton>(mAvatar == gAgentID ? "prof_decorate" : "prof_message")->getRect().mLeft - 12;
+    const S32 nameRight = getChild<LLButton>(mAvatar == gAgentID ? "prof_copy_id" : "prof_message")->getRect().mLeft - 12;
     // Name effects and the account badge, as on the older profile.
     LLColor4 nameInk = c.text;
     if (artwork) AurexaShop::nameEffect(mAvatar, nameInk, AurexaGlass::lightSurface());
@@ -530,6 +635,8 @@ void LLFloaterAeloProfile::draw()
     AeloRPDraw::outlined(this, getChild<LLButton>("prof_message"), "Message");
     AeloRPDraw::outlined(this, getChild<LLButton>("prof_teleport"), "Offer teleport");
     AeloRPDraw::outlined(this, getChild<LLButton>("prof_decorate"), "Decorate");
+    AeloRPDraw::outlined(this, getChild<LLButton>("prof_copy_id"),
+        mCopied == "My ID (UUID)" && LLFrameTimer::getElapsedSeconds() < mCopiedUntil ? "Copied" : "Copy ID");
     AeloRPDraw::outlined(this, getChild<LLButton>("prof_favorite"),
         AurexaSocial::favorite(mAvatar) ? "\xE2\x98\x85 Favorite" : "\xE2\x98\x86 Favorite");
     if (getChildView("prof_readable")->getVisible())
@@ -541,8 +648,9 @@ void LLFloaterAeloProfile::draw()
     // Tabs with an accent underline.
     const auto& firstTab = getChild<LLButton>("tab_about")->getRect();
     gl_rect_2d(0, firstTab.mBottom, width, firstTab.mBottom - 1, c.text % .08f);
-    for (S32 i = 0; i < 5; ++i)
+    for (S32 i = 0; i < tabCount; ++i)
     {
+        if (!getChildView(std::string("tab_") + tabs[i])->getVisible()) continue;
         const auto& box = getChild<LLButton>(std::string("tab_") + tabs[i])->getRect();
         const bool on = mTab == tabs[i];
         AeloRPDraw::text(tabTitles[i], box.getCenterX(), box.getCenterY(), on ? c.text : c.muted, on, box.getWidth(), 1, false);
@@ -552,6 +660,7 @@ void LLFloaterAeloProfile::draw()
     // Content
     mGroupHits.clear();
     mSeeAllGroups = LLRect();
+    mDetailHits.clear();
     const S32 top = firstTab.mBottom - 20, left = mInL + 24, right = width - mInR - 24;
     const auto card = [&](const LLRect& box, const std::string& heading)
     {
@@ -579,7 +688,9 @@ void LLFloaterAeloProfile::draw()
         }
         return y;
     };
-    if (!mLoaded)
+    if (mTab == "details")
+        drawDetails(LLRect(left, top, right, mInB + 20));
+    else if (!mLoaded)
         AeloRPDraw::text("Loading profile\xE2\x80\xA6", left, top - 10, c.muted, false, right - left);
     else if (mTab == "about")
     {

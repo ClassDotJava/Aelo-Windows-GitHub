@@ -117,6 +117,22 @@ THEMES = {
         "0 wood 56 .67 20; 5 paper 69 .32 17; 12 needle 76 .13 19",
         "0 paper 61 .33 45; 44 harp 69 .72 87; 155 harp 64 .52 114",
         "harp", 50, (0,4,7,9), ".24 16 .55; .81 14 .32; 1.56 9 .42; 2.78 12 .47; 4.39 19 .34; 5.49 16 .43; 6.77 14 .36", "paper"),
+    "koi_garden": Theme("Koi Garden", "An ivory key settling into lacquer. A water drop answers the little garden chime.",
+        "0 driftwood 59 .33 20; 3 porcelain 71 .78 37; 12 water 59 .19 24",
+        "0 porcelain 74 .68 83; 13 water 62 .29 58; 132 porcelain 81 .39 107; 145 felt 69 .28 90",
+        "koto", 47, (0,7,10,14), ".29 12 .44; 1.31 19 .28; 1.68 14 .34; 3.13 10 .22; 4.49 17 .38; 5.44 14 .26; 6.84 12 .37", "garden"),
+    "meridian": Theme("MERIDIAN", "A small brass escapement on felt. Two glass harmonics answer over a slow harp tide.",
+        "0 felt 56 .57 26; 3 porcelain 68 .47 33; 15 glass 80 .085 23",
+        "0 felt 57 .28 80; 5 pearl 69 .66 110; 143 sonar 76 .47 143; 148 glass 81 .10 105",
+        "harp", 45, (0,7,12,16), ".31 19 .36; .86 16 .29; 1.92 14 .34; 3.17 9 .26; 4.27 12 .37; 5.06 16 .24; 6.49 7 .29", "air"),
+    "isoline": Theme("ISOLINE White", "A matte key and a glass edge. Two clean notes mark a new message.",
+        "0 rubber 58 .60 21; 3 glass 73 .23 25; 8 felt 65 .27 20",
+        "0 felt 61 .40 71; 6 sonar 73 .68 82; 107 pearl 80 .38 94",
+        "rhodes", 49, (0,7,14,16), ".25 19 .45; 1.25 16 .32; 2.75 14 .35; 4.25 21 .32; 5.25 16 .25; 6.75 14 .22", "air"),
+    "isoline_dark": Theme("ISOLINE Dark", "A damped graphite key. The White edition's signal returns in a lower register.",
+        "0 rubber 53 .70 25; 3 felt 65 .35 31; 7 glass 70 .15 24",
+        "0 felt 56 .44 75; 9 sonar 68 .65 95; 117 pearl 75 .35 108",
+        "synth", 44, (0,7,14,16), ".25 19 .34; 1.25 16 .23; 2.75 14 .26; 4.25 21 .24; 5.25 16 .18; 6.75 14 .16", "felt"),
 }
 
 # Inharmonic modes recreate the different decay patterns of struck objects.
@@ -134,6 +150,7 @@ MODES = {
     "pearl": ((1,1,1),(2.24,.31,.70),(3.80,.12,.45)),
     "glass": ((1,1,1),(2.41,.32,.82),(3.72,.16,.62),(5.08,.07,.44)),
     "ceramic": ((1,1,1),(1.60,.49,.59),(2.81,.20,.46)),
+    "porcelain": ((1,1,1),(.5,.56,.52),(2.017,.20,.61),(3.014,.11,.31)),
     "bronze": ((1,1,1),(1.47,.58,.90),(2.54,.35,.55),(3.81,.12,.41)),
     "brass": ((1,1,1),(2.05,.43,.67),(3.14,.27,.56),(4.43,.12,.40)),
     "silver": ((1,1,1),(2.68,.37,.66),(4.09,.14,.42)),
@@ -182,9 +199,9 @@ def voice(kind, midi, decay, rng):
     t = np.arange(max(2, round(5 * decay * RATE))) / RATE
     hz = 440 * 2 ** ((midi - 69) / 12)
     attack = {"flute":.039, "veil":.065, "organ":.042, "felt":.005, "rhodes":.007,
-              "sonar":.010, "signal":.012, "silk":.012, "paper":.006}.get(kind, .0032)
+              "sonar":.010, "signal":.012, "silk":.012, "paper":.006, "porcelain":.006}.get(kind, .0032)
     bend = {"water":.39, "servo":-.22, "rubber":.18, "deck":.12, "koto":.032,
-            "sonar":.024, "shutter":.07}.get(kind, 0.)
+            "sonar":.024, "shutter":.07, "porcelain":-.03}.get(kind, 0.)
     phase = 2 * np.pi * hz * (t + bend * .026 * (1 - np.exp(-t/.026)))
     if kind in ("rhodes", "veil", "flute", "synth"):
         phase += .0015 * hz * (1 - np.cos(2 * np.pi * 3.7 * t)) / 3.7
@@ -239,6 +256,7 @@ ROOMS = {
     "surf": (95,1450,.13), "rain": (350,1880,.085), "deep": (62,490,.13),
     "vinyl": (190,1480,.050), "film": (200,1120,.055), "paper": (260,1500,.054),
     "leaves": (220,1460,.075), "wind": (155,920,.10), "rail": (85,510,.092),
+    "garden": (210,1230,.042),
 }
 
 
@@ -264,6 +282,9 @@ def ambience(theme, rng):
         for beat in range(8):
             place(track, voice("felt",32 if beat%2==0 else 39,.08,rng),beat+.03,.29,True)
             place(track, voice("silk",61,.043,rng),beat+.655,.17 if beat%2 else .10,True)
+    elif theme.room == "garden":
+        for at, pitch, level in ((.91,59,.11),(2.70,71,.06),(2.95,66,.09),(5.98,64,.08),(7.50,59,.07)):
+            place(track,voice("water",pitch,.077,rng),at,level,True)
     elif theme.room in ("rain","rail","paper","film","leaves"):
         instrument = {"rain":"water","rail":"relay","paper":"paper","film":"shutter","leaves":"seed"}[theme.room]
         times = (.2,.48,1.21,1.48,2.29,2.55,3.38,3.63,4.48,4.72,5.50,5.74,6.58,6.80,7.62,7.87) if theme.room=="rail" else (.67,2.35,3.83,6.24,7.32)

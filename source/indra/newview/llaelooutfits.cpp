@@ -394,6 +394,8 @@ void LLFloaterAeloOutfits::draw()
             x += w;
         }
     }
+    button(LLRect(W - 186, H - 86, W - 20, H - 122), "Hair and jewelry", false,
+           [] { LLFloaterReg::showInstance("aelo_accessory_motion"); });
     const LLRect area(left, H - 138, W - 20, 20);
     if (mTab == Tab::Outfits) drawOutfits(area);
     else if (mTab == Tab::Wearing) drawWearing(area);

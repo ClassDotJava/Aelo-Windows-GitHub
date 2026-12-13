@@ -2,6 +2,9 @@
 #pragma once
 #include "llaurexacomponents.h"
 #include "llaeloappearance.h"
+#include "llaelomeridianpalette.h"
+#include "llfontgl.h"
+#include "llformat.h"
 #include "llaelonativeoriginals.h"
 #include "llaelopremiumlayout.h"
 #include "llaelonativemotion.h"
@@ -10,12 +13,16 @@
 #include "llaelolegacyscenemotion.h"
 #include "llaelopremiumreference.h"
 #include "llaelodockmotion.h"
+#include "llaelofluid.h"
+#include "llaelokoigarden.h"
 #include "llaeloreferenceheader.h"
 #include "llframetimer.h"
+#include "lllocalcliprect.h"
 #include "llpointer.h"
 #include "lltexture.h"
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +33,10 @@ enum class Surface { Button, Hover, Pressed, Selected, Dock, VerticalDock, Compa
     Utility, UtilityHover, UtilityPressed, UtilitySelected, Field, FieldFocused, TopBar };
 struct Theme { const char* id; const char* name; const char* purchase; };
 inline constexpr std::array themes{
+    Theme{"meridian","MERIDIAN","meridian_theme"},
+    // White is the default when opening this one purchase from the shop.
+    Theme{"isoline","ISOLINE White","isoline_theme"},
+    Theme{"isoline_dark","ISOLINE Dark","isoline_theme"},
     Theme{"mecha_pulse","Mecha Pulse","mecha_pulse_theme"},
     Theme{"crimson_court","Crimson Court","crimson_court_theme"},
     Theme{"deep_current","Deep Current","deep_current_theme"},
@@ -50,7 +61,8 @@ inline constexpr std::array themes{
     Theme{"lumen_grove","Lumen Grove","hudpack_lumen_grove"},
     Theme{"sunstone_relay","Sunstone Relay","hudpack_sunstone_relay"},
     Theme{"pixel_blush","Pixel Blush","hudpack_pixel_blush"},
-    Theme{"ink_mischief","Ink & Mischief","hudpack_ink_mischief"}};
+    Theme{"ink_mischief","Ink & Mischief","hudpack_ink_mischief"},
+    Theme{"koi_garden","Koi Garden","hudpack_koi_garden"}};
 
 inline const Theme* find(std::string_view id)
 {
@@ -62,6 +74,12 @@ inline const Theme* purchasedAs(std::string_view id)
     for(const auto& theme:themes)if(id==theme.purchase)return &theme;
     return nullptr;
 }
+inline constexpr bool isIsoline(std::string_view id)
+{
+    return id == "isoline" || id == "isoline_dark";
+}
+inline constexpr bool isMeridian(std::string_view id) { return id == "meridian"; }
+inline constexpr bool isSignature(std::string_view id) { return isIsoline(id) || isMeridian(id); }
 // Window rims sit on the outside of the window: the painted band lies over
 // the window's edge and beyond it, never over its contents. Callers that
 // capture a window (the open animation) widen their capture by this much.
@@ -71,11 +89,17 @@ inline bool migrated(std::string_view id)
 {
     const auto* theme=find(id);return theme&&std::string_view(theme->purchase).starts_with("hudpack_");
 }
+inline bool localSelection(std::string_view id)
+{
+    return isSignature(id) || migrated(id);
+}
 
 inline constexpr std::array<S32,13> buttonSizes{24,32,40,48,56,64,80,96,112,128,160,192,256};
 // Space outside the live keys belongs to the sculpted dock end ornaments.
 inline S32 dockEndGutter(S32 height,std::string_view id={})
 {
+    if(isMeridian(id))return 6;
+    if(isIsoline(id))return 2;
     // Keys can use the quiet inner connector of each cap. Reserve only the
     // outer subject, rather than adding a second empty spacer after the art.
     return AeloPremiumLayout::dockPadding(height,id);
@@ -124,11 +148,17 @@ struct Artwork
 };
 // Only the active artwork is held here. The viewer thread swaps complete loads.
 inline Artwork artwork;
+#include "llaelomeridian.inc"
+#include "llaeloisoline.inc"
+#include "llaeloisolineland.inc"
 inline bool artworkLoadFailed=false;
 
 struct CompassSpec { const char* id;F32 wings,wingHeight,trim,crest,roundness; };
 inline constexpr std::array compassSpecs{
     CompassSpec{"mecha_pulse",.19f,.72f,.10f,.18f,.12f},
+    CompassSpec{"meridian",.16f,.70f,.05f,.14f,.10f},
+    CompassSpec{"isoline",.16f,.70f,.05f,.14f,.10f},
+    CompassSpec{"isoline_dark",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"crimson_court",.22f,.84f,.085f,.21f,.30f},
     CompassSpec{"deep_current",.22f,.68f,.10f,.19f,.48f},
     CompassSpec{"velvet_hour",.21f,.78f,.075f,.22f,.42f},
@@ -152,7 +182,8 @@ inline constexpr std::array compassSpecs{
     CompassSpec{"lumen_grove",.23f,.86f,.08f,.21f,.44f},
     CompassSpec{"sunstone_relay",.21f,.78f,.10f,.20f,.24f},
     CompassSpec{"pixel_blush",.18f,.78f,.06f,.16f,.08f},
-    CompassSpec{"ink_mischief",.17f,.80f,.07f,.15f,.12f}};
+    CompassSpec{"ink_mischief",.17f,.80f,.07f,.15f,.12f},
+    CompassSpec{"koi_garden",.18f,.80f,.07f,.18f,.12f}};
 inline const CompassSpec& compassSpec(std::string_view id)
 {
     for(const auto& spec:compassSpecs)if(id==spec.id)return spec;
@@ -186,8 +217,12 @@ inline CompassLayout compassLayout(std::string_view id,const LLRect& box)
         const S32 height=llmin(h,ll_round(F32(w)/original->compassAspect));
         layout.body=LLRect(box.getCenterX()-width/2,box.getCenterY()+(height+1)/2,
             box.getCenterX()+(width+1)/2,box.getCenterY()-height/2);
-        layout.text=LLRect(layout.body.mLeft+width*21/100,layout.body.mTop-llmax(3,height/5),
-            layout.body.mRight-width*21/100,layout.body.mBottom+llmax(3,height/12));
+        // The postcard skyline reaches the left third of the sky. Reserve
+        // both islands and the lower waterline for the painted landscape.
+        const bool postcard=id=="ink_mischief";
+        const S32 margin=width*(postcard?33:21)/100;
+        layout.text=LLRect(layout.body.mLeft+margin,layout.body.mTop-llmax(3,postcard?height*14/100:height/5),
+            layout.body.mRight-margin,layout.body.mBottom+llmax(3,postcard?height/4:height/12));
     }
     return layout;
 }
@@ -455,22 +490,60 @@ inline void integratedDockPicture(const Picture& art,const LLRect& box,F32 alpha
     }
     gGL.end();
 }
+inline void koiBackdrop(const LLRect& box,const LLRectf& clip,F32 alpha)
+{
+    // Use the static cover projection outside the painted pond. Inside it,
+    // sample the four fish individually, leaving the surrounding scene fixed.
+    const AeloKoiGarden::Pond view(F32(box.getWidth()),F32(box.getHeight()));
+    const F32 phase=AeloKoiGarden::phase(LLFrameTimer::getElapsedSeconds());
+    constexpr std::array<F32,22> rows{0,380,388,394,398,402,408,424,436,442,448,454,460,466,472,478,484,490,496,504,512,648};
+    gGL.color4f(alpha,alpha,alpha,alpha);
+    const auto vertex=[&](F32 x,F32 y) {
+        const auto p=view.screen(x,y);
+        const auto uv=AeloKoiGarden::samplePond(x,y,phase);
+        gGL.texCoord2f(clip.mLeft+clip.getWidth()*uv.x/1152.f,clip.mTop-clip.getHeight()*uv.y/648.f);
+        gGL.vertex2f(F32(box.mLeft)+p.x,F32(box.mTop)-p.y);
+    };
+    for(std::size_t i=1;i<rows.size();++i)
+    {
+        const F32 y0=llmax(rows[i-1],view.top),y1=llmin(rows[i],648.f-view.top);
+        if(y1<=y0)continue;
+        gGL.begin(LLRender::TRIANGLE_STRIP);
+        vertex(view.left,y0);vertex(view.left,y1);
+        if(y0<512.f && y1>380.f)
+        {
+            for(F32 x=624.f;x<1152.f-view.left;x+=12.f)
+            {
+                if(x>888.f && x<996.f)continue;
+                vertex(x,y0);vertex(x,y1);
+            }
+        }
+        vertex(1152.f-view.left,y0);vertex(1152.f-view.left,y1);
+        gGL.end();
+    }
+}
 inline bool backdrop(std::string_view id,LLTexture* texture,const LLRectf& clip,F32 sourceAspect,
                      const LLRect& box,F32 alpha,bool animate)
 {
     if(!find(id)||!texture||box.isEmpty())return false;
     animate=animate&&gFocusMgr.getAppHasFocus()&&AeloAppearance::tokens.premiumMotion&&!AeloAppearance::tokens.reduceMotion;
+    const bool paintedPond=id=="koi_garden";
+    if(paintedPond)sourceAspect=1152.f/648.f;
+    if(isSignature(id))sourceAspect=1600.f/900.f;
+    // Keep the paper and garden paintings registered to their moving subjects.
+    const bool flow=animate&&!paintedPond&&id!="ink_mischief"&&!isSignature(id);
     const F32 targetAspect=F32(box.getWidth())/F32(box.getHeight());
-    const F32 spanX=llmin(1.f,targetAspect/sourceAspect)*(animate?.98f:1.f);
-    const F32 spanY=llmin(1.f,sourceAspect/targetAspect)*(animate?.98f:1.f);
+    const F32 spanX=llmin(1.f,targetAspect/sourceAspect)*(flow?.98f:1.f);
+    const F32 spanY=llmin(1.f,sourceAspect/targetAspect)*(flow?.98f:1.f);
     const F32 u0=clip.mLeft+(.5f-spanX/2.f)*clip.getWidth(),u1=clip.mLeft+(.5f+spanX/2.f)*clip.getWidth();
     const F32 v0=clip.mBottom+(.5f-spanY/2.f)*clip.getHeight(),v1=clip.mBottom+(.5f+spanY/2.f)*clip.getHeight();
-    MotionScope motion(id,box,LLFrameTimer::getElapsedSeconds(),animate,true,2.f);
+    MotionScope motion(id,box,LLFrameTimer::getElapsedSeconds(),flow,true,2.f);
     motionContext.stationary=true; // Material flows inside a fixed wallpaper viewport.
     gGL.getTexUnit(0)->bind(texture);
     setActiveMotion(nullptr,1.f,1.f);
     gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
-    quad(box,u0,v0,u1,v1,alpha,LLColor4::white,true);
+    if(paintedPond&&animate)koiBackdrop(box,clip,alpha);
+    else quad(box,u0,v0,u1,v1,alpha,LLColor4::white,true);
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.setSceneBlendType(LLRender::BT_ALPHA);
     gGL.color4f(1.f,1.f,1.f,1.f);return true;
 }
@@ -928,10 +1001,10 @@ inline bool guiSurface(Surface role,const LLRect& box,F32 alpha,const LLColor4& 
         else if(role==Surface::Dock)guiDock(box,alpha);
         else if(role==Surface::VerticalDock)
         {
-            gGL.pushMatrix();gGL.translatef(F32(box.getCenterX()),F32(box.getCenterY()),0.f);gGL.rotatef(90.f,0.f,0.f,1.f);
+            const AurexaProfileDraw::Placed upright(F32(box.getCenterX()),F32(box.getCenterY()),90.f);
             const LLRect horizontal(-box.getHeight()/2,(box.getWidth()+1)/2,(box.getHeight()+1)/2,-box.getWidth()/2);
             MotionScope horizontalMotion(artwork.id,horizontal,LLFrameTimer::getElapsedSeconds(),artwork.motion,motionContext.detailed,1.f);
-            guiDock(horizontal,alpha);gGL.popMatrix();
+            guiDock(horizontal,alpha);
         }
         else if(window)
         {
@@ -1090,9 +1163,176 @@ inline bool referenceAuthoredKey(const LLRect& box,AeloIcons::Icon icon,F32 alph
 }
 inline bool referenceBlankKey(const LLRect& box,AeloIcons::Icon icon,F32 alpha,F32 materialLight=1.f)
 {return drawReferenceKey(box,std::max(0,AeloReference::authoredIndex(icon)),2,alpha,materialLight);}
-inline bool referenceHeader(const LLRect& box,AeloReferenceHeader::Role role,F32 alpha=1.f)
+// Keep the VU faces fixed. Replace just the printed hand with a sample of
+// the adjacent dial, then pivot the original ink from its pin. The two hands
+// follow the same beat with a slight stereo lag.
+template<class Emit>
+inline void haloMeterHand(const AeloReferenceHeader::Theme& theme,AeloReferenceHeader::Role role,
+                          int width,int height,F64 seconds,Emit emit)
 {
-    const auto* theme=AeloReferenceHeader::active;
+    const bool left=role==AeloReferenceHeader::Role::Account;
+    const auto& c=AeloReferenceHeader::card(theme,role);
+    const auto fit=AeloReferenceHeader::axis(c,width,height);
+    const F32 phase=F32(std::fmod(seconds,12.))*.52359878f+(left?0.f:.14f);
+    const F32 angle=.29f+.29f*std::sin(phase*13.f)+.13f*std::sin(phase*7.f)+.08f*std::sin(phase*21.f);
+    const F32 x=left?439.f:1590.5f,y=left?76.f:69.f;
+    const F32 original=left?447.f:1598.5f;
+    const auto vertex=[&](F32 px,F32 py,F32 u,F32 v){
+        return AeloReferenceHeader::Vertex{fit.position(px-c.atlas.left),(py-c.atlas.top)*F32(height)/c.atlas.height(),u,v,1.f};
+    };
+    const auto patch=[&](F32 tipX,F32 tipY,F32 offset,F32 half) {
+        const auto a=vertex(x-half,y,x+offset-1.8f,y);
+        const auto b=vertex(x+half,y,x+offset+1.8f,y);
+        const auto d=vertex(tipX-half,tipY,original+offset-1.8f,y-18.f);
+        const auto e=vertex(tipX+half,tipY,original+offset+1.8f,y-18.f);
+        emit(a,b,e);emit(a,e,d);
+    };
+    patch(original,y-18.f,4.5f,2.2f);
+    patch(x+20.f*std::sin(angle),y-20.f*std::cos(angle),0.f,2.f);
+}
+
+// Additional light cues in the fitted Halo painting. Anchors are measured in
+// the actual header atlas. Sample the original pigments through the same cap
+// mapping as the artwork, keeping its transparent silhouette intact.
+template<class Emit>
+inline void haloHeaderLights(const AeloReferenceHeader::Theme& theme,AeloReferenceHeader::Role role,
+                             int width,int height,F64 seconds,Emit emit)
+{
+    const auto& c=AeloReferenceHeader::card(theme,role);
+    const auto fit=AeloReferenceHeader::axis(c,width,height);
+    const auto sample=[&](F32 u,F32 v,F32 amount) {
+        u=std::clamp(u,F32(c.atlas.left),F32(c.atlas.right));
+        v=std::clamp(v,F32(c.atlas.top),F32(c.atlas.bottom));
+        return AeloReferenceHeader::Vertex{fit.position(u-c.atlas.left),(v-c.atlas.top)*F32(height)/c.atlas.height(),u,v,amount};
+    };
+    const auto glow=[&](F32 u,F32 v,F32 rx,F32 ry,F32 strength) {
+        if(strength<.015f)return;
+        constexpr F32 d=.70710678f;
+        constexpr F32 rim[][2]={{d,d},{0,1},{-d,d},{-1,0},{-d,-d},{0,-1},{d,-d},{1,0}};
+        const auto center=sample(u,v,strength);
+        auto previous=sample(u+rx,v,0.f);
+        for(const auto& pt:rim)
+        {
+            const auto next=sample(u+pt[0]*rx,v+pt[1]*ry,0.f);
+            emit(center,previous,next);previous=next;
+        }
+    };
+    const std::string_view id=theme.id;
+    const bool place=role==AeloReferenceHeader::Role::Place, alerts=role==AeloReferenceHeader::Role::Alerts;
+    const F32 phase=F32(std::fmod(seconds,12.))*.52359878f;
+    const F32 turn=phase*3.f+F32(role)*.87f, sweep=std::sin(turn), lift=std::cos(turn);
+    const auto step=[&](int index) {
+        const F32 weight=.5f+.5f*std::cos(phase*6.f-F32(index)*1.24f);
+        return weight*weight*weight;
+    };
+    if(id=="mecha_pulse")
+    {
+        // The cyan and red indicator slashes illuminate in sequence.
+        for(int i=0;i<(place?3:4);++i)
+            glow((place?1077.f:alerts?1576.f:348.f)+(place?11.f:alerts?10.f:9.f)*F32(i),
+                 place?33.f:alerts?92.f:105.f,8.f,9.f,.94f*step(i));
+    }
+    else if(id=="velvet_hour")
+    {
+        // Chase the bulbs on the rigid caps and wallet. The middle trim
+        // repeats to fit the strip, so never sample a moving bulb from it.
+        constexpr F32 banks[][6]={{334,357,378,382,360,336},{649,669,692,1287,1173,1150},
+                                   {1450,1472,1496,1637,1618,1600}};
+        const auto& bulbs=banks[static_cast<unsigned>(role)];
+        for(int i=0;i<3;++i)
+        {
+            glow(bulbs[i],place?32.f:alerts?19.f:27.f,11.f,10.f,.81f*step(i));
+            glow(bulbs[i+3],place?101.f:alerts?92.f:99.f,11.f,10.f,.81f*step(i+2));
+        }
+    }
+    else if(id=="gothic_eclipse" && place)
+    {
+        // Trace the five painted phases of the moon in the arched canopy.
+        for(int i=0;i<5;++i)
+            glow(911.f+F32(i-2)*24.f,i==0||i==4?26.f:21.f,14.f,13.f,.69f*step(i));
+    }
+    else if(id=="crimson_court" && place)
+    {
+        glow(877.f+27.f*sweep,24.f-6.f*lift,17.f,14.f,.76f);
+        glow(573.f,66.f,31.f,28.f,.32f+.28f*lift);
+    }
+    else if(id=="deep_current")
+    {
+        // Caustics travel up the coloured shell inlays, clear of the dial.
+        glow((place?532.f:alerts?1398.f:438.f)+11.f*sweep,56.f+21.f*lift,15.f,25.f,.76f);
+        glow((place?1300.f:alerts?1657.f:29.f)-8.f*sweep,57.f-19.f*lift,17.f,18.f,.49f);
+    }
+    else if(id=="kitty_hotline")
+    {
+        if(place)for(int i=0;i<3;++i)glow(898.f+21.f*F32(i),28.f,13.f,12.f,.87f*step(i));
+        else if(alerts)
+        {
+            glow(1614.f,92.f,10.f,10.f,.74f*step(0));glow(1629.f,92.f,10.f,10.f,.74f*step(1));
+            glow(1629.f,71.f,10.f,10.f,.74f*step(2));
+        }
+        else glow(440.f+11.f*sweep,74.f-9.f*sweep,9.f,17.f,.65f);
+    }
+    else if(id=="moonveil")
+    {
+        // Moonlight rolls along the lower silver ribbon towards its pearl.
+        glow((place?746.f:alerts?1436.f:219.f)+42.f*sweep,98.f+5.f*lift,26.f,12.f,.70f);
+    }
+    else if(id=="seaside_reverie" && place)
+    {
+        glow(624.f,45.f,12.f,11.f,.88f*step(0));
+        glow(655.f+42.f*sweep,99.f+3.f*lift,26.f,6.f,.32f+.20f*lift);
+    }
+    else if(id=="lumen_grove")
+    {
+        glow(place?523.f:alerts?1689.f:420.f,70.f,19.f,25.f,.35f+.27f*lift+.07f*std::sin(7.f*phase));
+        if(alerts)glow(1388.f,72.f,20.f,26.f,.35f-.28f*lift);
+    }
+    else if(id=="arcade_cabinet")
+    {
+        if(alerts)
+        {
+            glow(1614.f,71.f,18.f,18.f,.67f*step(0));glow(1647.f,76.f,18.f,18.f,.67f*step(2));
+        }
+        else glow(place?588.f:434.f,place?59.f:71.f,place?32.f:18.f,20.f,.79f*step(1));
+    }
+    else if(id=="static_hearts")
+    {
+        if(place)glow(1158.f+39.f*sweep,29.f,24.f,12.f,.81f);
+        else glow(alerts?1745.f:418.f,alerts?53.f:74.f,24.f,26.f,.70f*step(0)+.43f*step(1));
+    }
+    else if(id=="velvet_senpai" || id=="sakura_daydream")
+    {
+        const bool rose=id=="velvet_senpai";
+        const F32 x=rose?(place?882.f:alerts?1660.f:108.f):(place?561.f:alerts?1687.f:68.f);
+        const F32 y=rose?(place?22.f:alerts?62.f:49.f):(place?35.f:alerts?29.f:27.f);
+        glow(x+10.f*sweep,y+8.f*lift,12.f,16.f,.52f+.19f*lift);
+    }
+    else if(id=="pixel_blush")
+    {
+        if(place)
+        {
+            glow(658.f,73.f,11.f,11.f,.85f*step(0));glow(981.f,73.f,11.f,11.f,.85f*step(2));
+        }
+        else glow(alerts?1183.f:312.f,alerts?27.f:74.f,18.f,17.f,.54f*step(1));
+    }
+    else if(id=="contact_sheet" && place)
+    {
+        for(int i=0;i<4;++i)glow(485.f+19.f*F32(i),142.f,14.f,8.f,.83f*step(i));
+    }
+    else if(id=="sample_room")
+        glow((place?1136.f:alerts?1480.f:407.f)+7.f*sweep,119.f-10.f*sweep,11.f,16.f,.39f);
+    else if(id=="ink_mischief" && place)
+    {
+        // Reflected flecks on the band of blue water below the sky and keys.
+        glow(517.f+52.f*sweep,109.f,34.f,5.f,.38f+.19f*lift);
+        glow(810.f-45.f*sweep,106.f,42.f,6.f,.37f-.16f*lift);
+    }
+}
+
+inline bool referenceHeader(const LLRect& box,AeloReferenceHeader::Role role,F32 alpha=1.f,int landscape=-1,
+                            const AeloReferenceHeader::Theme* fit=nullptr)
+{
+    const auto* theme=fit ? fit : AeloReferenceHeader::active;
     if (box.isEmpty() || !artwork.hasHeaderCards || !theme || artwork.id != theme->id) return false;
     const auto& texture=artwork.reference[1];
     if (!texture.texture) return false;
@@ -1100,26 +1340,32 @@ inline bool referenceHeader(const LLRect& box,AeloReferenceHeader::Role role,F32
     gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
     gGL.color4f(alpha,alpha,alpha,alpha);
     gGL.begin(LLRender::TRIANGLES);
-    const bool moving=artwork.motion && AeloReferenceHeader::animateContent;
+    const bool moving=artwork.motion && AeloReferenceHeader::animateContent && alpha>0.f;
+    if(moving)AeloAppearance::premiumArtPainted=true;
     const F64 seconds=LLFrameTimer::getElapsedSeconds();
-    AeloReferenceHeader::geometry(*theme,role,box.getWidth(),box.getHeight(),seconds,moving,[&](auto a,auto b,auto c){
+    const auto paint=[&](auto a,auto b,auto c){
         for(const auto v:{a,b,c}){
             gGL.texCoord2f(v.u/F32(theme->atlasWidth)*texture.usedU,(1.f-v.v/F32(theme->atlasHeight))*texture.usedV);
             gGL.vertex2f(F32(box.mLeft)+v.x,F32(box.mTop)-v.y);
         }
-    });
+    };
+    AeloReferenceHeader::geometry(*theme,role,box.getWidth(),box.getHeight(),seconds,moving,paint,landscape);
+    if(fit && moving && role!=AeloReferenceHeader::Role::Place && std::string_view(theme->id)=="lofi_afterhours")
+        haloMeterHand(*theme,role,box.getWidth(),box.getHeight(),seconds,paint);
     gGL.end();
     if(moving){
         gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE);
         gGL.begin(LLRender::TRIANGLES);
-        AeloReferenceHeader::light(*theme,role,box.getWidth(),box.getHeight(),seconds,[&](auto a,auto b,auto c){
+        const auto illuminate=[&](auto a,auto b,auto c){
             for(const auto& v:{a,b,c}){
                 const F32 gain=v.opacity*alpha;
                 gGL.color4f(gain,gain,gain,0.f);
                 gGL.texCoord2f(v.u/F32(theme->atlasWidth)*texture.usedU,(1.f-v.v/F32(theme->atlasHeight))*texture.usedV);
                 gGL.vertex2f(F32(box.mLeft)+v.x,F32(box.mTop)-v.y);
             }
-        });
+        };
+        AeloReferenceHeader::light(*theme,role,box.getWidth(),box.getHeight(),seconds,illuminate);
+        if(fit)haloHeaderLights(*theme,role,box.getWidth(),box.getHeight(),seconds,illuminate);
         gGL.end();
     }
     gGL.setSceneBlendType(LLRender::BT_ALPHA);
@@ -1187,12 +1433,13 @@ inline bool referenceSurface(const AeloReference::Profile& p,AeloReference::Part
             if(lit){gGL.end();gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);}
         }
         if (part == ReferencePart::Dock && patch.asset == 0 && patch.sx == 0.f &&
-            motion && artwork.dockLayers.texture)
+            (motion || artwork.dockAtlas.subject==AeloDockMotion::Subject::Koi) &&
+            artwork.dockLayers.texture && artwork.dockAtlas.subject!=AeloDockMotion::Subject::InkCourier)
         {
             const auto& atlas = artwork.dockAtlas;
             gGL.getTexUnit(0)->bind(artwork.dockLayers.texture.get());
             gGL.begin(LLRender::TRIANGLES);
-            AeloDockMotion::draw(atlas.subject, patch, seconds, [&](auto a, auto b, auto c) {
+            AeloDockMotion::draw(atlas.subject, patch, motion?seconds:0., [&](auto a, auto b, auto c) {
                 for (const auto v : {a, b, c})
                 {
                     gGL.color4f(color*v.opacity,color*v.opacity,color*v.opacity,alpha*v.opacity);
@@ -1217,7 +1464,14 @@ inline bool referenceSurface(const AeloReference::Profile& p,AeloReference::Part
 }
 inline bool referenceIcon(AeloIcons::Icon icon,float left,float bottom,float width,float height,float red,float green,float blue,float alpha,bool animate)
 {
-    const auto* p=AeloReference::active;const int index=AeloReference::glyph(icon);
+    const auto* p=AeloReference::active;
+    int index=AeloReference::glyph(icon);
+    if (p && p->kind==21)
+    {
+        if(icon==AeloIcons::Icon::View)index=7;
+        else if(icon==AeloIcons::Icon::Apps)index=12;
+        else if(icon==AeloIcons::Icon::Home || icon==AeloIcons::Icon::Settings)return false;
+    }
     if(!p||index<0||artwork.id!=p->id||!artwork.reference[5].texture)return false;
     const auto g=p->glyphs[std::size_t(index)],bounds=p->art[5];const auto& picture=artwork.reference[5];
     const F32 scale=llmin(width/F32(g.width()),height/F32(g.height()));
@@ -1269,9 +1523,9 @@ inline bool editorialWindow(const LLRect& box,F32 alpha,bool chat,bool header=tr
     // shell at that scale without resizing or transforming any interactive children.
     const S32 w=llmax(1,ll_round(F32(box.getWidth())/frameScale));
     const S32 h=llmax(1,ll_round(F32(box.getHeight())/frameScale));
-    gGL.pushMatrix();gGL.translatef(F32(box.mLeft),F32(box.mBottom),0.f);
-    gGL.scalef(F32(box.getWidth())/F32(w),F32(box.getHeight())/F32(h),1.f);
-    const bool painted=paint(LLRect(0,h,w,0));gGL.popMatrix();return painted;
+    const AurexaProfileDraw::Placed fitted(F32(box.mLeft),F32(box.mBottom),0.f,
+        F32(box.getWidth())/F32(w),F32(box.getHeight())/F32(h));
+    return paint(LLRect(0,h,w,0));
 }
 inline void editorialCompassRose(const LLRect& box,F32 heading)
 {
@@ -1304,6 +1558,18 @@ inline bool draw(std::string_view id,Surface role,const LLRect& box,F32 alpha,
                  const LLColor4& surface,const LLColor4& accent,F32 hover=0.f,bool animate=true)
 {
     if(!find(id)||box.isEmpty())return false;
+    if (isMeridian(id))
+    {
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
+        Meridian::draw(role,box,alpha,hover,animate);
+        return true;
+    }
+    if (isIsoline(id))
+    {
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
+        Isoline::draw(id,role,box,alpha,hover,animate);
+        return true;
+    }
     if(artwork.id==id && artwork.motion && alpha>0.f)AeloAppearance::premiumArtPainted=true;
     gGL.setSceneBlendType(LLRender::BT_ALPHA);
     if(const auto* p=AeloReference::find(id);p&&role!=Surface::Compass)
@@ -1496,8 +1762,7 @@ inline bool draw(std::string_view id,Surface role,const LLRect& box,F32 alpha,
             const auto* original=AeloNativeOriginals::find(id);
             if(role==Surface::VerticalDock)
             {
-                gGL.pushMatrix();gGL.translatef(F32(box.getCenterX()),F32(box.getCenterY()),0.f);
-                gGL.rotatef(90.f,0.f,0.f,1.f);
+                const AurexaProfileDraw::Placed upright(F32(box.getCenterX()),F32(box.getCenterY()),90.f);
                 const LLRect horizontal(-box.getHeight()/2,(box.getWidth()+1)/2,(box.getHeight()+1)/2,-box.getWidth()/2);
                 MotionScope horizontalMotion(id,horizontal,now,artwork.motion,animate,1.25f);
                 if(original&&original->integratedDock)integratedDockPicture(artwork.originals[2],horizontal,alpha);
@@ -1508,7 +1773,6 @@ inline bool draw(std::string_view id,Surface role,const LLRect& box,F32 alpha,
                     if(original&&original->dockIllustrated)widePicture(artwork.originals[2],horizontal,alpha);
                     else border(0,horizontal,llmax(8,ll_round(F32(box.getWidth())*.34f)),alpha);
                 }
-                gGL.popMatrix();
             }
             else
             {
@@ -1537,9 +1801,114 @@ inline bool draw(std::string_view id,Surface role,const LLRect& box,F32 alpha,
     gGL.color4f(1.f,1.f,1.f,1.f);return true;
 }
 
+// A pair of sealed envelopes glide across the sky on the home screen. The
+// paper and its folds share a local origin, so the seal follows the bank.
+inline void courierLetters(const LLRect& box,F32 alpha,F32 time)
+{
+    if(box.getWidth()<280||box.getHeight()<180||time<=0.f)return;
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    gGL.setSceneBlendType(LLRender::BT_ALPHA);
+    for(S32 i=0;i<2;++i)
+    {
+        const F32 u=std::fmod(time/(i?15.f:12.f)+(i?.72f:.16f),1.f);
+        const F32 phase=F_TWO_PI*u;
+        const F32 x=F32(box.mLeft)+F32(box.getWidth())*(.03f+.94f*u);
+        const F32 y=F32(box.mTop)-F32(box.getHeight())*
+            ((i?.22f:.13f)+.05f*std::cos(phase)+.018f*std::sin(phase*3.f));
+        const F32 angle=14.f*std::sin(phase)-8.f*std::cos(phase*3.f);
+        const F32 scale=llclamp(F32(box.getHeight())/720.f,.70f,1.45f)*(i?.80f:1.f);
+        const F32 opacity=alpha*llclamp(llmin(u,1.f-u)*8.f,0.f,1.f);
+        const AurexaProfileDraw::Placed place(x,y,angle,scale,scale);
+        const auto ink=AeloAppearance::rgb(0x272223)%opacity;
+        gl_rect_2d(-12,8,12,-8,ink);
+        gl_rect_2d(-11,7,11,-7,AeloAppearance::rgb(0xF2E2C8)%opacity);
+        gGL.color4fv(ink.mV);
+        gGL.begin(LLRender::LINES);
+        for(F32 side:{-11.f,11.f})
+        {
+            gGL.vertex2f(side,7.f);gGL.vertex2f(0.f,-1.f);
+            gGL.vertex2f(side,-7.f);gGL.vertex2f(2.f*side/11.f,0.f);
+        }
+        gGL.end();
+        AurexaProfileDraw::ellipse(LLRect(-2,1,2,-3),AeloAppearance::rgb(0xC33924)%opacity);
+    }
+    gGL.color4f(1.f,1.f,1.f,1.f);
+}
+
 inline bool scene(std::string_view id,const LLRect& box,F32 alpha,F32 time)
 {
     if(!find(id)||box.isEmpty())return false;
+    if(isMeridian(id))
+    {
+        const F32 t=Meridian::seconds();
+        if(t>0.f)
+        {
+            const F32 scale=llmax(F32(box.getWidth())/1600.f,F32(box.getHeight())/900.f);
+            for(S32 i=0;i<24;++i)
+            {
+                const F32 x=box.getCenterX()+scale*((i*373)%1360-680);
+                const F32 y=box.getCenterY()+scale*(105+(i*107)%308);
+                if(x<box.mLeft+5 || x>box.mRight-5 || y>box.mTop-5) continue;
+                const F32 glow=.5f+.5f*std::sin(t*(1.35f+.13f*(i%5))+i*3.4f);
+                Meridian::star(x,y,scale*(1.f+glow*2.7f),LLColor4(1.f,.9f,.69f,glow*.8f));
+            }
+        }
+        return true;
+    }
+    if(isIsoline(id))
+    {
+        if(!artwork.motion||!gFocusMgr.getAppHasFocus()||!AeloAppearance::tokens.premiumMotion||AeloAppearance::tokens.reduceMotion)return true;
+        // Match the poster's cover crop so the pulses start at the survey pin.
+        const F32 scale=llmax(F32(box.getWidth())/1600.f,F32(box.getHeight())/900.f);
+        const F32 x=F32(box.getCenterX())+234.5f*scale;
+        const F32 y=F32(box.getCenterY())+(id=="isoline"?137.f:139.f)*scale;
+        LLLocalClipRect clip(box);
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
+        AeloAppearance::premiumArtPainted=true;
+        for(S32 i=0;i<2;++i)
+        {
+            const F32 phase=std::fmod(time*.55f+F32(i)*.5f,1.f);
+            const F32 r=(11.f+phase*55.f)*scale;
+            gGL.color4f(.93f,.30f,.15f,.82f*alpha*std::sin(phase*F_PI));
+            gGL.begin(LLRender::TRIANGLE_STRIP);
+            for(S32 k=0;k<=AurexaProfileDraw::circleSegments;k+=4)
+            {
+                const auto& v=AurexaProfileDraw::unitCircle()[k];
+                gGL.vertex2f(x+r*v.mV[VX],y+.34f*r*v.mV[VY]);
+                gGL.vertex2f(x+(r+1.5f)*v.mV[VX],y+(.34f*r+1.f)*v.mV[VY]);
+            }
+            gGL.end();
+        }
+        gGL.color4f(1.f,1.f,1.f,1.f);
+        return true;
+    }
+    if(id=="koi_garden")
+    {
+        if(!artwork.motion||!gFocusMgr.getAppHasFocus()||!AeloAppearance::tokens.premiumMotion||AeloAppearance::tokens.reduceMotion)return true;
+        // Cover cropping can put the garden lanterns outside a narrow window.
+        LLLocalClipRect pondClip(box);
+        const AeloKoiGarden::Pond view(F32(box.getWidth()),F32(box.getHeight()));
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
+        gGL.begin(LLRender::TRIANGLES);
+        AeloKoiGarden::gardenLight(view,time,[&](auto a,auto b,auto c){
+            for(const auto& v:{a,b,c})
+            {
+                gGL.color4f(v.color.r,v.color.g,v.color.b,v.color.a*alpha);
+                gGL.vertex2f(F32(box.mLeft)+v.x,F32(box.mTop)-v.y);
+            }
+        });
+        gGL.end();
+        gGL.color4f(1.f,1.f,1.f,1.f);
+        return true;
+    }
+    if(id=="ink_mischief")
+    {
+        if(gFocusMgr.getAppHasFocus()&&AeloAppearance::tokens.premiumMotion&&!AeloAppearance::tokens.reduceMotion)
+            courierLetters(box,alpha,time);
+        return true;
+    }
     if(id!=artwork.id||!artwork.texture)return true;
     if(artwork.motion)alpha*=llclamp(F32((LLFrameTimer::getElapsedSeconds()-artwork.readyAt)/.16),0.f,1.f);
     const S32 size=llclamp(box.getHeight()/5,48,180);

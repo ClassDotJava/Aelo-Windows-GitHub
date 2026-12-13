@@ -8,19 +8,17 @@
 #include <string_view>
 
 // The picture on each account card at the login screen: you, as you looked
-// when you last logged off. It is drawn as you log out by the Rig Preview
-// renderer, and kept only on this computer. Nothing is uploaded and nothing
+// last time. It is drawn quietly while you are in-world by the Rig Preview
+// renderer, once for each look, and kept only on this computer. Nothing is uploaded and nothing
 // you wear is changed.
 namespace AeloLoginPortrait
 {
 // Every UI frame from the viewer window. Does nothing before login.
 void update();
-// Called as a quit begins. True when it starts recording your picture: the
-// quit then waits a few seconds and is asked for again when the picture is saved.
-bool recordBeforeQuit();
-// A logout recording is under way.
-bool recording();
-// Records your login picture and its moving frames now (about 8 seconds), without quitting.
+// Called as a quit begins: drops a picture that isn't finished, so quitting
+// never waits. The one from before stays.
+void stop();
+// Records your login picture and its moving frames now (a few seconds).
 bool recordNow();
 // The saved picture for an account (its saved-login key), or empty.
 std::string pictureFile(const std::string& user_key);
@@ -91,6 +89,8 @@ inline bool seamless(const std::string& motion_file)
 // {user_key: {name, user, region, time, grid}} for every account that has
 // logged in on this computer.
 LLSD accounts();
+// Removes only the account's picture and moving frames.
+void clearPicture(const std::string& user_key);
 // Forget an account's picture and its last-seen details.
 void forget(const std::string& user_key);
 }

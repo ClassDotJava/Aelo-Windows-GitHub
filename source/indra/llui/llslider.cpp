@@ -27,6 +27,7 @@
 #include "linden_common.h"
 
 #include "llslider.h"
+#include "llaurexaglass.h"
 #include "llaeloappearance.h"
 #include "llui.h"
 
@@ -317,6 +318,20 @@ void LLSlider::draw()
         knob.stretch(hasFocus() ? -2 : -1);
         AeloAppearance::shape(knob, 6.f, (hasMouseCapture() ? token.accent :
             isInEnabledChain() ? token.ink : token.muted) % alpha);
+        LLUICtrl::draw();
+        return;
+    }
+
+    if (const auto isoline = AurexaGlass::isoline(this))
+    {
+        // The track is a line of ground that lifts under its knob.
+        S32 x = 0, y = 0;
+        LLUI::getInstance()->getMousePositionLocal(this, &x, &y);
+        const bool held = hasMouseCapture(), across = mOrientation == HORIZONTAL, usable = isInEnabledChain();
+        const bool over = usable && (held || hasFocus() || (!gFocusMgr.getMouseCapture() && getLocalRect().pointInRect(x, y)));
+        const F32 lift = llclamp(AeloNativePremium::Isoline::glide(this, AeloFluid::Part::Show, over ? 1.f : 0.f, AeloFluid::quick), 0.f, 1.f);
+        AeloNativePremium::Isoline::track(getLocalRect(), across, F32(across ? mThumbRect.getCenterX() : mThumbRect.getCenterY()), held, lift,
+            *isoline, alpha * (usable ? 1.f : .45f));
         LLUICtrl::draw();
         return;
     }

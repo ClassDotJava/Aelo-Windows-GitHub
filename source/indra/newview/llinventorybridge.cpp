@@ -6746,6 +6746,14 @@ bool RPInventory::activateItem(const LLUUID& clicked, MASK mask, const uuid_vec_
     return true;
 }
 
+bool RPInventory::activationWears(const LLUUID& id, MASK mask)
+{
+    const auto type = activationType(id);
+    if (type == LLAssetType::AT_NONE || !gSavedSettings.getBOOL("AurexaInventoryDoubleClickEnabled")) return false;
+    const auto action = itemActivation(type, mask);
+    return action == InventoryActivation::Wear || action == InventoryActivation::Add;
+}
+
 std::string RPInventory::activationHint(const LLUUID& id)
 {
     if (!gSavedSettings.getBOOL("AurexaInventoryDoubleClickEnabled")) return {};

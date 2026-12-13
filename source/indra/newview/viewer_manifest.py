@@ -117,6 +117,7 @@ class ViewerManifest(LLManifest):
                 self.path("aurexa_luts")
                 self.path("aurexa_unpacker.lsl")
                 self.path("aurexa_shared_food.lsl")
+                self.path("aelo_dollhouse_action.lsl")
                 # include the extracted list of contributors
                 contributions_path = os.path.join(self.args['source'], "..", "..", "doc", "contributions.txt")
                 contributor_names = self.extract_names(contributions_path)
@@ -196,6 +197,8 @@ class ViewerManifest(LLManifest):
                 self.path("DejaVuSerif-LICENSE.txt")
                 self.path("UnifrakturCook-Bold.ttf")
                 self.path("UnifrakturCook-OFL.txt")
+                self.path("KaushanScript-Regular.ttf")
+                self.path("KaushanScript-OFL.txt")
 
             # skins
             with self.prefix(src_dst="skins"):

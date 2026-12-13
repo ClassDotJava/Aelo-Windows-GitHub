@@ -520,6 +520,9 @@ public:
     LLMenuItemGL*   getItem(S32 number);        // 0 = first item
     LLMenuItemGL*   getItem(std::string name);
     LLMenuItemGL*   getHighlightedItem();
+    // The menu paints one highlight that slides from row to row; the rows paint none.
+    bool            slidesHighlight() const;
+    bool            usesIsolinePanel() const;
 
     LLMenuItemGL*   highlightNextItem(LLMenuItemGL* cur_item, bool skip_disabled = true);
     LLMenuItemGL*   highlightPrevItem(LLMenuItemGL* cur_item, bool skip_disabled = true);
@@ -582,6 +585,7 @@ public:
     // TODO: create accessor methods for these?
     typedef std::list< LLMenuItemGL* > item_list_t;
     item_list_t mItems;
+    S32 mAeloLow = 0, mAeloHigh = 0; // where the sliding highlight is
     LLMenuItemGL*mFirstVisibleItem;
     LLMenuItemGL *mArrowUpItem, *mArrowDownItem;
 

@@ -31,6 +31,11 @@ public:
 private:
     void showTab(const std::string& tab);
     void layout();
+    // Your own avatar ID, names, links and location, each with one-click copy.
+    struct Detail { std::string label, value; };
+    std::vector<Detail> details() const;
+    void copyDetail(const std::string& what, const std::string& value);
+    void drawDetails(const LLRect& area);
     S32 appearance() const;     // 0 full decorations, 1 calm, 2 plain (AeloProfileAppearance)
     bool stickersShown() const;
     LLUUID mAvatar;
@@ -43,6 +48,9 @@ private:
     std::vector<std::pair<LLUUID, std::string>> mGroups, mPicks;
     std::vector<std::pair<LLRect, LLUUID>> mGroupHits;
     LLRect mSeeAllGroups;
+    std::vector<std::pair<LLRect, Detail>> mDetailHits;
+    std::string mCopied;        // which detail was just copied
+    F64 mCopiedUntil = 0.;
     S32 mAppearanceOverride = -1; // Readable / Show art for this window only
     // The equipped frame's inner edge: everything sits inside it.
     S32 mInL = 0, mInT = 0, mInR = 0, mInB = 0;

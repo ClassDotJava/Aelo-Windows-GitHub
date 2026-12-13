@@ -219,6 +219,7 @@ public:
     void            setHighlight(bool b);
     bool            isHighlighted() const { return mNeedsHighlight; }
     F32             aurexaReleaseGlow() const;
+    void            setAeloMarked(bool marked) { mAeloMarked = marked; }
     void            setFlashing( bool b, bool force_flashing = false );
     bool            getFlashing() const     { return mFlashing; }
     LLFlashTimer*   getFlashTimer() {return mFlashingTimer;}
@@ -367,6 +368,8 @@ protected:
     S32                         mAeloRole;
     S32                         mAeloGlyph = 0;
     S32                         mAeloLayoutIcon = 0;
+    bool                        mAeloMarked = true; // false when something else, such as a tab bar, marks the chosen one
+    bool                        mAeloTinted = false; // its icon sits on a coloured tile and keeps the overlay colour
     bool                        modernHit(S32 x, S32 y) const;
     bool                        modernSurface() const;
 

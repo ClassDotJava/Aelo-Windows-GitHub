@@ -3,6 +3,7 @@
 #include "llaelophotostudio.h"
 #include "llaurexatools.h"
 #include "llaelorpbuild.h"
+#include "llaelodollhouse.h"
 #include "llaurexatoolspolicy.h"
 #include "llaeloframepolicy.h"
 #include "llaurexapose.h"
@@ -73,7 +74,7 @@ void showArrival(const LLUUID& id, F64 now)
     else toast("Someone appeared in this region.");
 }
 void fetchEvents(){
- if(fetching||!gAgent.getRegion())return;std::string base=gSavedSettings.getString("AurexaShopURL");if(base.empty())base="https://decoration-shop-production-94e1.up.railway.app";while(!base.empty()&&base.back()=='/')base.pop_back();
+ if(fetching||!gAgent.getRegion())return;std::string base=gSavedSettings.getString("AurexaShopURL");if(base.empty())base="https://shop.aeloviewer.com";while(!base.empty()&&base.back()=='/')base.pop_back();
  if(base.compare(0,8,"https://")!=0){eventStatus="Set a valid HTTPS shop address, then Refresh.";return;}
  fetching=true;const unsigned token=generation;const LLUUID user=gAgent.getID();eventStatus="Loading events...";
  LLCoros::instance().launch("AurexaEvents",[base,token,user](){auto adapter=std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>("AurexaEvents",LLCore::HttpRequest::DEFAULT_POLICY_ID);auto http=std::make_shared<LLCore::HttpRequest>();auto options=std::make_shared<LLCore::HttpOptions>();options->setTimeout(15);options->setSSLVerifyPeer(true);options->setSSLVerifyHost(true);
@@ -100,7 +101,7 @@ namespace{
 // Prims wholly above the grid's top, over the grid, are roof: hide them while
 // decorating so the room below is in view.
 bool gridRoofHidden(LLViewerObject* object){
- if(!object||object->isAvatar()||object->isAttachment()||!AurexaTools::gridActive())return false;
+ if(!grid.valid||!object||object->isAvatar()||object->isAttachment()||!AurexaTools::gridActive())return false;
  static LLCachedControl<bool> roofOff(gSavedSettings,"AeloDecorRoofOff",true);if(!roofOff)return false;
  const auto at=object->getPositionGlobal();constexpr F64 margin=1.;
  if(at.mdV[VX]<grid.lo.mdV[VX]-margin||at.mdV[VX]>grid.hi.mdV[VX]+margin||at.mdV[VY]<grid.lo.mdV[VY]-margin||at.mdV[VY]>grid.hi.mdV[VY]+margin)return false;
@@ -181,14 +182,21 @@ F32 AurexaTools::cutawayNear(F32 standard){
  if(above<.3)return standard;
  return llclamp(F32(above/down)-.05f,standard,llmax(standard,LLViewerCamera::getInstance()->getFar()*.5f));
 }
+namespace{
+bool parcelOnly(){static LLCachedControl<bool> only(gSavedSettings,"AurexaParcelIsolation",false);return only;}
+// Almost always nothing is: then no object has to be looked at.
+bool anythingHidden(){return AeloPhoto::isolatingSubjects()||AeloRPBuild::active()||parcelOnly()||AurexaTools::gridActive();}
+}
+// Asked for every object in view, every frame: keep the usual answer cheap.
+// Dollhouse is not here, it slices on the graphics card (llaelodollhousecut.h).
 bool AurexaTools::hideObject(LLViewerObject* object){
  if(AeloPhoto::isolatingSubjects())return AeloPhoto::hideObject(object);
- if(AeloRPBuild::roofHidden(object))return true; // Roleplay build mode: roof off
+ if(AeloRPBuild::active()&&AeloRPBuild::roofHidden(object))return true; // Roleplay build mode: roof off
  if(gridRoofHidden(object))return true; // Decoration grid: roof off over the grid
- if(!object||!gAgent.getRegion()||!gSavedSettings.getBOOL("AurexaParcelIsolation")||object->isAvatar()||object->isAttachment())return false;
+ if(!parcelOnly()||!object||!gAgent.getRegion()||object->isAvatar()||object->isAttachment())return false;
  auto* root=object->getRootEdit();return root&&!LLViewerParcelMgr::getInstance()->inAgentParcel(root->getPositionGlobal());
 }
-bool AurexaTools::gridActive(){return grid.valid&&gAgent.getRegion()&&grid.region==gAgent.getRegion()->getRegionID()&&gSavedSettings.getBOOL("AurexaDecoratorSnap");}
+bool AurexaTools::gridActive(){static LLCachedControl<bool> snapping(gSavedSettings,"AurexaDecoratorSnap",false);return grid.valid&&snapping&&gAgent.getRegion()&&grid.region==gAgent.getRegion()->getRegionID();}
 LLVector3d AurexaTools::snap(const LLVector3d& p,MASK mask){
  if((mask&MASK_SHIFT)||!gridActive())return p;
  for(S32 i=0;i<3;++i)if(p.mdV[i]<grid.lo.mdV[i]||p.mdV[i]>grid.hi.mdV[i])return p;
@@ -214,11 +222,13 @@ bool AurexaTools::afterAvatar(LLVOAvatar& av){
 }
 void AurexaTools::update(){
  AeloRPBuild::update();
+ AeloDollhouse::update();
  if(topView&&(!gridActive()||gAgentCamera.cameraMouselook()))setGridTopView(false);
  if(!gAgent.getRegion()){pendingArrivals.clear();return;}const F64 now=LLFrameTimer::getTotalSeconds();
  if(account!=gAgent.getID()){account=gAgent.getID();region.setNull();previous.clear();pendingArrivals.clear();baseline=false;calendar=LLSD::emptyArray();++catalogRevision;nextPeople=nextEvents=0.;++generation;fetching=false;restored.clear();visibility.clear();}
  if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();previous.clear();pendingArrivals.clear();baseline=false;grid.valid=false;nextPeople=0.;}
- const S32 count=gObjectList.getNumObjects();for(S32 n=0;n<llmin(count,256);++n){if(scan>=count)scan=0;auto* o=gObjectList.getObject(scan++);if(!o||o->isDead()||!o->mDrawable)continue;bool hide=hideObject(o);auto it=visibility.find(o->getID());bool before=it!=visibility.end()&&it->second;if(hide!=before)gPipeline.markRebuild(o->mDrawable,LLDrawable::REBUILD_ALL);if(hide)visibility[o->getID()]=true;else visibility.erase(o->getID());}
+ // Until everything that was hidden is back too.
+ if(anythingHidden()||!visibility.empty()){const S32 count=gObjectList.getNumObjects();for(S32 n=0;n<llmin(count,256);++n){if(scan>=count)scan=0;auto* o=gObjectList.getObject(scan++);if(!o||o->isDead()||!o->mDrawable)continue;bool hide=hideObject(o);auto it=visibility.find(o->getID());bool before=it!=visibility.end()&&it->second;if(hide!=before)gPipeline.markRebuild(o->mDrawable,LLDrawable::REBUILD_ALL);if(hide)visibility[o->getID()]=true;else visibility.erase(o->getID());}}
  if(now>=nextPeople){nextPeople=now+2.;auto ids=people();std::set<LLUUID> current(ids.begin(),ids.end());
  if(baseline&&gSavedSettings.getBOOL("AurexaRegionArrivals")){
   for(auto it=pendingArrivals.begin();it!=pendingArrivals.end();){
@@ -257,7 +267,7 @@ void LLFloaterAurexaTools::refreshEvents(){
 }
 void LLFloaterAurexaTools::loadEventIcon(){
  mIcon=nullptr;if(mIconID.size()!=64||mIconID.find_first_not_of("0123456789abcdef")!=std::string::npos)return;
- std::string base=gSavedSettings.getString("AurexaShopURL");if(base.empty())base="https://decoration-shop-production-94e1.up.railway.app";
+ std::string base=gSavedSettings.getString("AurexaShopURL");if(base.empty())base="https://shop.aeloviewer.com";
  while(!base.empty()&&base.back()=='/')base.pop_back();if(base.compare(0,8,"https://")!=0)return;
  const std::string url=base+"/assets/"+mIconID+".png";auto* texture=LLViewerTextureManager::getFetchedTextureFromUrl(url,FTT_DEFAULT,false,LLGLTexture::BOOST_UI);mIcon=new LLUIImage(url,LLPointer<LLTexture>(texture));
 }

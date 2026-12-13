@@ -633,7 +633,7 @@ void Card::draw()
                           height = ll_round(frame->rect.getHeight() * scale);
                 const LLRect target(screen.getCenterX() - width / 2, screen.getCenterY() + (height + 1) / 2,
                                     screen.getCenterX() + (width + 1) / 2, screen.getCenterY() - height / 2);
-                auto pose = AeloOriginMotion::pose(frame->rect, target, 0.f, AeloOriginMotion::Style::Scale);
+                auto pose = AeloOriginMotion::fit(frame->rect, target);
                 pose.alpha = 1.f;
                 AeloMotionRender::composite(*frame, pose);
                 painted = true;

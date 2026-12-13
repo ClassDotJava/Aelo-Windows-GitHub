@@ -6,6 +6,7 @@
 #include "llaelolivingdock.h"
 #include "llaeloreferencematerials.h"
 #include "llaeloicons.h"
+#include "llaelokoigarden.h"
 #include <string_view>
 
 namespace AeloReference
@@ -69,6 +70,8 @@ inline AeloWindowFrame::Joins windowJoins(const Profile& p)
     case 16:return {.29f,.40f,.62f,.70f,.44f,.65f}; // ears, face, heart and LEDs
     case 17:return {.26f,.48f,1.f,1.f,.42f,.67f};   // whole chrome prism
     case 19:return {.20f,.47f,1.f,1.f,.39f,.64f};   // solar instrument at right
+    case 20:return {.27f,.44f,.56f,.74f,.38f,.68f}; // keep the three paper punches round
+    case 21:return {.34f,.55f,1.f,1.f,.34f,.49f}; // brass waves, lotus and dragonfly
     default:return {.23f,.36f,.62f,.74f,.44f,.65f};
     }
 }
@@ -100,8 +103,9 @@ using Tint=AeloCrafted::Tint;using Colored=AeloCrafted::Colored;using Vertex=Ael
 // The atlas has two rows per treatment: printed, icon only, and unprinted.
 inline Crop authoredCrop(const Profile& p,int index,int variant)
 {
-    index=std::clamp(index,0,6);
-    const auto size=p.authoredSizes[std::size_t(index)];
+    // Koi Garden uses the free eighth cell for its second illustrated camera.
+    index=std::clamp(index,0,p.kind==21?7:6);
+    const auto size=p.authoredSizes[std::size_t(std::min(index,6))];
     const int x=(index%4)*256+4,y=(std::clamp(variant,0,2)*2+index/4)*160+4;
     return {x,y,x+size[0],y+size[1]};
 }
@@ -268,7 +272,7 @@ template<class Emit> void chrome(const Profile& p,Part part,int width,int height
         // These borders have a continuous silhouette across their rails:
         // separate samples would cut an arch, sprig, fold or neon channel.
         const bool continuous=p.kind==5||p.kind==7||p.kind==9||p.kind==10||p.kind==11||
-                              p.kind==14||p.kind==15||p.kind==19;
+                              p.kind==14||p.kind==15||p.kind==19||p.kind==20;
         const float leftStart=continuous?sl:a[0]*.30f,rightStart=continuous?a[0]*(p.headerCrest?.58f:.50f):a[0]*.64f;
         const float leftWidth=continuous?a[0]*(p.headerCrest?.42f:.50f)-sl:a[0]*.06f;
         const float rightWidth=continuous?a[0]-sr-rightStart:a[0]*.06f;
@@ -314,6 +318,23 @@ template<class Emit> void chrome(const Profile& p,Part part,int width,int height
     }
     if(part==Part::Rail)
     {
+        if(p.kind==21)
+        {
+            // Do not tile the wisteria. Stretch just the unadorned bamboo
+            // between two unique flower clusters and the bottom leaves.
+            const float scale=std::min(w/180.f,h/582.f);
+            const float extra=std::max(0.f,h-scale*580.f);
+            const float x=(w-180.f*scale)*.5f;
+            float y=0.f;
+            const auto band=[&](float top,float srcHeight,float length){
+                if(length>0.f)emit(Patch{3,x,y,180.f*scale,length,0,top,180.f,srcHeight});
+                y+=length;
+            };
+            band(0,206,206.f*scale);band(206,42,.47f*extra);
+            band(248,176,176.f*scale);band(424,72,.53f*extra);
+            band(496,198,198.f*scale);
+            return;
+        }
         const auto a=size(3);const float cap=std::min(h*.18f,w*.85f),src=std::min(a[1]*.2f,a[0]);
         emit(Patch{3,0,0,w,cap,0,0,a[0],src});
         const float step=std::max(12.f,w*1.4f);
@@ -379,14 +400,17 @@ template<class Emit> void mesh(const Profile& p,Patch patch,double seconds,bool 
         switch (p.kind)
         {
         case 0: case 2: case 10: flexible=left; break;
-        case 1: case 3: case 7: case 8: case 12: case 13: flexible=right; break;
+        case 1: case 3: case 7: case 8: case 12: case 13: case 21: flexible=right; break;
         case 4: case 11: case 15: case 18: flexible=left || right; break;
         default: break;
         }
     }
     const bool outer=(patch.sx<aw*.1f || patch.sx+patch.sw>aw*.9f) && patch.sy<ah*.15f;
     const bool railEnd=patch.sy<ah*.12f || patch.sy+patch.sh>ah*.88f;
-    const bool trim=motion && organic(p.kind) && ((patch.asset==1 && outer) || (patch.asset==3 && railEnd));
+    const bool gardenRail=p.kind==21 && patch.asset==3 && patch.sh>100.f;
+    const bool gardenWing=p.kind==21 && window && patch.asset==2 && patch.sy>ah*.4f && patch.sx>aw*.5f;
+    const bool trim=motion && (gardenRail || gardenWing ||
+        (organic(p.kind) && ((patch.asset==1 && outer) || (patch.asset==3 && railEnd))));
     const auto& subjects=AeloWindowMaterial::details[std::size_t(p.kind)];
     const auto containsSoftDetail=[&](const auto& d) {
         return AeloWindowMaterial::flexible(d.finish) && patch.sx<(d.x+d.rx)*aw && patch.sx+patch.sw>(d.x-d.rx)*aw &&
@@ -416,7 +440,20 @@ template<class Emit> void mesh(const Profile& p,Patch patch,double seconds,bool 
             const float x=sx/aw, y=sy/ah;
             const auto spot=[&](float cx,float cy,float rx,float ry)
             { return bell(x,cx,rx)*bell(y,cy,ry); };
-            if (flexible)
+            if (gardenRail)
+            {
+                const float sway=std::sin(phase*3.f-2.2f*v+patch.sy*.013f);
+                const float sprig=patch.sy>450.f?bell(x,.137f,.126f):bell(x,.828f,.17f);
+                px+=sprig*bell(v,.62f,.38f)*sway*std::min(3.8f,patch.w*.064f);
+            }
+            else if(gardenWing)
+            {
+                // The gilded wings hinge around the body, never the window.
+                const float hinge=spot(.907f,.69f,.089f,.123f);
+                const float beat=std::sin(15.f*phase+.7f*std::sin(phase*2.f));
+                py+=hinge*beat*std::min(3.f,patch.h*.031f)*std::clamp((.914f-x)*35.f,-1.f,1.f);
+            }
+            else if (flexible)
             {
                 // Distances are fractions of the tray height. Keep glass,
                 // stands, hinges and chassis pinned around the soft subjects.
@@ -484,6 +521,9 @@ template<class Emit> void mesh(const Profile& p,Patch patch,double seconds,bool 
                     dx=.085f*std::sin(2.f*phase)*spot(.172f,.305f,.031f,.153f);
                     dy=.046f*std::sin(2.f*phase-.5f)*spot(.121f,.679f,.037f,.092f)
                        +.042f*std::sin(3.f*phase+.4f)*spot(.934f,.050f,.013f,.067f); break;
+                case 21: // Rock only the floating lotus, inside the right well.
+                    dy=.031f*std::sin(phase*3.f)*spot(.937f,.343f,.041f,.216f);
+                    dx=.019f*std::cos(phase*2.f)*spot(.943f,.426f,.041f,.258f); break;
                 case 18: // Fern fronds and flower petals, clear of the terrarium.
                     dx=.020f*s*spot(.061f,.262f,.026f,.125f)
                        +.013f*c*spot(.922f,.516f,.023f,.078f); break;
@@ -618,7 +658,11 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
             AeloWindowMaterial::instrument(p.kind,patch,seconds,emit);});
         return;
     }
-    if(part==Part::Rail)return; // The painted cap, including its alpha, supplies its own material pass.
+    if(part==Part::Rail)
+    {
+        if(p.kind==21)AeloKoiGarden::petals(float(width),float(height),seconds,emit);
+        return;
+    }
     const float w=float(width),h=float(height),time=float(std::fmod(seconds,12.));
     const float phase=time*.5235987756f, pulse=.5f+.5f*std::sin(phase);
     if (part==Part::Header || part==Part::Window)
@@ -640,6 +684,7 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
         if (x>1.f-p.rightEnd) return Point{w-r+(x-1.f+p.rightEnd)/p.rightEnd*r,y*h};
         return Point{l+(x-p.leftEnd)/(1.f-p.leftEnd-p.rightEnd)*(w-l-r),y*h};
     };
+    if(p.kind==21){AeloKoiGarden::wakes(h,phase,map,emit);return;}
     if (AeloLivingDock::draw(p.kind,phase,time,h,map,emit)) return;
     const auto light=[&](float x,float y,float radius,Tint color)
     { AeloCrafted::halo(map(x,y),radius*h,color,emit); };
@@ -648,6 +693,15 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
     const auto paint=[&](float x,float y,Tint color){const auto v=map(x,y);return Colored{v.x,v.y,color};};
     switch (p.kind)
     {
+    case 20: // Catch the hand-turned edge of each punched registration hole.
+        for (const float x : {.021f, .979f})
+        {
+            const float angle=phase*2.f+(x<.5f?0.f:2.4f);
+            const float u=x+.0071f*std::cos(angle),v=.515f+.09f*std::sin(angle);
+            light(u,v,.064f,{.92f,.94f,1.f,.47f});
+            line(u-.0019f,v,u+.0019f,v,.016f,{1.f,.98f,.88f,.76f});
+        }
+        break;
     case 0: // A charge follows the existing tilted coil inside the reactor.
     {
         const auto coil=[](float a){return Point{.823f+.029f*std::cos(a),
@@ -783,6 +837,7 @@ inline int glyph(AeloIcons::Icon id)
 }
 inline int authoredIndex(AeloIcons::Icon icon)
 {
+    if(icon==AeloIcons::Icon::View && active && active->kind==21)return 7;
     if(icon==AeloIcons::Icon::Apps)return 6;
     const int index=glyph(icon);
     return index<7?index:-1;

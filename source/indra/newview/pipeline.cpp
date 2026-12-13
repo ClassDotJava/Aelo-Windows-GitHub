@@ -29,6 +29,7 @@
 #include "llaelolook.h"
 #include "llaeloweather.h"
 #include "llaelosurfaceplacement.h"
+#include "llaelodollhouse.h"
 #include "llaelomaterialize.h"
 #include "llaurexarp.h"
 #include "llaeloflycam.h"
@@ -40,7 +41,9 @@
 #include "lltimer.h"
 
 #include "pipeline.h"
+#include "llaelogroupeddraw.h"
 #include "llaurexalivepreview.h"
+#include "llaeloaccessorymotion.h"
 #include "llaurexatools.h"
 
 // library includes
@@ -133,6 +136,8 @@
 
 #include "llenvironment.h"
 #include "llsettingsvo.h"
+#include "llaelophotomatch.h"
+#include "llaelophotopolicy.h"
 
 #include "SMAAAreaTex.h"
 #include "SMAASearchTex.h"
@@ -1159,6 +1164,13 @@ bool LLPipeline::allocateShadowBuffer(U32 resX, U32 resY)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DISPLAY;
     S32 shadow_detail = RenderShadowDetail;
+
+    // A large photo uses the shadow maps you see on screen (AeloPhotoMatch).
+    if (!gCubeSnapshot && AeloPhotoMatch::state.shadowWidth && AeloPhotoMatch::state.shadowHeight)
+    {
+        resX = AeloPhotoMatch::state.shadowWidth;
+        resY = AeloPhotoMatch::state.shadowHeight;
+    }
 
     // Probe shadows retain their native allocation. Budget only requests above native resolution.
     const F32 scale = gCubeSnapshot ? 1.f : AurexaGraphics::shadowMapScale(llmax(0.f, RenderShadowResolutionScale),
@@ -3920,6 +3932,9 @@ void LLPipeline::postSort(LLCamera &camera)
 
     mMeshDirtyGroup.clear();
 
+    // Every buffer now holds what you wear as fitted: swing it.
+    if (!gCubeSnapshot) AeloAccessoryMotion::pose();
+
     if (!sShadowRender)
     {
         // order alpha groups by distance
@@ -4472,7 +4487,9 @@ void LLPipeline::renderGeomPostDeferred(LLCamera& camera)
 
         renderDebug();
         AurexaLivePreview::render();
+        AeloAccessoryMotion::render();
         AurexaTools::renderGrid();
+        AeloDollhouse::render();
         if(!gSnapshot)AeloSurfacePlacement::render();
     }
 
@@ -7585,6 +7602,8 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
                 ? F32(fmod(LLFrameTimer::getElapsedSeconds(), 1024.0)) : 0.f;
             shader->uniform2f(lut_params, lut_channel >= 0 ? requested_blend : 0.f, grain_seed);
         }
+        static LLStaticHashedString photo_scale("aelo_photo_scale");
+        shader->uniform1f(photo_scale, AeloPhotoMatch::state.scale);
         shader->uniform1f(tonemap_mix, grade ? bounded(aurexa_tonemix, 0.f, 1.f, .95f) : psky->getTonemapMix(should_auto_adjust()));
         const bool scenePass=!gSnapshotNoPost&&!gCubeSnapshot&&!sReflectionRender&&!sShadowRender&&!AeloPhoto::isolatingSubjects()&&!cutout_grade;
         // Realism first: weather then refines the shared sky and camera inputs.
@@ -8165,7 +8184,8 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
         lastDebug = debug;
         lastEnabled = enabled();
     }
-    const bool fire = fireOn() && !gSnapshot;
+    // Photos keep the sparkle; clear-background passes must not add light.
+    const bool fire = fireOn() && !(gSnapshot && AeloPhoto::mattePass());
     const GLfloat highlightStrength = enabled() ? static_cast<GLfloat>(AurexaCameraMotion::bounded(intensity(), 0, 2, .4)) : 0.f;
     const GLfloat strength = llmax(highlightStrength,
         fire ? static_cast<GLfloat>(AurexaCameraMotion::bounded(fireStrength(), 0, 2, .8)) : 0.f);
@@ -8197,6 +8217,7 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
         shader.uniform1f(LLStaticHashedString("aurexaThreshold"), static_cast<GLfloat>(AurexaCameraMotion::bounded(threshold(), .5, .98, .8)));
         shader.uniform1i(LLStaticHashedString("aurexaMaterialsOnly"), materials() ? 1 : 0);
         shader.uniform1i(LLStaticHashedString("aurexaSparkleDebug"), debug);
+        shader.uniform1f(LLStaticHashedString("aeloPhotoScale"), AeloPhotoMatch::state.scale);
         shader.uniform1i(LLStaticHashedString("aurexaFireEnabled"), fire ? 1 : 0);
         if (fire)
         {
@@ -8234,6 +8255,7 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
     gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleRadius"), fire && !enabled()
         ? static_cast<GLfloat>(AurexaCameraMotion::bounded(fireSize(), 1, 12, 3))
         : static_cast<GLfloat>(AurexaCameraMotion::bounded(size(), 1, 12, 6)));
+    gGlowCombineProgram.uniform1f(LLStaticHashedString("aeloPhotoScale"), AeloPhotoMatch::state.scale);
     gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaDiamondGlints"), diamond() || fire ? 1 : 0);
     gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaSparkleDebug"), debug);
     gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaSparkleReady"), sparkle ? 1 : 0);
@@ -8315,6 +8337,9 @@ void LLPipeline::renderDoF(LLRenderTarget* src, LLRenderTarget* dst)
             }
 
             if(AeloFlycam::active())target_distance=AeloFlycam::focalDistance();
+            // Heads chosen in Photo Mode: the lens sits between the nearest and the farthest.
+            AeloPhotoPolicy::Reach heads;
+            if (AeloPhoto::focusReach(heads.nearest, heads.farthest)) target_distance = AeloPhotoPolicy::between(heads);
 
             if (transition_time >= 1.f && fabsf(current_distance - target_distance) / current_distance > 0.01f)
             { // large shift happened, interpolate smoothly to new target distance
@@ -8362,6 +8387,17 @@ void LLPipeline::renderDoF(LLRenderTarget* src, LLRenderTarget* dst)
             blur_constant /= 1000.f; // convert to meters for shader
             F32 magnification = focal_length / (subject_distance - focal_length);
 
+            // A photo larger than the screen blurs by the same share of the picture.
+            const auto photo_blur = AeloPhotoMatch::blur(LLDrawable::sCurPixelAngle, CameraMaxCoF, CameraDoFResScale, AeloPhotoMatch::state.scale);
+
+            // Blur every chosen head would have is forgiven everywhere, so they are
+            // all sharp. On screen it eases in; a photo takes it whole.
+            static F32 shown_zone = 0.f;
+            const F32 sharp_zone = AeloPhotoPolicy::sharpZone(heads, subject_distance / 1000.f, focal_length, fnumber,
+                tanf(1.f / photo_blur.pixelAngle));
+            if (!gSnapshot)
+                shown_zone += (sharp_zone - shown_zone) * llclamp(F32(gFrameIntervalSeconds.value()) * 8.f, 0.f, 1.f);
+
             { // build diffuse+bloom+CoF
                 mRT->deferredLight.bindTarget();
 
@@ -8375,10 +8411,12 @@ void LLPipeline::renderDoF(LLRenderTarget* src, LLRenderTarget* dst)
                 gDeferredCoFProgram.uniform2f(LLShaderMgr::DEFERRED_SCREEN_RES, (GLfloat)dst->getWidth(), (GLfloat)dst->getHeight());
                 gDeferredCoFProgram.uniform1f(LLShaderMgr::DOF_FOCAL_DISTANCE, -subject_distance / 1000.f);
                 gDeferredCoFProgram.uniform1f(LLShaderMgr::DOF_BLUR_CONSTANT, blur_constant);
-                gDeferredCoFProgram.uniform1f(LLShaderMgr::DOF_TAN_PIXEL_ANGLE, tanf(1.f / LLDrawable::sCurPixelAngle));
+                gDeferredCoFProgram.uniform1f(LLShaderMgr::DOF_TAN_PIXEL_ANGLE, tanf(1.f / photo_blur.pixelAngle));
                 gDeferredCoFProgram.uniform1f(LLShaderMgr::DOF_MAGNIFICATION, magnification);
-                gDeferredCoFProgram.uniform1f(LLShaderMgr::DOF_MAX_COF, CameraMaxCoF);
-                gDeferredCoFProgram.uniform1f(LLShaderMgr::DOF_RES_SCALE, CameraDoFResScale);
+                gDeferredCoFProgram.uniform1f(LLShaderMgr::DOF_MAX_COF, photo_blur.radius);
+                gDeferredCoFProgram.uniform1f(LLShaderMgr::DOF_RES_SCALE, photo_blur.bufferScale);
+                static const LLStaticHashedString sharp_zone_name("aelo_sharp_zone");
+                gDeferredCoFProgram.uniform1f(sharp_zone_name, gSnapshot ? sharp_zone : shown_zone);
 
                 mScreenTriangleVB->setBuffer();
                 mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
@@ -8386,8 +8424,8 @@ void LLPipeline::renderDoF(LLRenderTarget* src, LLRenderTarget* dst)
                 mRT->deferredLight.flush();
             }
 
-            U32 dof_width = (U32)(mRT->screen.getWidth() * CameraDoFResScale);
-            U32 dof_height = (U32)(mRT->screen.getHeight() * CameraDoFResScale);
+            U32 dof_width = (U32)(mRT->screen.getWidth() * photo_blur.bufferScale);
+            U32 dof_height = (U32)(mRT->screen.getHeight() * photo_blur.bufferScale);
 
             { // perform DoF sampling at half-res (preserve alpha channel)
                 src->bindTarget();
@@ -8399,8 +8437,8 @@ void LLPipeline::renderDoF(LLRenderTarget* src, LLRenderTarget* dst)
                 gDeferredPostProgram.bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, &mRT->deferredLight, LLTexUnit::TFO_POINT);
 
                 gDeferredPostProgram.uniform2f(LLShaderMgr::DEFERRED_SCREEN_RES, (GLfloat)dst->getWidth(), (GLfloat)dst->getHeight());
-                gDeferredPostProgram.uniform1f(LLShaderMgr::DOF_MAX_COF, CameraMaxCoF);
-                gDeferredPostProgram.uniform1f(LLShaderMgr::DOF_RES_SCALE, CameraDoFResScale);
+                gDeferredPostProgram.uniform1f(LLShaderMgr::DOF_MAX_COF, photo_blur.radius);
+                gDeferredPostProgram.uniform1f(LLShaderMgr::DOF_RES_SCALE, photo_blur.bufferScale);
 
                 mScreenTriangleVB->setBuffer();
                 mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
@@ -8417,12 +8455,14 @@ void LLPipeline::renderDoF(LLRenderTarget* src, LLRenderTarget* dst)
                 glViewport(0, 0, dst->getWidth(), dst->getHeight());
 
                 gDeferredDoFCombineProgram.bind();
-                gDeferredDoFCombineProgram.bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, src, LLTexUnit::TFO_POINT);
+                // The third argument is "use the depth buffer", not the filter: a
+                // filter there turned everything out of focus black.
+                gDeferredDoFCombineProgram.bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, src, false, LLTexUnit::TFO_BILINEAR);
                 gDeferredDoFCombineProgram.bindTexture(LLShaderMgr::DEFERRED_LIGHT, &mRT->deferredLight, LLTexUnit::TFO_POINT);
 
                 gDeferredDoFCombineProgram.uniform2f(LLShaderMgr::DEFERRED_SCREEN_RES, (GLfloat)dst->getWidth(), (GLfloat)dst->getHeight());
-                gDeferredDoFCombineProgram.uniform1f(LLShaderMgr::DOF_MAX_COF, CameraMaxCoF);
-                gDeferredDoFCombineProgram.uniform1f(LLShaderMgr::DOF_RES_SCALE, CameraDoFResScale);
+                gDeferredDoFCombineProgram.uniform1f(LLShaderMgr::DOF_MAX_COF, photo_blur.combineRadius);
+                gDeferredDoFCombineProgram.uniform1f(LLShaderMgr::DOF_RES_SCALE, photo_blur.bufferScale);
                 gDeferredDoFCombineProgram.uniform1f(LLShaderMgr::DOF_WIDTH, (dof_width - 1) / (F32)src->getWidth());
                 gDeferredDoFCombineProgram.uniform1f(LLShaderMgr::DOF_HEIGHT, (dof_height - 1) / (F32)src->getHeight());
 
@@ -9001,6 +9041,8 @@ void LLPipeline::renderDeferredLighting()
                 static const LLStaticHashedString slices("aelo_ao_slices");
                 const S32 count = AeloRealism::activeStep() >= 3 && sceneLighting ? 2 : preciseAO() ? 4 : 3;
                 sun_shader.uniform1i(slices, count);
+                static const LLStaticHashedString photoView("aelo_photo_view");
+                sun_shader.uniform2f(photoView, AeloPhotoMatch::state.scale, AeloPhotoMatch::state.viewHeight);
                 static LLCachedControl<F32> aoStrength(gSavedSettings, "AeloAOStrength", 1.f);
                 static const LLStaticHashedString aoStrengthUniform("aelo_ao_strength");
                 sun_shader.uniform1f(aoStrengthUniform, AurexaGraphics::bounded(aoStrength(), 0.f, 2.f, 1.f) + 1.f);
@@ -9048,7 +9090,7 @@ void LLPipeline::renderDeferredLighting()
 
             LLVector3 go = RenderShadowGaussian;
             const U32 kern_length = 4;
-            F32       blur_size = RenderShadowBlurSize;
+            F32       blur_size = RenderShadowBlurSize * AeloPhotoMatch::state.scale;
             F32       dist_factor = RenderShadowBlurDistFactor;
 
             // sample symmetrically with the middle sample falling exactly on 0.0
@@ -10062,12 +10104,33 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
         LL_PROFILE_GPU_ZONE("shadow simple");
         gGL.getTexUnit(0)->disable();
 
-        for (U32 type : types)
+        static LLCachedControl<bool> grouped_shadow_draws(gSavedSettings, "AeloGroupedShadowDraws", true);
+        if (grouped_shadow_draws)
         {
-            renderObjects(type, false, false, rigged);
+            // Solid faces sharing a buffer go to the graphics card as one call.
+            gGL.loadMatrix(gGLModelView);
+            gGLLastMatrix = NULL;
+            AeloGroupedDraw::drawShadowCasters(types, LLRenderPass::PASS_GLTF_PBR, rigged);
+            gGL.loadMatrix(gGLModelView);
+            gGLLastMatrix = NULL;
+            if (rigged)
+            {
+                LL::GLTFSceneManager::instance().render(true, true);
+            }
+            else
+            {
+                LL::GLTFSceneManager::instance().renderOpaque();
+            }
         }
+        else
+        {
+            for (U32 type : types)
+            {
+                renderObjects(type, false, false, rigged);
+            }
 
-        renderGLTFObjects(LLRenderPass::PASS_GLTF_PBR, false, rigged);
+            renderGLTFObjects(LLRenderPass::PASS_GLTF_PBR, false, rigged);
+        }
 
         gGL.getTexUnit(0)->enable(LLTexUnit::TT_TEXTURE);
     }

@@ -81,6 +81,26 @@ void LLProgressBar::draw()
         return;
     }
 
+    if (const auto isoline = AurexaGlass::isoline(this))
+    {
+        // A well that fills with ink, its leading edge lit.
+        const LLRect well = getLocalRect();
+        const F32 radius = llmin(well.getHeight() * .5f, 6.f);
+        AeloNativePremium::Isoline::plate(well, radius, isoline->rule % alpha, isoline->raised % alpha);
+        LLRect done(well);
+        done.stretch(-2);
+        done.mRight = done.mLeft + ll_round(F32(done.getWidth()) *
+            llclamp(AeloNativePremium::Isoline::glide(this, AeloFluid::Part::High, mPercentDone), 0.f, 100.f) / 100.f);
+        if (done.getWidth() > 2 && done.getHeight() > 1)
+        {
+            AurexaProfileDraw::rounded(done, llmax(1.f, radius - 2.f), isoline->ink % alpha, isoline->ink % alpha);
+            const S32 tip = llmin(done.getHeight(), done.getWidth());
+            const auto glow = AeloNativePremium::Isoline::signal() % alpha;
+            if (mPercentDone < 100.f) AurexaProfileDraw::rounded(LLRect(done.mRight - tip, done.mTop, done.mRight, done.mBottom), F32(tip) * .5f, glow, glow);
+        }
+        return;
+    }
+
     if (mImageBar) // optional according to parameters
     {
         LLColor4 image_bar_color = mColorBackground.get();

@@ -264,6 +264,8 @@ set(viewer_SOURCE_FILES
     llaelosurfaceplacement.cpp
     llaelolookat.cpp
     llaelologinhome.cpp
+    llaelologinroom.cpp
+    llaelolobby.cpp
     llaelolook.cpp
     llaeloholo.cpp
     llaeloloading.cpp
@@ -272,9 +274,19 @@ set(viewer_SOURCE_FILES
     llaelochatheads.cpp
     llaelochatswitcher.cpp
     llaelooutfits.cpp
+    llaeloaccessorymotion.cpp
+    llaelomotionshare.cpp
+    llaelochainmodel.cpp
+    llaelochainpreview.cpp
+    llfloateraeloaccessorymotion.cpp
     llaelotryon.cpp
     llaeloshapemixer.cpp
     llaelosmartcamera.cpp
+    llaelodiscord.cpp
+    llaelodollhouse.cpp
+    llaelodollhousecut.cpp
+    llaelodollhousethings.cpp
+    llaelodollhouseworld.cpp
     llaelobodymotion.cpp
     llaelotogether.cpp
     llaeloportal.cpp
@@ -367,6 +379,7 @@ set(viewer_SOURCE_FILES
     llaelobulkmeshqueue.cpp
     llaelobulkmeshcards.cpp
     llaelophotostudio.cpp
+    llaelopaywindow.cpp
     rpphotostudio/rpphotostudio.cpp
     rpphotostudio/rpphotochrome.cpp
     rpphotostudio/rpphotosheet.cpp
@@ -910,6 +923,8 @@ set(viewer_HEADER_FILES
     llaelosurfaceplacement.h
     llaelolookat.h
     llaelologinhome.h
+    llaelologindraw.h
+    llaelolobby.h
     llaelolook.h
     llaeloholo.h
     llaelobannerdata.h
@@ -924,15 +939,37 @@ set(viewer_HEADER_FILES
     llaelochatheads.h
     llaelochatswitcher.h
     llaelooutfits.h
+    llaeloaccessorymotion.h
+    llaelochainmodel.h
+    llaelochainphysics.h
+    llaelochainpreview.h
+    llfloateraeloaccessorymotion.h
     llaelotryon.h
     llaeloshapemixer.h
     llaelosmartcamera.h
+    llaelodiscord.h
+    llaelodiscordpipe.h
+    llaelodollhouse.h
+    llaelodollhousecut.h
+    llaelodollhousepolicy.h
+    llaelodollhouseroute.h
+    llaelodollhousethings.h
+    llaelodollhousethingspolicy.h
+    llaelodollhouseworld.h
     llaelobodymotion.h
     llaelobodymath.h
     llaelotogether.h
     llaeloportal.h
     llaeloavatarphoto.h
+    llaelohair.h
+    llaelohairstrands.h
+    llaelohang.h
+    llaelowind.h
+    llaeloisolineridge.h
+    llaelomeridianclock.h
+    llaeloheaderkeys.h
     llaeloinventoryflow.h
+    llaeloinventorylist.h
     llaeloinventoryframe.h
     llaelosearcheverything.h
     llaeloupdater.h
@@ -942,6 +979,10 @@ set(viewer_HEADER_FILES
     llaelonametagscale.h
     llaelohaloicons.h
     llaelomotionmath.h
+    llaelomotionshare.h
+    llaelophotomatch.h
+    llaelopaymath.h
+    llaelopaywindow.h
     llaelowhatsnew.h
     llaelochatheadspolicy.h
     llaelotourscript.h
@@ -2904,6 +2945,9 @@ add_custom_command(TARGET ${VIEWER_BINARY_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/app_settings/aurexa_shared_food.lsl"
         "$<TARGET_FILE_DIR:${VIEWER_BINARY_NAME}>/app_settings/aurexa_shared_food.lsl"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/app_settings/aelo_dollhouse_action.lsl"
+        "$<TARGET_FILE_DIR:${VIEWER_BINARY_NAME}>/app_settings/aelo_dollhouse_action.lsl"
     VERBATIM)
 
 # Color lookup tables are needed by development and installed builds.

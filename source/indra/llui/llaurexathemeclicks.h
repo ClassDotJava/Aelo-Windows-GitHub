@@ -14,7 +14,7 @@ struct Sound {
     static constexpr std::string_view messageSuffix = "_chat";
     bool isMessage() const { return std::string_view(theme).ends_with(messageSuffix); }
 };
-inline constexpr std::array<Sound,59> sounds = {{
+inline constexpr auto sounds = std::to_array<Sound>({
     {"modern", "Modern", "b5e5205f-8025-514c-a5a7-0097af47f1f4", "01_Modern_Soft_Pop.wav"},
     {"glass", "Glass", "ba347475-ccef-5a81-808e-d33ae8fda0a4", "02_Glass_Crystal_Tap.wav"},
     {"dashboard", "Dark Matte", "0f2472a8-71ba-54e6-9898-2e8760ef3e78", "03_Dark_Matte_Deep_Thock.wav"},
@@ -27,7 +27,7 @@ inline constexpr std::array<Sound,59> sounds = {{
     {"pupcore", "Pupcore", "b13e6e32-6118-51b1-81fb-596a8f42a272", "13_pupcore_Soft_Pop.wav"},
     {"cutecore", "Cutecore", "7d065d2f-8e98-5b0c-b7e4-3bd68efc242f", "14_cutecore_Soft_Pop.wav"},
 #include "llaelopremiumsounds.inc"
-}};
+});
 inline const Sound* find(std::string_view theme) {
     for (const auto& sound : sounds) if (theme == sound.theme) return &sound;
     return nullptr;

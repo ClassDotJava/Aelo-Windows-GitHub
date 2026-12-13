@@ -57,6 +57,7 @@ LLColor4 AurexaConversation::messageInk()
 
 void AurexaConversation::drawMessageSurface(const LLRect& box, bool mine, F32 alpha)
 {
+    if (AurexaGlass::standard()) { AeloStandard::bubble(box, mine, alpha); return; }
     const auto& theme = AurexaThemePalette::current();
     const LLColor4 fill = AurexaProfileDraw::mix(theme.surface,
         mine ? theme.accent : theme.text, mine ? .13f : .055f);
@@ -179,11 +180,14 @@ public:
         if(mCompact)gl_rect_2d(getLocalRect(),AurexaThemePalette::current().surface%alpha);
         else if (styled) AurexaShop::drawChatBubble(getLocalRect(), elapsed, mine, alpha,!mGrouped,mBottomCap);
         else if (mOrbit) AurexaConversation::drawMessageSurface(getLocalRect(), mine, alpha);
+        else if (AurexaGlass::standard()) AeloStandard::bubble(getLocalRect(), mine, alpha);
         else
         {
             const bool solid = AurexaGlass::solidStyle();
             auto image = solid ? AurexaGlass::themedImage("Card") : LLUI::getUIImage("AurexaConversationBubble");
             if (image) image->draw(getLocalRect(), (!solid && mine ? LLColor4(.66f,.82f,1.f,1.f) : LLColor4::white) % alpha);
+            else if (!AurexaGlass::nativeSurface(AeloNativePremium::Surface::Chat, getLocalRect(), alpha))
+                AurexaConversation::drawMessageSurface(getLocalRect(), mine, alpha);
         }
         const S32 bodyY = mSpacing[3] + ll_round(AurexaShop::chatTextShift(mine,elapsed));
         const S32 bodyX = mPadding;

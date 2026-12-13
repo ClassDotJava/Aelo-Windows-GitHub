@@ -2,7 +2,14 @@
 #ifndef LL_AUREXA_THEME_H
 #define LL_AUREXA_THEME_H
 #include "llfloater.h"
-namespace AurexaTheme { void apply(); void initializeChatPreferences(); }
+#include "v4color.h"
+namespace AurexaTheme
+{
+void apply();
+void initializeChatPreferences();
+// The accent a free theme uses: its own, or the palette chosen in Aelo Studio.
+LLColor4 accentFor(const std::string& theme);
+}
 class LLContextMenu;
 class LLFloaterAurexaTheme final : public LLFloater
 {
@@ -28,6 +35,7 @@ private:
     F64 mNextTrialUpdate = 0.;
     LLHandle<LLContextMenu> mThemeCardMenu;
     void setupUnifiedGallery();
+    void openGardenSettings();
     void refreshUnifiedGallery();
     void setGalleryFilter(std::string name);
     void activateShopCard(const std::string& id);

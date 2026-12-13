@@ -132,9 +132,7 @@ inline void diamond(S32 x, S32 y, S32 width, S32 height, const LLColor4& color)
 inline void ornament(RPCompassStyle::Ornament style, S32 x, S32 y, const LLColor4& ink, const LLColor4& paper, F32 scale = 1.f)
 {
     using RPCompassStyle::Ornament;
-    gGL.pushMatrix();
-    gGL.translatef(F32(x), F32(y), 0.f);
-    gGL.scalef(scale, scale, 1.f);
+    const AurexaProfileDraw::Placed placed(F32(x), F32(y), 0.f, scale, scale);
     x = y = 0;
     const auto box = [&](S32 l, S32 t, S32 r, S32 b, const LLColor4& color)
     {
@@ -214,6 +212,5 @@ inline void ornament(RPCompassStyle::Ornament style, S32 x, S32 y, const LLColor
             }
             break;
     }
-    gGL.popMatrix();
 }
 }

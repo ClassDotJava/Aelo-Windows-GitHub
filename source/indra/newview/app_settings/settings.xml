@@ -163,10 +163,21 @@
       <key>Value</key>
       <integer>0</integer>
     </map>
-    <key>AeloChatPanelPlacement</key>
+    <key>AeloChatAbout</key>
     <map>
       <key>Comment</key>
-      <string>Set once the Conversations window has been placed as the redesign's compact panel.</string>
+      <string>Show the About card beside the chat in the People and chat window.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloPeopleWindowPlaced</key>
+    <map>
+      <key>Comment</key>
+      <string>Set once the People and chat window has opened at its first size.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -295,17 +306,6 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
-    <key>AeloConversationLayout</key>
-    <map>
-      <key>Comment</key>
-      <string>Use the Conversations search, expanded chat rows and composer controls. Reopen Conversations after changing this setting.</string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>Boolean</string>
-      <key>Value</key>
-      <integer>1</integer>
-    </map>
     <key>AeloPictureNotices</key>
     <map>
       <key>Comment</key>
@@ -375,7 +375,7 @@
     <key>AeloChatGifAutoLoadConsent</key>
     <map>
       <key>Comment</key>
-      <string>Allow GIF preview requests to Aelo for hosted reactions and approved preview sources.</string>
+      <string>No longer used; see AeloChatGifsLoad.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -383,16 +383,49 @@
       <key>Value</key>
       <integer>0</integer>
     </map>
+    <key>AeloChatGifsLoad</key>
+    <map>
+      <key>Comment</key>
+      <string>GIFs in chat load by themselves, through Aelo. Off shows a button instead.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloChatGifsFrom</key>
+    <map>
+      <key>Comment</key>
+      <string>Whose GIFs load by themselves: everyone or friends_groups.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string>everyone</string>
+    </map>
     <key>AeloGifAutoLoadAudience</key>
     <map>
       <key>Comment</key>
-      <string>Who can trigger GIF previews once consent is enabled.</string>
+      <string>No longer used; see AeloChatGifsFrom.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>String</string>
       <key>Value</key>
       <string>friends_groups</string>
+    </map>
+    <key>AeloGroupedShadowDraws</key>
+    <map>
+      <key>Comment</key>
+      <string>Send solid shadow faces that share a buffer to the graphics card as one draw call. Turn off to compare speed or if shadows look wrong.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloKlipyGifAutoLoadConsent</key>
     <map>
@@ -436,7 +469,7 @@
       <key>Type</key>
       <string>String</string>
       <key>Value</key>
-      <string>https://aelo-watch-together-production.up.railway.app</string>
+      <string>https://watch.aeloviewer.com</string>
     </map>
     <key>AeloNextAccount</key>
     <map>
@@ -1109,6 +1142,50 @@
       <key>Value</key>
       <real>1.0</real>
     </map>
+    <key>AeloLobbyRoom</key>
+    <map>
+      <key>Comment</key>
+      <string>Sign in from the Lobby: a room with a record player, a window and an elevator.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloLobbyQuick</key>
+    <map>
+      <key>Comment</key>
+      <string>Quick login: keep the Lobby controls but leave the room off.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloLobbyRain</key>
+    <map>
+      <key>Comment</key>
+      <string>Rain outside the Lobby window.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloLobbyDusk</key>
+    <map>
+      <key>Comment</key>
+      <string>Dusk light in the Lobby window.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AeloLoginAccountHome</key>
     <map>
       <key>Comment</key>
@@ -1263,17 +1340,6 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
-    <key>AeloChatRail</key>
-    <map>
-      <key>Comment</key>
-      <string>Keep the list of chats on the left of the conversations window.</string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>Boolean</string>
-      <key>Value</key>
-      <integer>1</integer>
-    </map>
     <key>AeloChatHeads</key>
     <map>
       <key>Comment</key>
@@ -1416,6 +1482,72 @@
       <string>F32</string>
       <key>Value</key>
       <real>0.15</real>
+    </map>
+    <key>AeloDollhousePitch</key>
+    <map>
+      <key>Comment</key>
+      <string>Dollhouse: how steeply the view looks down, in radians. Remembered from last time.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.84</real>
+    </map>
+    <key>AeloDollhouseDistance</key>
+    <map>
+      <key>Comment</key>
+      <string>Dollhouse: how far away the view is, in metres. Remembered from last time.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>14.0</real>
+    </map>
+    <key>AeloDollhouseRoofOff</key>
+    <map>
+      <key>Comment</key>
+      <string>Dollhouse: hide the roof and the walls between you and the view, only on your screen.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloDollhouseMarkers</key>
+    <map>
+      <key>Comment</key>
+      <string>Dollhouse: show a marker on the things you can use.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloDollhouseWait</key>
+    <map>
+      <key>Comment</key>
+      <string>Dollhouse: how many seconds you stay with one thing before the next queued action.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>12.0</real>
+    </map>
+    <key>AeloDollhouseBarMoved</key>
+    <map>
+      <key>Comment</key>
+      <string>Dollhouse: you dragged the bar, so it opens where you left it.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloSmartCamera</key>
     <map>
@@ -2022,6 +2154,39 @@
       <key>Value</key>
       <integer>0</integer>
     </map>
+    <key>AeloKoiWaterRipples</key>
+    <map>
+      <key>Comment</key>
+      <string>Show moving ripples on Koi Garden water when premium motion is enabled.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloKoiPetalDrift</key>
+    <map>
+      <key>Comment</key>
+      <string>Let petals drift over the Koi Garden artwork when premium motion is enabled.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloKoiGardenSounds</key>
+    <map>
+      <key>Comment</key>
+      <string>Allow Koi Garden click and message sounds subject to existing sound preferences.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AeloThemeFavorites</key>
     <map>
       <key>Comment</key>
@@ -2421,13 +2586,13 @@
     <key>AurexaThemePreset</key>
     <map>
       <key>Comment</key>
-      <string>Aelo appearance palette.</string>
+      <string>Aelo appearance palette; theme keeps the theme's own colours.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>String</string>
       <key>Value</key>
-      <string>monochrome</string>
+      <string>theme</string>
     </map>
     <key>AurexaCustomAccent</key>
     <map>
@@ -3892,18 +4057,18 @@
     <key>EnableDiscord</key>
     <map>
       <key>Comment</key>
-      <string>When set, connect to Discord to enable Rich Presence</string>
+      <string>Your Discord profile says you are on Aelo Viewer while it is open</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>Boolean</string>
       <key>Value</key>
-      <integer>1</integer>
+      <integer>0</integer>
     </map>
     <key>ShowDiscordActivityDetails</key>
     <map>
       <key>Comment</key>
-      <string>When set, show avatar name on Discord Rich Presence</string>
+      <string>Show your avatar name on your Discord profile while the viewer is open</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -3914,7 +4079,7 @@
     <key>ShowDiscordActivityState</key>
     <map>
       <key>Comment</key>
-      <string>When set, show location on Discord Rich Presence</string>
+      <string>Show the region you are in on your Discord profile while the viewer is open</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -19422,7 +19587,7 @@
       <key>Type</key>
       <string>String</string>
       <key>Value</key>
-      <string>https://decoration-shop-production-94e1.up.railway.app</string>
+      <string>https://shop.aeloviewer.com</string>
     </map>
     <key>AurexaProfileDecorations</key>
     <map>
@@ -19515,7 +19680,7 @@
     <key>AeloOriginAnimation</key>
     <map>
       <key>Comment</key>
-      <string>Use shared launcher-origin window animations. Turn off to use the legacy transitions.</string>
+      <string>Animate windows, menus and tabs as they open and close.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -19526,7 +19691,7 @@
     <key>AeloWindowMotionFollowSystem</key>
     <map>
       <key>Comment</key>
-      <string>Respect the operating system's reduced-motion preference in Origin animations.</string>
+      <string>Respect the operating system's reduced-motion preference in window animations.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -19548,7 +19713,7 @@
     <key>AeloWindowMotionStyle</key>
     <map>
       <key>Comment</key>
-      <string>Window motion style: Theme default, Scale, Genie, or Fade.</string>
+      <string>Window motion style: Theme default, Smooth, Genie, or Fade.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -20353,10 +20518,97 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
-    <key>AeloInventoryFlow</key>
+    <key>AeloDiscordApplication</key>
     <map>
       <key>Comment</key>
-      <string>Halo: the Inventory button opens the slim flowing inventory list.</string>
+      <string>Discord application number to show instead of the built-in one. Empty uses the built-in one.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
+    </map>
+    <key>AeloMeridianTime</key>
+    <map>
+        <key>Comment</key><string>Meridian time source. 0 device, 1 region sun, 2 fixed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloMeridianHour</key>
+    <map>
+        <key>Comment</key><string>Meridian fixed hour in 24 hour time.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>F32</string>
+        <key>Value</key><real>18.7</real>
+    </map>
+    <key>AeloMeridianPeople</key>
+    <map>
+        <key>Comment</key><string>Show nearby people in the Meridian sky.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloIsolineLand</key>
+    <map>
+      <key>Comment</key>
+      <string>Signature theme: the HUD ridge takes the shape of the real land around you.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloIsolinePeople</key>
+    <map>
+      <key>Comment</key>
+      <string>Signature theme: friends and people nearby stand on the HUD ridge where they really are.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloIsolineSkyLight</key>
+    <map>
+      <key>Comment</key>
+      <string>Signature theme: the sun and moon of the region light the HUD ridge.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloIsolineDayNight</key>
+    <map>
+      <key>Comment</key>
+      <string>Signature theme: White by day and Dark by night, following the sun of the region.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloInventoryRights</key>
+    <map>
+      <key>Comment</key>
+      <string>Inventory shows on every item whether you may copy, modify and transfer it</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloInventoryNewest</key>
+    <map>
+      <key>Comment</key>
+      <string>Inventory lists the newest things first inside each folder</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -21046,6 +21298,28 @@
       <key>Value</key>
       <real>1.0</real>
     </map>
+    <key>AeloWindowCorners</key>
+    <map>
+      <key>Comment</key>
+      <string>Window corners on the free themes: 0 the theme's own, 1 square, 2 round</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloThemeOwnColors</key>
+    <map>
+      <key>Comment</key>
+      <string>The free themes' own colours replaced the palettes that used to come with them</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AeloAppearanceShape</key>
     <map>
       <key>Comment</key>
@@ -21265,6 +21539,160 @@
       <string>F32</string>
       <key>Value</key>
       <real>25</real>
+    </map>
+    <key>AeloWeatherWindStrength</key>
+    <map>
+      <key>Comment</key>
+      <string>Local weather: how hard the wind blows (0 to 1).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.28</real>
+    </map>
+    <key>AeloWeatherGusts</key>
+    <map>
+      <key>Comment</key>
+      <string>Local weather: how much the wind comes and goes (0 to 1).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.45</real>
+    </map>
+    <key>AeloMotionWindFollow</key>
+    <map>
+      <key>Comment</key>
+      <string>Hair and jewelry feel the wind of Aelo Weather. Off uses their own wind.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloMotionWind</key>
+    <map>
+      <key>Comment</key>
+      <string>Hair and jewelry: where their own wind comes from, in compass degrees.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>68</real>
+    </map>
+    <key>AeloMotionWindStrength</key>
+    <map>
+      <key>Comment</key>
+      <string>Hair and jewelry: how hard their own wind blows (0 to 1).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.28</real>
+    </map>
+    <key>AeloMotionWindGusts</key>
+    <map>
+      <key>Comment</key>
+      <string>Hair and jewelry: how much their own wind comes and goes (0 to 1).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.45</real>
+    </map>
+    <key>AeloMotionWindHair</key>
+    <map>
+      <key>Comment</key>
+      <string>The wind moves hair that has motion.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloMotionWindJewelry</key>
+    <map>
+      <key>Comment</key>
+      <string>The wind moves jewelry that has motion.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloMotionRainHeavy</key>
+    <map>
+      <key>Comment</key>
+      <string>Rain makes hair heavier until it dries.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloMotionShare</key>
+    <map>
+      <key>Comment</key>
+      <string>Let Aelo users near you see your saved hair and jewelry motion.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloMotionOthers</key>
+    <map>
+      <key>Comment</key>
+      <string>Show the hair and jewelry motion of Aelo users near you.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloMotionOthersMost</key>
+    <map>
+      <key>Comment</key>
+      <string>How many people near you have moving hair and jewelry at once, nearest first (1 to 16).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>6</integer>
+    </map>
+    <key>AeloMotionLayers</key>
+    <map>
+      <key>Comment</key>
+      <string>Keep necklaces worn together from passing through each other.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloMotionLayerGap</key>
+    <map>
+      <key>Comment</key>
+      <string>Space to keep between necklaces worn together, in millimetres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>2</real>
     </map>
     <key>AeloWeatherSpeed</key>
     <map>

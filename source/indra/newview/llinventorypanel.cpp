@@ -26,6 +26,8 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llinventorypanel.h"
+#include "llaelofloaterredirect.h"
+#include "llaeloinventoryflow.h"
 
 #include <utility> // for std::pair<>
 
@@ -1621,6 +1623,13 @@ void LLInventoryPanel::setSelection(const LLUUID& obj_id, bool take_keyboard_foc
     {
         return;
     }
+    // Aelo: the classic list is hidden now. Whatever it is told to point at,
+    // the inventory people see points at instead.
+    if (!isInVisibleChain() && AeloFloaterRedirect::find("inventory") && LLFloaterAeloInventoryFlow::onScreen()
+        && this == LLFloaterAeloInventoryFlow::rules())
+    {
+        LLFloaterAeloInventoryFlow::reveal(obj_id, false);
+    }
     setSelectionByID(obj_id, take_keyboard_focus);
 }
 
@@ -1986,6 +1995,15 @@ bool is_inventorysp_active()
 // static
 LLInventoryPanel* LLInventoryPanel::getActiveInventoryPanel(bool auto_open)
 {
+    // Aelo: the new inventory comes up, and the caller gets the hidden list,
+    // which passes on what it is told to select.
+    if (AeloFloaterRedirect::find("inventory"))
+    {
+        if (!auto_open) return nullptr;
+        if (!LLFloaterAeloInventoryFlow::onScreen()) LLFloaterReg::showInstance("inventory");
+        return LLFloaterAeloInventoryFlow::rules();
+    }
+
     S32 z_min = S32_MAX;
     LLInventoryPanel* res = NULL;
     LLFloater* active_inv_floaterp = NULL;
@@ -2036,6 +2054,12 @@ LLInventoryPanel* LLInventoryPanel::getActiveInventoryPanel(bool auto_open)
 void LLInventoryPanel::openInventoryPanelAndSetSelection(bool auto_open, const LLUUID& obj_id,
     bool use_main_panel, bool take_keyboard_focus, bool reset_filter)
 {
+    if (AeloFloaterRedirect::find("inventory"))
+    {
+        LLFloaterAeloInventoryFlow::reveal(obj_id, auto_open);
+        return;
+    }
+
     LLSidepanelInventory* sidepanel_inventory = LLFloaterSidePanelContainer::getPanel<LLSidepanelInventory>("inventory");
     sidepanel_inventory->showInventoryPanel();
 

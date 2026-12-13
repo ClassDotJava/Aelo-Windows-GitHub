@@ -19,6 +19,7 @@
 #include "llviewernetwork.h"
 #include "llviewerregion.h"
 #include "llvoavatarself.h"
+#include "workqueue.h"
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -88,9 +89,14 @@ bool enabled()
 }
 
 
-// Recorded as you log out: you and what you wear, drawn by the Rig Preview
-// renderer standing, waving, then flying away from the camera. Nothing
-// in-world is hidden or played, and the frames take a moment, not seconds.
+// Recorded quietly while you are in-world, once for each look: you and what
+// you wear, drawn by the Rig Preview renderer standing, waving, then flying
+// away from the camera. Nothing in-world is hidden or played. It is never left
+// for the quit, so quitting doesn't wait for a picture.
+constexpr F64 firstPicture = 45.;  // seconds in-world before the first one
+constexpr F64 settled = 20.;       // seconds an outfit has to stay the same
+constexpr F64 betweenFrames = .1;  // one small frame at a time in the background
+constexpr F64 tryAgain = 180.;
 struct State
 {
     LLUUID session;
@@ -100,7 +106,9 @@ struct State
     std::string user;
     int frame = -1;          // -1 is the still picture, then the sheet's frames
     F64 deadline = 0., readySince = 0.; // readySince: when your outfit started loading
-    bool active = false, busy = false, done = false, quitAfter = true;
+    bool active = false, busy = false, quietly = true;
+    std::size_t worn = 0, pictured = 0, shooting = 0; // outfits: now, already pictured, in this picture
+    F64 wornSince = 0., nextLook = 0., nextFrame = 0.;
 };
 State& state()
 {
@@ -157,34 +165,49 @@ bool writePNG(const LLPointer<LLImageRaw>& raw, const std::string& target)
 }
 
 
-// Saves what was recorded (on this thread: the viewer is about to quit) and
-// lets the quit carry on.
+// The files, written on a worker: packing the frames takes about a second.
+struct Saved { bool picture = false, frames = false; };
+Saved save(const LLPointer<LLImageRaw>& still, const LLPointer<LLImageRaw>& sheet, const std::string& dir,
+    const std::string& picture, const std::string& motion, const std::string& recorded)
+{
+    Saved done;
+    if (!LLFile::isdir(dir)) LLFile::mkdir(dir);
+    // The frames first, so a picture never waits beside an older look's frames.
+    done.frames = sheet.notNull() && writePNG(sheet, motion);
+    done.picture = writePNG(still, picture);
+    if (!done.frames) LLFile::remove(motion);
+    else LLFile::remove(recorded); // the new loop replaces the old recording
+    return done;
+}
+
+// Ends a recording, and saves it without holding up the viewer.
 void finish(bool saved)
 {
     auto& s = state();
     s.studio.reset();
+    const bool whole = s.sheet.notNull() && s.frame >= Sheet::frames;
     if (saved && s.still.notNull() && !s.user.empty())
     {
-        const auto dir = folder();
-        if (!LLFile::isdir(dir)) LLFile::mkdir(dir);
-        const bool picture = writePNG(s.still, fileFor(s.user));
-        const bool frames = picture && s.sheet.notNull() && s.frame >= Sheet::frames && writePNG(s.sheet, motionFor(s.user));
-        if (picture && !frames) LLFile::remove(motionFor(s.user));
-        if (frames) LLFile::remove(recordedMotionFor(s.user)); // the new loop replaces the old recording
-        LLSD all = gSavedSettings.getLLSD("AeloLoginAccounts");
-        if (picture && all.isMap() && all.has(s.user))
-        {
-            const F64 now = LLDate::now().secondsSinceEpoch();
-            all[s.user]["picture"] = now;
-            if (frames) all[s.user]["motion"] = now;
-            else all[s.user].erase("motion");
-            gSavedSettings.setLLSD("AeloLoginAccounts", all);
-        }
+        const auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
+        if (main && worker)
+            main->postTo(worker, [still = s.still, sheet = whole ? s.sheet : LLPointer<LLImageRaw>(), dir = folder(),
+                picture = fileFor(s.user), motion = motionFor(s.user), recorded = recordedMotionFor(s.user)]
+                { return save(still, sheet, dir, picture, motion, recorded); },
+                [user = s.user](Saved done)
+                {
+                    LLSD all = gSavedSettings.getLLSD("AeloLoginAccounts");
+                    if (!done.picture || !all.isMap() || !all.has(user)) return;
+                    const F64 now = LLDate::now().secondsSinceEpoch();
+                    all[user]["picture"] = now;
+                    if (done.frames) all[user]["motion"] = now;
+                    else all[user].erase("motion");
+                    gSavedSettings.setLLSD("AeloLoginAccounts", all);
+                });
+        s.pictured = s.shooting;
     }
+    else s.nextLook = secondsNow() + tryAgain;
     s.still = s.sheet = nullptr;
     s.active = s.busy = false;
-    s.done = s.quitAfter;
-    if (s.quitAfter) doOnIdleOneTime([] { LLAppViewer::instance()->requestQuit(); });
 }
 
 // One frame of the sheet: the idle loop, the wave, then the flight seen from
@@ -221,6 +244,8 @@ void shoot()
     auto& s = state();
     s.busy = false;
     if (!s.active) return;
+    // Changed clothes halfway: these frames would show two looks.
+    if (s.shooting != AeloAvatarPhoto::outfitKey()) { finish(false); return; }
     if (secondsNow() > s.deadline || !s.studio || !s.studio->open()) { finish(s.still.notNull()); return; }
     // The first picture waits until your body, outfit and textures have
     // loaded, so it never shows a broken texture or a missing piece.
@@ -239,8 +264,11 @@ void shoot()
         s.frame = 0;
         return;
     }
-    // A few frames each update, so the viewer never stops responding.
-    for (int i = 0; i < 8 && s.frame < Sheet::frames; ++i, ++s.frame)
+    // One frame now and then in the background; a few at a time when you asked.
+    const F64 now = secondsNow();
+    if (s.quietly && now < s.nextFrame) return;
+    s.nextFrame = now + betweenFrames;
+    for (int i = 0; i < (s.quietly ? 1 : 4) && s.frame < Sheet::frames; ++i, ++s.frame)
     {
         auto raw = AeloAvatarPhoto::shoot(frameView(s.frame));
         if (raw.isNull()) { finish(true); return; }
@@ -250,36 +278,55 @@ void shoot()
 }
 }
 
-bool recordBeforeQuit()
+static bool begin(bool quietly)
 {
     auto& s = state();
-    if (s.active) return true;
-    if (s.done) return false;
     if (LLStartUp::getStartupState() != STATE_STARTED || !enabled() || AurexaRLV::active()) return false;
     const auto user = LLStartUp::getUserId();
     if (user.empty() || !AeloAvatarPhoto::available()) return false;
     s.studio = std::make_unique<AeloAvatarPhoto::Studio>();
     if (!s.studio->open()) { s.studio.reset(); return false; }
     s.user = user;
-    s.quitAfter = true;
+    s.quietly = quietly;
+    s.shooting = AeloAvatarPhoto::outfitKey();
     s.frame = -1;
     s.active = true;
     s.busy = false;
-    s.deadline = secondsNow() + 40.;
+    s.deadline = secondsNow() + 60.;
     s.readySince = LLFrameTimer::getElapsedSeconds();
     return true;
 }
 
-bool recording() { return state().active; }
+// Starts a picture when you have a look it hasn't seen, you have kept it on
+// for a while, and you are standing still.
+static void watch()
+{
+    auto& s = state();
+    const F64 now = secondsNow();
+    if (s.active || now < s.nextLook) return;
+    s.nextLook = now + 2.;
+    if (!enabled()) return;
+    const auto worn = AeloAvatarPhoto::outfitKey();
+    if (!worn) return;
+    if (worn != s.worn) { s.worn = worn; s.wornSince = now; }
+    if (worn == s.pictured || now - s.wornSince < settled) return;
+    if (gAgent.getVelocity().magVecSquared() > .01f || !AeloAvatarPhoto::outfitSettled()) return;
+    if (!begin(true)) s.nextLook = now + tryAgain;
+}
+
+void stop()
+{
+    auto& s = state();
+    s.studio.reset();
+    s.still = s.sheet = nullptr;
+    s.active = s.busy = false;
+}
 
 bool recordNow()
 {
     auto& s = state();
-    if (s.active) return true;
-    const bool wasDone = s.done;
-    s.done = false;
-    if (!recordBeforeQuit()) { s.done = wasDone; return false; }
-    s.quitAfter = false; // a picture now, no quitting afterwards
+    if (!s.active) return begin(false);
+    s.quietly = false; // already at it: hurry up
     return true;
 }
 
@@ -291,9 +338,13 @@ void update()
     {
         s.session = gAgent.getSessionID();
         s.nextNote = 0.;
+        s.worn = s.pictured = 0;
+        s.nextLook = secondsNow() + firstPicture;
     }
     const auto user_key = LLStartUp::getUserId();
     if (!user_key.empty()) note(user_key);
+    if (LLAppViewer::instance()->quitRequested()) return;
+    watch();
     // Pictures are taken from idle, never inside drawing.
     if (s.active && !s.busy)
     {
@@ -322,6 +373,17 @@ std::string motionFile(const std::string& user_key)
         if (LLFile::isfile(path)) return path;
     const auto older = oldMotionFor(user_key);
     return LLFile::isfile(older) ? older : std::string();
+}
+
+void clearPicture(const std::string& user_key)
+{
+    for (const auto& path : {fileFor(user_key), motionFor(user_key), recordedMotionFor(user_key), oldMotionFor(user_key)})
+        LLFile::remove(path);
+    LLSD all = gSavedSettings.getLLSD("AeloLoginAccounts");
+    if (!all.isMap() || !all.has(user_key)) return;
+    all[user_key].erase("picture");
+    all[user_key].erase("motion");
+    gSavedSettings.setLLSD("AeloLoginAccounts", all);
 }
 
 void forget(const std::string& user_key)

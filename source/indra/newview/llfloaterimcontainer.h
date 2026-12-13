@@ -104,12 +104,13 @@ public:
 
     LLConversationViewModel& getRootViewModel() { return mConversationViewModel; }
     LLUUID getSelectedSession() { return mSelectedSession; }
-    // The redesign keeps chat to one card: People and the conversation list
-    // open inside it instead of beside it. "" shows the chat itself.
-    void showAeloOverlay(const std::string& which);
-    // True when the chat list stays on the left (the redesign with AeloChatRail).
-    static bool aeloRail();
-    const std::string& aeloOverlay() const { return mAeloOverlay; }
+    // One window for people and chats: the list on the left, the chat, and
+    // About on the right. A slim window shows one at a time.
+    void showAeloPeople(const std::string& tab);
+    void showAeloList(bool show);
+    void toggleAeloAbout();
+    bool aeloAboutShown() const { return mAeloAboutDocked || mAeloAboutOver; }
+    bool aeloSlim() const { return mAeloSlim; }
     // The conversations, for the redesign's list inside the chat card.
     const conversations_items_map& aeloConversations() const { return mConversationsItems; }
     void setSelectedSession(LLUUID sessionID) { mSelectedSession = sessionID; }
@@ -132,9 +133,6 @@ public:
 
 
 private:
-    void showAurexaDirectory(const std::string& section);
-    void refreshAeloConversationSearch();
-    void openAeloConversationResult();
     typedef std::map<LLUUID,LLFloater*> avatarID_panel_map_t;
     avatarID_panel_map_t mSessions;
     boost::signals2::connection mNewMessageConnection;
@@ -150,10 +148,6 @@ private:
     void onSpeakButtonReleased();
     /*virtual*/ void onClickCloseBtn(bool app_quitting = false);
     /*virtual*/ void closeHostedFloater();
-
-    void collapseConversationsPane(bool collapse, bool save_is_allowed=true);
-
-    void reshapeFloaterAndSetResizeLimits(bool collapse, S32 delta_width);
 
     void onAddButtonClicked();
     void onAvatarPicked(const uuid_vec_t& ids);
@@ -240,11 +234,10 @@ private:
     conversations_items_map mConversationsItems;
 private:
     class LLPanelAeloPeople* mAeloPeople = nullptr;
-    class LLPanelAeloConversations* mAeloConversations = nullptr;
-    // The always-visible list of chats on the left (AeloChatRail).
-    class LLPanelAeloConversations* mAeloRail = nullptr;
-    std::string mAeloOverlay;
-    void placeAeloOverlay();
+    class LLPanelAeloAbout* mAeloAbout = nullptr;
+    LLLayoutPanel* mAeloAboutPane = nullptr;
+    bool mAeloSlim = false, mAeloListOver = false, mAeloAboutOver = false, mAeloAboutDocked = false;
+    void placeAeloPanels();
 public:
     conversations_widgets_map mConversationsWidgets;
     LLConversationViewModel mConversationViewModel;

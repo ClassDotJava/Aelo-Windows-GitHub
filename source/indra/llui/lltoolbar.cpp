@@ -960,7 +960,7 @@ void LLToolBar::draw()
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
         const F32 x = getRect().getWidth() * .5f, y = getRect().getHeight() * .5f;
         const bool light = AurexaGlass::lightSurface();
-        const LLColor4 plate = AurexaGlass::lofi() ? LLColor4(.95f,.91f,.84f,.97f) : light ? LLColor4(.94f,.97f,.97f,.94f) : LLColor4(.055f,.065f,.09f,.94f);
+        const LLColor4 plate = AurexaGlass::standard() ? AeloStandard::look.surface % .95f : AurexaGlass::lofi() ? LLColor4(.95f,.91f,.84f,.97f) : light ? LLColor4(.94f,.97f,.97f,.94f) : LLColor4(.055f,.065f,.09f,.94f);
         gGL.color4fv(plate.mV);
         const F32 scale = llmin(1.f, llmin(getRect().getWidth(), getRect().getHeight()) / 312.f);
         gl_circle_2d(x, y, 88.f * scale, 64, true);
@@ -1089,6 +1089,7 @@ void LLToolBarButton::draw()
     static LLUIColor accent = LLUIColorTable::instance().getColor("AurexaSelected");
     const bool glass_theme = AurexaGlass::presentation() == "glass";
     const bool glass = glass_theme || std::string(style) == "glass";
+    mAeloTinted = false;
     if (mDockStyle && AeloAppearance::enabled())
     {
         mImageOverlay = mDockGlyphArt;
@@ -1099,6 +1100,43 @@ void LLToolBarButton::draw()
     {
         mImageOverlay = mDockGlyphArt;
         mImageOverlayColor = mImageOverlaySelectedColor = AurexaGlass::packInk;
+    }
+    else if (mDockStyle && mDockGlyphArt && AurexaGlass::standard() && AurexaGlass::enabled(this))
+    {
+        // The dock behind the buttons is the surface; a button only shows a soft wash.
+        mImageUnselected = mImageSelected = mImagePressed = mImagePressedSelected = mImageHoverSelected =
+            mImageHoverUnselected = LLUI::getUIImage("AurexaTransparent");
+        mImageOverlay = mDockGlyphArt;
+        mImageOverlayColor = AeloStandard::look.ink;
+        mImageOverlaySelectedColor = AeloStandard::look.accent;
+        const F32 shown = getDrawContext().mAlpha * (isInEnabledChain() ? 1.f : .45f);
+        if (mAeloLayoutIcon)
+        {
+            mAeloTinted = true;
+            // The tool's own tile and picture.
+            S32 width, height;
+            getOverlayImageSize(width, height);
+            S32 left = (getRect().getWidth() - width) / 2;
+            if (mImageOverlayAlignment == LLFontGL::LEFT) left = mLeftHPad;
+            else if (mImageOverlayAlignment == LLFontGL::RIGHT) left = getRect().getWidth() - mRightHPad - width;
+            if (mImageOverlayRightDelta > 0) left = getRect().getWidth() - width - mImageOverlayRightDelta;
+            const S32 x = left + width / 2, y = getRect().getHeight() / 2 + mImageOverlayBottomPad - mImageOverlayTopPad;
+            // Twice the icon's reach at most, and always inside the button.
+            const S32 reach = llmin(ll_round(F32(width) * .92f), llmin(x, getRect().getWidth() - x),
+                llmin(y, getRect().getHeight() - y));
+            const bool named = !getCurrentLabel().empty();
+            if (named) AeloStandard::key(getLocalRect(), shown, false, mAurexaHover);
+            const auto face = AeloStandard::badgeFor(AeloIcons::Icon(mAeloLayoutIcon), getToggleState());
+            std::optional<AurexaProfileDraw::Placed> sway; // a tile and its icon move as one
+            const LLRect spot = AeloStandard::badge(LLRect(x - reach, y + reach, x + reach, y - reach), face, shown,
+                getToggleState() || hasFocus(), hasMouseCapture(), mAurexaHover, this, &sway);
+            AeloStandard::badgeIcon(AeloIcons::Icon(mAeloLayoutIcon), spot, face, shown, hasMouseCapture(), mAurexaHover);
+            sway.reset();
+            // The tile brings its own picture, so the button draws none.
+            mImageOverlayColor = mImageOverlaySelectedColor = face.ink % 0.f;
+        }
+        // A command without a picture of ours keeps its own icon on a plain key.
+        else AeloStandard::key(getLocalRect(), shown, getToggleState() || hasMouseCapture() || hasFocus(), mAurexaHover, AeloStandard::look, this);
     }
     else if (mDockStyle && mDockGlyphArt && mDockColorArt && !AeloAppearance::enabled())
     {

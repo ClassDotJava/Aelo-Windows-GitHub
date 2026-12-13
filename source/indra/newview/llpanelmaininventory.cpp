@@ -26,6 +26,8 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llpanelmaininventory.h"
+#include "llaelofloaterredirect.h"
+#include "llaeloinventoryflow.h"
 #include "llaeloinventorysearch.h"
 #include "llaelonativepremium.h"
 #include "llbutton.h"
@@ -511,6 +513,11 @@ S32 get_instance_num()
 
 LLFloaterSidePanelContainer* LLPanelMainInventory::newWindow()
 {
+    if (AeloFloaterRedirect::find("inventory"))
+    {
+        LLFloaterAeloInventoryFlow::openWindow(LLUUID::null);
+        return nullptr;
+    }
     S32 instance_num = get_instance_num();
 
     if (!gAgentCamera.cameraMouselook())
@@ -528,6 +535,12 @@ LLFloaterSidePanelContainer* LLPanelMainInventory::newWindow()
 void LLPanelMainInventory::newFolderWindow(LLUUID folder_id, LLUUID item_to_select, bool force_new)
 {
     if (gAgentCamera.cameraMouselook()) return;
+    if (AeloFloaterRedirect::find("inventory"))
+    {
+        LLFloaterAeloInventoryFlow::openWindow(folder_id);
+        if (item_to_select.notNull()) LLFloaterAeloInventoryFlow::reveal(item_to_select);
+        return;
+    }
     LLFloaterReg::const_instance_list_t& inst_list = LLFloaterReg::getFloaterList("inventory");
     for (LLFloaterReg::const_instance_list_t::const_iterator iter = inst_list.begin(); !force_new && iter != inst_list.end();)
     {

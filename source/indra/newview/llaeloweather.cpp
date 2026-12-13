@@ -37,10 +37,13 @@ namespace
 {
 namespace Draw = AurexaProfileDraw;
 constexpr const char* keys[]={"AeloWeatherEnabled","AeloWeatherRain","AeloWeatherSnow","AeloWeatherFog","AeloWeatherWetness","AeloWeatherWind","AeloWeatherSpeed","AeloWeatherShelter"};
+// Newer ones: a look saved before they existed still works.
+constexpr const char* newer[]={"AeloWeatherWindStrength","AeloWeatherGusts"};
 constexpr S32 maxSteps=16;
 LLUUID account,session;F64 previous=0.,nextShelter=0.;F32 phase=0.f;bool sheltered=false;
 // Ground state: how soaked it is, and how much snow lies on it.
 F32 soak=0.f,cover=0.f;
+Air breath;F32 gustClock=0.f,open=1.f;
 // Footsteps of you and the avatars near you, newest last.
 struct Step{LLVector3 at;F64 when;};
 std::deque<Step> steps;
@@ -51,14 +54,17 @@ F64 secondsNow(){return F64(LLFrameTimer::getElapsedSeconds().value());}
 F32 amount(const char* key,F32 high=1.f){const F32 value=gSavedSettings.getF32(key);return std::isfinite(value)?llclamp(value,0.f,high):0.f;}
 bool on(){return gSavedSettings.getBOOL("AeloWeatherEnabled");}
 
-struct Preset{const char* id;const char* name;const char* icon;F32 rain,snow,fog,wet;};
-constexpr std::array<Preset,6> presets{{
-    {"clear","Clear","path:c12,12,4|12,2 12,4.5|12,19.5 12,22|2,12 4.5,12|19.5,12 22,12|4.9,4.9 6.6,6.6|17.4,17.4 19.1,19.1|4.9,19.1 6.6,17.4|17.4,6.6 19.1,4.9",0.f,0.f,0.f,0.f},
-    {"rain","Rain","path:6,15 4,13 4,10 6.5,7.5 9.5,7.5 11,5 15,4.5 18,7 18.5,9.5 20.5,11 20.5,14 18.5,15 6,15|8,18 7,21|12,18 11,21|16,18 15,21",.65f,0.f,.2f,.65f},
-    {"storm","Storm","path:6,14 4,12 4,9 6.5,6.5 9.5,6.5 11,4 15,3.5 18,6 18.5,8.5 20.5,10 20.5,13 18.5,14 6,14|13,14 10,18.5 13,18.5 11,22",1.f,0.f,.55f,1.f},
-    {"snow","Snow","path:12,3 12,21|4.2,7.5 19.8,16.5|4.2,16.5 19.8,7.5|10,4.5 12,6.5 14,4.5|10,19.5 12,17.5 14,19.5",0.f,.75f,.35f,0.f},
-    {"mist","Mist","path:3,8 21,8|5,12 19,12|3,16 21,16|7,20 17,20",0.f,0.f,.75f,.25f},
-    {"drizzle","Drizzle","path:6,13 4,11 4,9 6.5,6.5 9.5,6.5 11,4.5 15,4 18,6.5 18.5,8.5 20.5,10 20.5,12 18.5,13 6,13|9,16.5 8.6,18|13,16.5 12.6,18|17,16.5 16.6,18",.3f,0.f,.3f,.4f},
+struct Preset{const char* id;const char* name;const char* icon;F32 rain,snow,fog,wet,wind,gusts;};
+constexpr std::array<Preset,9> presets{{
+    {"clear","Clear","path:c12,12,4|12,2 12,4.5|12,19.5 12,22|2,12 4.5,12|19.5,12 22,12|4.9,4.9 6.6,6.6|17.4,17.4 19.1,19.1|4.9,19.1 6.6,17.4|17.4,6.6 19.1,4.9",0.f,0.f,0.f,0.f,.05f,.15f},
+    {"breeze","Breeze","path:3,9 13,9 15.5,8 16,5.5 14,4 11.5,5|3,14 18,14 20.5,15 21,17.5 19,19.5 16.5,18.5|3,19 11,19",0.f,0.f,0.f,0.f,.28f,.45f},
+    {"windy","Windy","path:3,7 14,7 16.5,6 17,3.5 15,2 12.5,3|6,11 21,11|3,15 17,15 20,16 20.5,19 18,21 15.5,20|8,19 12,19",0.f,0.f,0.f,0.f,.62f,.7f},
+    {"rain","Rain","path:6,15 4,13 4,10 6.5,7.5 9.5,7.5 11,5 15,4.5 18,7 18.5,9.5 20.5,11 20.5,14 18.5,15 6,15|8,18 7,21|12,18 11,21|16,18 15,21",.65f,0.f,.2f,.65f,.42f,.4f},
+    {"storm","Storm","path:6,14 4,12 4,9 6.5,6.5 9.5,6.5 11,4 15,3.5 18,6 18.5,8.5 20.5,10 20.5,13 18.5,14 6,14|13,14 10,18.5 13,18.5 11,22",1.f,0.f,.55f,1.f,.92f,.8f},
+    {"snow","Snow","path:12,3 12,21|4.2,7.5 19.8,16.5|4.2,16.5 19.8,7.5|10,4.5 12,6.5 14,4.5|10,19.5 12,17.5 14,19.5",0.f,.75f,.35f,0.f,.28f,.35f},
+    {"mist","Mist","path:3,8 21,8|5,12 19,12|3,16 21,16|7,20 17,20",0.f,0.f,.75f,.25f,.08f,.2f},
+    {"drizzle","Drizzle","path:6,13 4,11 4,9 6.5,6.5 9.5,6.5 11,4.5 15,4 18,6.5 18.5,8.5 20.5,10 20.5,12 18.5,13 6,13|9,16.5 8.6,18|13,16.5 12.6,18|17,16.5 16.6,18",.3f,0.f,.3f,.4f,.22f,.3f},
+    {"blizzard","Blizzard","path:3,6 13,6 15,5 15.5,3 13.5,2|3,10 19,10 21,11.5 20.5,14 18.5,14.5|8,13.5 8,21|4.8,15.4 11.2,19.1|4.8,19.1 11.2,15.4",0.f,1.f,.7f,0.f,.85f,.75f},
 }};
 
 void preset(const std::string& id)
@@ -68,6 +74,7 @@ void preset(const std::string& id)
         {
             gSavedSettings.setF32("AeloWeatherRain",p.rain);gSavedSettings.setF32("AeloWeatherSnow",p.snow);
             gSavedSettings.setF32("AeloWeatherFog",p.fog);gSavedSettings.setF32("AeloWeatherWetness",p.wet);
+            gSavedSettings.setF32("AeloWeatherWindStrength",p.wind);gSavedSettings.setF32("AeloWeatherGusts",p.gusts);
             gSavedSettings.setBOOL("AeloWeatherEnabled",id!="clear");
             return;
         }
@@ -79,7 +86,9 @@ std::string current()
 {
     if(!on())return "clear";
     for(const auto& p:presets)
-        if(std::abs(amount("AeloWeatherRain")-p.rain)<.01f&&std::abs(amount("AeloWeatherSnow")-p.snow)<.01f&&
+        // With nothing falling, how hard it blows tells them apart.
+        if((p.rain+p.snow+p.fog>0.f||std::abs(amount("AeloWeatherWindStrength")-p.wind)<.06f)&&
+           std::abs(amount("AeloWeatherRain")-p.rain)<.01f&&std::abs(amount("AeloWeatherSnow")-p.snow)<.01f&&
            std::abs(amount("AeloWeatherFog")-p.fog)<.01f&&std::abs(amount("AeloWeatherWetness")-p.wet)<.01f)return p.id;
     return {};
 }
@@ -117,10 +126,32 @@ void trackSteps(F64 now)
 
 F32 groundWetness(){return soak;}
 F32 snowCover(){return cover;}
+const Air& air(){return breath;}
+LLVector3 blowing(const AeloWind::Setting& wind)
+{
+    const auto gust=AeloWind::at(wind,gustClock);
+    return LLVector3(gust.x,gust.y,0.f);
+}
+AeloWind::Setting wind()
+{
+    if(!gSavedSettings.getBOOL("AeloMotionWindFollow"))
+        return {amount("AeloMotionWind",360.f),amount("AeloMotionWindStrength"),amount("AeloMotionWindGusts")};
+    // No weather still has a breath of air.
+    if(!on())return {amount("AeloWeatherWind",360.f),.05f,.15f};
+    return {amount("AeloWeatherWind",360.f),amount("AeloWeatherWindStrength"),amount("AeloWeatherGusts")};
+}
+void choose(const std::string& id){preset(id);}
+std::string chosen(){return current();}
+std::vector<Look> looks()
+{
+    std::vector<Look> result;for(const auto& p:presets)result.push_back({p.id,p.name,p.icon});return result;
+}
 
 LLSD snapshot()
 {
-    LLSD result=LLSD::emptyMap();for(const auto* key:keys)result[key]=gSavedSettings.getControl(key)->getValue();return result;
+    LLSD result=LLSD::emptyMap();for(const auto* key:keys)result[key]=gSavedSettings.getControl(key)->getValue();
+    for(const auto* key:newer)result[key]=gSavedSettings.getControl(key)->getValue();
+    return result;
 }
 bool restore(const LLSD& value)
 {
@@ -130,7 +161,14 @@ bool restore(const LLSD& value)
         const auto field=value[key];const bool flag=std::string(key)=="AeloWeatherEnabled"||std::string(key)=="AeloWeatherShelter";
         if(flag?!field.isBoolean():!field.isReal()||!std::isfinite(field.asReal())||field.asReal()<0.||field.asReal()>(std::string(key)=="AeloWeatherWind"?360.:std::string(key)=="AeloWeatherSpeed"?2.:1.))return false;
     }
-    for(const auto* key:keys)gSavedSettings.getControl(key)->setValue(value[key]);return true;
+    for(const auto* key:keys)gSavedSettings.getControl(key)->setValue(value[key]);
+    for(const auto* key:newer)
+    {
+        const auto field=value[key];
+        if(field.isReal()&&std::isfinite(field.asReal()))gSavedSettings.setF32(key,llclamp(F32(field.asReal()),0.f,1.f));
+        else gSavedSettings.getControl(key)->resetToDefault(true);
+    }
+    return true;
 }
 void tick()
 {
@@ -150,7 +188,18 @@ void tick()
     if(snow>0.f)cover=llmin(1.f,cover+dt*snow/80.f);
     else cover=llmax(0.f,cover-dt/(on()?300.f:15.f));
     if(gAgent.getRegion())trackSteps(now);
-    if(!on()||!gAgent.getRegion()||now<nextShelter)return;
+    // The wind on you: gusts come and go, calmer under a roof. Rain soaks
+    // hair in a little while and it dries slowly.
+    const auto blow=wind();
+    const bool own=!gSavedSettings.getBOOL("AeloMotionWindFollow"),covered=sheltered&&(on()||own);
+    if(!gSavedSettings.getBOOL("AurexaReducedMotion"))gustClock=std::fmod(gustClock+dt,4096.f);
+    open+=((covered?.12f:1.f)-open)*(1.f-std::exp(-dt*1.5f));
+    const auto gust=AeloWind::at(blow,gustClock);
+    breath.wind.set(gust.x*open,gust.y*open,0.f);
+    breath.strength=gust.strength*open;breath.sheltered=covered;
+    const F32 drench=rain>0.f&&!covered&&gSavedSettings.getBOOL("AeloMotionRainHeavy")?llmin(1.f,.45f+rain*.6f):0.f;
+    breath.wet+=(drench-breath.wet)*(1.f-std::exp(-dt*(drench>breath.wet?.3f:.05f)));
+    if(!(on()||own)||!gAgent.getRegion()||now<nextShelter)return;
     nextShelter=now+.5;sheltered=false;
     if(gSavedSettings.getBOOL("AeloWeatherShelter"))
     {
@@ -201,8 +250,10 @@ bool bind(LLGLSLShader& shader,bool permitted)
     const F32 ground=enabled?soak:0.f,settled=enabled?cover:0.f;
     shader.uniform4f(LLStaticHashedString("aeloWeather"),rain,snow,fog,ground);
     if(rain+snow+fog+ground+settled<=0.f)return false;
-    const F32 heading=amount("AeloWeatherWind",360.f)*DEG_TO_RAD;
-    shader.uniform4f(LLStaticHashedString("aeloWeatherWind"),std::cos(heading)*.35f,std::sin(heading)*.35f,phase,
+    // Where the wind comes from, as the dial shows it. Gusts are left out: the
+    // rain pattern is fixed to the world and would jump with them.
+    const F32 heading=amount("AeloWeatherWind",360.f)*DEG_TO_RAD,tilt=.08f+amount("AeloWeatherWindStrength")*.96f;
+    shader.uniform4f(LLStaticHashedString("aeloWeatherWind"),std::sin(heading)*tilt,std::cos(heading)*tilt,phase,
         gSavedSettings.getBOOL("AeloWeatherReflections")?1.f:0.f);
     bindSky(shader,settled);
     const auto& camera=LLViewerCamera::instance();
@@ -444,7 +495,9 @@ void Floater::draw()
         write(font("Large",true),"Wind",sx,cy+18,c.text);
         write(font("Medium",false),llformat("From the %s \xC2\xB7 %d\xC2\xB0",compass(heading),S32(heading)),sx,cy,c.muted,LLFontGL::LEFT,right-sx);
         slider("","AeloWeatherSpeed",2.f,llformat("%.1f\xC3\x97 speed",amount("AeloWeatherSpeed",2.f)),cy-18,sx,right);
-        y-=2*r+28;
+        y-=2*r+42;
+        slider("Strength","AeloWeatherWindStrength",1.f,llformat("%.0f mph",breath.wind.magVec()*2.237f),y,left,right);y-=56;
+        slider("Gusts","AeloWeatherGusts",1.f,percent(amount("AeloWeatherGusts")),y,left,right);y-=56;
     }
 
     // Ground: what has built up, with quick ways to reset it.

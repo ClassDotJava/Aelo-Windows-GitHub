@@ -48,7 +48,7 @@
 #include <set>
 namespace
 {
-constexpr std::array galleryFilters{"All", "Owned", "Free", "Premium", "Downloaded", "Light", "Dark", "Favorites"};
+constexpr std::array galleryFilters{"All", "Owned", "Free", "Premium", "Signature", "Downloaded", "Light", "Dark", "Favorites"};
 constexpr auto motionPreviewName = "aelo_window_motion_preview";
 
 class LLFloaterWindowMotionPreview final : public LLFloater
@@ -73,33 +73,18 @@ private:
 
 const char* windowMotionStatus()
 {
-    if (!AeloOriginMotion::enabled()) return "Legacy transitions";
+    if (!AeloOriginMotion::enabled()) return "Off";
     if (AeloOriginMotion::level() == 0) return "Off";
     if (AeloOriginMotion::userReducedMotion()) return "Reduced motion · Fade";
     const bool systemReduced = AeloAppearance::tokens.reduceMotion;
     if (AeloOriginMotion::systemMotionLimited(systemReduced)) return "System motion off · Fade";
     switch (AeloOriginMotion::configuredSettings(systemReduced).style)
     {
-        case AeloOriginMotion::Style::Scale: return AeloOriginMotion::adaptive ? "Adaptive motion · Scale" : "Scale";
+        case AeloOriginMotion::Style::Scale: return "Smooth";
         case AeloOriginMotion::Style::Genie: return "Genie";
         case AeloOriginMotion::Style::Fade: return "Fade";
     }
     return "";
-}
-
-std::string themePreset(const std::string& style)
-{
-    if (style == "aelo_midnight") return "aelo_blue";
-    if (style == "aelo_daylight") return "aelo_daylight_blue";
-    if (AeloIncludedThemes::style(style) != AeloIncludedThemes::Style::None) return style;
-    if (style == "y2k") return "cyber";
-    if (style == "sims") return "life_green";
-    if (style == "macos") return "desktop_blue";
-    if (style == "windows11") return "fluent_blue";
-    if (style == "pupcore") return "puppy_rose";
-    if (style == "cutecore") return "sugar_lilac";
-    if (style == "lofi") return "coffee";
-    return {};
 }
 
 bool previewingTheme()
@@ -113,6 +98,7 @@ struct ThemeCard
     bool shop = false, premium = false, owned = false, downloaded = false, light = false;
     S32 price = 0;
     bool needsUpdate = false, artWarning = false;
+    bool signature = false;
 };
 
 class GalleryThumbnail final : public LLButton
@@ -130,6 +116,13 @@ public:
         AurexaProfileDraw::rounded(box, 8.f, selected % (active ? 1.f : .42f), edge % .65f);
         LLRect artBox(box);
         artBox.stretch(-3);
+        if (!style.empty() && !premium && AeloAppearance::findTheme(AeloAppearance::originalThemes, style))
+        {
+            // Free themes show what they really look like, in their own colours.
+            AeloStandard::miniature(artBox, AeloStandard::forTheme(style, AeloStandard::themeAccent(style)));
+            if (hasFocus()) gl_rect_2d(box, selected, false);
+            return;
+        }
         gl_rect_2d(artBox, surface);
         if (!art && !shopPreview.empty()) art = AeloHudPack::thumbnail(shopPreview);
         const auto usable = [](const LLUIImagePtr& image) {
@@ -212,12 +205,240 @@ public:
     bool light = false;
 };
 
+// The garden sheet shares the Studio window. Keep the gallery's scroll and
+// search state intact, and never keep a pointer to a disposable gallery card.
+class KoiGardenSettings final : public LLPanel
+{
+public:
+    explicit KoiGardenSettings(LLScrollContainer& gallery)
+        : LLPanel(LLPanel::Params()), mGallery(gallery)
+    {
+        setName("koi_garden_settings");
+        setShape(gallery.getRect());
+        setFollowsAll();
+        setFocusRoot(true);
+        setMouseOpaque(true);
+        for (size_t i = 0; i < mKeys.size(); ++i)
+        {
+            LLButton::Params p;
+            p.name(labels[i]);
+            p.label(labels[i]);
+            p.tool_tip(labels[i]);
+            p.is_toggle(i < settings.size());
+            p.hover_hand_cursor(true);
+            p.tab_stop(true);
+            mKeys[i] = LLUICtrlFactory::create<LLButton>(p);
+            addChild(mKeys[i]);
+        }
+        mKeys[3]->setClickedCallback([this](LLUICtrl*, const LLSD&) { apply(); });
+        mKeys[4]->setClickedCallback([this](LLUICtrl*, const LLSD&) { dismiss(); });
+    }
+
+    void open()
+    {
+        for (size_t i = 0; i < settings.size(); ++i)
+            mKeys[i]->setToggleState(gSavedSettings.getBOOL(settings[i]));
+        mLast = LLFrameTimer::getElapsedSeconds();
+        mGallery.setVisible(false);
+        setVisible(true);
+        mKeys[0]->setFocus(true);
+    }
+
+    void dismiss()
+    {
+        setFocus(false);
+        setVisible(false);
+        mGallery.setVisible(true);
+    }
+
+    bool handleKeyHere(KEY key, MASK mask) override
+    {
+        if (key == KEY_ESCAPE) { dismiss(); return true; }
+        return LLPanel::handleKeyHere(key, mask);
+    }
+
+    void draw() override
+    {
+        // Project both the interactive controls and their painting through the
+        // same transform, including when Studio shrinks to its minimum height.
+        const auto area = getLocalRect();
+        const F32 scale = llclamp(llmin((area.getWidth()-16)/514.f, (area.getHeight()-16)/537.f), .1f, 1.f);
+        const S32 x = area.getCenterX() - ll_round(257.f*scale);
+        const S32 y = area.getCenterY() + ll_round(268.5f*scale);
+        const auto box = [&](S32 left, S32 top, S32 w, S32 h)
+        {
+            return LLRect(x + ll_round(left*scale), y - ll_round(top*scale),
+                          x + ll_round((left+w)*scale), y - ll_round((top+h)*scale));
+        };
+        const auto* serif = LLFontGL::getFont(LLFontDescriptor("AurexaCafe", "Medium", LLFontGL::BOLD));
+        if (!serif) serif = LLFontGL::getFontSansSerifBold();
+        const auto print = [&](const char* label, const LLRect& rect, F32 size, const LLColor4& color, bool left = false)
+        {
+            const auto* face = LLFontGL::scaledWindowFont(serif, size * scale / llmax(1, serif->getLineHeight()));
+            face->renderUTF8(label, 0, F32(left ? rect.mLeft : rect.getCenterX()), F32(rect.getCenterY()), color,
+                left ? LLFontGL::LEFT : LLFontGL::HCENTER, LLFontGL::VCENTER,
+                LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, rect.getWidth(), nullptr, true);
+        };
+        const LLColor4 jade(.025f,.18f,.14f,1.f), silk(1.f,.94f,.81f,1.f), ink(.16f,.1f,.07f,1.f);
+        const auto paint = [&](const char* name, const LLRect& rect, const LLColor4& fallback)
+        {
+            if (const auto image = LLUI::getUIImage(name); ready(image)) { image->draw(rect); return true; }
+            AurexaProfileDraw::rounded(rect, 14.f*scale, fallback, fallback);
+            return false;
+        };
+        gl_rect_2d(area, LLColor4(.015f,.065f,.055f,.62f));
+        if (!paint("AeloKoiWindow", box(0,0,514,537), silk))
+            AurexaProfileDraw::rounded(box(4,7,490,59), 14.f*scale, jade, jade);
+        print("Koi Garden", box(90,9,330,59), 35.f, silk);
+        const LLRect pond = box(30,85,440,140);
+        paint("AeloKoiPond", pond, jade);
+        drawPond(pond, scale);
+
+        S32 mx = 0, my = 0;
+        LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
+        const auto seat = [&](size_t i, const LLRect& rect)
+        {
+            auto* button = mKeys[i];
+            if (button->getRect() != rect) button->setShape(rect);
+            const bool over = rect.pointInRect(mx,my);
+            if (button->hasFocus() || over || button->hasMouseCapture())
+            {
+                const LLColor4 color = i < settings.size() ? jade : silk;
+                const auto tint = color % (button->hasMouseCapture() ? .19f : .08f);
+                AurexaProfileDraw::rounded(rect, 10.f*scale, tint, tint);
+                if (button->hasFocus())
+                    gl_line_2d(rect.mLeft+6,rect.mBottom+2,rect.mRight-6,rect.mBottom+2,color%.8f);
+            }
+        };
+        for (S32 i = 0; i < 3; ++i)
+        {
+            const S32 top = 234 + 57*i;
+            const auto row = box(38,top,422,55);
+            seat(i,row);
+            print(labels[i], box(44,top,304,55), 25.f, ink, true);
+            const bool on = mKeys[i]->getToggleState();
+            const auto well = box(368,top+10,92,36);
+            if (!paint(on ? "AeloKoiSwitchOn" : "AeloKoiSwitchOff", well, on ? jade : silk))
+                print(on ? "ON" : "OFF", well, 18.f, on ? silk : ink);
+            gl_line_2d(row.mLeft,row.mBottom-1,row.mRight,row.mBottom-1,ink%.26f);
+        }
+        const auto applyBox = box(109,427,256,52);
+        paint("AeloKoiApply", applyBox, jade);
+        seat(3, applyBox);
+        print(labels[3],applyBox,25.f,silk);
+        const auto closeBox = box(432,16,44,44);
+        seat(4,closeBox);
+        print("×",closeBox,30.f,silk);
+        // The children own tab order, shortcuts, press capture, toggles and
+        // tooltips. Their themed faces were painted above, once, with the sheet.
+    }
+
+private:
+    inline static constexpr std::array settings{"AeloKoiWaterRipples", "AeloKoiPetalDrift", "AeloKoiGardenSounds"};
+    inline static constexpr std::array labels{"Water ripples", "Petal drift", "Garden sounds", "Apply theme", "Close"};
+    LLScrollContainer& mGallery;
+    std::array<LLButton*,5> mKeys{};
+    F64 mLast = 0.;
+    F32 mTime = 0.f;
+
+    static bool ready(const LLUIImagePtr& image)
+    {
+        if (!image || !image->getImage()) return false;
+        const auto* fetched = dynamic_cast<const LLViewerFetchedTexture*>(image->getImage().get());
+        return !fetched || (!fetched->isMissingAsset() && fetched->getDiscardLevel() >= 0 &&
+                            fetched != LLViewerFetchedTexture::sDefaultImagep.get());
+    }
+
+    void apply()
+    {
+        // Ownership can change while this page is open. Preview switches are
+        // local to the sheet until the regular shop path accepts the selection.
+        if (!AurexaShop::ownsTheme("koi_garden"))
+        {
+            dismiss();
+            LLFloaterReg::showInstance("aurexa_shop");
+            return;
+        }
+        AurexaShop::applyTheme("koi_garden");
+        if (gSavedSettings.getString("AurexaActivePremiumTheme") != "koi_garden")
+        {
+            LLSD args;
+            args["MESSAGE"] = "Theme purchases are still syncing. Please try again in a moment.";
+            LLNotificationsUtil::add("GenericAlertOK",args);
+            return;
+        }
+        for (size_t i = 0; i < settings.size(); ++i)
+            gSavedSettings.setBOOL(settings[i], mKeys[i]->getToggleState());
+        dismiss();
+    }
+
+    void drawPond(const LLRect& pond, F32 scale)
+    {
+        const F64 now = LLFrameTimer::getElapsedSeconds();
+        const bool animate = AeloAppearance::tokens.premiumMotion && !AeloAppearance::tokens.reduceMotion &&
+                             gFocusMgr.getAppHasFocus();
+        if (animate)
+        {
+            AeloAppearance::premiumArtPainted = true;
+            mTime += F32(llclamp(now - mLast, 0., .08));
+        }
+        mLast = now;
+        const auto fish = LLUI::getUIImage("AeloKoiFish");
+        const F32 cx = F32(pond.getCenterX()), cy = F32(pond.getCenterY());
+        if (ready(fish))
+        {
+            for (S32 i = 0; i < 2; ++i)
+            {
+                // Opposite points on a tilted oval keep both koi clear of the
+                // bank. Rotate around the painted body, following the tangent.
+                const F32 t = mTime*.52f - .78f + i*3.14159265f;
+                const F32 s = std::sin(t), c = std::cos(t);
+                const F32 heading = std::atan2(35.f*s + 6.f*c,100.f*c) + .16f;
+                AurexaProfileDraw::Placed position(cx + scale*100.f*s, cy + scale*(6.f*s-35.f*c),
+                    heading*57.29578f, .70f*scale, .70f*scale);
+                fish->draw(-62,-70,128,128);
+            }
+        }
+        if (!animate) return;
+        if (mKeys[0]->getToggleState())
+        {
+            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+            for (S32 i = 0; i < 4; ++i)
+            {
+                const F32 phase = std::fmod(mTime*.49f+i*.25f,1.f);
+                const F32 dx = (i & 1) ? 79.f : -56.f;
+                AurexaProfileDraw::Placed center(cx+scale*dx,cy+scale*dx*.16f,0.f,scale,scale*.52f);
+                gGL.color4f(1.f,.96f,.77f,.67f*std::sin(phase*3.14159265f));
+                gl_circle_2d(0.f,0.f,6.f+phase*33.f,40,false);
+            }
+            gGL.color4f(1.f,1.f,1.f,1.f);
+        }
+        if (mKeys[1]->getToggleState())
+        {
+            for (S32 i = 0; i < 5; ++i)
+            {
+                const F32 phase = std::fmod(.16f*mTime + i*.21f,1.f);
+                const auto color = LLColor4(1.f,.66f,.68f,.95f*std::sin(phase*3.14159265f));
+                AurexaProfileDraw::Placed petal(cx+scale*(-166.f+i*70.f+phase*38.f),
+                    cy+scale*(52.f-phase*104.f+5.f*std::sin(mTime+i)),phase*320.f+i*29.f,scale,scale);
+                AurexaProfileDraw::ellipse(LLRect(-6,3,6,-3),color);
+            }
+        }
+    }
+};
+
 LLColor4 accent()
 {
     const std::string premium=AurexaGlass::premiumStyle();
     if(!premium.empty())return AurexaPremium::accent(premium);
-    const auto trialPreset = themePreset(AurexaGlass::previewTheme);
-    const auto preset = trialPreset.empty() ? gSavedSettings.getString("AurexaThemePreset") : trialPreset;
+    return AurexaTheme::accentFor(AurexaThemePalette::key());
+}
+
+// A chosen palette colour, or nothing while the theme keeps its own.
+bool presetAccent(const std::string& preset, LLColor4& out)
+{
+    const auto color = [&preset]() -> LLColor4
+    {
     if (const auto style = AeloIncludedThemes::style(preset); style != AeloIncludedThemes::Style::None)
         return AeloIncludedThemes::colors(style).accent;
     if (preset == "aelo_blue") return LLColor4(.298f,.553f,1.f,1.f);          // #4C8DFF
@@ -228,6 +449,7 @@ LLColor4 accent()
     if (preset == "coffee") return LLColor4(.79f,.65f,.47f,1.f);
     if (preset == "life_green") return LLColor4(.36f,.72f,.15f,1.f);
     if (preset == "desktop_blue") return LLColor4(.06f,.43f,.88f,1.f);
+    if (preset == "monochrome") return LLColor4(.5f,.5f,.5f,1.f);
     if (preset == "chrome") return LLColor4(.86f,.89f,.94f,1.f);
     if (preset == "candy") return LLColor4(1.f,.45f,.70f,1.f);
     if (preset == "lavender") return LLColor4(.74f,.55f,.97f,1.f);
@@ -244,7 +466,10 @@ LLColor4 accent()
         c.mV[3] = 1.f;
         return c;
     }
-    return LLColor4(0.08f,0.08f,0.09f,1.f);
+    return LLColor4(0.f,0.f,0.f,0.f);
+    };
+    out = color();
+    return out.mV[3] > 0.f;
 }
 // Save the current dock tuning on departure; restore it on return. The normal
 // themes continue sharing their existing arrangement and preferences.
@@ -280,14 +505,30 @@ F32 luminance(const LLColor4& c)
     return .2126f*linear(c.mV[0])+.7152f*linear(c.mV[1])+.0722f*linear(c.mV[2]);
 }
 }
+LLColor4 AurexaTheme::accentFor(const std::string& theme)
+{
+    // Trying a theme on shows it in its own colours.
+    LLColor4 chosen;
+    if (AurexaGlass::previewTheme.empty() && presetAccent(gSavedSettings.getString("AurexaThemePreset"), chosen))
+        return chosen;
+    return AeloStandard::themeAccent(theme);
+}
+
 void AurexaTheme::initializeChatPreferences()
 {
+    // The free themes have colours of their own now. A palette that only came
+    // with a theme gives way to them once; one you picked yourself stays.
+    if (!gSavedSettings.getBOOL("AeloThemeOwnColors"))
+    {
+        gSavedSettings.setBOOL("AeloThemeOwnColors", true);
+        static const std::set<std::string> came_along{"monochrome", "mint", "aelo_blue", "aelo_daylight_blue", "cyber",
+            "life_green", "desktop_blue", "fluent_blue", "puppy_rose", "sugar_lilac", "coffee", "night_drive", "porcelain"};
+        if (came_along.count(gSavedSettings.getString("AurexaThemePreset")))
+            gSavedSettings.setString("AurexaThemePreset", "theme");
+    }
     if (!gSavedSettings.getBOOL("AurexaDashboardDefaultsApplied"))
     {
         gSavedSettings.setBOOL("AurexaDashboardTheme", true);
-        // Keep deliberate custom colors; migrate only the old neutral default.
-        if (gSavedSettings.getString("AurexaThemePreset") == "monochrome")
-            gSavedSettings.setString("AurexaThemePreset", "mint");
         gSavedSettings.setBOOL("AurexaDashboardDefaultsApplied", true);
     }
     // Enable the requested presentation once for existing Aelo installs too.
@@ -302,6 +543,8 @@ void AurexaTheme::initializeChatPreferences()
 
 void AurexaTheme::apply()
 {
+    const bool premium = !AurexaGlass::premiumStyle().empty();
+    if (!premium) AurexaThemePalette::useStandardLook(AurexaThemePalette::key());
     const bool white = AurexaGlass::lightSurface();
     const bool glass = true; // Modern now uses the complete dark native presentation too.
     LLColor4 chosen=accent();
@@ -332,40 +575,18 @@ void AurexaTheme::apply()
         colors.setColor("InventoryMouseOverColor", LLColor4(.76f,.83f,.87f,.55f));
         colors.setColor("InventoryFocusOutlineColor", focus);
     }
-    if (AurexaGlass::lofi())
+    if (!premium)
     {
-        colors.setColor("AurexaText", LLColor4(.27f,.17f,.12f,1.f));
-        colors.setColor("AurexaMuted", LLColor4(.36f,.26f,.19f,1.f));
-        colors.setColor("AurexaControl", LLColor4(.91f,.85f,.74f,1.f));
+        const auto& look = AeloStandard::look;
+        colors.setColor("AurexaText", look.ink);
+        colors.setColor("AurexaMuted", look.muted);
+        colors.setColor("AurexaControl", look.raised);
+        colors.setColor("AurexaSelected", look.accent);
+        colors.setColor("AurexaSelectedInk", look.onAccent);
         colors.setColor("AurexaSurfaceTint", LLColor4::white);
-        colors.setColor("AurexaFocus", LLColor4(.43f,.28f,.18f,1.f));
-        colors.setColor("InventoryMouseOverColor", LLColor4(.76f,.62f,.44f,.32f));
-        colors.setColor("InventoryFocusOutlineColor", LLColor4(.43f,.28f,.18f,1.f));
-    }
-    if (AurexaGlass::cuteCollection())
-    {
-        const bool puppy = AurexaGlass::pupcore();
-        const auto text = AeloAppearance::rgb(puppy ? 0x683049 : 0x503267);
-        const auto paper = AeloAppearance::rgb(puppy ? 0xFFF0E5 : 0xFAF3FF);
-        const auto trim = AeloAppearance::readable(chosen, paper, 3.f);
-        colors.setColor("AurexaText", text);
-        colors.setColor("AurexaMuted", AeloAppearance::rgb(puppy ? 0x825067 : 0x765889));
-        colors.setColor("AurexaSurfaceTint", LLColor4::white);
-        colors.setColor("AurexaControl", paper);
-        colors.setColor("AurexaFocus", trim);
-        colors.setColor("InventoryMouseOverColor", chosen % .22f);
-        colors.setColor("InventoryFocusOutlineColor", trim);
-    }
-    if (const auto style = AurexaGlass::includedStyle(); style != AeloIncludedThemes::Style::None)
-    {
-        const auto colorset = AeloIncludedThemes::colors(style);
-        colors.setColor("AurexaControl", colorset.surface);
-        colors.setColor("AurexaSurfaceTint", LLColor4::white);
-        colors.setColor("AurexaText", colorset.ink);
-        colors.setColor("AurexaMuted", colorset.muted);
-        colors.setColor("AurexaFocus", AeloAppearance::readable(chosen, colorset.surface, 3.f));
-        colors.setColor("InventoryMouseOverColor", chosen % .28f);
-        colors.setColor("InventoryFocusOutlineColor", AeloAppearance::readable(chosen, colorset.surface, 3.f));
+        colors.setColor("AurexaFocus", look.accent);
+        colors.setColor("InventoryMouseOverColor", look.hover);
+        colors.setColor("InventoryFocusOutlineColor", look.accent);
     }
     if(!AurexaGlass::premiumStyle().empty()) {
         colors.setColor("AurexaSurfaceTint",LLColor4::white);
@@ -383,6 +604,20 @@ void AurexaTheme::apply()
         colors.setColor("InventoryMouseOverColor", m.accent % .23f);
         colors.setColor("InventoryFocusOutlineColor", m.accent);
     }
+    if (AeloNativePremium::isIsoline(AurexaGlass::premiumStyle()))
+    {
+        const AeloNativePremium::Isoline::Paper page(!white);
+        const auto& graphite = page.ink;
+        const auto& paper = page.face;
+        colors.setColor("AurexaControl", paper);
+        colors.setColor("AurexaText", graphite);
+        colors.setColor("AurexaMuted", page.muted);
+        colors.setColor("AurexaSelected", graphite);
+        colors.setColor("AurexaSelectedInk", paper);
+        colors.setColor("AurexaFocus", graphite);
+        colors.setColor("InventoryMouseOverColor", graphite % .10f);
+        colors.setColor("InventoryFocusOutlineColor", graphite);
+    }
     if(AurexaGlass::premiumStyle()=="contact_sheet") {
         colors.setColor("AurexaMuted",LLColor4(.34f,.30f,.27f,1.f));
         colors.setColor("AurexaSelected",AeloContactSheet::accent());
@@ -399,6 +634,24 @@ void AurexaTheme::apply()
         colors.setColor("AurexaFocus",berry);
         colors.setColor("InventoryMouseOverColor",berry%.14f);
         colors.setColor("InventoryFocusOutlineColor",berry);
+    }
+    if(AurexaGlass::premiumStyle()=="koi_garden") {
+        const auto jade=AurexaPremium::accent("koi_garden");
+        colors.setColor("AurexaMuted",AeloAppearance::rgb(0x536355));
+        colors.setColor("AurexaSelected",jade);
+        colors.setColor("AurexaSelectedInk",AeloAppearance::rgb(0xFAF0DA));
+        colors.setColor("AurexaFocus",jade);
+        colors.setColor("InventoryMouseOverColor",jade%.14f);
+        colors.setColor("InventoryFocusOutlineColor",jade);
+    }
+    if(AurexaGlass::premiumStyle()=="ink_mischief") {
+        const auto cobalt=AurexaPremium::accent("ink_mischief");
+        colors.setColor("AurexaMuted",AeloAppearance::rgb(0x62584D));
+        colors.setColor("AurexaSelected",cobalt);
+        colors.setColor("AurexaSelectedInk",AeloAppearance::rgb(0xF2E2C8));
+        colors.setColor("AurexaFocus",cobalt);
+        colors.setColor("InventoryMouseOverColor",cobalt%.14f);
+        colors.setColor("InventoryFocusOutlineColor",cobalt);
     }
     if(AurexaGlass::premiumStyle()=="kitty_hotline") {
         // Pearl ceramic and blush enamel, with berry ink and rose selection.
@@ -429,7 +682,7 @@ void AurexaTheme::apply()
     for (const char* name : {"ScrollBGStripeColor", "ScrollBgWriteableColor", "ScrollBgReadOnlyColor"})
     {
         if (!originals.count(name)) originals[name] = colors.getColor(name).get();
-        colors.setColor(name, AurexaGlass::lofi() ? LLColor4(.58f,.41f,.26f,.12f) : white ? LLColor4(.79f,.83f,.87f,.20f) : glass ? LLColor4(.12f,.15f,.21f,.12f) : originals[name]);
+        colors.setColor(name, !premium ? AeloStandard::look.ink % .04f : white ? LLColor4(.79f,.83f,.87f,.20f) : glass ? LLColor4(.12f,.15f,.21f,.12f) : originals[name]);
     }
     // Premium activation/revocation also switches the separately saved dock file.
     if (gToolBarView && !previewingTheme()) gToolBarView->switchThemeLayout();
@@ -453,7 +706,8 @@ void LLFloaterAurexaTheme::selectTheme(const std::string& mode)
         gSavedSettings.setBOOL("AurexaDashboardTheme", mode == "dashboard" || mode == "white_matte" || mockup);
         gSavedSettings.setBOOL("AurexaWhiteMatte", mode == "white_matte" || mode == "aelo_daylight");
         gSavedSettings.setBOOL("AurexaGlassTheme", mode == "glass");
-        if (const auto preset = themePreset(mode); !preset.empty()) gSavedSettings.setString("AurexaThemePreset", preset);
+        // A theme arrives in its own colours; a palette is picked afterwards.
+        gSavedSettings.setString("AurexaThemePreset", "theme");
         switchWorkspacePreferences(previous_style, mode);
         AurexaTheme::apply(); refresh();
         if (gToolBarView && !gToolBarView->switchThemeLayout())
@@ -476,8 +730,9 @@ bool LLFloaterAurexaTheme::postBuild()
     };
     choices("cursor_style", "AeloCursorStyle", {"Follow theme", "Viewer default", "Aelo", "Frosted", "Rose"});
     choices("appearance_shape", "AeloAppearanceShape", {"Theme default", "Rounded", "Capsule", "Compact"});
+    choices("window_corners", "AeloWindowCorners", {"Theme default", "Square", "Round"});
     choices("window_motion_level", "AeloWindowMotionLevel", {"Off", "Subtle", "Standard", "Rich"});
-    choices("window_motion_style", "AeloWindowMotionStyle", {"Theme default", "Scale", "Genie", "Fade"});
+    choices("window_motion_style", "AeloWindowMotionStyle", {"Theme default", "Smooth", "Genie", "Fade"});
     auto* profileAppearance = getChild<LLComboBox>("profile_appearance");
     profileAppearance->add("Full artwork", LLSD(0));
     profileAppearance->add("Subtle", LLSD(1));
@@ -508,6 +763,7 @@ bool LLFloaterAurexaTheme::postBuild()
         gSavedSettings.setString("NotificationNearbyChatOptions", control->getValue().asString());
     });
     auto* preset=getChild<LLComboBox>("palette");
+    preset->add("Theme's own colors", LLSD("theme"));
     preset->add("Fluent blue / Windows 11 inspired", LLSD("fluent_blue"));
     preset->add("Puppy rose", LLSD("puppy_rose"));
     preset->add("Sugar lilac", LLSD("sugar_lilac"));
@@ -552,9 +808,7 @@ bool LLFloaterAurexaTheme::postBuild()
         LLFloaterReg::showInstance("aurexa_dock");
     });
     getChild<LLButton>("reset")->setClickedCallback([this](LLUICtrl*,const LLSD&){
-        const auto theme = AurexaGlass::decorativeStyle();
-        gSavedSettings.setString("AurexaThemePreset",
-            AeloIncludedThemes::style(theme) == AeloIncludedThemes::Style::None ? "monochrome" : theme);
+        gSavedSettings.setString("AurexaThemePreset", "theme");
         gSavedSettings.setColor4("AurexaCustomAccent",LLColor4(.46f,.30f,.70f,1.f));
         AurexaTheme::apply(); refresh();
     });
@@ -574,21 +828,31 @@ void LLFloaterAurexaTheme::refresh()
     const std::string selected = AurexaGlass::decorative() ? AurexaGlass::decorativeStyle() :
         !gSavedSettings.getString("AeloMockupTheme").empty() ? gSavedSettings.getString("AeloMockupTheme") :
         AurexaGlass::whiteMatte() ? "white_matte" : gSavedSettings.getBOOL("AurexaDashboardTheme") ? "dashboard" : gSavedSettings.getBOOL("AurexaGlassTheme") ? "glass" : "modern";
-    getChild<LLTextBox>("help")->setText(std::string(selected == "aelo_midnight" ?
-        "Aelo Midnight is the redesign: calm midnight glass, clear type and blue accents." : selected == "aelo_daylight" ?
-        "Aelo Daylight is the redesign in white: bright panels, dark ink and blue accents." : selected == "night_drive" ?
-        "Night Drive pairs satin graphite panels with amber-lit instrument switches." : selected == "porcelain" ?
-        "Porcelain uses ivory enamel, cobalt rims, and softly recessed controls." : AurexaGlass::pupcore() ?
-        "Pink Pupcore pairs strawberry satin, stitched docks, and a plush puppy clubhouse." : AurexaGlass::cutecore() ?
-        "Cutecore pairs lilac stationery, ribbon seals, and a letter desk." : AurexaGlass::windows11() ?
-        "Windows 11 inspired: pale mica surfaces, blue accents and a centered dock. Customize colors and sounds below." : AurexaGlass::lofi() ?
-        "Lo-fi Cafe: paper panels, cocoa ink and a journal workspace. This theme remembers its own dock buttons and sizes." : AurexaGlass::sims() ?
-        "Life workspace: avatar controls at lower left, actions along the bottom. Customize colors and dock size below." : AurexaGlass::macOS() ?
-        "macOS Glass uses a frosted dock, translucent windows and traffic-light controls." :
-        "Choose a palette, or click the color swatch for any custom color. Changes apply immediately."));
+    static const std::map<std::string, std::string> notes{
+        {"meridian", "MERIDIAN · Aelo Signature. Drag the dock clock to hold an hour, or follow your local time or region sun."},
+        {"isoline", "ISOLINE White · Aelo Signature. One purchase includes White and Dark."},
+        {"isoline_dark", "ISOLINE Dark · Aelo Signature. One purchase includes White and Dark."},
+        {"aelo_midnight", "Aelo Midnight: calm dark blue windows with a clear blue accent."},
+        {"aelo_daylight", "Aelo Daylight: the same look in white, with dark text."},
+        {"dashboard", "Dark Matte: flat near-black, small corners and a cool grey accent."},
+        {"white_matte", "White Matte: flat warm white with charcoal text."},
+        {"modern", "Modern: deep teal-black with a fresh mint accent."},
+        {"glass", "Glass: soft round windows that let a little of the world through."},
+        {"y2k", "Y2K: plum windows with bright cyan and a pink second colour."},
+        {"sims", "Life: soft green and white. Avatar controls lower left, actions along the bottom."},
+        {"macos", "Desktop: pale see-through windows, traffic-light buttons and colourful icons."},
+        {"windows11", "Windows 11 inspired: pale blue windows, small corners and a centered dock."},
+        {"lofi", "Lo-fi Cafe: warm paper and cocoa text. It remembers its own dock buttons and sizes."},
+        {"pupcore", "Pink Pupcore: pale pink, round corners and berry accents."},
+        {"cutecore", "Cutecore: pale lilac with violet accents."},
+        {"night_drive", "Night Drive: graphite with amber, like road lights."},
+        {"porcelain", "Porcelain: ivory windows with cobalt blue."}};
+    const auto note = notes.find(selected);
+    getChild<LLTextBox>("help")->setText(note != notes.end() ? note->second :
+        std::string("Choose a theme card, then adjust its colors. Changes apply immediately."));
     auto* emblem = getChild<LLIconCtrl>("theme_emblem");
-    emblem->setVisible(AurexaGlass::decorative());
-    if (AurexaGlass::decorative()) emblem->setImage(AurexaGlass::themedImage("Emblem"));
+    emblem->setVisible(AurexaGlass::decorative() && !AeloNativePremium::isSignature(selected));
+    if (emblem->getVisible()) emblem->setImage(AurexaGlass::themedImage("Emblem"));
     getChild<LLUICtrl>("glass_opacity")->setEnabled(AurexaGlass::macOS() || AurexaGlass::presentation() == "glass");
     auto* controlsLeft = getChild<LLUICtrl>("appearance_left_controls");
     controlsLeft->setValue(AurexaGlass::leftWindowControls());
@@ -605,6 +869,12 @@ void LLFloaterAurexaTheme::onOpen(const LLSD& key)
         reshape(llclamp(gFloaterView->getRect().getWidth() - 24, 500, 1000),
                 llclamp(gFloaterView->getRect().getHeight() - 24, 360, 734));
     if (key.asString() == "premium") setGalleryFilter("Premium");
+    else if (key.asString() == "signature") setGalleryFilter("Signature");
+    else if (key.asString() == "owned")
+    {
+        getChild<LLLineEditor>("theme_search")->setText(LLStringExplicit(""));
+        setGalleryFilter("Owned");
+    }
     AeloHudPack::refreshShop();
     mGalleryDirty = true;
     AeloHudPack::scan();
@@ -615,8 +885,11 @@ void LLFloaterAurexaTheme::onOpen(const LLSD& key)
 void LLFloaterAurexaTheme::openShopTheme(const std::string& id)
 {
     if(const auto* native=AeloNativePremium::purchasedAs(id)){
-        stopThemeTrial();getChild<LLLineEditor>("theme_search")->setText(std::string(native->name));
-        setGalleryFilter("All");mGalleryDirty=true;return;
+        stopThemeTrial();
+        const bool signatureTheme = AeloNativePremium::isSignature(native->id);
+        getChild<LLLineEditor>("theme_search")->setText(signatureTheme ? std::string() : std::string(native->name));
+        setGalleryFilter(signatureTheme ? "Signature" : "All");
+        return;
     }
     stopThemeTrial();
     getChild<LLLineEditor>("theme_search")->setText(LLStringExplicit(""));
@@ -626,8 +899,23 @@ void LLFloaterAurexaTheme::openShopTheme(const std::string& id)
     AeloHudPack::download(id);
 }
 
+void LLFloaterAurexaTheme::openGardenSettings()
+{
+    stopThemeTrial();
+    auto* garden = dynamic_cast<KoiGardenSettings*>(findChild<LLPanel>("koi_garden_settings", false));
+    if (!garden)
+    {
+        garden = new KoiGardenSettings(*getChild<LLScrollContainer>("appearance_scroll"));
+        addChild(garden);
+    }
+    sendChildToFront(garden);
+    garden->open();
+}
+
 void LLFloaterAurexaTheme::onClose(bool appQuitting)
 {
+    if (auto* garden = dynamic_cast<KoiGardenSettings*>(findChild<LLPanel>("koi_garden_settings", false));
+        garden && garden->getVisible()) garden->dismiss();
     stopThemeTrial();
     LLFloater::onClose(appQuitting);
 }
@@ -716,21 +1004,25 @@ void LLFloaterAurexaTheme::setupUnifiedGallery()
     getChild<LLLineEditor>("theme_search")->setKeystrokeCallback([this](LLLineEditor*, void*) { mGalleryDirty = true; }, nullptr);
     getChild<LLLineEditor>("theme_search")->setCommitCallback([this](LLUICtrl*, const LLSD&) { mGalleryDirty = true; });
     S32 left = 0;
-    constexpr std::array widths{35, 58, 44, 70, 93, 48, 46, 74};
+    // Fit the 512px strip even when the archived Downloaded tab is present.
+    constexpr std::array widths{31, 51, 38, 66, 71, 82, 42, 41, 64};
+    static_assert(widths.size() == galleryFilters.size());
+    const bool compact = AeloHudPack::onlinePacksEnabled();
     for (size_t index = 0; index < galleryFilters.size(); ++index)
     {
-        if(!AeloHudPack::onlinePacksEnabled()&&std::string_view(galleryFilters[index])=="Downloaded")continue;
+        if (!compact && std::string_view(galleryFilters[index]) == "Downloaded") continue;
+        const S32 span = widths[index] + (compact ? 0 : 6);
         LLButton::Params params;
         params.name(galleryFilters[index]);
         params.label(galleryFilters[index]);
         params.tool_tip(galleryFilters[index]);
         params.hover_hand_cursor(true);
-        params.rect(LLRect(left, 30, left + widths[index], 0));
+        params.rect(LLRect(left, 30, left + span, 0));
         auto* filter = LLUICtrlFactory::create<LLButton>(params);
         filter->setToggleState(index == 0);
         filter->setClickedCallback([this, filter](LLUICtrl*, const LLSD&) { setGalleryFilter(filter->getName()); });
         filterPanel->addChild(filter);
-        left += widths[index] + 5;
+        left += span + (compact ? 3 : 5);
     }
     auto* scroll = getChild<LLScrollContainer>("theme_grid_scroll");
     LLPanel::Params panel;
@@ -738,8 +1030,10 @@ void LLFloaterAurexaTheme::setupUnifiedGallery()
     panel.rect(LLRect(0, 438, 494, 0));
     auto* cards = LLUICtrlFactory::create<LLPanel>(panel);
     scroll->addChild(cards);
-    getChild<LLButton>("theme_get_more")->setClickedCallback([](LLUICtrl*, const LLSD&) {
-        LLFloaterReg::showInstance("aurexa_shop");
+    getChild<LLButton>("theme_get_more")->setClickedCallback([filterPanel](LLUICtrl*, const LLSD&) {
+        if (filterPanel->getChild<LLButton>("Signature")->getToggleState())
+            LLFloaterReg::showInstance("aurexa_shop", LLSD("signature"));
+        else LLFloaterReg::showInstance("aurexa_shop");
     });
     getChild<LLButton>("theme_wallpaper")->setClickedCallback([](LLUICtrl*, const LLSD&) {
         LLFloaterReg::showInstance("aurexa_login_background");
@@ -834,8 +1128,7 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
     for (const auto& theme : AeloAppearance::originalThemes)
     {
         const std::string id(theme.id);
-        const bool light = id == "white_matte" || id == "aelo_daylight" || id == "porcelain" || id == "lofi" || id == "cutecore" ||
-            id == "pupcore" || id == "sims" || id == "macos" || id == "windows11";
+        const bool light = AeloStandard::light(id);
         themes.push_back({id, std::string(theme.name), "AurexaThemeCard_" + id, false, false, true, false, light});
     }
     for (const auto& theme : AeloAppearance::collectionThemes)
@@ -843,6 +1136,7 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
         const std::string id(theme.id);
         themes.push_back({id, std::string(theme.name), "AurexaStudio70_" + id, false, true,
             AurexaShop::ownsTheme(id), false, AurexaPremium::light(id)});
+        themes.back().signature = theme.signature;
     }
     for (const auto& item : shop)
         if(AeloHudPack::onlinePacksEnabled())
@@ -877,7 +1171,8 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
         const bool favorite = favorites[item.id].asBoolean();
         if ((!query.empty() && lowerName.find(query) == std::string::npos) ||
             (filter == "Owned" && !((item.premium && item.owned) || (!item.premium && item.downloaded))) ||
-            (filter == "Free" && item.premium) || (filter == "Premium" && !item.premium) ||
+            (filter == "Free" && item.premium) || (filter == "Premium" && (!item.premium || item.signature)) ||
+            (filter == "Signature" && !item.signature) ||
             (filter == "Downloaded" && !item.downloaded) || (filter == "Light" && !item.light) ||
             (filter == "Dark" && item.light) || (filter == "Favorites" && !favorite)) continue;
         const S32 left = 4 + (index % 2) * (width + 8);
@@ -899,6 +1194,7 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                 gSavedSettings.setBOOL("RPTopBarEnabled", true);
                 AeloHudPack::select(item.id.substr(6));
             }
+            else if (locked && item.signature) LLFloaterReg::showInstance("aurexa_shop", LLSD("signature"));
             else if (locked) LLFloaterReg::showInstance("aurexa_shop");
             else if (item.premium) AurexaShop::applyTheme(item.id);
             else selectTheme(item.id);
@@ -919,9 +1215,16 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
         thumb->light = item.light;
         const char* poster = AeloHudPack::posterImage(item.id);
         if (item.shop && !item.image.empty()) thumb->shopPreview = item.image;
+        else if (item.signature)
+        {
+            thumb->art = LLUI::getUIImage(item.image);
+            thumb->style.clear();
+        }
         else if (poster && thumb->premium)
         {
-            thumb->art = LLUI::getUIImage(poster);
+            // These gallery cards show the fitted HUD over a separate login painting.
+            const bool illustrated = item.id == "ink_mischief" || item.id == "koi_garden";
+            thumb->art = LLUI::getUIImage(illustrated ? item.image : std::string(poster));
             thumb->style.clear();
         }
         else if (!item.image.empty()) thumb->art = LLUI::getUIImage(item.image);
@@ -939,7 +1242,8 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
             view->setText(text);
             cards->addChild(view);
         };
-        label(item.name, LLRect(left + 4, top - 120, left + width - 4, top - 136), false);
+        label(item.signature ? item.name + " · Signature" : item.name,
+              LLRect(left + 4, top - 120, left + width - 4, top - 136), false);
         const std::string badge = item.needsUpdate ? "Needs update" : item.artWarning ? "Art warning" :
             applied ? "Active" : locked ? (item.price ? "L$" + std::to_string(item.price) : "Locked") :
             item.premium ? "Owned" : item.downloaded ? "Downloaded" : "Free";
@@ -980,9 +1284,20 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                     entry->setClickCallback(callback);
                     menu->addChild(entry);
                 };
+                if (item.id == "koi_garden" && item.owned)
+                {
+                    add("Garden settings…", [handle = getHandle()](LLUICtrl*, const LLSD&) {
+                        if (auto* owner = handle.get()) static_cast<LLFloaterAurexaTheme*>(owner)->openGardenSettings();
+                    });
+                }
                 add("Details", [item, badge](LLUICtrl*, const LLSD&) {
                     LLSD args;
-                    args["MESSAGE"] = item.name + "\n" + badge + (item.premium ? " · Premium theme" : " · Free theme");
+                    args["MESSAGE"] = item.name + "\n" + badge +
+                        (item.signature ? " · Signature theme" : item.premium ? " · Premium theme" : " · Free theme");
+                    if (AeloNativePremium::isIsoline(item.id))
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nOne purchase includes White and Dark.";
+                    if (AeloNativePremium::isMeridian(item.id))
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIncludes the full day cycle. Drag the clock to choose an hour.";
                     LLNotificationsUtil::add("GenericAlertOK", args);
                 });
                 add(favorite ? "Remove from favorites" : "Add to favorites",
@@ -1007,6 +1322,11 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                 });
                 LLMenuGL::showPopup(button, menu, button->getLocalRect().mRight, 0);
             });
+        if (applied && item.id == "koi_garden" && item.owned)
+        {
+            action("Garden settings", "Adjust ripples, petals and garden sounds", left + 118, 120,
+                [this](LLUICtrl*, const LLSD&) { openGardenSettings(); });
+        }
         if (!applied && !item.needsUpdate)
         {
             const std::string title = locked ? (item.shop ? "Buy" : "Find in shop") :
@@ -1030,7 +1350,18 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
         label->setText(LLStringExplicit("No themes match your search."));
         cards->addChild(label);
     }
-    const S32 contentHeight = llmax(438, ((index + 1) / 2) * height + 8);
+    else if (filter == "Signature" && query.empty())
+    {
+        LLTextBox::Params editionInfo;
+        const S32 top = -14 - ((index + 1) / 2) * height;
+        editionInfo.rect(LLRect(8, top, 486, top - 24));
+        editionInfo.follows.flags(FOLLOWS_TOP | FOLLOWS_LEFT);
+        editionInfo.text_color(LLUIColorTable::instance().getColor("AurexaMuted"));
+        auto* label = LLUICtrlFactory::create<LLTextBox>(editionInfo);
+        label->setText(LLStringExplicit("ISOLINE includes both finishes. MERIDIAN includes the full day cycle."));
+        cards->addChild(label);
+    }
+    const S32 contentHeight = llmax(438, ((index + 1) / 2) * height + (filter == "Signature" ? 40 : 8));
     cards->reshape(494, contentHeight, true);
     if (reveal || (!mPendingGalleryPack.empty() && !AeloHudPack::downloading()))
     {
@@ -1205,7 +1536,8 @@ void LLFloaterAurexaDock::draw()
     static LLCachedControl<bool> topBar(gSavedSettings, "AeloTopBar", true);
     if (mOrbit != RPTopBar::enabled() || mHalo != (mOrbit && layout() == "Halo")) refreshMode();
     auto* headerScale = getChildView("halo_header_scale");
-    headerScale->setVisible(mHalo && !AeloHudPack::active() && AeloReferenceHeader::active);
+    headerScale->setVisible(mHalo && !AeloHudPack::active() &&
+        (AeloReferenceHeader::active || AeloNativePremium::isMeridian(AurexaGlass::premiumStyle())));
     headerScale->setEnabled(topBar());
     if (mOrbit && mSizeRevision != RPTopBar::toolRevision()) refreshOrbitSizes();
     LLFloater::draw();

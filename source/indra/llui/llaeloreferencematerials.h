@@ -30,7 +30,9 @@ inline constexpr std::array materials{
     Material{"kitty_hotline",Finish::Enamel,{.48f,.43f},{.49f,.59f}},
     Material{"chromaforge",Finish::Glass,{.62f,.33f},{.74f,.59f}},
     Material{"lumen_grove",Finish::Leaf,{.49f,.38f},{.77f,.43f}},
-    Material{"sunstone_relay",Finish::Gilt,{.51f,.47f},{.50f,.64f}}
+    Material{"sunstone_relay",Finish::Gilt,{.51f,.47f},{.50f,.64f}},
+    Material{"ink_mischief",Finish::Gilt,{.50f,.041f},{.50f,.950f}},
+    Material{"koi_garden",Finish::Enamel,{.32f,.13f},{.26f,.88f}}
 };
 struct Reflection { float x,y,rx,ry,gain; };
 // Local coordinates in one motif. Metallic sweeps cross the bevel,

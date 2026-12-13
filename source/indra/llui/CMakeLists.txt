@@ -138,11 +138,17 @@ set(llui_HEADER_FILES
     llaeloreferencematerials.h
     llaelolegacyscenemotion.h
     llaelowindowframe.h
+    llaelofluid.h
+    llaelotileicons.h
+    llaelotileicons.inc
+    llaelowindowmotion.h
     llaelodockbands.h
     llaelodockfit.h
     llaelowindowmaterial.h
     llaelorecordmotion.h
     llaelodockmotion.h
+    llaeloinkmischief.h
+    llaelokoigarden.h
     llaelolivingdock.h
     llaeloreferenceheader.h
     llaeloreferenceheaders.inc

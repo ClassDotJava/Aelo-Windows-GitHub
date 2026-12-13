@@ -1,6 +1,29 @@
 <?xml version='1.0' encoding='utf-8'?>
 <textures version="101">
+  <texture name="AeloNative_meridian_Backdrop" file_name="aurexa/signature/meridian-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_meridian" file_name="aurexa/signature/meridian-preview.png" preload="false" />
+  <texture name="AeloMeridian_dawn" file_name="aurexa/signature/meridian-dawn.png" preload="false" />
+  <texture name="AeloMeridian_day" file_name="aurexa/signature/meridian-day.png" preload="false" />
+  <texture name="AeloMeridian_dusk" file_name="aurexa/signature/meridian-dusk.png" preload="false" />
+  <texture name="AeloMeridian_night" file_name="aurexa/signature/meridian-night.png" preload="false" />
+  <texture name="AeloMeridianDial_dawn" file_name="aurexa/signature/meridian-dial-dawn.png" preload="false" />
+  <texture name="AeloMeridianDial_day" file_name="aurexa/signature/meridian-dial-day.png" preload="false" />
+  <texture name="AeloMeridianDial_dusk" file_name="aurexa/signature/meridian-dial-dusk.png" preload="false" />
+  <texture name="AeloMeridianDial_night" file_name="aurexa/signature/meridian-dial-night.png" preload="false" />
+  <texture name="AurexaStudio70_isoline" file_name="aurexa/signature/isoline-preview.png" preload="false" />
+  <texture name="AurexaStudio70_isoline_dark" file_name="aurexa/signature/isoline_dark-preview.png" preload="false" />
+  <texture name="AeloNative_isoline_Backdrop" file_name="aurexa/signature/isoline-backdrop.png" preload="false" />
+  <texture name="AeloNative_isoline_dark_Backdrop" file_name="aurexa/signature/isoline_dark-backdrop.png" preload="false" />
+  <texture name="AeloNative_koi_garden_Backdrop" file_name="aurexa/premium-reference-2026/koi_garden-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_koi_garden" file_name="aurexa/premium-reference-2026/koi_garden-preview.png" preload="false" />
+  <texture name="AeloKoiPond" file_name="aurexa/premium-reference-2026/koi_garden-pond.png" preload="false" />
+  <texture name="AeloKoiFish" file_name="aurexa/premium-reference-2026/koi_garden-subject.png" preload="false" />
+  <texture name="AeloKoiWindow" file_name="aurexa/premium-reference-2026/koi_garden-window.png" preload="false" />
+  <texture name="AeloKoiApply" file_name="aurexa/premium-reference-2026/koi_garden-apply.png" preload="false" />
+  <texture name="AeloKoiSwitchOn" file_name="aurexa/premium-reference-2026/koi_garden-on.png" preload="false" />
+  <texture name="AeloKoiSwitchOff" file_name="aurexa/premium-reference-2026/koi_garden-off.png" preload="false" />
   <texture name="AeloNative_sunstone_relay_Backdrop" file_name="aurexa/native-premium-v1/sunstone_relay-backdrop.png" preload="false" />
+  <texture name="AeloNative_ink_mischief_Backdrop" file_name="aurexa/premium-reference-2026/ink_mischief-backdrop.png" preload="false" />
   <texture name="AeloNative_lumen_grove_Backdrop" file_name="aurexa/native-premium-v1/lumen_grove-backdrop.png" preload="false" />
   <texture name="AeloNative_chromaforge_Backdrop" file_name="aurexa/native-premium-v1/chromaforge-backdrop.png" preload="false" />
   <texture name="AeloArcadeLoginBackdrop" file_name="aurexa/arcade_cabinet/login.png" preload="false" />
@@ -4280,6 +4303,7 @@
   <texture name="AurexaStudio70_chromaforge" file_name="aurexa/premium-reference-2026/chromaforge-preview.png" preload="false" />
   <texture name="AurexaStudio70_lumen_grove" file_name="aurexa/premium-reference-2026/lumen_grove-preview.png" preload="false" />
   <texture name="AurexaStudio70_sunstone_relay" file_name="aurexa/premium-reference-2026/sunstone_relay-preview.png" preload="false" />
+  <texture name="AurexaStudio70_ink_mischief" file_name="aurexa/premium-reference-2026/ink_mischief-preview.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_theme_0" file_name="aurexa/velvet_hour/ThemeTile.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_banner_0" file_name="aurexa/velvet_hour/banner_0.png" preload="false" />
   <texture name="AurexaDecor_velvet_hour_banner_1" file_name="aurexa/velvet_hour/banner_1.png" preload="false" />

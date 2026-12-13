@@ -5,6 +5,7 @@
 #include "llaurexashopaccount.h"
 #include "llaurexashopapi.h"
 #include "llaurexashop.h"
+#include "llaurexacomponents.h"
 #include "llaurexarp.h"
 #include "llagent.h"
 #include "llaelooriginmotion.h"
@@ -40,6 +41,7 @@
 #include <cmath>
 #include <cctype>
 #include <map>
+#include <optional>
 #include <set>
 #include <cstring>
 
@@ -105,7 +107,7 @@ public:
         }
         else{left=(w-iw*scale)*.5f;bottom=(h-ih*scale)*.5f;w=iw*scale;h=ih*scale;}
         gGL.color4f(1.f,1.f,1.f,getDrawContext().mAlpha*opacity);
-        gGL.pushMatrix();gGL.translatef(w*.5f,h*.5f,0.f);gGL.rotatef(rotation,0.f,0.f,1.f);gGL.translatef(-w*.5f,-h*.5f,0.f);
+        std::optional<AurexaProfileDraw::Placed> turned(std::in_place,w*.5f,h*.5f,rotation,1.f,1.f,w*.5f,h*.5f);
         const F32 radius=shape=="circle"?llmin(w,h)*.5f:shape=="squircle"?llmin(w,h)*.3f:shape=="rounded"?llmin(w,h)*.15f:0.f;
         for(const auto& tile:pixels->tiles)
         {
@@ -131,7 +133,7 @@ public:
         }
         gGL.end();
         }
-        gGL.popMatrix();
+        turned.reset();
     }
 };
 class Backing final:public LLPanel

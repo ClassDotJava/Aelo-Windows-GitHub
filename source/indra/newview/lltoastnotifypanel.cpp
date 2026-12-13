@@ -47,6 +47,8 @@
 #include "llavatariconctrl.h"
 #include "llavatarnamecache.h"
 #include "llaurexaprofiledraw.h"
+#include "llaurexaglass.h"
+#include "llaelogift.h"
 #include "lltextbox.h"
 #include "lltextbase.h"
 #include "llstyle.h"
@@ -72,8 +74,78 @@ public:
     }
 };
 
+// The ridge between a message and its answers, in the ISOLINE theme only. It is
+// behind everything and never takes a click.
+class AeloAnswerGround final : public LLView
+{
+public:
+    AeloAnswerGround(const Params& p, LLPanel* answers) : LLView(p), mAnswers(answers) {}
+    void draw() override
+    {
+        const auto isoline = AurexaGlass::isoline(this);
+        if (!isoline || !mAnswers->getVisible() || !getParent()) return;
+        S32 top = S32_MIN;
+        for (const auto* child : *mAnswers->getChildList())
+            if (child->getVisible() && dynamic_cast<const LLButton*>(child)) top = llmax(top, child->getRect().mTop);
+        if (top == S32_MIN) return;
+        LLRect box = getParent()->getLocalRect();
+        box.stretch(-4, 0);
+        AeloNativePremium::Isoline::ground(this, box, F32(mAnswers->getRect().mBottom + top + 5), 8.f, *isoline, getDrawContext().mAlpha, false);
+    }
+
+private:
+    LLPanel* mAnswers; // a sibling: both go together in deleteAllChildren()
+};
+
 constexpr S32 AELO_SENDER_AVATAR = 36;
-constexpr S32 AELO_NOTICE_BUTTON = 28;
+constexpr S32 AELO_NOTICE_BUTTON = 30;
+constexpr S32 AELO_SCRIPT_BUTTON = 32;
+constexpr S32 AELO_BUTTON_GAP = 8;
+
+LLStyle::Params strongStyle()
+{
+    LLStyle::Params bold;
+    bold.font = LLFontGL::getFont(LLFontDescriptor("SansSerif", "Medium", LLFontGL::BOLD));
+    return bold;
+}
+
+// An object's menu: whose it is comes first, then what it asks.
+void aeloObjectHeader(LLTextBase* text, const LLNotificationPtr& notification)
+{
+    const LLSD& parts = notification->getSubstitutions();
+    const std::string owner = parts[notification->getName() == "ScriptDialogGroup" ? "GROUPNAME" : "NAME"].asString();
+    const auto plain = [](const std::string& value) { return "<nolink>" + value + "</nolink>"; };
+    LLStyle::Params quiet;
+    quiet.color = LLUIColorTable::instance().getColor("AurexaMuted");
+    quiet.readonly_color = LLUIColorTable::instance().getColor("AurexaMuted");
+    text->setText(LLStringUtil::null);
+    text->appendText(plain(parts["TITLE"].asString()), false, strongStyle());
+    if (!owner.empty()) text->appendText("\nOwned by " + plain(owner), false, quiet);
+    text->appendText("\n\n" + parts["MESSAGE"].asString(), false);
+}
+
+// The first line of a gift from an object in bold, like a person's name.
+void aeloFirstLine(LLTextBase* text, const std::string& message)
+{
+    const size_t end = message.find('\n');
+    if (end == std::string::npos) return;
+    text->setText(LLStringUtil::null);
+    text->appendText(message.substr(0, end), false, strongStyle());
+    text->appendText(message.substr(end), false);
+}
+
+// Rows the buttons need when each one is as wide as its words.
+S32 aeloRows(const std::vector<std::pair<int, LLButton*>>& buttons, S32 width)
+{
+    S32 rows = 1, left = 0;
+    for (const auto& [index, button] : buttons)
+    {
+        const S32 needed = button->getRect().getWidth();
+        if (left > 0 && left + needed > width) { ++rows; left = 0; }
+        left += needed + AELO_BUTTON_GAP;
+    }
+    return rows;
+}
 
 // Notification cards in the redesign: the sender's picture on the left, their
 // name in bold, then the message. Only for notices that name a resident.
@@ -90,7 +162,7 @@ bool aeloSenderHeader(LLPanel* info, LLTextBase* text, const LLNotificationPtr& 
         }
     // Object and group senders have no portrait; keep their text-only card.
     if (sender.isNull() || payload["from_group"].asBoolean() || payload["payer_is_group"].asBoolean() ||
-        payload.has("object_id")) return false;
+        (payload.has("object_id") && notification->getName() != "UserGiveItem")) return false;
     LLRect area = text->getRect();
     constexpr S32 gutter = AELO_SENDER_AVATAR + 12;
     LLAvatarIconCtrl::Params params;
@@ -108,10 +180,8 @@ bool aeloSenderHeader(LLPanel* info, LLTextBase* text, const LLNotificationPtr& 
     {
         const size_t end = message.find_first_of(" \n", link.size());
         const std::string rest = end == std::string::npos ? std::string() : message.substr(end);
-        LLStyle::Params bold;
-        bold.font = LLFontGL::getFont(LLFontDescriptor("SansSerif", "Medium", LLFontGL::BOLD));
         text->setText(LLStringUtil::null);
-        text->appendText(name.getDisplayName(), false, bold);
+        text->appendText(name.getDisplayName(), false, strongStyle());
         text->appendText(rest, false);
     }
     area.mLeft += gutter;
@@ -165,7 +235,7 @@ LLButton* LLToastNotifyPanel::createButton(const LLSD& form_element, bool is_opt
     LLButton::Params p;
     S32 index = form_element["index"].asInteger();
     std::string name = form_element["name"].asString();
-    std::string text = form_element["text"].asString();
+    std::string text = AeloGift::label(mNotification, name, form_element["text"].asString());
     bool make_small_btn = index == -1 || index == -2; // for block and ignore buttons in script dialog
 
     // Use Emoji font as exception if text contains red heart emoji (10084 U+2764) to ensure proper rendering
@@ -183,13 +253,12 @@ LLButton* LLToastNotifyPanel::createButton(const LLSD& form_element, bool is_opt
         }
     }
 
-    const LLFontGL* font = LLFontGL::getFont(LLFontDescriptor(
-        font_name, make_small_btn ? "Small" : "Medium", 0));
+    const LLFontGL* font = LLFontGL::getFont(LLFontDescriptor(font_name, "Medium", 0));
     p.name = name;
     p.label = text;
     p.tool_tip = text;
     p.font = font;
-    p.rect.height = mIsScriptDialog ? BTN_HEIGHT : AELO_NOTICE_BUTTON;
+    p.rect.height = mIsScriptDialog ? AELO_SCRIPT_BUTTON : AELO_NOTICE_BUTTON;
     p.click_callback.function(boost::bind(&LLToastNotifyPanel::onClickButton, userdata));
     p.rect.width = mButtonWidth;
     p.auto_resize = false;
@@ -214,10 +283,8 @@ LLButton* LLToastNotifyPanel::createButton(const LLSD& form_element, bool is_opt
     }
     else if (mIsScriptDialog && make_small_btn)
     {
-        // this is ignore button, make it smaller
-        p.rect.height = BTN_HEIGHT_SMALL;
-        p.rect.width = 1;
-        p.auto_resize = true;
+        // Mute and Ignore share the last row.
+        p.rect.width = (3 * mButtonWidth + AELO_BUTTON_GAP) / 2;
     }
     LLButton* btn = LLUICtrlFactory::create<LLButton>(p);
     mNumButtons++;
@@ -246,8 +313,10 @@ void LLToastNotifyPanel::updateButtonsLayout(const std::vector<index_button_pair
 {
     S32 left = 0;
     //reserve place for ignore button
-    S32 bottom_offset = mIsScriptDialog ? (BTN_HEIGHT + IGNORE_BTN_TOP_DELTA + BOTTOM_PAD) : BOTTOM_PAD;
     S32 max_width = mControlPanel->getRect().getWidth();
+    // Object menus fill from the bottom, as their scripts expect. Notices read from the top.
+    S32 bottom_offset = mIsScriptDialog ? (AELO_SCRIPT_BUTTON + IGNORE_BTN_TOP_DELTA + BOTTOM_PAD) :
+        BOTTOM_PAD + (aeloRows(buttons, max_width) - 1) * (AELO_NOTICE_BUTTON + AELO_BUTTON_GAP);
     LLButton* ignore_btn = NULL;
     LLButton* mute_btn = NULL;
     for (std::vector<index_button_pair_t>::const_iterator it = buttons.begin(); it != buttons.end(); it++)
@@ -264,7 +333,14 @@ void LLToastNotifyPanel::updateButtonsLayout(const std::vector<index_button_pair
         }
         LLButton* btn = it->second;
         LLRect btn_rect(btn->getRect());
-        if (!mIsScriptDialog) {} // Cards keep buttons left-aligned under the message.
+        if (!mIsScriptDialog) // Cards keep buttons left-aligned under the message.
+        {
+            if (left > 0 && left + btn_rect.getWidth() > max_width)
+            {
+                left = 0;
+                bottom_offset -= AELO_NOTICE_BUTTON + AELO_BUTTON_GAP;
+            }
+        }
         else if (buttons.size() == 1) // for the one-button forms, center that button
         {
             left = (max_width - btn_rect.getWidth()) / 2;
@@ -278,7 +354,7 @@ void LLToastNotifyPanel::updateButtonsLayout(const std::vector<index_button_pair
         {
             // looks like we need to add button to the next row
             left = 0;
-            bottom_offset += ((mIsScriptDialog ? BTN_HEIGHT : AELO_NOTICE_BUTTON) + VPAD);
+            bottom_offset += AELO_SCRIPT_BUTTON + AELO_BUTTON_GAP;
         }
         //we arrange buttons from bottom to top for backward support of old script
         btn_rect.setOriginAndSize(left, bottom_offset, btn_rect.getWidth(), btn_rect.getHeight());
@@ -298,7 +374,7 @@ void LLToastNotifyPanel::updateButtonsLayout(const std::vector<index_button_pair
         ignore_btn->setRect(ignore_btn_rect);
         ignore_btn_width = ignore_btn_rect.getWidth();
         mControlPanel->addChild(ignore_btn, -1);
-        mute_btn_pad = 4 * HPAD; //only use a 4 * HPAD padding if an ignore button exists
+        mute_btn_pad = AELO_BUTTON_GAP; // only when an ignore button exists
     }
 
     if (mIsScriptDialog && mute_btn != NULL)
@@ -348,6 +424,9 @@ void LLToastNotifyPanel::onClickButton(void* data)
     if (!self->mAddedDefaultBtn && !button_name.empty())
     {
         response[button_name] = true;
+        // The button keeps its word even when the gift finished loading after it was drawn.
+        if (auto* pressed = self->mControlPanel->findChild<LLButton>(button_name))
+            response[AeloGift::wear] = pressed->getLabelUnselected() == AeloGift::wearLabel;
     }
 
     // disable all buttons
@@ -430,6 +509,8 @@ void LLToastNotifyPanel::init( LLRect rect, bool show_images )
     mTextBox->setValue(mNotification->getMessage());
     mTextBox->setIsFriendCallback(LLAvatarActions::isFriend);
     mTextBox->setIsObjectBlockedCallback(boost::bind(&LLMuteList::isMuted, LLMuteList::getInstance(), _1, _2, 0));
+    if (mIsScriptDialog) aeloObjectHeader(mTextBox, mNotification);
+    else if (notif_name == "ObjectGiveItem" || notif_name == "OwnObjectGiveItem") aeloFirstLine(mTextBox, mNotification->getMessage());
     const bool aeloSender = !mIsTip && !mIsScriptDialog && aeloSenderHeader(mInfoPanel, mTextBox, mNotification);
     if (aeloSender)
     {
@@ -480,7 +561,7 @@ void LLToastNotifyPanel::init( LLRect rect, bool show_images )
             if (mIsScriptDialog)
             {
                 // width for 3 columns: 3 buttons + 2 gaps
-                S32 min_width_required = 3 * mButtonWidth + 2 * (2 * HPAD);
+                S32 min_width_required = 3 * mButtonWidth + 2 * AELO_BUTTON_GAP;
                 if (min_width_required > button_panel_width)
                 {
                     button_panel_width = min_width_required;
@@ -506,6 +587,7 @@ void LLToastNotifyPanel::init( LLRect rect, bool show_images )
             }
             if (mIsScriptDialog)
             {
+                h_pad = AELO_BUTTON_GAP;
                 // we are using default width for script buttons so we can determinate button_rows
                 // to get a number of rows we divide the required width of the buttons to button_panel_width
                 // buttons.size() is reduced by -2 due to presence of ignore button which is calculated independently a bit lower
@@ -513,19 +595,19 @@ void LLToastNotifyPanel::init( LLRect rect, bool show_images )
                 //reserve one row for the ignore_btn
                 button_rows++;
                 //calculate required panel height for scripdialog notification.
-                button_panel_height = button_rows * (BTN_HEIGHT + VPAD) + IGNORE_BTN_TOP_DELTA + BOTTOM_PAD;
+                button_panel_height = button_rows * (AELO_SCRIPT_BUTTON + AELO_BUTTON_GAP) + IGNORE_BTN_TOP_DELTA + BOTTOM_PAD;
             }
             else
             {
                 // in common case buttons can have different widths so we need to calculate button_rows according to buttons_width
                 //S32 button_rows = llceil(F32(buttons.size()) * (buttons_width + h_pad) / button_panel_width);
-                S32 button_rows = llceil(F32((buttons.size() - 1) * h_pad + buttons_width) / button_panel_width);
+                S32 button_rows = aeloRows(buttons, button_panel_width);
                 //calculate required panel height
-                button_panel_height = button_rows * (AELO_NOTICE_BUTTON + VPAD) + BOTTOM_PAD;
+                button_panel_height = button_rows * (AELO_NOTICE_BUTTON + AELO_BUTTON_GAP) + BOTTOM_PAD;
             }
 
             // we need to keep min width and max height to make visible all buttons, because width of the toast can not be changed
-            if (!mIsScriptDialog) h_pad = 8;
+            if (!mIsScriptDialog) h_pad = AELO_BUTTON_GAP;
             adjustPanelForScriptNotice(button_panel_width, button_panel_height);
             // The first answer (Accept, OK, Join) is the card's main button.
             if (!mIsScriptDialog)
@@ -566,6 +648,16 @@ void LLToastNotifyPanel::init( LLRect rect, bool show_images )
     if (current_rect.notEmpty())
     {
         reshape(current_rect.getWidth(), current_rect.getHeight());
+    }
+
+    if (!mIsTip)
+    {
+        LLView::Params ground;
+        ground.name("aelo_answer_ground");
+        ground.rect(getLocalRect());
+        ground.follows.flags(FOLLOWS_ALL);
+        ground.mouse_opaque(false);
+        addChildInBack(new AeloAnswerGround(ground, mControlPanel));
     }
 }
 
@@ -652,7 +744,7 @@ void LLIMToastNotifyPanel::compactButtons()
     setFollows(FOLLOWS_LEFT|FOLLOWS_RIGHT|FOLLOWS_TOP);
 
     const child_list_t* children = getControlPanel()->getChildList();
-    S32 offset = 0;
+    S32 offset = 0, row = S32_MIN;
     // Children were added by addChild() which uses push_front to insert them into list,
     // so to get buttons in correct order reverse iterator is used (EXT-5906)
     for (child_list_t::const_reverse_iterator it = children->rbegin(); it != children->rend(); it++)
@@ -660,6 +752,11 @@ void LLIMToastNotifyPanel::compactButtons()
         LLButton * button = dynamic_cast<LLButton*> (*it);
         if (button != NULL)
         {
+            if (button->getRect().mBottom != row) // each row starts at the left again
+            {
+                row = button->getRect().mBottom;
+                offset = 0;
+            }
             button->setOrigin( offset,button->getRect().mBottom);
             button->setLeftHPad(2 * HPAD);
             button->setRightHPad(2 * HPAD);

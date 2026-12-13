@@ -1611,6 +1611,7 @@ void LLScrollListCtrl::drawItems()
 
         S32 first_line = mScrollLines;
         S32 last_line = llmin((S32)mItemList.size() - 1, mScrollLines + getLinesPerPage());
+        const auto isoline = AurexaGlass::isoline(this);
 
         if (first_line >= mItemList.size())
         {
@@ -1678,6 +1679,20 @@ void LLScrollListCtrl::drawItems()
                     hover_color = mBgReadOnlyColor.get();
                 }
 
+                if (isoline && item->getEnabled() && !item->getHighlighted() && mCanSelect && item->getSelectedCell() < 0 && item->getHoverCell() < 0)
+                {
+                    // One soft row with a short mark, as everywhere else in this theme.
+                    const bool chosen = item->getSelected(), over = mHighlightedItem == line;
+                    if (chosen || over)
+                    {
+                        LLRect row(item_rect);
+                        row.mLeft += 1;
+                        row.mRight -= 1;
+                        AeloNativePremium::Isoline::row(row, *isoline, over ? 1.f : 0.f, chosen ? 1.f : 0.f, alpha);
+                        hover_color = select_color = LLColor4::transparent;
+                        if (chosen) fg_color = isoline->ink;
+                    }
+                }
                 item->draw(item_rect, fg_color % alpha, hover_color% alpha, select_color% alpha, highlight_color % alpha, mColumnPadding);
 
                 cur_y -= mLineHeight;

@@ -32,7 +32,9 @@ inline constexpr std::array details{
     Pair{{.208f,.073f,.049f,.055f,F::Lamp},{.836f,.186f,.048f,.033f,F::Lamp}}, // Kitty Hotline: ear and status LEDs
     Pair{{.707f,.135f,.085f,.073f,F::Metal},{.067f,.177f,.042f,.058f,F::Metal}}, // Chromaforge: prism and nickel bevel
     Pair{{.092f,.111f,.088f,.102f,F::Leaves},{.927f,.147f,.065f,.096f,F::Leaves}}, // Lumen Grove: leaves and blossoms
-    Pair{{.796f,.143f,.090f,.071f,F::Metal},{.052f,.123f,.036f,.072f,F::Lamp}} // Sunstone: astrolabe and amber corner
+    Pair{{.796f,.143f,.090f,.071f,F::Metal},{.052f,.123f,.036f,.072f,F::Lamp}}, // Sunstone: astrolabe and amber corner
+    Pair{{.086f,.041f,.027f,.040f,F::Metal},{.924f,.041f,.027f,.040f,F::Metal}}, // Ink: brass registration pins
+    Pair{{.14f,.16f,.112f,.068f,F::Metal},{.895f,.715f,.073f,.092f,F::Metal}} // Koi: brass waves and dragonfly
 };
 
 inline bool flexible(F f){return f==F::Cloth || f==F::Leaves || f==F::Paper || f==F::Water;}

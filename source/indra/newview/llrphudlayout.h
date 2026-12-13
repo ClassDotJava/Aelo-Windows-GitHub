@@ -79,7 +79,7 @@ inline constexpr int premiumKeyWidth(int height,int caption)
 
 template<std::size_t N>
 constexpr PremiumActions<N> fitPremiumActions(int width,const std::array<int,N>& requested,
-    int count,int overflow,int caption,int percent,bool autoFit,float trayEnds=0.f)
+    int count,int overflow,int caption,int percent,bool autoFit,float trayEnds=0.f,bool globeTray=false)
 {
     const int inset=scaledSize(8,percent),gap=scaledSize(4,percent),padding=scaledSize(8,percent);
     const int available=std::max(0,width-2*inset);
@@ -91,16 +91,19 @@ constexpr PremiumActions<N> fitPremiumActions(int width,const std::array<int,N>&
         };
         // The largest protected left painting is Moonveil (1.742:1); the
         // largest right one is Pixel Blush's console corner and rabbit (432:230).
-        const auto leftEnd=[](int h){return (175*h+99)/100;};
-        const auto rightEnd=[](int h){return (188*h+99)/100;};
+        // ISOLINE has a square globe well and a narrow trailing inset. Use
+        // those dimensions during fitting so visible tools are never dropped
+        // to reserve space for painted ornaments that are absent.
+        const auto leftEnd=[&](int h){return globeTray?h:(175*h+99)/100;};
+        const auto rightEnd=[&](int h){return globeTray?std::min(h,scaledSize(10,percent)):(188*h+99)/100;};
         result.overflowHeight=size(overflow);
         result.overflowWidth=premiumKeyWidth(result.overflowHeight,caption);
         if(result.overflowWidth>available)return result;
         const auto accept=[&](int visible,int span,int height){
-            const int h=std::min(height+2*padding,available*13/100);
+            const int h=globeTray?height+2*padding:std::min(height+2*padding,available*13/100);
             if(span+leftEnd(h)+rightEnd(h)>available)return false;
             // Painted trays grow with the keys: leave every theme room for its ends.
-            if(trayEnds>0.f && span+int(float(height)*trayEnds)+8>available)return false;
+            if(!globeTray && trayEnds>0.f && span+int(float(height)*trayEnds)+8>available)return false;
             result.row={visible,span,height};
             result.leftEnd=leftEnd(h);
             result.rightEnd=rightEnd(h);
@@ -111,6 +114,13 @@ constexpr PremiumActions<N> fitPremiumActions(int width,const std::array<int,N>&
             // An extremely narrow viewport still leaves All tools reachable.
             result.row={0,result.overflowWidth,result.overflowHeight+caption};
             const int space=available-result.row.span;
+            if (globeTray)
+            {
+                result.frameHeight=result.row.height+2*padding;
+                result.rightEnd=std::min(space/2,scaledSize(10,percent));
+                result.leftEnd=std::min(result.frameHeight,space-result.rightEnd);
+                return result;
+            }
             int h=space*100/363;
             if(leftEnd(h)+rightEnd(h)>space)--h;
             result.frameHeight=h;

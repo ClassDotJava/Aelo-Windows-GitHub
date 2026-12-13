@@ -98,4 +98,30 @@ inline AeloCursors::GeneratedArtwork cursors(const Image& source,const std::stri
     }
     return result;
 }
+
+// Extract the three folded wing positions once on the artwork worker. Use
+// the static gilded insect if a damaged strip would change the click point.
+inline void dragonflyPoses(AeloCursors::GeneratedArtwork& result,const Image& strip)
+{
+    constexpr int side=128;
+    if(strip.width!=side*4||strip.height!=side||!valid(strip))return;
+    std::vector<AeloCursors::CursorPose> poses;
+    const Tip tip{"koi_garden",0.,0.};
+    for(std::size_t pose=1;pose<=AeloCursors::dragonflyPoses;++pose)
+    {
+        Image cel{side,side,{}};
+        cel.rgba.reserve(side*side*4);
+        for(std::size_t y=0;y<side;++y)
+        {
+            const auto* row=strip.rgba.data()+(y*std::size_t(strip.width)+pose*side)*4;
+            cel.rgba.insert(cel.rgba.end(),row,row+side*4);
+        }
+        auto art=cursors(cel,result.theme,&tip);
+        if(art.theme.empty())return;
+        for(std::size_t i=0;i<AeloCursors::sizes.size();++i)
+            if(art.pointer[i].hotX!=result.pointer[i].hotX||art.pointer[i].hotY!=result.pointer[i].hotY)return;
+        poses.push_back({std::move(art.pointer),std::move(art.link)});
+    }
+    result.poses=std::move(poses);
+}
 }

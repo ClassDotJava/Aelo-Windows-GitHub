@@ -103,7 +103,10 @@
 
 #include <filesystem>
 #include "llfloateraelorenderpreview.h" // AeloRenderer::MainView
+#include "llaeloaccessorymotion.h"
+#include "llaelodollhousecut.h"
 #include <iomanip>
+#include <optional>
 #include <sstream>
 
 #include <glm/glm.hpp>
@@ -803,6 +806,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
         stop_glerror();
 
+        AeloAccessoryMotion::RenderScope accessoryMotion(gSnapshot);
         LLAppViewer::instance()->pingMainloopTimeout("Display:Cull");
 
         // Rust main view: while its picture shows the world, OpenGL draws
@@ -1072,6 +1076,10 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
         gGL.setColorMask(true, false);
 
+        // Dollhouse: the world below is drawn with the building sliced open.
+        std::optional<AeloDollhouseCut::Pass> dollhouse;
+        if (!rust_world) dollhouse.emplace();
+
         LLAppViewer::instance()->pingMainloopTimeout("Display:RenderGeom");
 
         if (!(LLAppViewer::instance()->logoutRequestSent() && LLAppViewer::instance()->hasSavedFinalSnapshot())
@@ -1081,7 +1089,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
 
             static LLCachedControl<bool> render_depth_pre_pass(gSavedSettings, "RenderDepthPrePass", false);
-            if (render_depth_pre_pass)
+            if (render_depth_pre_pass && !AeloDollhouseCut::on()) // that pass cannot slice
             {
                 gGL.setColorMask(false, false);
 
@@ -1130,6 +1138,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
                 gPipeline.renderDeferredLighting();
             }
         }
+        dollhouse.reset();
 
         LLPipeline::sUnderWaterRender = false;
 
@@ -1789,6 +1798,7 @@ void render_ui(F32 zoom_factor, int subfield)
             render_ui_2d();
             if (!gSnapshot) AeloReplay::capture(AeloReplay::Stage::Viewer);
         }
+        AeloAppearance::restingSampler = AeloAppearance::sampleScene;
         AeloAppearance::sampleScene = nullptr;
 
         gViewerWindow->setup2DRender();

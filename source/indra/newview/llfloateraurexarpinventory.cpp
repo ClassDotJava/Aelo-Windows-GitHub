@@ -3328,9 +3328,7 @@ bool LLFloaterAurexaRPInventory::postBuild()
     button("classic",[this]
     {
         getChild<LLPanel>("overflow_panel")->setVisible(false);
-        auto* classic=mClassic.get();
-        if (classic) classic->setVisibleAndFrontmost(true);
-        else classic=LLFloaterReg::showInstance("aurexa_inventory");
+        auto* classic=LLFloaterReg::showInstance("aurexa_inventory");
         if (classic && classic->getVisible()) closeFloater();
     });
     button("show_folder",[this,cards]

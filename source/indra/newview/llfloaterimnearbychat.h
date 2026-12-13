@@ -103,6 +103,7 @@ protected:
 
     /*virtual*/ void onTearOffClicked();
     /*virtual*/ void onClickCloseBtn(bool app_qutting = false);
+    void closeFloater(bool app_quitting = false) override;
 
     static LLWString stripChannelNumber(const LLWString &mesg, S32* channel);
     static EChatType processChatTypeTriggers(EChatType type, std::string &str);
@@ -116,6 +117,11 @@ protected:
     LLLocalSpeakerMgr*      mSpeakerMgr;
 
     S32 mExpandedHeight;
+
+public:
+    // Puts popped-out Nearby chat back among the chats. `quietly` leaves the
+    // chat window as it is: not opened, not brought to the front.
+    void backToChats(bool quietly = false);
 
 private:
     static void submitChatText(LLWString text, EChatType type, LLFloaterIMNearbyChat* nearby);

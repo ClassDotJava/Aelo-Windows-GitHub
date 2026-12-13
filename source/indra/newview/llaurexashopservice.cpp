@@ -13,7 +13,7 @@
 #include <set>
 namespace {
 LLUUID account;std::string base,secret,info="Service mode is off.";std::deque<std::pair<int,LLSD>> events;std::set<int> slots;U64 generation=0;bool loaded=false,busy=false,heartbeatBusy=false,storageOK=true;F64 next=0,nextHeartbeat=0;
-std::string key(){return base+"/"+account.asString()+"/service";}
+std::string key(){return AurexaShopAPI::filed(base)+"/"+account.asString()+"/service";}
 bool permitted(){return gSavedSettings.getBOOL("AurexaShopServiceEnabled")&&account.notNull()&&account==gAgent.getID()&&LLUUID(gSavedSettings.getString("AurexaShopServiceAvatar"))==account&&!secret.empty()&&base==AurexaShopAPI::endpoint();}
 void load(){++generation;account=gAgent.getID();base=AurexaShopAPI::endpoint();secret=AurexaShopCredentials::get(key());events.clear();slots.clear();loaded=true;busy=heartbeatBusy=false;storageOK=true;next=nextHeartbeat=0;
  if(!gSavedSettings.getBOOL("AurexaShopServiceEnabled"))return;

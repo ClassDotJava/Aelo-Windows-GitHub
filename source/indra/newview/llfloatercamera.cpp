@@ -378,7 +378,7 @@ void LLFloaterCamera::showDebugInfo(bool show)
     }
 
     // Expand older saved floater rectangles to fit the photo controls.
-    reshape(llmax(400, getRect().getWidth()), show ? 584 : 284);
+    reshape(llmax(400, getRect().getWidth()), (show ? 584 : 284) + artworkHeaderExtra());
     if (gFloaterView) gFloaterView->adjustToFitScreen(this, false);
     mAgentCameraInfo->setVisible(show);
     mViewerCameraInfo->setVisible(show);

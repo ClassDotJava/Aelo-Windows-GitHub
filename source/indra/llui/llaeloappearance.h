@@ -41,6 +41,9 @@ struct Theme
     Shape shape;
     Motif motif;
     std::string_view compass;
+    // A Signature edition is still a paid collection theme. Its bundled
+    // metadata lets the login picker work before a shop account is linked.
+    bool signature = false;
 };
 
 inline constexpr std::array themes{
@@ -57,24 +60,28 @@ inline constexpr std::array themes{
 
 inline constexpr std::array originalThemes{
     // The redesign mockup as free themes: midnight glass and its white version.
-    Theme{"aelo_midnight", "Aelo Midnight", 0xF6F7F9, 0x1F2430, 0x2F6BC4, 0x10141C, 0xE9EEF5, 0x4C8DFF, 14.f, Finish::Satin, Shape::Squircle, Motif::Modern, "dashboard"},
-    Theme{"aelo_daylight", "Aelo Daylight", 0xF6F7F9, 0x1F2430, 0x2F6BC4, 0x10141C, 0xE9EEF5, 0x4C8DFF, 14.f, Finish::Satin, Shape::Squircle, Motif::Modern, "white_matte"},
-    Theme{"night_drive", "Night Drive", 0xEEE6DB, 0x25202C, 0x85481D, 0x191A20, 0xF5EADB, 0xECAE63, 9.f, Finish::Satin, Shape::Bevel, Motif::Signal, "night_drive"},
-    Theme{"porcelain", "Porcelain", 0xF4EEE3, 0x1D3254, 0x2457A7, 0x202F4B, 0xF9F0DA, 0xABC6FC, 14.f, Finish::Solid, Shape::Rounded, Motif::Prism, "porcelain"},
-    Theme{"dashboard", "Dark Matte", 0xDCE0E5, 0x16191E, 0x414A57, 0x17191C, 0xF3F5F6, 0xC6CDD5, 7.f, Finish::Solid, Shape::Compact, Motif::Matte, "dashboard"},
-    Theme{"white_matte", "White Matte", 0xFCFBF8, 0x242322, 0x55504B, 0x222325, 0xF8F7F4, 0xD8D3C9, 10.f, Finish::Solid, Shape::Bevel, Motif::Fold, "white_matte"},
-    Theme{"modern", "Modern", 0xEBF2F9, 0x192A3F, 0x325B82, 0x1B2B3C, 0xEFF7FF, 0x90BCE8, 13.f, Finish::Satin, Shape::Squircle, Motif::Modern, "modern"},
-    Theme{"glass", "Glass", 0xEFF9FC, 0x142C3C, 0x176581, 0x132635, 0xE9F8FD, 0x8ADAF1, 24.f, Finish::Glass, Shape::Capsule, Motif::Prism, "glass"},
-    Theme{"y2k", "Y2K", 0xEFEDFE, 0x261C40, 0x623DA2, 0x20192F, 0xFAEFFF, 0xDAAEFF, 19.f, Finish::Glass, Shape::Capsule, Motif::Y2K, "y2k"},
-    Theme{"sims", "Life", 0xEDF7E5, 0x1F3523, 0x306A35, 0x192B20, 0xF2FBEA, 0xACDF88, 16.f, Finish::Satin, Shape::Rounded, Motif::Life, "sims"},
-    Theme{"macos", "Desktop", 0xF1F4FA, 0x1E2939, 0x40639C, 0x242C3C, 0xF0F4FD, 0xACCAFF, 22.f, Finish::Glass, Shape::Squircle, Motif::Desktop, "macos"},
-    Theme{"lofi", "Lo-fi Cafe", 0xFFF1D9, 0x402B1C, 0x87512B, 0x32231D, 0xFFF0D9, 0xE8BC86, 10.f, Finish::Satin, Shape::Rounded, Motif::Cafe, "lofi"},
-    Theme{"windows11", "Windows 11 inspired", 0xEFF4FF, 0x182941, 0x275AA5, 0x1B2941, 0xF0F5FF, 0xA7C6FF, 12.f, Finish::Satin, Shape::Squircle, Motif::Mica, "windows11"},
-    Theme{"pupcore", "Pink Pupcore", 0xFDE7EE, 0x442637, 0x934967, 0x38232E, 0xFFEFF5, 0xF5ABC7, 22.f, Finish::Satin, Shape::Capsule, Motif::Paw, "pupcore"},
-    Theme{"cutecore", "Cutecore", 0xF5EAFB, 0x382342, 0x724C9A, 0x31243D, 0xFAEEFF, 0xDCB9F8, 16.f, Finish::Satin, Shape::Squircle, Motif::Keepsake, "cutecore"},
+    Theme{"aelo_midnight", "Aelo Midnight", 0xF6F7F9, 0x1F2430, 0x2F6BC4, 0x101727, 0xECF3FF, 0x88B6FF, 12.f, Finish::Satin, Shape::Squircle, Motif::Modern, "dashboard"},
+    Theme{"aelo_daylight", "Aelo Daylight", 0xF0F6FF, 0x192A43, 0x22519A, 0x10141C, 0xE9EEF5, 0x4C8DFF, 12.f, Finish::Satin, Shape::Squircle, Motif::Modern, "white_matte"},
+    Theme{"night_drive", "Night Drive", 0xEEE6DB, 0x25202C, 0x85481D, 0x17161A, 0xF5EFE7, 0xFFB066, 9.f, Finish::Satin, Shape::Bevel, Motif::Signal, "night_drive"},
+    Theme{"porcelain", "Porcelain", 0xFCFBF8, 0x152A4D, 0x1C4DA1, 0x202F4B, 0xF9F0DA, 0xABC6FC, 14.f, Finish::Solid, Shape::Rounded, Motif::Prism, "porcelain"},
+    Theme{"dashboard", "Dark Matte", 0xDCE0E5, 0x16191E, 0x414A57, 0x1B1D20, 0xEFF0F2, 0xC4CED8, 5.f, Finish::Solid, Shape::Compact, Motif::Matte, "dashboard"},
+    Theme{"white_matte", "White Matte", 0xFAF9F6, 0x252521, 0x505049, 0x222325, 0xF8F7F4, 0xD8D3C9, 5.f, Finish::Solid, Shape::Bevel, Motif::Fold, "white_matte"},
+    Theme{"modern", "Modern", 0xEBF2F9, 0x192A3F, 0x325B82, 0x0E2024, 0xE4F8F7, 0x5DE0C7, 10.f, Finish::Satin, Shape::Squircle, Motif::Modern, "modern"},
+    Theme{"glass", "Glass", 0xEFF9FC, 0x142C3C, 0x176581, 0x10222E, 0xECF8FD, 0x8FDDF7, 18.f, Finish::Glass, Shape::Capsule, Motif::Prism, "glass"},
+    Theme{"y2k", "Y2K", 0xEFEDFE, 0x261C40, 0x623DA2, 0x17132B, 0xF6F1FF, 0x79E6FF, 14.f, Finish::Glass, Shape::Capsule, Motif::Y2K, "y2k"},
+    Theme{"sims", "Life", 0xF8FCF5, 0x1C3327, 0x1A6B41, 0x192B20, 0xF2FBEA, 0xACDF88, 16.f, Finish::Satin, Shape::Rounded, Motif::Life, "sims"},
+    Theme{"macos", "Desktop", 0xF7F8FA, 0x1B1F27, 0x0A57CF, 0x242C3C, 0xF0F4FD, 0xACCAFF, 12.f, Finish::Glass, Shape::Squircle, Motif::Desktop, "macos"},
+    Theme{"lofi", "Lo-fi Cafe", 0xFAF4EA, 0x35241C, 0x87482A, 0x32231D, 0xFFF0D9, 0xE8BC86, 12.f, Finish::Satin, Shape::Rounded, Motif::Cafe, "lofi"},
+    Theme{"windows11", "Windows 11 inspired", 0xF6F8FC, 0x1A2233, 0x1A57B8, 0x1B2941, 0xF0F5FF, 0xA7C6FF, 8.f, Finish::Satin, Shape::Squircle, Motif::Mica, "windows11"},
+    Theme{"pupcore", "Pink Pupcore", 0xFFF9FA, 0x43202F, 0xA83259, 0x38232E, 0xFFEFF5, 0xF5ABC7, 18.f, Finish::Satin, Shape::Capsule, Motif::Paw, "pupcore"},
+    Theme{"cutecore", "Cutecore", 0xFCF9FF, 0x34244A, 0x6E3FAF, 0x31243D, 0xFAEEFF, 0xDCB9F8, 16.f, Finish::Satin, Shape::Squircle, Motif::Keepsake, "cutecore"},
 };
 
 inline constexpr std::array collectionThemes{
+    Theme{"meridian", "MERIDIAN", 0xF9F1D6, 0x142426, 0x125853, 0x102447, 0xFFF9EB, 0xACF4ED, 12.f, Finish::Solid, Shape::Rounded, Motif::Modern, "meridian", true},
+    Theme{"isoline", "ISOLINE White", 0xFFFFFF, 0x15171A, 0x15171A, 0xFFFFFF, 0x15171A, 0x15171A, 7.f, Finish::Solid, Shape::Rounded, Motif::Modern, "isoline", true},
+    Theme{"isoline_dark", "ISOLINE Dark", 0x1B1E23, 0xF6F8FB, 0xF6F8FB, 0x1B1E23, 0xF6F8FB, 0xF6F8FB, 7.f, Finish::Solid, Shape::Rounded, Motif::Modern, "isoline_dark", true},
+    Theme{"koi_garden", "Koi Garden", 0xFAF0DA, 0x192F28, 0x116050, 0xFAF0DA, 0x192F28, 0x116050, 12.f, Finish::Solid, Shape::Rounded, Motif::Tide, "koi_garden"},
     Theme{"ink_mischief", "Ink & Mischief", 0xF2E2C8, 0x272223, 0x354F91, 0xF2E2C8, 0x272223, 0x354F91, 6.f, Finish::Solid, Shape::Rounded, Motif::Paper, "ink_mischief"},
     Theme{"pixel_blush", "Pixel Blush", 0xFFF6EF, 0x54223D, 0xA92D63, 0xFFF6EF, 0x54223D, 0xA92D63, 3.f, Finish::Solid, Shape::Compact, Motif::Ribbon, "pixel_blush"},
     Theme{"deep_current", "Deep Current", 0x0A1429, 0xF8F1E2, 0x9DDCDD, 0x0A1429, 0xF8F1E2, 0x9DDCDD, 16.f, Finish::Satin, Shape::Capsule, Motif::Tide, "deep_current"},
@@ -486,6 +493,8 @@ inline LLColor4 materialTint(Material kind)
 // The viewer supplies the scene sampler only during the native 2D UI pass.
 using SceneSampler = bool (*)(const LLRect&, F32, F32, F32, F32, F32);
 inline SceneSampler sampleScene = nullptr;
+// The same sampler, kept for the picture a closing window leaves behind.
+inline SceneSampler restingSampler = nullptr;
 
 inline void surface(const LLRect& bounds, Material kind, F32 alpha, bool focused = false, F32 radius = -1.f)
 {

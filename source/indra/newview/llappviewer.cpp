@@ -29,6 +29,7 @@
 #include "llaelophotosession.h"
 #include "llaelophotostudio.h"
 #include "llaelobulkmesh.h"
+#include "llaelodiscord.h"
 #include "llaeloaccountswitch.h"
 #include "llaurexarp.h"
 #include "rpcreatormode/llrpcreatormode.h"
@@ -1455,6 +1456,8 @@ bool LLAppViewer::doFrame()
         LL_PROFILE_ZONE_NAMED("discord_callbacks");
         discordpp::RunCallbacks();
     }
+#else
+    AeloDiscord::tick();
 #endif
 
     LL_RECORD_BLOCK_TIME(FTM_FRAME);
@@ -1821,6 +1824,7 @@ void LLAppViewer::flushLFSIO()
 
 bool LLAppViewer::cleanup()
 {
+    AeloDiscord::leave();
     RPSpaces::shutdown();
     RPFlow::shutdown();
     RPCreatorMode::shutdown();
@@ -4653,12 +4657,8 @@ void LLAppViewer::requestQuit()
         return;
     }
 
-    // Aelo: your login picture is recorded as you leave; the quit carries on
-    // by itself when it is saved (a few seconds, never more than 40).
-    if (AeloLoginPortrait::recordBeforeQuit())
-    {
-        return;
-    }
+    // Aelo: your login picture is taken while you play, so quitting never waits for it.
+    AeloLoginPortrait::stop();
     // Aelo: a downloaded and checked update installs as you leave, if you chose that.
     AeloUpdater::launchOnQuit();
 

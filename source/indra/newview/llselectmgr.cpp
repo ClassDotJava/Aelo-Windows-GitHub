@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaelodollhousethings.h"
 #include "llaurexarpobjects.h"
 #include "llaurexarpobjectpicker.h"
 #include "llaurexathemepalette.h"
@@ -6177,6 +6178,7 @@ void LLSelectMgr::processObjectPropertiesFamily(LLMessageSystem* msg, void** use
     std::string desc;
     msg->getStringFast(_PREHASH_ObjectData, _PREHASH_Description, desc);
     AurexaRPObjects::properties(id,name,owner_id,desc); // Local RP object metadata and shared home labels.
+    AeloDollhouseThings::properties(id, name, desc);
     AeloAreaSearch::properties(id, name, desc, owner_id, group_id, sale_info.isForSale(), sale_info.getSalePrice());
 
     // the reporter widget askes the server for info about picked objects

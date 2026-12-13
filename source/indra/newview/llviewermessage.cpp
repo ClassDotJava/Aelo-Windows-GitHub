@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarpfood.h"
 #include "llaurexashopservice.h"
+#include "llaelodollhousethings.h"
 #include "llaurexarlv.h"
 #include "llaurexarlvpolicy.h"
 #include "llviewermessage.h"
@@ -75,6 +76,8 @@
 #include "llhudmanager.h"
 #include "llimprocessing.h"
 #include "llinventoryfunctions.h"
+#include "llaelogift.h"
+#include "llnotificationtemplate.h"
 #include "llinventoryobserver.h"
 #include "llinventorypanel.h"
 #include "llfloaterimnearbychat.h"
@@ -1722,7 +1725,11 @@ bool LLOfferInfo::inventory_offer_callback(const LLSD& notification, const LLSD&
                 // This is an offer from an agent. In this case, the back
                 // end has already copied the items into your inventory,
                 // so we can fetch it out of our inventory.
-                if (gSavedSettings.getBOOL("ShowOfferedInventory"))
+                if (response[AeloGift::wear].asBoolean() && AeloGift::wearable(mObjectID))
+                {
+                    LLAppearanceMgr::instance().wearItemOnAvatar(mObjectID, true, true);
+                }
+                else if (gSavedSettings.getBOOL("ShowOfferedInventory"))
                 {
                     LLOpenAgentOffer* open_agent_offer = new LLOpenAgentOffer(mObjectID, from_string);
                     open_agent_offer->startFetch();
@@ -1761,8 +1768,9 @@ bool LLOfferInfo::inventory_offer_callback(const LLSD& notification, const LLSD&
         // end switch (mIM)
 
     case IOR_ACCEPT:
+        // A gift from a person was answered a moment ago; it needs no second notice.
         //don't spam them if they are getting flooded
-        if (check_offer_throttle(mFromName, true))
+        if (mIM != IM_INVENTORY_OFFERED && check_offer_throttle(mFromName, true))
         {
             log_message = "<nolink>" + chatHistory_string + "</nolink> " + LLTrans::getString("InvOfferGaveYou") + " " + getSanitizedDescription() + LLTrans::getString(".");
             LLSD args;
@@ -2384,6 +2392,13 @@ void process_chat_from_simulator(LLMessageSystem *msg, void **user_data)
     if(chat.mSourceType==CHAT_SOURCE_OBJECT && chat.mChatType!=CHAT_TYPE_DEBUG_MSG) {
         std::string food_signal;msg->getStringFast(_PREHASH_ChatData,_PREHASH_Message,food_signal);
         AurexaRPFood::message(from_id,owner_id,food_signal,from_name);
+    }
+    // What a Dollhouse object says back about the action it was asked to do.
+    if (chat.mSourceType == CHAT_SOURCE_OBJECT)
+    {
+        std::string said;
+        msg->getStringFast(_PREHASH_ChatData, _PREHASH_Message, said);
+        if (AeloDollhouseThings::heard(from_id, said)) return;
     }
     // Only simulator owner-say from the resident's own objects is a command.
     if (chat.mSourceType == CHAT_SOURCE_OBJECT && chat.mChatType == CHAT_TYPE_OWNER)
@@ -7071,5 +7086,17 @@ void LLOfferInfo::forceResponse(InventoryOfferResponse response)
 {
     LLNotification::Params params("UserGiveItem");
     params.functor.function(boost::bind(&LLOfferInfo::inventory_offer_callback, this, _1, _2));
-    LLNotifications::instance().forceResponse(params, response);
+    // The answer is picked by name, so the order of the buttons on the card can
+    // change. Accepting means "Show" here: that is the answer that asks the
+    // server for a file attached to a group notice.
+    const std::string answer = response == IOR_DECLINE ? "Discard" : response == IOR_MUTE ? "Mute" : "Show";
+    const auto layout = LLNotifications::instance().getTemplate("UserGiveItem");
+    if (!layout || !layout->mForm) return;
+    for (S32 i = 0; i < layout->mForm->getNumElements(); ++i)
+        if (layout->mForm->getElement(i)["name"].asString() == answer)
+        {
+            LLNotifications::instance().forceResponse(params, i);
+            return;
+        }
+    LL_WARNS("Messaging") << "The gift card has no answer named " << answer << LL_ENDL;
 }

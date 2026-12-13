@@ -56,6 +56,9 @@ inline std::string fromLink(std::string_view value)
 {
     if (value.size() > 1024) return {};
     for (const auto start : {appPrefix,
+        std::string_view("https://outfits.aeloviewer.com/outfits/"),
+        std::string_view("https://shop.aeloviewer.com/outfits/"),
+        // Links shared before the move.
         std::string_view("https://aelo-outfit-catalog-production.up.railway.app/outfits/"),
         std::string_view("https://decoration-shop-production-94e1.up.railway.app/outfits/")})
     {

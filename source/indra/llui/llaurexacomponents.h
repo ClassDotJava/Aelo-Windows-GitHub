@@ -9,6 +9,33 @@
 
 namespace AurexaProfileDraw
 {
+// Turns and scales everything drawn while it exists: the point (fromX, fromY)
+// lands on (x, y). Widgets add their window's place on screen to every corner
+// before the matrix sees it, so a bare gGL.scalef also shrinks the distance to
+// the screen's edge and the picture slides away from its window. Always use this.
+class Placed
+{
+public:
+    Placed(F32 x, F32 y, F32 degrees, F32 scaleX = 1.f, F32 scaleY = 1.f, F32 fromX = 0.f, F32 fromY = 0.f)
+    {
+        const auto origin = gGL.getUITranslation();
+        const auto scale = gGL.getUIScale();
+        gGL.matrixMode(LLRender::MM_MODELVIEW);
+        gGL.pushMatrix();
+        gGL.translatef((origin.mV[VX] + x) * scale.mV[VX], (origin.mV[VY] + y) * scale.mV[VY], 0.f);
+        if (degrees != 0.f) gGL.rotatef(degrees, 0.f, 0.f, 1.f);
+        if (scaleX != 1.f || scaleY != 1.f) gGL.scalef(scaleX, scaleY, 1.f);
+        gGL.translatef(-(origin.mV[VX] + fromX) * scale.mV[VX], -(origin.mV[VY] + fromY) * scale.mV[VY], 0.f);
+    }
+    ~Placed()
+    {
+        gGL.matrixMode(LLRender::MM_MODELVIEW);
+        gGL.popMatrix();
+    }
+    Placed(const Placed&) = delete;
+    Placed& operator=(const Placed&) = delete;
+};
+
 inline LLColor4 mix(const LLColor4& a, const LLColor4& b, F32 t)
 {
     LLColor4 c;

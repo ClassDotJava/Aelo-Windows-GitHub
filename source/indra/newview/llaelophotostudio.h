@@ -26,11 +26,20 @@ void updateWorkspace();
 bool captureSessionPreview();
 bool focusTarget(LLVector3d& target);bool followingTarget();
 // Focus. With nothing locked, depth of field follows your chosen subjects,
-// else a face near the pointer, else whatever is under it (RPPhotoStudioAutoFocus).
-// focusFace() locks onto the face nearest the frame's centre; each further
-// call moves to the next face, and after the last returns to auto focus.
+// else a head near the pointer, else whatever is under it (RPPhotoStudioAutoFocus).
+// focusFace() locks onto the head in focus, else the one nearest the frame's centre.
+// Pressing again adds the next person; after the last one it turns off.
 std::string focusFace();
+std::string focusEveryone();
 bool faceLocked();
+// How many heads are kept in focus, and how far from the camera they reach.
+S32 headsInFocus();
+bool focusReach(F32& nearest,F32& farthest);
+// A click on a head in the picture adds or removes it.
+void pressHead(S32 x,S32 y);
+// Auto focus is on a head the pointer came near. It stays there, so moving
+// to the shutter does not lose it, until the pointer nears another head.
+bool headHeld();
 bool autoFocusing();
 // The Studio's own controls: the pointer over them never moves the focus.
 void setPointerTest(std::function<bool(S32,S32)> test);
@@ -71,6 +80,7 @@ public:
  bool cleanView() const { return mClean; }
  bool pickSubject(S32 x,S32 y,MASK mask);
  bool sessionPreview();
+ void say(const std::string& message){status(message);}
 private:
  friend class RPPhotoStudio::Controller;
  friend void AeloPhoto::shutdown();
