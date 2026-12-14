@@ -111,8 +111,7 @@ void registerArt(const LLSD& items) {
  }
 }
 std::string collection(const std::string& item) {
- if(item=="isoline_theme")return "isoline";
- if(item=="meridian_theme")return "meridian";
+ if(const auto* theme=AeloNativePremium::signaturePurchase(item))return theme->id;
  const std::string_view id(item);
  for(const std::string_view suffix:{"_chat", "_text_effect", "_font_effect"}) {
   if(!id.ends_with(suffix))continue;
@@ -140,7 +139,7 @@ void fetch(const std::string& base,const std::string& path,const std::string& to
 }
 LLUIImagePtr artwork(const std::string& item,bool animate=true,F32 pixels=1048576.f) {
  // Migrated themes keep their hudpack_ purchase IDs, but use bundled artwork.
- if(item.starts_with("hudpack_") || item=="isoline_theme" || item=="meridian_theme")if(const auto* theme=AeloNativePremium::purchasedAs(item))
+ if(const auto* theme=AeloNativePremium::purchasedAs(item); theme && AeloNativePremium::localSelection(theme->id))
   return LLUI::getUIImage("AurexaStudio70_"+std::string(theme->id));
  if(AeloDecorationArt::known(item))return AeloDecorationArt::preview(item);
  if(AurexaStickers::isSticker(item))return AurexaStickers::image(item,animate);
@@ -601,6 +600,7 @@ bool AurexaShop::playMessageCue()
  const bool pack = !activeChat.empty() && gSavedPerAccountSettings.getBOOL("AurexaUseChatPack");
  const auto selection = pack ? activeChat : AurexaGlass::presentation();
  if (selection == "koi_garden" && !gSavedSettings.getBOOL("AeloKoiGardenSounds")) return false;
+ if (selection == "trace" && !gSavedSettings.getBOOL("AeloTraceSounds")) return false;
  const auto* sound = AurexaThemeClicks::messageFor(selection);
  const auto callback = LLUI::getInstance()->mAudioCallback;
  if (!sound || !callback) return false;
@@ -1351,7 +1351,7 @@ bool LLFloaterAurexaShop::postBuild() {
  getChild<LLButton>("equip")->setClickedCallback([this](LLUICtrl*,const LLSD&){
   const auto item=selected();if(item.isUndefined() || mBusy)return;
   if(item["kind"].asString()=="sticker"){AurexaStickers::open(item["id"].asString());return;}
-  if(item["kind"].asString()=="hud_pack" || item["id"].asString()=="isoline_theme" || item["id"].asString()=="meridian_theme"){openHudPack(item["id"].asString(),mAccount);return;}
+  if(item["kind"].asString()=="hud_pack" || AeloNativePremium::signaturePurchase(item["id"].asString())){openHudPack(item["id"].asString(),mAccount);return;}
   if(item["kind"].asString()=="store_theme"){RPStoreBuilder::edit();return;}
   LLSD data;data["item"]=item["id"];data["kind"]=item["kind"];request("/equip",data);
  });
@@ -1564,7 +1564,7 @@ void LLFloaterAurexaShop::refreshList(bool filterChanged) {
   tile.icon->setColor(LLUIColor(LLColor4(1.f,1.f,1.f,kind=="card"?.65f:1.f)));
   const bool banner=kind=="banner"||kind=="nametag"||kind=="bundle"||kind=="theme"||kind=="hud_pack"||kind=="chat";
   LLRect previewRect=banner?LLRect(0,104,224,28):card?LLRect(64,132,160,0):LLRect(48,130,176,2);
-  if(id=="isoline_theme" || id=="meridian_theme")previewRect=LLRect(0,129,224,3); // 16:9 interface preview
+  if(AeloNativePremium::signaturePurchase(id))previewRect=LLRect(0,129,224,3); // 16:9 interface preview
   const auto size=AeloDecorationArt::dimensions(id);
   if(size[0]>0&&size[1]>0){
    const F32 fit=llmin(F32(previewRect.getWidth())/size[0],F32(previewRect.getHeight())/size[1]);
@@ -1593,9 +1593,9 @@ void LLFloaterAurexaShop::refreshActions(){
  const bool paymentOffline=gSavedSettings.getBOOL("AurexaShopWebEnabled")&&(mOffline||!AurexaShopAccount::capabilities()["payments_available"].asBoolean());
  const bool ready=mAgent==gAgentID&&!mBusy&&!mToken.empty();const auto chosen=selected();const auto kind=chosen["kind"].asString();
  const LLSD& account=mAccount;
- const bool equipped=mSelected=="isoline_theme"
-     ? AeloNativePremium::isIsoline(gSavedSettings.getString("AurexaActivePremiumTheme"))
-     : mSelected=="meridian_theme" ? AeloNativePremium::isMeridian(gSavedSettings.getString("AurexaActivePremiumTheme"))
+ const auto* active=AeloNativePremium::find(gSavedSettings.getString("AurexaActivePremiumTheme"));
+ const bool equipped=AeloNativePremium::signaturePurchase(mSelected)
+     ? active && mSelected==active->purchase
      : !mSelected.empty()&&account["equipped"][kind].asString()==mSelected;
  const bool disabled=(kind=="theme"&&!gSavedPerAccountSettings.getBOOL("AurexaUsePremiumTheme"))||(kind=="chat"&&!gSavedPerAccountSettings.getBOOL("AurexaUseChatPack"));
  const bool hud=kind=="hud_pack",freeHud=hud&&chosen["price"].asInteger()==0,freeItem=!hud&&!chosen.isUndefined()&&chosen["price"].asInteger()==0;
@@ -1656,7 +1656,7 @@ void LLFloaterAurexaShop::draw() {
  } else if(!mBusy && !mPendingEquip.empty()){
   const auto id=mPendingEquip;mPendingEquip.clear();
   if(mToken.empty() || !owns(id))showMarketplace("account");
-  else if(id=="isoline_theme" || id=="meridian_theme")openHudPack(id,mAccount);
+  else if(AeloNativePremium::signaturePurchase(id))openHudPack(id,mAccount);
   else {const auto item=mItemsByID.find(id);if(item!=mItemsByID.end()){if(item->second["kind"].asString()=="sticker"){AurexaStickers::open(id);return;}LLSD data;data["item"]=id;data["kind"]=item->second["kind"];request("/equip",data);}
    else status("This decoration is unavailable. Refresh your collection before equipping.");}
  } else if(!gSavedSettings.getBOOL("AurexaShopWebEnabled") && !mBusy && !mToken.empty() && now>=mNextRefresh)request("/me",LLSD(),true);

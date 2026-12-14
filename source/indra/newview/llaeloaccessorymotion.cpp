@@ -925,12 +925,10 @@ bool place(HairPiece& piece, const Locks& worn)
     static std::vector<Vec> shifts;
     bones.resize(worn.rest.size());
     shifts.resize(worn.rest.size());
-    const auto& now = worn.sim.points();
-    const auto& rest = worn.sim.rest();
     for (std::size_t slot = 0; slot < piece.lines.size(); ++slot)
         for (S32 n = 0; n < AeloHair::nodes; ++n)
         {
-            const S32 line = piece.lines[slot], i = line * AeloHair::nodes + n, guide = worn.rig.lines[line].guide * AeloHair::nodes + n;
+            const S32 line = piece.lines[slot], i = line * AeloHair::nodes + n;
             // A strand bends like its guide, round its own place. A fitted
             // mesh is bent before the bones move it, so undo those first.
             auto to = piece.to, back = piece.back;
@@ -939,8 +937,8 @@ bool place(HairPiece& piece, const Locks& worn)
                 to = posed(worn.skins[piece.skin], piece.tracks[slot * AeloHair::nodes + n]);
                 if (!to.inverse(back)) to = back = {};
             }
-            const Vec shift = now[guide] - rest[guide];
-            const auto frame = back.after(AeloHair::ride(worn.bones[guide], shift, worn.rest[i]).after(to));
+            const Vec shift = AeloHair::shift(worn.rig.lines[line], worn.sim, n);
+            const auto frame = back.after(AeloHair::ride(AeloHair::turned(worn.rig.lines[line], worn.bones, n), shift, worn.rest[i]).after(to));
             const Vec columns[4] = {frame.x, frame.y, frame.z, frame.o};
             for (S32 k = 0; k < 4; ++k)
             {

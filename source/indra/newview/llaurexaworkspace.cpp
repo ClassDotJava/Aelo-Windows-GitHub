@@ -652,6 +652,15 @@ LLDefaultChildRegistry::Register<AeloHomeWallpaper> registerHomeWallpaper("aelo_
 // Dashboard actions open the same native tools; no duplicate inventory or chat model.
 #include "llaeloisolinehome.inc"
 #include "llaelomeridianhome.inc"
+#include "llaelosidekickhome.inc"
+
+void LLFloaterAurexaHome::onOpen(const LLSD& key)
+{
+    LLFloater::onOpen(key);
+    if ((AeloNativePremium::isTrace(AurexaGlass::premiumStyle()) && RPTopBar::openTrace()) ||
+        (AeloNativePremium::isSidekick(AurexaGlass::premiumStyle()) && RPTopBar::openSidekick()))
+        setVisible(false);
+}
 
 bool LLFloaterAurexaHome::postBuild()
 {

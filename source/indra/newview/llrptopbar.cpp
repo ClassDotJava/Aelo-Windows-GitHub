@@ -40,6 +40,8 @@
 #include "llfavoritesbar.h"
 #include "llfloaterreg.h"
 #include "llfloaterimsession.h"
+#include "llconversationmodel.h"
+#include "llfloaterimcontainer.h"
 #include "llfloateraurexarpinventory.h"
 #include "llfloaternotificationstabbed.h"
 #include "llgroupmgr.h"
@@ -113,6 +115,15 @@
 #include "llaelomotion.h"
 #include "llaeloisolineridge.h"
 #include "llaelomeridianclock.h"
+#include "llaelosidekickart.h"
+#include "llaelosidekickcollection.h"
+#include "llaelotraceview.h"
+#include "llaurexaaudio.h"
+#include "lltoolmgr.h"
+#include "llselectmgr.h" // lltoolpie.h needs it whole on the Mac
+#include "lltoolpie.h"
+#include "llkeyboard.h"
+#include "llfloateraelovolumemixer.h"
 #include "llaurexarlv.h"
 #include "llaelonearbyribbon.h"
 #include "llfloaterimnearbychat.h"
@@ -992,12 +1003,22 @@ int haloGroup(const std::string& name)
     return 4;
 }
 
+namespace SidekickHUD
+{
+enum Key : S32 { PlacesKey, LooksKey, PeopleKey, ChatKey, CameraKey, SettingsKey, ToolsKey, KeyCount };
+}
+
+namespace TraceCity { class Hud; }
 class Orbit final : public LLPanel
 {
 public:
+    TraceCity::Hud* trace() const { return mTraceActive ? mTrace : nullptr; }
+    void sleepTrace();
+    bool updateTrace(const LLCoordGL& mouse);
     explicit Orbit(const LLPanel::Params& params);
     ~Orbit() override { mNoticeChanges.disconnect(); }
     void tick(const LLCoordGL& mouse);
+    bool pointerCoveredAt(S32 x,S32 y) const;
     void reshape(S32 width,S32 height,bool fromParent=true) override
     {
         LLPanel::reshape(width,height,fromParent);
@@ -1005,7 +1026,10 @@ public:
     }
     void suspend()
     {
+        if(mTraceActive)mTraceReturning=true;
+        sleepTrace();
         stopVoice();
+        if (mSidekick && mBotProjected) LLFloaterReg::hideInstance("aelo_sidekick");
         if(gFocusMgr.getMouseCapture()==this)gFocusMgr.setMouseCapture(nullptr);
         mHeld=KEY_NONE;
         mDragSlot=-1;
@@ -1023,6 +1047,7 @@ public:
     bool handleMouseDown(S32 x, S32 y, MASK mask) override;
     bool handleMouseUp(S32 x, S32 y, MASK mask) override;
     bool handleHover(S32 x, S32 y, MASK mask) override;
+    bool handleScrollWheel(S32 x, S32 y, S32 clicks) override;
     bool handleToolTip(S32 x, S32 y, MASK mask) override;
     LLRect nativeNoticeBounds() const;
     bool snoozed() const { return LLFrameTimer::getElapsedSeconds() < mSnoozedUntil; }
@@ -1038,6 +1063,14 @@ public:
     void onMouseCaptureLost() override;
     LLView* notificationAnchor() const { return mGauges[mGauges[3]->getVisible() ? 3 : 4]; }
     LLView* voiceAnchor() const { return mVoiceAnchor; }
+    bool openSidekick();
+    void launchSidekickWindow(const std::string& name,const LLSD& key);
+    LLRect sidekickAnchor() const
+    {
+        LLRect box;
+        if (mSidekick && mBuddy && mBuddy->getVisible()) localRectToScreen(sidekickFrame(), &box);
+        return box;
+    }
     // A control by id, for the beginner tour's spotlight: "rail:<name>" (back,
     // forward, home, search, people, inventory, map, menu), "bar:<part>"
     // (profile, compass, favorite, search, tools, notifications) or
@@ -1045,6 +1078,20 @@ public:
     LLView* anchor(const std::string& id) const
     {
         const auto shown = [](LLView* view) -> LLView* { return view && view->isInVisibleChain() ? view : nullptr; };
+        if (mSidekick)
+        {
+            if (id == "bar:notifications") return shown(mGauges[3]);
+            if (id == "rail:search") return shown(mBarSearch);
+            if (id == "rail:map" || id == "tool:map") return shown(mSatellites[SidekickHUD::PlacesKey]);
+            if (id == "rail:menu") return shown(mOverflow);
+            if (id == "rail:inventory" || id == "tool:inventory") return shown(mSatellites[SidekickHUD::LooksKey]);
+            if (id == "rail:people" || id == "tool:people") return shown(mSatellites[SidekickHUD::PeopleKey]);
+            if (id == "tool:chat" || id == "tool:nearby_chat" || id == "tool:aurexa_nearby")
+                return shown(mSatellites[SidekickHUD::ChatKey]);
+            if (id == "tool:snapshot") return shown(mSatellites[SidekickHUD::CameraKey]);
+            if (id == "bar:settings" || id == "bar:renderer") return shown(mSatellites[SidekickHUD::SettingsKey]);
+            if (id == "tool:speak") return shown(mVoiceKey);
+        }
         if (id.rfind("rail:", 0) == 0)
         {
             const std::string name = id.substr(5);
@@ -1075,7 +1122,8 @@ public:
     }
     const RPHudLayout::Layout& managedLayout() const { return mManaged; }
     LLRect workspaceBounds(LLRect area) const {
-        if(!mRidge && !mFirmament)for(const auto* b:mRail)if(b&&b->getVisible())area.mLeft=llmax(area.mLeft,b->getRect().mRight+12);
+        if(mTraceActive)return area;
+        if(!mRidge && !mFirmament && !mSidekick)for(const auto* b:mRail)if(b&&b->getVisible())area.mLeft=llmax(area.mLeft,b->getRect().mRight+12);
         for(std::size_t side=0;side<2;++side)for(const auto* b:mDockButtons[side])if(b&&b->getVisible()){
             if(side==0)area.mLeft=llmax(area.mLeft,b->getRect().mRight+12);
             else area.mRight=llmin(area.mRight,b->getRect().mLeft-12);
@@ -1132,6 +1180,40 @@ private:
     bool overRidge(S32 x, S32 y) const;
     void drawRidge();
     const LLView* currentIsolineTool() const;
+    TraceCity::Hud* mTrace=nullptr;
+    bool mTraceActive=false;
+    bool mTraceReturning=false;
+    void createSidekick();
+    void layoutSidekick();
+    void drawSidekick(F64 now, bool still);
+    void toggleSidekick();
+    F32 sidekickReveal() const;
+    LLRect sidekickFrame() const;
+    bool sidekickContext(S32 x, S32 y);
+    void dragSidekick(S32 x, S32 y);
+    void checkSidekickHold(F64 now);
+    S32 sidekickTarget(S32 x, S32 y) const;
+    LLRect sidekickLens() const;
+    void sidekickChat(bool nearby);
+    void sidekickWindow(LLFloater* window);
+    bool mSidekick = false, mBotOpen = true, mBotHeld = false, mBotDragged = false, mBotProjected = false;
+    bool mBotSelecting = false, mBotPeek = false;
+    F64 mBotPressAt = 0.;
+    AeloSidekickArt::Petting mBotPet;
+    LLButton* mBuddy = nullptr;
+    S32 mBotPage = 0, mBotFullSize = 0, mBotKeySize = 0;
+    F32 mBotRevealFrom = 1.f;
+    LLRect mBotBounds;
+    LLCoordGL mBotDown, mBotOrigin, mBotCenter, mBotTap;
+    std::array<LLButton*, SidekickHUD::KeyCount> mSatellites{};
+    std::array<F32, SidekickHUD::KeyCount> mSatelliteHover{};
+    LLHandle<LLFloater> mBotWindow;
+    F64 mBotLaunchAt = -10.;
+    F32 mBotX = -1.f, mBotY = -1.f, mBotScale = 1.f;
+    F32 mBotLookX = 0.f, mBotLookY = 0.f;
+    F32 mBotRadiusX = 0.f, mBotRadiusY = 0.f;
+    F64 mBotSince = 0., mBotFrame = 0., mBotCameraUntil = 0., mBotTravelUntil = 0., mBotMailUntil = 0.;
+    F64 mBotVoiceUntil = 0., mBotTapUntil = 0.;
     void createMeridian();
     void meridianTimeRows(S32& row);
     void layoutMeridianSky(S32 percent);
@@ -1396,7 +1478,7 @@ private:
     std::array<Caption, 3> mPerfCaptions;
     Caption mHaloParcelCaption;
     Caption mRegionCaption, mParcelCaption, mAccessCaption, mFlagsCaption, mClockCaption, mShortClock,
-        mBalanceCaption, mDeltaCaption, mPerfCaption, mBadgeCaption, mTitleCaption, mConfirmCaption,
+        mBalanceCaption, mDeltaCaption, mPerfCaption, mBadgeCaption, mBotUnread, mTitleCaption, mConfirmCaption,
         mProfileCaption;
     S32 mNoticeGroup = 0;
     S32 mRailPage = 0;
@@ -1477,6 +1559,7 @@ bool Orbit::toolEnabled(const std::string& name, LLUICtrl* control)
 
 void Orbit::runCommand(const std::string& name, bool stop)
 {
+    if (!stop && name=="aurexa_home" && openSidekick()) return;
     if(AeloEditorial::active&&!stop&&(name=="snapshot"||name=="snapshot_native"))
         AeloEditorial::shutterAt=LLFrameTimer::getElapsedSeconds();
     const auto* shortcut = RPToolCatalog::find(name);
@@ -1500,6 +1583,15 @@ void Orbit::runCommand(const std::string& name, bool stop)
     callback.function_name = stop ? command->executeStopFunctionName() : command->executeFunctionName();
     callback.parameter = stop ? command->executeStopParameters() : command->executeParameters();
     if (!stop && name != "speak") show(Page::None);
+    if (mSidekick && !stop && name!="speak")
+    {
+        const AeloAppearance::ScopedWindowOrigin origin(sidekickLens());
+        auto* previous=gFloaterView ? gFloaterView->getFrontmost() : nullptr;
+        initCommitCallback(callback)(this, callback.parameter);
+        auto* current=gFloaterView ? gFloaterView->getFrontmost() : nullptr;
+        if (current && current!=previous && current->hasFocus()) sidekickWindow(current);
+        return;
+    }
     initCommitCallback(callback)(this, callback.parameter);
 }
 
@@ -1762,6 +1854,7 @@ Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
     });
     mInkArrivalConnection = LLViewerParcelMgr::getInstance()->setTeleportFinishedCallback(
         [this](const LLVector3d&, const bool&) {
+            if (mSidekick) mBotTravelUntil = F64(LLFrameTimer::getElapsedSeconds()) + 3.;
             if (mIllustratedHeader.theme && mIllustratedHeader.theme->id==AeloInkMischief::id &&
                 AeloReferenceHeader::animateContent)
             {
@@ -1870,11 +1963,13 @@ Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
     mOverflow = control("All tools", [this]{show(mPage == Page::Tools ? Page::None : Page::Tools);});
     mBarSearch = control("Search", [this]
     {
-        // Halo: one search over places, inventory, people, tools and settings.
-        if (haloLayout()) { show(Page::None); LLFloaterAeloSearchEverything::show(); return; }
-        show(mPage == Page::Search ? Page::None : Page::Search);
+        // One search over places, groups, people, inventory, tools and settings,
+        // and the box to paste a link in, in every layout.
+        if (mSidekick) { openFloater("aelo_search_everything"); return; }
+        show(Page::None);
+        LLFloaterAeloSearchEverything::show();
     });
-    mBarSearch->setToolTip(std::string("Search commands, places and tools"));
+    mBarSearch->setToolTip(std::string("Search anything, or paste a link to go there"));
     mBarSearch->setVisible(false);
     mIsolineHome = control("ISOLINE overview", []{ LLFloaterReg::showInstance("aurexa_home"); });
     mIsolineHome->setToolTip(std::string("Open the ISOLINE overview"));
@@ -1897,6 +1992,7 @@ Orbit::Orbit(const LLPanel::Params& params) : LLPanel(params)
     mIsolineWhite->setVisible(false);
     mIsolineDark->setVisible(false);
     createMeridian();
+    createSidekick();
     mRPLabel = control("Label objects", []{ LLFloaterAeloRPLabel::beginLabelMode(); });
     mRPLabel->setToolTip(std::string("Label mode: click anything in your home and say what it is"));
     mRPLabel->setVisible(false);
@@ -2035,7 +2131,9 @@ void Orbit::place(LLButton* button, const LLRect& rect, bool visible)
 
 void Orbit::openFloater(const char* name)
 {
+    if (name && std::string_view(name)=="aurexa_home" && openSidekick()) return;
     show(Page::None);
+    if (mSidekick && name) return launchSidekickWindow(name,LLSD());
     LLFloaterReg::showInstance(name, LLSD(), true);
 }
 
@@ -2067,21 +2165,26 @@ void Orbit::handleRail(S32 index)
         }
     }
     // Halo: Inventory opens the flowing list straight away.
-    if (index == 5 && haloLayout())
+    if (index == 5 && (haloLayout() || mSidekick))
     {
         show(Page::None);
         LLFloaterReg::toggleInstanceOrBringToFront("aelo_inventory_flow");
         return;
     }
     mRailPage=index;
-    if(index==3&&haloLayout()){show(Page::None);LLFloaterAeloSearchEverything::show();return;}
-    if(index==3)show(Page::Search);
-    else if(index==7)show(gSavedSettings.getBOOL("RPOrbitClassicMenus")?Page::Classic:Page::Menu);
+    if(index==3){show(Page::None);LLFloaterAeloSearchEverything::show();return;}
+    if(index==7)show(gSavedSettings.getBOOL("RPOrbitClassicMenus")?Page::Classic:Page::Menu);
     else show(Page::Rail);
 }
 
 void Orbit::show(Page next)
 {
+    if (mSidekick && next!=mPage && next!=Page::None)
+    {
+        mBotLaunchAt = LLFrameTimer::getElapsedSeconds();
+        mBotWindow = {};
+    }
+    if (mSidekick && next!=Page::None && mBotProjected) LLFloaterReg::hideInstance("aelo_sidekick");
     if (next == Page::Notifications && next != mPage) mHaloPanel.spring.snap(0.f);
     if (next != mPage && (drawerPage(mPage) || drawerPage(next)))
     {
@@ -2109,10 +2212,12 @@ void Orbit::show(Page next)
             {
                 LLView* source = AeloOriginMotion::currentWidget.view.get();
                 if (portraitPage(next) && (!source || mClose == source)) source = mPortrait;
-                if (next == Page::Search && !source) source = mRail[3];
+                if (next == Page::Search && !source) source = mSidekick ? mBarSearch : mRail[3];
                 if (!source && (next == Page::Commands || next == Page::Menu || next == Page::Classic))
-                    source = mMiniRail->getVisible() ? mMiniRail : mRail[7];
-                if (source) mDrawerOrigin = {source->calcScreenRect(), source->getHandle(),
+                    source = mSidekick ? mGauges[4] : mMiniRail->getVisible() ? mMiniRail : mRail[7];
+                if (mSidekick && next!=Page::Wheel)
+                    mDrawerOrigin = {sidekickLens(), {}, AeloOriginMotion::Shape::Circle};
+                else if (source) mDrawerOrigin = {source->calcScreenRect(), source->getHandle(),
                     source == mPortrait ? AeloOriginMotion::Shape::Circle : AeloOriginMotion::Shape::Rectangle};
                 else if (next == Page::Wheel)
                 {
@@ -2122,14 +2227,16 @@ void Orbit::show(Page next)
                 }
                 else mDrawerOrigin = {};
             }
-            if (!AeloAppearance::windowOrigin.isEmpty())
+            if (mSidekick && next!=Page::Wheel)
+                screenRectToLocal(sidekickLens(), &mDrawerAnchor);
+            else if (!AeloAppearance::windowOrigin.isEmpty())
                 screenRectToLocal(AeloAppearance::windowOrigin, &mDrawerAnchor);
             else if (!switching || next == Page::Search || next == Page::Commands)
             {
                 if (portraitPage(next)) mDrawerAnchor = mPortrait->getRect();
-                else if (next == Page::Search) mDrawerAnchor = mRail[3]->getRect();
+                else if (next == Page::Search) mDrawerAnchor = (mSidekick ? mBarSearch : mRail[3])->getRect();
                 else if (next == Page::Commands || next == Page::Menu || next == Page::Classic)
-                    mDrawerAnchor = (mMiniRail->getVisible() ? mMiniRail : mRail[7])->getRect();
+                    mDrawerAnchor = (mSidekick ? mGauges[4] : mMiniRail->getVisible() ? mMiniRail : mRail[7])->getRect();
                 else mDrawerAnchor = LLRect();
             }
         }
@@ -2169,6 +2276,7 @@ void Orbit::show(Page next)
         mSearch.clear();
         mMenuOffset = 0;
     }
+    if (mSidekick && next==Page::None && mPage!=Page::None) mBotLaunchAt = -10.;
     mPage = next;
     if (next != Page::Settings) mKeyCapture = false;
     if (next == Page::Wheel) mWheelAction = 0;
@@ -2316,7 +2424,7 @@ void Orbit::rebuild()
             }
             break;
         case Page::Menu:
-            mTitle="Orbit";
+            mTitle=mSidekick ? "Viewer menu" : "Orbit";
             add("Spaces / window overview",[this]{show(Page::None);RPSpaces::toggle();});
             floater("Flow / smoothness","aelo_flow");
             floater("Shoe Contact","aelo_shoe_contact");
@@ -2329,7 +2437,7 @@ void Orbit::rebuild()
             break;
         case Page::Classic:
             mTitle="Classic menus";
-            add("Orbit menu",[this]{show(Page::Menu);});
+            add(mSidekick ? "Viewer menu" : "Orbit menu",[this]{show(Page::Menu);});
             add("Orbit settings",[this]{show(Page::Settings);});
             if(gMenuBarView)
                 for(LLView* view:*gMenuBarView->getChildList())
@@ -2348,7 +2456,7 @@ void Orbit::rebuild()
             menuRows(row,mTitle);
             break;
         case Page::Search:
-            mTitle="Search Orbit";
+            mTitle=mSidekick ? "Search Aelo" : "Search Orbit";
             if(mInput->getText().empty())
             {
                 if (LLAeloGoTo::enabled()) floater("Go to", "aelo_go_to");
@@ -2395,6 +2503,12 @@ void Orbit::rebuild()
             add("Availability",[this]{show(Page::Availability);});
             add("Edit Activity",[this]{openPortraitFloater("rp_activity");});
             add("Switch accounts",[this]{openPortraitFloater("aelo_switch_accounts");});
+            if (mSidekick)
+            {
+                add("Open Sidekick",[this]{openSidekick();});
+                add("All tools",[this]{show(Page::Tools);});
+                break;
+            }
             add(gSavedSettings.getBOOL("RPOrbitShowRail")?"Hide left rail":"Show left rail",[this]{
                 gSavedSettings.setBOOL("RPOrbitShowRail",!gSavedSettings.getBOOL("RPOrbitShowRail"));
                 show(Page::None);
@@ -2617,13 +2731,19 @@ void Orbit::rebuild()
             add("World time",[this]{show(Page::Time);});
             add("Performance",[this]{show(Page::Performance);});
             add("Notifications",[this]{show(Page::Notifications);});
-            if (mIllustratedHeader.theme || mOrbitThemeBar)
+            if (mIllustratedHeader.theme || mOrbitThemeBar || mSidekick)
             {
                 add(gSavedSettings.getBOOL("MuteAudio")?"Unmute audio":"Mute audio",
                     [this]{mAudioMute->onCommit();rebuild();});
                 floater("Volume mixer","aelo_volume_mixer");
                 add("Renderer settings",[this]{show(Page::None);AeloRenderer::openSettings();});
                 add("Location and travel",[this]{show(Page::Location);});
+            }
+            if (mSidekick)
+            {
+                if (!AurexaRLV::blocked("showminimap") && !AurexaRLV::blocked("showloc"))
+                    floater("Mini-map","mini_map");
+                add("Viewer menu",[this]{show(Page::Menu);});
             }
             break;
         case Page::Settings:
@@ -2920,6 +3040,8 @@ void Orbit::bindKey()
 #include "llaelomeridianhud.inc"
 #include "llaelomeridianwatch.inc"
 #include "llaelomeridianwings.inc"
+#include "llaelosidekickhud.inc"
+#include "llaelotracehud.inc"
 
 void Orbit::layout()
 {
@@ -2938,6 +3060,63 @@ void Orbit::layout()
     }
     const bool isoline=!AeloHudPack::active() && AeloNativePremium::isIsoline(AurexaGlass::premiumStyle());
     const bool meridian=!AeloHudPack::active() && AeloNativePremium::isMeridian(AurexaGlass::premiumStyle());
+    const bool sidekick = !AeloHudPack::active() && AeloNativePremium::isSidekick(AurexaGlass::premiumStyle());
+    if (sidekick != mSidekick)
+    {
+        if (mBotProjected && !sidekick) LLFloaterReg::hideInstance("aelo_sidekick");
+        mSidekick = sidekick;
+        mBotProjected = false;
+        if (mBotHeld && gFocusMgr.getMouseCapture()==this) gFocusMgr.setMouseCapture(nullptr);
+        place(mBuddy, LLRect(), false);
+        for (auto* satellite : mSatellites) place(satellite, LLRect(), false);
+        mBotSince = LLFrameTimer::getElapsedSeconds();
+        mBotRevealFrom = mBotOpen ? 1.f : 0.f;
+        mBotFrame = 0.;
+        mBotTapUntil = 0.;
+        mBotPet = {};
+        mBotWindow = {};
+        mBotLaunchAt = -10.;
+        mSatelliteHover.fill(0.f);
+        AeloSidekickArt::Flight::companion().settle("idle",false);
+        mNextSnapshot = 0.;
+        mBarSearch->setToolTip(std::string(mSidekick ?
+            "Search · Right-click for all tools" : "Search commands, places and tools"));
+        mGauges[4]->setToolTip(std::string(mSidekick ? "Wallet, status, audio and renderer" : "Status gauges"));
+        if (mPage == Page::Gauges || mPage == Page::Profile || mPage == Page::Menu ||
+            mPage == Page::Classic || mPage == Page::Search) rebuild();
+        mLayoutDirty = true;
+    }
+    if (mSidekick)
+    {
+        auto* home = LLFloaterReg::findInstance("aelo_sidekick");
+        const bool projected = home && home->isShown();
+        if (projected != mBotProjected)
+        {
+            mBotProjected = projected;
+            if (projected)
+            {
+                mBotWindow = {};
+                mBotLaunchAt = LLFrameTimer::getElapsedSeconds();
+            }
+            if (projected && !mBotOpen) toggleSidekick();
+            mLayoutDirty = true;
+        }
+        if (projected && home->getKey().isString())
+        {
+            const auto section = home->getKey().asString();
+            for (S32 i = 0; i<S32(SidekickHUD::sections.size()); ++i)
+                if (section==SidekickHUD::sections[i].id) mBotPage=i;
+        }
+        static LLCachedControl<F32> zoom(gSavedSettings, "AeloSidekickSize", 1.f);
+        static LLCachedControl<F32> x(gSavedSettings, "AeloSidekickX", -1.f);
+        static LLCachedControl<F32> y(gSavedSettings, "AeloSidekickY", -1.f);
+        if (mBotScale != zoom() || (!mBotHeld && (mBotX != x() || mBotY != y())))
+        {
+            mBotScale = zoom();
+            if (!mBotHeld) { mBotX = x(); mBotY = y(); }
+            mLayoutDirty = true;
+        }
+    }
     if (meridian != mMeridian)
     {
         mMeridian = meridian;
@@ -3011,8 +3190,10 @@ void Orbit::layout()
     if (mHaloCalm && !mHaloPeek)
     {
         hideDial();
+        if (mBotProjected) LLFloaterReg::hideInstance("aelo_sidekick");
+        if (mBotHeld && gFocusMgr.getMouseCapture()==this) gFocusMgr.setMouseCapture(nullptr);
         if (mRidge) planRidge();
-        if (mWings)
+        if (mWings || mSidekick)
         {
             mHaloToastHits.clear();
             mHaloMap = mHaloUpdatePill = LLRect();
@@ -3027,6 +3208,15 @@ void Orbit::layout()
     }
     const auto geometry=RPTopBarPolicy::layout(width,height,mIdle);
     const bool compact=geometry.compact, tiny=geometry.tiny;
+    S32 gaugeLeft = width;
+    S32 haloMenuGap = 10;
+    if (mSidekick)
+    {
+        hideDial();
+        layoutSidekick();
+    }
+    else
+    {
     const auto* pack = AeloHudPack::active();
     std::array<S32, TOOL_SLOTS> actionSizes{};
     const S32 actionCount = llmin(S32(mDockNames[2].size()), TOOL_SLOTS);
@@ -3039,7 +3229,7 @@ void Orbit::layout()
     S32 overflowSize = actionKeySize("all_tools");
     const bool nativeArtwork=!pack&&AeloNativePremium::find(AurexaGlass::premiumStyle());
     const S32 haloArtInset = nativeArtwork && haloLayout() ? 16 : 0;
-    const S32 haloMenuGap = 10 + haloArtInset;
+    haloMenuGap += haloArtInset;
     S32 inset = actionPixels(pack ? pack->inset : 8);
     const bool showCaptions = dockLabels() && !pack && !compact && (!haloLayout() || nativeArtwork);
     mCaptionBand = showCaptions ? actionPixels(nativeArtwork ? 15 : 13) : 0;
@@ -3617,7 +3807,6 @@ void Orbit::layout()
             mSkyMarks.clear();
         }
     }
-    S32 gaugeLeft = width;
     for (const auto* gauge : mGauges)
         if (gauge->getVisible()) gaugeLeft = llmin(gaugeLeft, gauge->getRect().mLeft);
     mNoticeZone = RPHudLayout::notificationZone(width, height, mCompass.mRight, gaugeLeft);
@@ -3735,6 +3924,7 @@ void Orbit::layout()
         for (S32 i = 0; i < mDockVisible[dock]; ++i)
             if (mDockNames[dock][i] == "speak") voiceBounds = mDockButtons[dock][i]->getRect();
     mVoiceAnchor->setShape(voiceBounds);
+    }
     const bool travel=mPage==Page::Travel||mPage==Page::Confirm||mPage==Page::EditSlot||mPage==Page::Favorites;
     const S32 slotGap=geometry.slotGap;
     S32 slotRise=0;
@@ -3785,7 +3975,7 @@ void Orbit::layout()
     const S32 clearance=mFirmament ? height-llmin(mKeyStrip.mBottom,mHaloAlerts.mBottom)+82 :
         mRidge?mRidgePlan.tallest+100:125;
     const S32 rowRoom=height-clearance-offset-(field?34:0);
-    const S32 rowHeight=haloPop&&!mRidge&&!mFirmament&&!(meridian && mPage==Page::Time)?38:
+    const S32 rowHeight=haloPop&&!mRidge&&!mFirmament&&!mSidekick&&!(meridian && mPage==Page::Time)?38:
         llclamp(rowRoom/llmax(1,active),17,haloPop?38:32);
     const S32 drawerWidth=llmin(320,llmax(155,width-(compact?84:170)));
     const S32 drawerHeight=llmin(height-8,48+offset+(field?34:0)+active*rowHeight);
@@ -3988,7 +4178,8 @@ void Orbit::snapshot()
             mRegionID=region->getRegionID();
             mParcelID=parcelID;
         }
-        const bool hiddenLocation=mMeridian && AurexaRLV::blocked("showloc");
+        const bool hiddenLocation=(mMeridian || mSidekick || AeloNativePremium::isSidekick(AurexaGlass::premiumStyle())) &&
+            AurexaRLV::blocked("showloc");
         mRegion=hiddenLocation ? "Location hidden" : region->getName();
         mParcel=hiddenLocation ? "" : parcelMgr->getAgentParcelName();
         mRegionAccess=LLViewerRegion::accessToShortString(region->getSimAccess());
@@ -4086,6 +4277,9 @@ void Orbit::snapshot()
     const bool contextEnabled = contextualNotices();
     // A name behind a link in a notice arrived: its lines are redone with it.
     const unsigned links = AeloLinkText::changed();
+    if (mSidekick && mUnreadIMs>=0 && im>mUnreadIMs && !gAgent.isDoNotDisturb())
+        mBotMailUntil = now+4.;
+    if (im!=mUnreadIMs) mBotUnread.set(RPTopBarPolicy::unreadBadge(im));
     if (im != mUnreadIMs || mWasNoticeCenter != center || mContextEnabled != contextEnabled || links != mLinkNames) mNoticesDirty = true;
     mLinkNames = links;
     mContextEnabled = contextEnabled;
@@ -4155,7 +4349,7 @@ void Orbit::snapshot()
     mNoticeCount=count;
     mNoticeBadge=RPTopBarPolicy::unreadBadge(count);
     std::string alertTip=mNoticeBadge.empty()?"Notifications":mNoticeBadge+" unread or active notifications";
-    if (mIllustratedHeader.theme || mOrbitThemeBar) alertTip+=" · Right-click for status and sound";
+    if (mIllustratedHeader.theme || mOrbitThemeBar || mSidekick) alertTip+=" · Right-click for status and sound";
     mGauges[3]->setToolTip(alertTip);
     mVoiceKey->setToolTip(std::string(!LLVoiceClient::getInstance()->voiceEnabled() ? "Voice is off \xC2\xB7 Click for voice controls" :
         voiceOn() ? "You can be heard \xC2\xB7 Right-click for voice controls" : "Talk \xC2\xB7 Right-click for voice controls"));
@@ -4439,7 +4633,7 @@ void Orbit::layoutNoticeBubbles(F64 now, bool covered)
         }
         return bounds(area);
     };
-    taken[9] = extent(mRail);
+    taken[9] = mSidekick ? bounds(mBotBounds) : extent(mRail);
     taken[10] = extent(mDockButtons[0]);
     taken[11] = extent(mDockButtons[1]);
     taken[12] = extent(std::array{mVoiceKey,mAudioMute,mAudioMixer,mSettingsKey});
@@ -4634,9 +4828,23 @@ void Orbit::refreshCaptions()
     }
 }
 
+bool Orbit::pointerCoveredAt(S32 x,S32 y) const
+{
+    S32 screenX = 0, screenY = 0;
+    localPointToScreen(x,y,&screenX,&screenY);
+    const auto coversPointer = [&](const LLView* view)
+    {
+        return view && view->isInVisibleChain() && view->calcScreenRect().pointInRect(screenX, screenY);
+    };
+    return coversPointer(gFocusMgr.getTopCtrl()) || (gFloaterView &&
+        std::any_of(gFloaterView->getChildList()->begin(), gFloaterView->getChildList()->end(),
+            [&](const LLView* view) { return dynamic_cast<const LLFloater*>(view) && coversPointer(view); }));
+}
+
 void Orbit::tick(const LLCoordGL& mouse)
 {
     LL_PROFILE_ZONE_NAMED("Orbit HUD update");
+    if(updateTrace(mouse))return;
     const F64 debugStart = mHudDebug ? F64(LLTimer::getTotalSeconds()) : 0.;
     const F64 now=LLFrameTimer::getElapsedSeconds();
     syncToolAccount();
@@ -4696,6 +4904,10 @@ void Orbit::tick(const LLCoordGL& mouse)
     }
     if(mAccount!=gAgentID)
     {
+        if (mBotHeld && gFocusMgr.getMouseCapture()==this) gFocusMgr.setMouseCapture(nullptr);
+        mBotPet = {};
+        mBotWindow = {};
+        mBotLaunchAt = -10.;
         mAccount=gAgentID;mBalanceReady=false;mRegionID.setNull();mImageID.setNull();mImage=nullptr;
         mPortraitLoader->setValue(gAgentID);
         mReadNotices.clear();
@@ -4747,11 +4959,11 @@ void Orbit::tick(const LLCoordGL& mouse)
         else railBounds.unionWith(button->getRect());
     }
     if (!railBounds.isEmpty()) railBounds.stretch(railPx(7));
-    const bool rail = !mRidge && !mFirmament && !mEditingTools && !railBounds.isEmpty() && railBounds.pointInRect(mouse.mX, mouse.mY);
+    const bool rail = !mRidge && !mFirmament && !mSidekick && !mEditingTools && !railBounds.isEmpty() && railBounds.pointInRect(mouse.mX, mouse.mY);
     const bool dome=mCompass.pointInRect(mouse.mX,mouse.mY)||mDomeUntil>now||mPage==Page::Location;
     const bool edge=mouse.mX<64||mouse.mX>width-64||mouse.mY>height-45;
     const bool idle=gSavedSettings.getBOOL("RPOrbitIdle")&&now-mLastInput>4.&&!edge&&mPage==Page::None
-        &&!gFocusMgr.childHasKeyboardFocus(this)&&!mRidge&&!mFirmament; // Both Signature layouts have their own Calm state.
+        &&!gFocusMgr.childHasKeyboardFocus(this)&&!mRidge&&!mFirmament&&!mSidekick;
     if (rail != mRailOpen)
     {
         mRailFrom = mRailReveal;
@@ -4799,18 +5011,10 @@ void Orbit::tick(const LLCoordGL& mouse)
     {
         return reduced ? target : AurexaDock::approach(value, target, dt, target > value ? .20f : .24f);
     };
-    const auto* capture = gFocusMgr.getMouseCapture();
-    const auto* popup = gFocusMgr.getTopCtrl();
-    S32 screenX = 0, screenY = 0;
-    localPointToScreen(mouse.mX, mouse.mY, &screenX, &screenY);
-    const auto coversPointer = [&](const LLView* view)
-    {
-        return view && view->isInVisibleChain() && view->calcScreenRect().pointInRect(screenX, screenY);
-    };
-    const bool covered = coversPointer(popup) || (gFloaterView &&
-        std::any_of(gFloaterView->getChildList()->begin(), gFloaterView->getChildList()->end(),
-            [&](const LLView* view) { return dynamic_cast<const LLFloater*>(view) && coversPointer(view); }));
+    const bool covered = pointerCoveredAt(mouse.mX,mouse.mY);
     mPointerCovered = covered;
+    if (mBotHeld) checkSidekickHold(now);
+    const auto* capture = gFocusMgr.getMouseCapture();
     const auto hoverTarget = [&](const LLButton* button)
     {
         // View highlight can be reset by a layout pass while the pointer is
@@ -4885,6 +5089,12 @@ void Orbit::tick(const LLCoordGL& mouse)
 bool Orbit::press(KEY key, MASK mask, bool repeated)
 {
     if(!getVisible()||LLModalDialog::activeCount()||gFocusMgr.getTopCtrl())return false;
+    if(mTraceActive)return mTrace->key(key,mask,repeated);
+    if (mBotHeld && key == KEY_ESCAPE)
+    {
+        if (gFocusMgr.getMouseCapture()==this) gFocusMgr.setMouseCapture(nullptr);
+        return true;
+    }
     if (mMeridianDial->hasFocus() && key==KEY_ESCAPE && mask==MASK_NONE)
     {
         if (mDialHeld && gFocusMgr.getMouseCapture()==this) gFocusMgr.setMouseCapture(nullptr);
@@ -5019,13 +5229,15 @@ bool Orbit::release(KEY key)
 
 bool Orbit::handleRightMouseDown(S32 x,S32 y,MASK mask)
 {
+    if(mTraceActive)return LLPanel::handleRightMouseDown(x,y,mask);
+    if (mSidekick && sidekickContext(x,y)) return true;
     if (openMeridianPerson(x,y)) return true;
     if (mMeridianDial->getVisible() && mMeridianDial->getRect().pointInRect(x,y))
     {
         show(Page::Time);
         return true;
     }
-    if ((mIllustratedHeader.theme || mOrbitThemeBar) && mGauges[3]->getVisible() && mGauges[3]->getRect().pointInRect(x,y))
+    if ((mIllustratedHeader.theme || mOrbitThemeBar || mSidekick) && mGauges[3]->getVisible() && mGauges[3]->getRect().pointInRect(x,y))
     {
         show(Page::Gauges);
         return true;
@@ -5037,7 +5249,11 @@ bool Orbit::handleRightMouseDown(S32 x,S32 y,MASK mask)
     }
     // Right-click the favourite star or the place name: copy where you are.
     for(auto* view:{static_cast<LLView*>(mFavoriteHere),static_cast<LLView*>(mDome)})
-        if(view&&view->getVisible()&&view->getRect().pointInRect(x,y)){LLAeloGoTo::copyHere();return true;}
+        if(view&&view->getVisible()&&view->getRect().pointInRect(x,y))
+        {
+            if (!mSidekick || !AurexaRLV::blocked("showloc")) LLAeloGoTo::copyHere();
+            return true;
+        }
     if(mPage==Page::Travel)
         for(S32 i=0;i<llmin(SLOT_COUNT,S32(mFavorites.size()));++i)
             if(mTravel[i]->getRect().pointInRect(x,y)){mSlot=i;show(Page::EditSlot);return true;}
@@ -5047,6 +5263,7 @@ bool Orbit::handleRightMouseDown(S32 x,S32 y,MASK mask)
 
 bool Orbit::handleMouseDown(S32 x,S32 y,MASK mask)
 {
+    if(mTraceActive)return LLPanel::handleMouseDown(x,y,mask);
     if (mPage == Page::Notifications && haloLayout())
         for (const auto& hit : mHaloNoticeHits)
             if (hit.box.pointInRect(x, y))
@@ -5073,6 +5290,18 @@ bool Orbit::handleMouseDown(S32 x,S32 y,MASK mask)
         if (mMeridian && (AurexaRLV::blocked("showminimap") || AurexaRLV::blocked("showloc"))) return true;
         if (openMeridianPerson(x,y)) return true;
         LLFloaterReg::toggleInstanceOrBringToFront("mini_map");
+        return true;
+    }
+    if (mSidekick && mBuddy->getVisible() && mBuddy->getRect().pointInRect(x,y))
+    {
+        mBotHeld = true;
+        mBotDragged = false;
+        mBotPressAt = LLFrameTimer::getElapsedSeconds();
+        mBotTapUntil = 0.;
+        mBotPet = {};
+        mBotDown = LLCoordGL(x,y);
+        mBotOrigin = mBotCenter;
+        gFocusMgr.setMouseCapture(this);
         return true;
     }
     if (mMeridianDial->getVisible() && mMeridianDial->getRect().pointInRect(x,y) && !mEditingTools)
@@ -5170,6 +5399,38 @@ bool Orbit::handleMouseDown(S32 x,S32 y,MASK mask)
 
 bool Orbit::handleMouseUp(S32 x,S32 y,MASK mask)
 {
+    if(mTraceActive)return LLPanel::handleMouseUp(x,y,mask);
+    if (mBotHeld)
+    {
+        checkSidekickHold(LLFrameTimer::getElapsedSeconds());
+        if (!mBotHeld) return true;
+        if (mBotSelecting)
+        {
+            mPointerCovered = pointerCoveredAt(x,y);
+            const S32 index = sidekickTarget(x,y);
+            if (index>=0) mBotPeek = false;
+            // Release before opening the tool so its projection can take focus.
+            gFocusMgr.setMouseCapture(nullptr);
+            if (index>=0) mSatellites[index]->onCommit();
+            return true;
+        }
+        dragSidekick(x,y);
+        if (mBotDragged)
+        {
+            gSavedSettings.setF32("AeloSidekickX", mBotX);
+            gSavedSettings.setF32("AeloSidekickY", mBotY);
+        }
+        else
+        {
+            // A first tap can fold the companion out from under the pointer
+            // before the OS delivers the second press of a double-click.
+            mBotTap = LLCoordGL(x,y);
+            mBotTapUntil = F64(LLFrameTimer::getElapsedSeconds())+.65;
+            mBuddy->onCommit();
+        }
+        if (gFocusMgr.getMouseCapture()==this) gFocusMgr.setMouseCapture(nullptr);
+        return true;
+    }
     if (mDialHeld)
     {
         dragMeridian(x,y);
@@ -5240,7 +5501,7 @@ bool Orbit::handleMouseUp(S32 x,S32 y,MASK mask)
 
 int Orbit::resizeHandleAt(S32 x, S32 y) const
 {
-    if (!mEditingTools || mPage != Page::None || mManaged.actionSize < 24) return -1;
+    if (mSidekick || !mEditingTools || mPage != Page::None || mManaged.actionSize < 24) return -1;
     for (S32 dock = 0; dock < S32(mResizeHandles.size()); ++dock)
         if (mResizeHandles[dock].pointInRect(x, y)) return dock;
     return -1;
@@ -5248,8 +5509,11 @@ int Orbit::resizeHandleAt(S32 x, S32 y) const
 
 bool Orbit::previewToolDrop(S32 screenX, S32 screenY)
 {
+    if(mTraceActive)return false;
     clearToolDrop();
-    if (!mEditingTools || mPage != Page::None || !isInVisibleChain() || mManaged.actionSize < 24) return false;
+    // Sidekick's orbit has assigned shortcuts. Its All Tools key is not a
+    // drop zone for the separate dock layout, even when the editor is open.
+    if (mSidekick || !mEditingTools || mPage != Page::None || !isInVisibleChain() || mManaged.actionSize < 24) return false;
     S32 x, y;
     screenPointToLocal(screenX, screenY, &x, &y);
     if (mOverflow->getRect().pointInRect(x, y))
@@ -5303,6 +5567,8 @@ bool Orbit::dropTool(const std::string& name, S32 screenX, S32 screenY)
 
 bool Orbit::handleToolTip(S32 x, S32 y, MASK mask)
 {
+    if(mTraceActive)return LLPanel::handleToolTip(x,y,mask);
+    if (mSidekick) return mBotHeld || LLPanel::handleToolTip(x,y,mask);
     const auto showTip = [&](LLButton* button) {
         if (!button->getVisible() || !button->getRect().pointInRect(x, y)) return false;
         if (gSavedSettings.getBOOL("BasicUITooltips"))
@@ -5324,6 +5590,13 @@ bool Orbit::handleToolTip(S32 x, S32 y, MASK mask)
 
 bool Orbit::handleHover(S32 x, S32 y, MASK mask)
 {
+    if(mTraceActive)return LLPanel::handleHover(x,y,mask);
+    if (mBotHeld)
+    {
+        checkSidekickHold(LLFrameTimer::getElapsedSeconds());
+        if (mBotHeld) dragSidekick(x,y);
+        return true;
+    }
     if (mDialHeld) { dragMeridian(x,y); return true; }
     if (mHaloCalm)
     {
@@ -5338,7 +5611,8 @@ bool Orbit::handleHover(S32 x, S32 y, MASK mask)
             const bool onSky = mWings && (mPremiumActionTray.pointInRect(x,y) || mHaloMap.pointInRect(x,y) ||
                 (mFirmament && (mHaloYou.pointInRect(x,y) || mHaloAlerts.pointInRect(x,y) || mHaloWhere.pointInRect(x,y))) ||
                 mPage!=Page::None);
-            if (edge || onSky || (y >= h - 120 && !mRidge) || y <= (mRidge ? mRidgePlan.tallest + 40 : 140)) mHaloPeekQuiet = now + 1.2;
+            if (edge || onSky || (mSidekick && mBotBounds.pointInRect(x,y)) ||
+                (y >= h - 120 && !mRidge) || y <= (mRidge ? mRidgePlan.tallest + 40 : 140)) mHaloPeekQuiet = now + 1.2;
             else if (now > mHaloPeekQuiet) { mHaloPeek = false; mLayoutDirty = true; }
         }
     }
@@ -5380,6 +5654,13 @@ bool Orbit::handleHover(S32 x, S32 y, MASK mask)
 
 bool Orbit::handleDoubleClick(S32 x, S32 y, MASK mask)
 {
+    if(mTraceActive)return LLPanel::handleDoubleClick(x,y,mask);
+    if (mSidekick && mBuddy->getVisible())
+    {
+        const bool secondTap = LLFrameTimer::getElapsedSeconds() < mBotTapUntil &&
+            llmax(std::abs(x-mBotTap.mX),std::abs(y-mBotTap.mY))<=6;
+        if (secondTap || mBuddy->getRect().pointInRect(x,y)) return openSidekick();
+    }
     const S32 dock = resizeHandleAt(x, y);
     if (dock < 0) return LLPanel::handleDoubleClick(x, y, mask) || ridgePersonAt(x, y) || overRidge(x, y);
     RPTopBar::resizeDock(toolDocks[dock], defaultDockSizes[dock]);
@@ -5388,6 +5669,13 @@ bool Orbit::handleDoubleClick(S32 x, S32 y, MASK mask)
 
 void Orbit::onMouseCaptureLost()
 {
+    mBotHeld = mBotDragged = mBotSelecting = false;
+    if (mBotPeek)
+    {
+        mBotPeek = false;
+        if (mSidekick && mBotOpen && !mBotProjected) toggleSidekick();
+        else if (!mSidekick) mBotOpen = false;
+    }
     mDialHeld=false;
     mPressedNotice=-1;
     mPressedNoticeId.setNull();
@@ -5519,8 +5807,9 @@ void Orbit::drawOrbitInstruments()
 
 void Orbit::draw()
 {
+    if(mTraceActive){LLPanel::draw();return;}
     LL_PROFILE_ZONE_NAMED("Orbit HUD draw");
-    const bool paintedHeader=mBar && !mOrbitThemeBar;
+    const bool paintedHeader=mBar && !mOrbitThemeBar && !mSidekick;
     AeloCrafted::headerBottom=paintedHeader?mBarRect.mBottom:0;AeloCrafted::headerTop=paintedHeader?mBarRect.mTop:0;
     AeloReference::headerBottom=paintedHeader?mBarRect.mBottom:0;AeloReference::headerTop=paintedHeader?mBarRect.mTop:0;
     const F64 debugStart = mHudDebug ? F64(LLTimer::getTotalSeconds()) : 0.;
@@ -5532,7 +5821,7 @@ void Orbit::draw()
     const bool isoline=nativeTheme && AeloNativePremium::isIsoline(premiumStyle);
     const bool meridian=nativeTheme && AeloNativePremium::isMeridian(premiumStyle);
     const auto* celestial=meridian ? &AeloNativePremium::Meridian::palette() : nullptr;
-    const bool signatureKeys=isoline || meridian;
+    const bool signatureKeys=nativeTheme && AeloNativePremium::isSignature(premiumStyle);
     const auto isoPalette=AeloNativePremium::Isoline::paper(premiumStyle);
     const auto& ink=signatureKeys ? isoPalette.ink : pack ? pack->text : theme.text;
     const auto mutedInk = signatureKeys ? isoPalette.muted : pack ? AeloAppearance::readable(AurexaProfileDraw::mix(pack->text, pack->surface, .23f),
@@ -5748,9 +6037,15 @@ void Orbit::draw()
             llclamp(box.getHeight()/42.f,.65f,1.55f);
         glyph(mark,box.getCenterX(),box.getCenterY(),color,zoom,painted);
     };
+    const bool hide=gSavedSettings.getBOOL("ObscureBalanceInStatusBar");
+    const F32 gainAge=F32(now-mBalanceSince);
+    if (mSidekick)
+        drawSidekick(now, reduced || AeloAppearance::tokens.reduceMotion || !premiumMotion() || !gFocusMgr.getAppHasFocus());
+    else
+    {
     if (mIllustratedHeader.theme)
     {
-        mBarBalance.set(gSavedSettings.getBOOL("ObscureBalanceInStatusBar")?"L$ ••••":mBalanceLabel);
+        mBarBalance.set(hide?"L$ ••••":mBalanceLabel);
         if (!hdr.instruments.inlaid)
         {
             // Underlap the illustrated frame; its own edge is the upper trim.
@@ -7026,8 +7321,6 @@ void Orbit::draw()
     }
     }
 
-    const bool hide=gSavedSettings.getBOOL("ObscureBalanceInStatusBar");
-    const F32 gainAge=F32(now-mBalanceSince);
     const LLColor4 balanceEdge=!hide&&mBalanceDelta&&gainAge<1.8f?
         AurexaProfileDraw::mix(edge,mBalanceDelta>0?theme.fills[1]:theme.fills[0],1.f-gainAge/1.8f):edge;
     const F32 pulse=llclamp(1.f-F32(now-mNoticeSince)*2.f,0.f,1.f);
@@ -7278,6 +7571,7 @@ void Orbit::draw()
             badgeWidth, ll_round(15.f * scale));
         AurexaProfileDraw::rounded(badge, 7.f, raised, paper);
         print(mBadgeCaption.wide, badge.getCenterX(), badge.getCenterY(), ink, badgeWidth - 2, .87f * scale);
+    }
     }
 
     if (mNoticeMore->getVisible())
@@ -7866,7 +8160,8 @@ void Orbit::draw()
             tip=LLRect(x,mHaloYou.mBottom-8,x+tip.getWidth(),mHaloYou.mBottom-36);
         }
         const S32 width = LLFontGL::getFontSansSerifSmall()->getWidth(mProfileCaption.wide.c_str()) + 24;
-        tip.mRight = llmin(tip.mRight, tip.mLeft + width);
+        if (mSidekick) tip.mLeft = llmax(tip.mLeft, tip.mRight - width);
+        else tip.mRight = llmin(tip.mRight, tip.mLeft + width);
         tip.mBottom = tip.mTop - 28;
         AurexaProfileDraw::rounded(tip, 8.f, edge, raised);
         print(mProfileCaption.wide, tip.getCenterX(), tip.getCenterY(), ink, tip.getWidth() - 16);
@@ -7979,11 +8274,12 @@ void Orbit::draw()
                         buttons.emplace_back(element["name"].asString(), AeloGift::label(n, element["name"].asString(), element["text"].asString()));
                 }
             const S32 rows = S32(buttons.size() + 2) / 3, w = 360, h = 70 + rows * 40;
-            const S32 right = (mFirmament && mDockVisible[1] ? mToolTargets[1].mLeft-10 : getRect().getWidth()-16)
+            S32 right = (mFirmament && mDockVisible[1] ? mToolTargets[1].mLeft-10 : getRect().getWidth()-16)
                 + ll_round((1.f - mHaloToast.amount()) * 30.f);
             S32 top = mRidge ? getRect().getHeight() - 16 : mHaloAlerts.mBottom - (nativeTheme ? 28 : 12);
             if (mFirmament) top=mManaged.chiclets.bottom-8;
             if (!mKeyStrip.isEmpty() && right-w<mKeyStrip.mRight) top=llmin(top,mKeyStrip.mBottom-8);
+            if (mSidekick) right=SidekickHUD::noticeEdge(mBotBounds,right,top,w,h);
             const LLRect card(right - w, top, right, top - h);
             haloPanel(card, a, 16.f);
             AeloRPDraw::icon(AeloHaloIcons::forTool("bell"), LLRect(card.mLeft + 14, card.mTop - 12, card.mLeft + 34, card.mTop - 32), accent % a, 2.f);
@@ -8033,13 +8329,13 @@ void Orbit::draw()
         }
     }
     if (haloLayout() && mBar && !mHaloAlerts.isEmpty() && mPage == Page::None &&
-        (!mFirmament || mHaloToastHits.empty()) && AeloUpdater::state() == AeloUpdater::State::Ready)
+        ((!mFirmament && !mSidekick) || mHaloToastHits.empty()) && AeloUpdater::state() == AeloUpdater::State::Ready)
     {
         // An update is downloaded and checked: a quiet pill beside the alerts.
         const std::string label = "Update ready";
         const S32 w = AeloRPDraw::textWidth(label, true) + 34;
         const bool beside = !signatureKeys && mHaloAlerts.mLeft - mHaloWhere.mRight >= w + 20;
-        const S32 right = mFirmament && mDockVisible[1] ? mToolTargets[1].mLeft-10 :
+        S32 right = mFirmament && mDockVisible[1] ? mToolTargets[1].mLeft-10 :
             beside ? mHaloAlerts.mLeft - 10 : mRidge ? mHaloAlerts.mRight - 16 : mHaloAlerts.mRight;
         // If the header is full, use the row below the waiting script dialogs
         // instead of covering the clock or RP actions with an update notice.
@@ -8047,6 +8343,7 @@ void Orbit::draw()
         if (!beside && !mKeyStrip.isEmpty() && right-w<mKeyStrip.mRight)
             top=llmin(top,mManaged.chiclets.bottom-8);
         if (mRidge) top = mHaloAlerts.mTop + 62; // standing over the summit
+        if (mSidekick) right=SidekickHUD::noticeEdge(mBotBounds,right,top,w,32);
         mHaloUpdatePill = LLRect(right - w, top, right, top - 32);
         AurexaProfileDraw::rounded(mHaloUpdatePill, 16.f, accent % .5f, accent % .5f);
         LLRect face(mHaloUpdatePill);
@@ -8059,7 +8356,13 @@ void Orbit::draw()
     // Halo: the last nearby lines float in the free corner left of the dock.
     AeloNearbyRibbon::setCalm(mHaloCalm && !mHaloPeek);
     AeloNearbyRibbon::setInputShown(mNearbyInput != nullptr);
-    if (mPage == Page::None && mRidge)
+    if (mPage == Page::None && mSidekick)
+    {
+        const S32 width = llmin(340, getRect().getWidth()/3);
+        const S32 left = mBotRadiusX<0.f ? getRect().getWidth()-16-width : 16;
+        AeloNearbyRibbon::draw(left,62,width);
+    }
+    else if (mPage == Page::None && mRidge)
         AeloNearbyRibbon::draw(16, mRidgeShelf, llmin(340, getRect().getWidth() / 3));
     else if (mPage == Page::None && mBar)
     {
@@ -8437,16 +8740,48 @@ bool RPTopBar::presented()
     return deck && deck->isInVisibleChain();
 }
 
+bool RPTopBar::openTrace()
+{
+    if(!presented()||!deck->trace())return false;
+    deck->trace()->city();
+    return true;
+}
+
+bool RPTopBar::armTrace(const LLCoordGL& pos)
+{
+    return presented() && deck->trace() && deck->trace()->arm(pos);
+}
+
+bool RPTopBar::releaseTraceTap(const LLCoordGL& pos,bool worldRelease)
+{
+    return presented() && deck->trace() && deck->trace()->releaseTap(pos,worldRelease);
+}
+
+LLRect RPTopBar::sidekickAnchor()
+{
+    return presented() ? deck->sidekickAnchor() : LLRect();
+}
+
+bool RPTopBar::sidekickVisible() { return !sidekickAnchor().isEmpty(); }
+
+bool RPTopBar::openSidekick() { return presented() && deck->openSidekick(); }
+
+void RPTopBar::launchSidekickWindow(const std::string& name,const LLSD& key)
+{
+    if (sidekickVisible()) deck->launchSidekickWindow(name,key);
+    else LLFloaterReg::showInstance(name,key,true);
+}
+
 bool RPTopBar::roleplayControlsInBar() { return sRoleplayInBar; }
 
 LLView* RPTopBar::notificationAnchor()
 {
-    return presented() ? deck->notificationAnchor() : nullptr;
+    return presented() && !deck->trace() ? deck->notificationAnchor() : nullptr;
 }
 
 LLView* RPTopBar::anchor(const std::string& id)
 {
-    return presented() ? deck->anchor(id) : nullptr;
+    return presented() && !deck->trace() ? deck->anchor(id) : nullptr;
 }
 
 LLView* RPTopBar::voiceAnchor()
@@ -8496,7 +8831,7 @@ LLRect RPTopBar::bottomLeftBounds()
 bool RPTopBar::notificationCenter()
 {
     static LLCachedControl<bool> on(gSavedSettings, "RPOrbitNotificationCenter", true);
-    return enabled() && on() && !RPCreatorMode::active();
+    return enabled() && on() && !RPCreatorMode::active() && !(deck && deck->trace());
 }
 
 bool RPTopBar::suppressNotificationPopups()
@@ -8712,6 +9047,7 @@ bool RPTopBar::keyUp(KEY key,MASK)
 }
 void RPTopBar::shutdown()
 {
+    if(deck)deck->sleepTrace();
     returnChiclets();
     delete deck;
     deck=nullptr;

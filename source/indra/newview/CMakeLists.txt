@@ -291,6 +291,8 @@ set(viewer_SOURCE_FILES
     llaelotogether.cpp
     llaeloportal.cpp
     llaeloavatarphoto.cpp
+    llaeloarrivals.cpp
+    llaelofriendsonly.cpp
     llaeloinventoryflow.cpp
     llaelosearcheverything.cpp
     llaeloupdater.cpp
@@ -968,10 +970,15 @@ set(viewer_HEADER_FILES
     llaeloisolineridge.h
     llaelomeridianclock.h
     llaeloheaderkeys.h
+    llaeloarrivals.h
+    llaelofriendsonly.h
     llaeloinventoryflow.h
+    llaeloitemdraw.h
+    llaeloitemicons.h
     llaeloinventorylist.h
     llaeloinventoryframe.h
     llaelosearcheverything.h
+    llaelosearchtext.h
     llaeloupdater.h
     llaeloartdownloads.h
     llaelonearbyribbon.h

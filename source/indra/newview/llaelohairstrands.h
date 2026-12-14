@@ -26,13 +26,40 @@ struct Mesh
     std::string name;
 };
 constexpr int mostLines = 480;             // strands that keep a path of their own
+constexpr int mostNear = 3;                // other guides a line listens to
 
 // A strand as it was fitted. Many may move like one guide, each from its own root.
 struct Line
 {
     std::array<Vec, nodes> rest{};
     int guide = 0;
+    // Between two guides it moves a little like both, so that neighbours that
+    // follow different ones do not cross. What is left is the share of its own.
+    std::array<int, mostNear> near0{};
+    std::array<float, mostNear> share{};
 };
+inline Vec shift(const Line& line, const Sim& sim, int i)
+{
+    const auto moved = [&](int guide) { return sim.points()[guide*nodes + i] - sim.rest()[guide*nodes + i]; };
+    const Vec own = moved(line.guide);
+    Vec sum = own;
+    for (int k = 0; k < mostNear; ++k) if (line.share[k] > 0.f) sum = sum + (moved(line.near0[k]) - own) * line.share[k];
+    return sum;
+}
+inline Frame turned(const Line& line, const std::vector<Frame>& bones, int i)
+{
+    const Frame& own = bones[line.guide*nodes + i];
+    Frame sum = own;
+    for (int k = 0; k < mostNear; ++k)
+    {
+        if (line.share[k] <= 0.f) continue;
+        const Frame& other = bones[line.near0[k]*nodes + i];
+        sum.x = sum.x + (other.x - own.x) * line.share[k];
+        sum.y = sum.y + (other.y - own.y) * line.share[k];
+        sum.z = sum.z + (other.z - own.z) * line.share[k];
+    }
+    return sum;
+}
 // Where one point of the mesh holds on.
 struct Hook
 {
@@ -551,7 +578,7 @@ inline Rig findStrands(const Mesh& mesh, const std::atomic<bool>* stop = nullptr
     for (std::size_t l = 0; l < pathOf.size(); ++l)
     {
         lineOf[pathOf[l]] = int(l);
-        rig.lines.push_back({shape[pathOf[l]], int(l)});
+        rig.lines.push_back({shape[pathOf[l]], int(l), {}, {}});
     }
     const int room = shells.empty() ? mostGuides : mostGuides - 36, lines = int(rig.lines.size());
     std::vector<int> leader;                   // the line each guide was made from
@@ -605,6 +632,35 @@ inline Rig findStrands(const Mesh& mesh, const std::atomic<bool>* stop = nullptr
         std::sort(leader.begin(), leader.end());
         for (std::size_t g = 0; g < leader.size(); ++g) renamed[rig.lines[leader[g]].guide] = int(g);
         for (auto& line : rig.lines) line.guide = renamed[line.guide];
+        // Forks and what they come from move exactly alike, or they would part.
+        std::vector<bool> joined(paths.size(), false);
+        for (std::size_t p = 0; p < paths.size(); ++p)
+            if (paths[p].parent >= 0) joined[p] = joined[paths[p].parent] = true;
+        for (int l = 0; l < lines; ++l)
+        {
+            auto& line = rig.lines[l];
+            if (joined[pathOf[l]]) continue;
+            std::array<std::pair<float, int>, mostNear + 1> near0;
+            near0.fill({(std::numeric_limits<float>::max)(), -1});
+            for (int g = 0; g < int(leader.size()); ++g)
+            {
+                if (g == line.guide || joined[pathOf[leader[g]]]) continue;
+                std::pair<float, int> entry{apart(line.rest, rig.lines[leader[g]].rest), g};
+                for (auto& each : near0) if (entry.first < each.first) std::swap(entry, each);
+            }
+            if (near0.back().second < 0) continue;
+            // The last one fades to nothing, as above.
+            const float edge = std::sqrt(near0.back().first) + 1.e-5f;
+            const auto pull = [edge](float d) { const float left = (std::max)(0.f, 1.f - d / edge); return left * left / (d + .004f); };
+            float sum = pull(std::sqrt(apart(line.rest, rig.lines[leader[line.guide]].rest)));
+            for (int k = 0; k < mostNear; ++k)
+            {
+                line.near0[k] = near0[k].second;
+                line.share[k] = pull(std::sqrt(near0[k].first));
+                sum += line.share[k];
+            }
+            for (float& share : line.share) share = sum > 1.e-6f ? share / sum : 0.f;
+        }
     }
     for (const int l : leader)
     {
@@ -682,7 +738,7 @@ inline Rig findStrands(const Mesh& mesh, const std::atomic<bool>* stop = nullptr
             // Neighbours ripple together, so a solid piece never tears.
             guide.odd = .5f + .25f * std::sin(base.x * 14.f) + .25f * std::sin(base.z * 11.f + base.y * 7.f);
             rig.leads.push_back(int(rig.lines.size()));
-            rig.lines.push_back({guide.rest, int(rig.guides.size())});
+            rig.lines.push_back({guide.rest, int(rig.guides.size()), {}, {}});
             rig.guides.push_back(guide);
             pick = points.size();
             float most = .03f * .03f;

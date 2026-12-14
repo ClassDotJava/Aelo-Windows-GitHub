@@ -158,6 +158,9 @@ public:
         tip(copyLink(hereLink()) ? "Location link copied. Paste it in chat or a notecard." : "Couldn't copy your location. Try again.");
     }
 
+    // A place link copied a moment ago, or nothing.
+    static std::string copiedLink() { return clipboardLink(); }
+
     static void useClipboard(bool preview)
     {
         std::string link = std::exchange(clipboardLink(), std::string());

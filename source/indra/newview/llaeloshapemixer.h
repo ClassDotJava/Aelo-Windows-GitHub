@@ -49,6 +49,7 @@ private:
         LLUUID item;
         std::string name;
         bool allowed = false; // you may copy and change it
+        bool gives = false;   // you may give it away
     };
     struct Choice
     {
@@ -77,6 +78,7 @@ private:
     void status(const std::string& text);
     F32 mixed(S32 param, bool after) const;
     bool ready() const;
+    bool usable(const Shape& shape) const;
 
     void drawSteps(const LLRect& area);
     void drawFigure(const LLRect& area);
@@ -93,6 +95,8 @@ private:
     std::vector<Shape> mShapes;
     Choice mChoice;
     std::vector<Choice> mHistory;
+    bool mBaseGives = false; // your base may be given away, and so may the mix
+    F64 mSavingAt = 0.;
     bool mBaseAllowed = false, mBefore = false, mPickBase = false, mSaving = false, mChanged = false;
     U32 mGeneration = 0;
     F64 mShapesAt = -100.;

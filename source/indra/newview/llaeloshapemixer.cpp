@@ -58,11 +58,16 @@ LLColor4 onAccent(const AeloRPDraw::Colors& c) { return c.light ? LLColor4::whit
 
 bool mixable(const LLInventoryItem* item)
 {
-    // Mixing copies the shape's sliders into a new shape you own: only shapes
-    // whose creator lets you copy and change them.
+    // Mixing copies the shape's sliders into another shape: only shapes whose
+    // creator lets you copy and change them.
     if (!item) return false;
     const auto& perm = item->getPermissions();
     return perm.allowCopyBy(gAgent.getID()) && perm.allowModifyBy(gAgent.getID());
+}
+
+bool givable(const LLInventoryItem* item)
+{
+    return item && item->getPermissions().allowOperationBy(PERM_TRANSFER, gAgent.getID());
 }
 
 struct Pending
@@ -157,7 +162,7 @@ void LLFloaterAeloShapeMixer::findShapes()
     LLFindWearablesOfType shapes(LLWearableType::WT_SHAPE);
     gInventory.collectDescendentsIf(gInventory.getRootFolderID(), folders, items, LLInventoryModel::EXCLUDE_TRASH, shapes);
     for (const auto& item : items)
-        if (item && !item->getIsLinkType()) mShapes.push_back({item->getUUID(), item->getName(), mixable(item)});
+        if (item && !item->getIsLinkType()) mShapes.push_back({item->getUUID(), item->getName(), mixable(item), givable(item)});
     std::sort(mShapes.begin(), mShapes.end(), [](const Shape& a, const Shape& b)
     {
         if (a.allowed != b.allowed) return a.allowed;
@@ -172,6 +177,7 @@ void LLFloaterAeloShapeMixer::captureBase()
     const auto* item = gInventory.getItem(mBaseItem);
     mBaseName = item ? item->getName() : std::string("Your shape");
     mBaseAllowed = mWearable && mixable(item);
+    mBaseGives = givable(item);
     mBase.clear();
     mParts.clear();
     mChanged = false;
@@ -187,7 +193,22 @@ void LLFloaterAeloShapeMixer::captureBase()
         mParts[id] = partOf(id, visual->getEditGroup());
     }
     // A donor read before the base changed still fits: shapes share their sliders.
-    if (!mDonorItem.isNull()) loadDonor(mDonorItem);
+    // It may not be one this base can borrow from, though.
+    if (mDonorItem.isNull()) return;
+    if (const auto* donor = gInventory.getItem(mDonorItem); mixable(donor) && (givable(donor) || !mBaseGives)) loadDonor(mDonorItem);
+    else
+    {
+        mDonor.clear();
+        mDonorItem.setNull();
+        mDonorName.clear();
+    }
+}
+
+// The mix keeps your base's creator and permissions. So a shape that may not
+// be given away can only go into a base that may not be given away either.
+bool LLFloaterAeloShapeMixer::usable(const Shape& shape) const
+{
+    return shape.allowed && (mPickBase || shape.gives || !mBaseGives);
 }
 
 void LLFloaterAeloShapeMixer::choose(const Shape& shape)
@@ -212,13 +233,18 @@ void LLFloaterAeloShapeMixer::choose(const Shape& shape)
         status("That's the shape you wear. Choose another shape to borrow from.");
         return;
     }
+    if (!usable(shape))
+    {
+        status(shape.name + " can't be given away, but your base can. Change to a no-transfer base first.");
+        return;
+    }
     loadDonor(shape.item);
 }
 
 void LLFloaterAeloShapeMixer::loadDonor(const LLUUID& itemId)
 {
     const auto* item = gInventory.getItem(itemId);
-    if (!item || !mixable(item) || !isAgentAvatarValid()) return;
+    if (!item || !mixable(item) || (mBaseGives && !givable(item)) || !isAgentAvatarValid()) return;
     mPending = itemId;
     auto* pending = new Pending{getHandle(), itemId, mGeneration};
     LLWearableList::instance().getAsset(item->getAssetUUID(), item->getName(), gAgentAvatarp.get(), LLAssetType::AT_BODYPART,
@@ -353,25 +379,45 @@ void LLFloaterAeloShapeMixer::save()
     LLStringUtil::trim(name);
     if (name.empty()) name = mBaseName + " + " + mDonorName;
     if (name.size() > 63) name = utf8str_truncate(name, 63);
-    std::map<S32, F32> values;
-    for (const auto& [id, weight] : mBase) values[id] = mixed(id, true);
-    auto* wearable = LLWearableList::instance().createShapeWearable(gAgentAvatarp.get(), name, values);
+    const auto* base = gInventory.getItem(mBaseItem);
+    if (!mixable(base) || gAgentWearables.getViewerWearable(LLWearableType::WT_SHAPE, 0) != mWearable)
+    {
+        status("Your base shape changed. Nothing was saved.");
+        return;
+    }
+    // As the official viewer's Save As does: a copy of your base's item, with
+    // the new sliders in it. Its creator and permissions stay what they were.
+    mBefore = false;
+    apply();
+    auto* wearable = LLWearableList::instance().createCopy(mWearable, name);
     if (!wearable)
     {
         status("Couldn't prepare the new shape. Nothing was changed.");
         return;
     }
     mSaving = true;
-    const auto* base = gInventory.getItem(mBaseItem);
-    const LLUUID folder = base ? base->getParentUUID() : gInventory.findCategoryUUIDForType(LLFolderType::FT_BODYPART);
+    mSavingAt = LLFrameTimer::getElapsedSeconds();
+    const LLUUID folder = base->getParentUUID();
     const auto handle = getHandle();
     const LLUUID account = mAccount;
-    LLPointer<LLInventoryCallback> done = new LLBoostFuncInventoryCallback([handle, account, name](const LLUUID& id)
+    LLPointer<LLInventoryCallback> done = new LLBoostFuncInventoryCallback([handle, account, name, wearable](const LLUUID& id)
     {
+        if (gAgent.getID() != account) return;
+        // First the sliders, even when the window has been closed meanwhile.
+        auto* item = gInventory.getItem(id);
+        if (item && item->isFinished())
+        {
+            wearable->setItemID(id);
+            item->setAssetUUID(wearable->getAssetID());
+            item->setTransactionID(wearable->getTransactionID());
+            gInventory.addChangedMask(LLInventoryObserver::INTERNAL, id);
+            item->updateServer(false);
+            gInventory.notifyObservers();
+        }
         auto* self = dynamic_cast<LLFloaterAeloShapeMixer*>(handle.get());
-        if (!self || gAgent.getID() != account) return;
+        if (!self) return;
         self->mSaving = false;
-        if (id.isNull())
+        if (!item || !item->isFinished())
         {
             self->status("Saving didn't work. Your shapes are unchanged; try again.");
             return;
@@ -386,9 +432,7 @@ void LLFloaterAeloShapeMixer::save()
         self->status("Saved \xE2\x80\x9C" + name + "\xE2\x80\x9D and put it on. Your original shapes are unchanged.");
     });
     status("Saving your new shape\xE2\x80\xA6");
-    create_inventory_wearable(account, gAgent.getSessionID(), folder, wearable->getTransactionID(), wearable->getName(),
-        wearable->getDescription(), wearable->getAssetType(), wearable->getType(), wearable->getPermissions().getMaskNextOwner(),
-        done);
+    copy_inventory_item(account, base->getPermissions().getOwner(), base->getUUID(), folder, name, done);
 }
 
 void LLFloaterAeloShapeMixer::button(const LLRect& box, const std::string& label, bool primary, std::function<void()> click,
@@ -458,6 +502,11 @@ void LLFloaterAeloShapeMixer::draw()
         captureBase();
     }
     if (now - mShapesAt > 10.) findShapes();
+    if (mSaving && now - mSavingAt > 40.)
+    {
+        mSaving = false;
+        status("Second Life didn't answer. Look in your Body Parts before saving again.");
+    }
 
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     {
@@ -481,7 +530,7 @@ void LLFloaterAeloShapeMixer::draw()
     LLFloater::draw();
 
     AeloRPDraw::text("Shape Mixer", pad, H - 28, c.text, true, 300, 0, false);
-    AeloRPDraw::text("Borrow parts of another shape. Your original shapes stay as they are.", pad, H - 50, c.muted, false,
+    AeloRPDraw::text("Borrow parts of another shape. The mix keeps your base's creator and permissions.", pad, H - 50, c.muted, false,
         W - 2 * pad - 80);
 
     drawSteps(LLRect(pad, H - header - 12, pad + leftWidth, pad));
@@ -546,8 +595,9 @@ void LLFloaterAeloShapeMixer::drawSteps(const LLRect& area)
                 AurexaProfileDraw::rounded(hole, 9.f, fill, fill);
             }
             else if (over) AurexaProfileDraw::rounded(row, 10.f, c.text % .06f, c.text % .06f);
-            const LLColor4 ink = shape.allowed ? c.text : c.muted;
-            if (shape.allowed)
+            const bool open = usable(shape);
+            const LLColor4 ink = open ? c.text : c.muted;
+            if (open)
                 AurexaProfileDraw::ellipse(LLRect(L + 13, row.getCenterY() + 4, L + 21, row.getCenterY() - 4),
                     shape.item == mBaseItem ? c.good : c.accent);
             else AeloRPDraw::icon(lockIcon, LLRect(L + 9, row.getCenterY() + 8, L + 25, row.getCenterY() - 8), c.muted, 1.6f);

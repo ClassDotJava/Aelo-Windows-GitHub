@@ -3830,7 +3830,18 @@ void LLFloaterView::drawWindow(LLView* child)
     // Shadows and premium rims sit outside the window and belong to the picture.
     LLRect picture = bounds;
     picture.stretch(llmax(16, S32(AeloNativePremium::windowOutset(AurexaGlass::premiumStyle()))));
-    AeloMotionRender::layer(*window, picture, arrival.pose, [child] { child->draw(); });
+    // Composite the scan in the same pass as the live TRACE window. Retain
+    // the normal origin, pose, input mapping and final frame for every style.
+    const bool trace = arrival.kind != AeloWindowMotion::Kind::Morph &&
+        AeloNativePremium::isTrace(AurexaGlass::premiumStyle()) &&
+        AeloNativePremium::TraceStyle::moving && !AeloAppearance::tokens.reduceMotion &&
+        !window->getIsChrome() && AurexaGlass::enabled(window);
+    const F32 reveal = trace ? llclamp(arrival.drive.value * 1.12f, 0.f, 1.f) : 1.f;
+    AeloMotionRender::layer(*window, picture, arrival.pose, [child, reveal]
+    {
+        child->draw();
+        if (reveal < 1.f) AeloNativePremium::TraceStyle::assembly(child->getLocalRect(), reveal, .93f);
+    });
     window->dirtyRect();
 }
 

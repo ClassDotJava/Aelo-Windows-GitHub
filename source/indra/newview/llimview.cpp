@@ -53,6 +53,7 @@
 #include "llagent.h"
 #include "llagentui.h"
 #include "llappviewer.h"
+#include "llaurexaaudio.h"
 #include "llavatariconctrl.h"
 #include "llcallingcard.h"
 #include "llchat.h"
@@ -2087,6 +2088,9 @@ void LLIMModel::sendMessage(const std::string& utf8_text,
             (EInstantMessage)new_dialog,
             im_session_id);
         gAgent.sendReliableMessage();
+        if (session && !utf8_text.empty() &&
+            (session->isP2PSessionType() || session->isGroupSessionType() || session->isAdHocSessionType()))
+            AurexaAudio::playTrace("send");
     }
 
     bool is_group_chat = false;

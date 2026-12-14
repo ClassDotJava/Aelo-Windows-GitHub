@@ -12732,7 +12732,7 @@
       <key>Comment</key>
       <string>When enabled hides all avatars that aren't friends. Does not affect inworld control avatars (animeshes), nor self.</string>
       <key>Persist</key>
-      <integer>0</integer>
+      <integer>1</integer>
       <key>Type</key>
       <string>Boolean</string>
       <key>Value</key>
@@ -20528,6 +20528,69 @@
       <string>String</string>
       <key>Value</key>
       <string />
+    </map>
+    <key>AeloSidekickX</key>
+    <map>
+        <key>Comment</key><string>Sidekick horizontal anchor as a share of HUD width. Negative selects automatic placement.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>F32</string>
+        <key>Value</key><real>-1</real>
+    </map>
+    <key>AeloSidekickY</key>
+    <map>
+        <key>Comment</key><string>Sidekick vertical anchor as a share of HUD height. Negative selects automatic placement.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>F32</string>
+        <key>Value</key><real>-1</real>
+    </map>
+    <key>AeloTraceSounds</key>
+    <map>
+        <key>Comment</key><string>Play TRACE interface sounds when UI sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloTraceMotion</key>
+    <map>
+        <key>Comment</key><string>Animate TRACE where motion preferences allow it.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloTraceSignal</key>
+    <map>
+        <key>Comment</key><string>TRACE signal color. Jade, ice or solar.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloTraceHold</key>
+    <map>
+        <key>Comment</key><string>Hold on free world space to choose a TRACE tool.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloSidekickSize</key>
+    <map>
+        <key>Comment</key><string>Sidekick companion scale from 0.7 through 1.4.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>F32</string>
+        <key>Value</key><real>1</real>
+    </map>
+    <key>AeloSidekickShell</key>
+    <map>
+        <key>Comment</key><string>Sidekick ceramic finish.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>String</string>
+        <key>Value</key><string>porcelain</string>
+    </map>
+    <key>AeloSidekickGlow</key>
+    <map>
+        <key>Comment</key><string>Sidekick expression and projector light.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>String</string>
+        <key>Value</key><string>mint</string>
     </map>
     <key>AeloMeridianTime</key>
     <map>

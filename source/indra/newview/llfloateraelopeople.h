@@ -70,7 +70,7 @@ private:
     bool mSearching = false;
     F64 mNextRebuild = 0.;
     S32 mCursor = -1, mHovered = -1;
-    AeloMotion::Spring mScroll, mSelectTop, mRequestFade;
+    AeloMotion::Spring mScroll, mSelectTop, mRequestFade, mOnlyFriends;
     F32 mScrollTarget = 0.f;
     bool mSelectPlaced = false;
     LLRect mList;

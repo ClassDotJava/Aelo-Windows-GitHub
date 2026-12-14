@@ -48,6 +48,7 @@ public:
     bool handleScrollWheel(S32 x, S32 y, S32 clicks) override;
     bool handleToolTip(S32 x, S32 y, MASK mask) override;
     bool handleKeyHere(KEY key, MASK mask) override;
+    bool handleUnicodeCharHere(llwchar letter) override;
     bool handleDragAndDrop(S32 x, S32 y, MASK mask, bool drop, EDragAndDropType cargo_type, void* cargo_data,
         EAcceptance* accept, std::string& tooltip_msg) override;
     void onMouseCaptureLost() override;
@@ -106,7 +107,7 @@ private:
         Index index, next;
         bool reading = false, stale = true, ready = false;
         F64 nextRead = 0.;
-        U32 frame = 0, serial = 1;
+        U32 frame = 0, serial = 1, arrivals = 0;
     };
     static Shared& shared();
     struct Watch final : public LLInventoryObserver

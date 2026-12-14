@@ -1,5 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <textures version="101">
+  <texture name="AeloNative_trace_Backdrop" file_name="aurexa/signature/trace-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_trace" file_name="aurexa/signature/trace-preview.png" preload="false" />
+  <texture name="AeloNative_sidekick_Backdrop" file_name="aurexa/signature/sidekick-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_sidekick" file_name="aurexa/signature/sidekick-preview.png" preload="false" />
   <texture name="AeloNative_meridian_Backdrop" file_name="aurexa/signature/meridian-backdrop.png" preload="false" />
   <texture name="AurexaStudio70_meridian" file_name="aurexa/signature/meridian-preview.png" preload="false" />
   <texture name="AeloMeridian_dawn" file_name="aurexa/signature/meridian-dawn.png" preload="false" />

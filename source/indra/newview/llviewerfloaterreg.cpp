@@ -42,6 +42,7 @@
 #include "llaelomotionshare.h"
 #include "llaelotogether.h"
 #include "llaeloinventoryflow.h"
+#include "llaelofriendsonly.h"
 #include "llaelosearcheverything.h"
 #include "llaeloupdater.h"
 #include "llviewerprecompiledheaders.h"
@@ -401,6 +402,7 @@ void LLViewerFloaterReg::registerFloaters()
     {
         return;
     }
+    AeloFriendsOnly::start();
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AurexaRP.Toggle", [](LLUICtrl*,const LLSD&){RPCreatorMode::roleplay();});
     // People menu items open the People & chat window on their tab.
     LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AeloPeople.Show", [](LLUICtrl*, const LLSD& tab)
@@ -481,6 +483,7 @@ void LLViewerFloaterReg::registerFloaters()
     LLFloaterReg::add("aurexa_creator", "floater_aurexa_creator.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaCreator>);
     LLFloaterReg::add("aurexa_login_background", "floater_aurexa_login_background.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaLoginBackground>);
     LLFloaterReg::add("aelo_volume_mixer", "floater_aelo_volume_mixer.xml", &LLFloaterReg::build<LLFloaterAeloVolumeMixer>);
+    LLFloaterReg::add("aelo_sidekick", "floater_aelo_sidekick.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloSidekick>);
     LLFloaterReg::add("aurexa_home", "floater_aurexa_home.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaHome>);
     LLFloaterReg::add("aurexa_environment", "floater_aurexa_environment.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexaEnvironment>);
     LLFloaterReg::add("aurexa_overhead", "floater_aurexa_overhead.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloater>);

@@ -1,7 +1,9 @@
 /** Local Aelo audio. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexaaudio.h"
+#include "llaurexasound.h"
 #include "llaurexathemeclicks.h"
+#include "llui.h"
 #include "llaurexaglass.h"
 #include "llaurexaloginanimation.h"
 #include "llaeloappearance.h"
@@ -22,45 +24,66 @@ const LLUUID clickID("e7219c1a-2abb-4c4b-b9ed-11e1f125d19c");
 const LLUUID musicID("f3e277a8-8bd8-47f4-a7bf-33ec5aecc99f");
 const LLUUID sourceID("39a1037f-c3e6-469b-b3e9-a9f747cc9271");
 LLUUID readyTrack,requestedTrack;bool preparing=false;F64 retryAt=0.;
-std::array<bool, AeloAppearance::sounds.size()> modernReady{};
-bool modernPreparing = false;
-F64 modernRetry = 0.;
-
-void prepareModernAudio()
+struct TraceCue
 {
-    if (!AeloAppearance::enabled() || modernPreparing || LLFrameTimer::getTotalSeconds() < modernRetry ||
-        std::all_of(modernReady.begin(), modernReady.end(), [](bool ready) { return ready; })) return;
+    const char* key;
+    int index;
+    const char* id;
+    const char* file;
+};
+constexpr auto traceCues = std::to_array<TraceCue>({
+#include "llaelotracesounds.inc"
+});
+
+// Decode-ready files are staged by the worker once per bank, never during
+// pointer motion. Only the main loop touches audio engine records.
+template<const auto& Sounds>
+struct CueBank
+{
+    std::array<bool, Sounds.size()> ready{};
+    bool loading = false;
+    F64 next = 0.;
+    void prepare();
+};
+CueBank<AeloAppearance::sounds> modernAudio;
+CueBank<traceCues> traceAudio;
+
+template<const auto& Sounds>
+void CueBank<Sounds>::prepare()
+{
+    if (loading || LLFrameTimer::getTotalSeconds() < next ||
+        std::all_of(ready.begin(), ready.end(), [](bool value) { return value; })) return;
     auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
     if (!main || !worker) return;
-    std::array<std::pair<std::string, std::string>, AeloAppearance::sounds.size()> paths;
+    std::array<std::pair<std::string, std::string>, Sounds.size()> paths;
     for (size_t i = 0; i < paths.size(); ++i)
     {
-        const auto& sound = AeloAppearance::sounds[i];
+        const auto& sound = Sounds[i];
         paths[i] = {gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "aurexa_audio", sound.file),
             gDirUtilp->getExpandedFilename(LL_PATH_CACHE, std::string(sound.id) + ".dsf")};
     }
-    modernPreparing = true;
-    modernRetry = LLFrameTimer::getTotalSeconds() + 5.;
+    loading = true;
+    next = LLFrameTimer::getTotalSeconds() + 5.;
     if (!main->postTo(worker, [paths]()
     {
-        std::array<bool, AeloAppearance::sounds.size()> ready{};
-        for (size_t i = 0; i < ready.size(); ++i)
-            ready[i] = LLFile::isfile(paths[i].second) || LLFile::copy(paths[i].first, paths[i].second);
-        return ready;
-    }, [](const auto& ready)
+        std::array<bool, Sounds.size()> installed{};
+        for (size_t i = 0; i < installed.size(); ++i)
+            installed[i] = LLFile::isfile(paths[i].second) || LLFile::copy(paths[i].first, paths[i].second);
+        return installed;
+    }, [this](const auto& installed)
     {
-        modernPreparing = false;
+        loading = false;
         if (!gAudiop) return;
-        for (size_t i = 0; i < ready.size(); ++i)
+        for (size_t i = 0; i < installed.size(); ++i)
         {
-            if (!ready[i]) continue;
-            auto* data = gAudiop->getAudioData(LLUUID(AeloAppearance::sounds[i].id));
+            if (!installed[i]) continue;
+            auto* data = gAudiop->getAudioData(LLUUID(Sounds[i].id));
             data->setHasLocalData(true);
             data->setHasDecodedData(true);
             data->setHasCompletedDecode(true);
-            modernReady[i] = true;
+            ready[i] = true;
         }
-    })) modernPreparing = false;
+    })) loading = false;
 }
 void prepareMusic(const LLUUID& id,const std::string& file)
 {
@@ -95,7 +118,7 @@ bool install(const LLUUID& id, const char* filename)
 bool AurexaAudio::prepareClick(const LLUUID& id)
 {
     for (size_t i = 0; i < AeloAppearance::sounds.size(); ++i)
-        if (id == LLUUID(AeloAppearance::sounds[i].id)) return modernReady[i];
+        if (id == LLUUID(AeloAppearance::sounds[i].id)) return modernAudio.ready[i];
     // Parse bundled UUIDs once; this runs for every UI sound, including rapid clicks.
     static const auto bundledIds = [] {
         std::array<LLUUID, AurexaThemeClicks::sounds.size()> ids;
@@ -107,10 +130,51 @@ bool AurexaAudio::prepareClick(const LLUUID& id)
         if (id == bundledIds[i]) return install(id, AurexaThemeClicks::sounds[i].file);
     return id != clickID || install(clickID, "soft-pop.wav");
 }
+void AurexaAudio::reserveTraceClick()
+{
+    if (AurexaGlass::premiumStyle() == "trace" && gSavedSettings.getBOOL("AurexaThemeClicks") &&
+        gSavedSettings.getString("AurexaSoundButtons").empty())
+        AurexaSound::claimClick();
+}
+
+void AurexaAudio::playTrace(std::string_view cue, int index)
+{
+    if (!gAudiop || AurexaGlass::premiumStyle() != "trace" ||
+        !gSavedSettings.getBOOL("AurexaThemeClicks") || !gSavedSettings.getString("AurexaSoundButtons").empty() ||
+        (!gSavedSettings.getBOOL("AeloTraceSounds") && cue != "off") ||
+        !gFocusMgr.getAppHasFocus() || !gViewerWindow || !gViewerWindow->getActive() ||
+        gSavedSettings.getBOOL("MuteAudio") || gSavedSettings.getBOOL("MuteUI") ||
+        unit(gSavedSettings.getF32("AudioLevelMaster")) <= 0.f ||
+        unit(gSavedSettings.getF32("AudioLevelUI")) <= 0.f) return;
+    if (cue == "send" && !gSavedSettings.getString("AurexaSoundChat").empty()) return;
+    const auto callback = LLUI::getInstance()->mAudioCallback;
+    if (!callback) return;
+    index = cue == "select" ? llclamp(index, 0, 5) : 0;
+    for (size_t i = 0; i < traceCues.size(); ++i)
+    {
+        const auto& sound = traceCues[i];
+        if (cue != sound.key || index != sound.index) continue;
+        // The slide menu reserves the gesture on press and resolves on
+        // release. A normal chat send button may already have clicked.
+        if (!AurexaSound::claimClick() && cue == "send") return;
+        if (!traceAudio.ready[i]) return;
+        static F64 nextSelection = 0.;
+        static std::array<F64, traceCues.size()> nextCue{};
+        const F64 now = LLFrameTimer::getElapsedSeconds();
+        if (now < nextCue[i] || (cue == "select" && now < nextSelection)) return;
+        if (cue == "select") nextSelection = now + .055;
+        nextCue[i] = now + (cue == "travel" ? .46 : .085);
+        callback(LLUUID(sound.id));
+        return;
+    }
+}
+
 void AurexaAudio::updateLogin()
 {
     if (!gAudiop) return;
-    prepareModernAudio();
+    if (AeloAppearance::enabled()) modernAudio.prepare();
+    if (AurexaGlass::premiumStyle() == "trace" && gSavedSettings.getBOOL("AeloTraceSounds"))
+        traceAudio.prepare();
     const bool login = LLStartUp::getStartupState() == STATE_LOGIN_WAIT;
     auto* source = gAudiop->findAudioSource(sourceID);
     const bool muted = gSavedSettings.getBOOL("MuteAudio") || gSavedSettings.getBOOL("MuteMusic") ||

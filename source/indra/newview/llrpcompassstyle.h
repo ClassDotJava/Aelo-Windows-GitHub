@@ -125,6 +125,18 @@ inline constexpr std::array designs{
         {72, 86, 90, 91, 91, 91, 91, 91, 90, 86, 72}, Track::Straight, Ornament::Diamond, true, 92},
     Design{"aelo_daylight", {16, 7, 5, 5, 5, 4, 5, 5, 5, 7, 16},
         {72, 86, 90, 91, 91, 92, 91, 91, 90, 86, 72}, Track::Straight, Ornament::Diamond, true, 92},
+    // Compact outlines for layouts that request the ordinary compass instead
+    // of the Signature HUD. Preserve the center band for both place labels.
+    Design{"trace", {32, 16, 16, 6, 6, 4, 4, 4, 9, 9, 22},
+        {71, 86, 86, 92, 92, 96, 96, 91, 91, 78, 59}, Track::Steps, Ornament::Brackets, false, 98},
+    Design{"sidekick", {36, 18, 8, 4, 4, 4, 4, 4, 8, 18, 36},
+        {64, 82, 92, 96, 96, 96, 96, 96, 92, 82, 64}, Track::Dots, Ornament::Dial, true, 94},
+    Design{"meridian", {33, 23, 15, 9, 5, 2, 5, 9, 15, 23, 33},
+        {69, 80, 89, 92, 93, 96, 93, 92, 89, 80, 69}, Track::Arc, Ornament::Stars, true},
+    Design{"isoline", {21, 11, 7, 6, 6, 6, 6, 6, 7, 11, 21},
+        {79, 89, 93, 94, 94, 94, 94, 94, 93, 89, 79}, Track::Straight, Ornament::Grid, true, 96},
+    Design{"isoline_dark", {22, 12, 8, 7, 7, 7, 7, 7, 8, 12, 22},
+        {78, 88, 92, 93, 93, 93, 93, 93, 92, 88, 78}, Track::Straight, Ornament::Grid, true, 96},
 };
 
 inline constexpr const Design& forTheme(std::string_view theme)

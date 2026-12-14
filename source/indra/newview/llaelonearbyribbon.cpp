@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaelonearbyribbon.h"
 #include "llaelochatheadspolicy.h" // previewLine
+#include "llaelohudpack.h"
 #include "llaelolinktext.h"
 #include "llaelomotion.h"
 #include "llagent.h"
@@ -24,6 +25,7 @@ namespace
 {
 namespace Isoline = AeloNativePremium::Isoline;
 namespace Meridian = AeloNativePremium::Meridian;
+namespace Sidekick = AeloNativePremium::Sidekick;
 constexpr S32 inputLead = 40;
 constexpr S32 inputTail = 12;
 constexpr S32 hintWidth = 46;
@@ -50,7 +52,8 @@ bool enabled()
     static LLCachedControl<bool> setting(gSavedSettings, "AeloHaloNearbyRibbon", true);
     static LLCachedControl<std::string> layout(gSavedSettings, "AeloHudLayout", "Halo");
     static LLCachedControl<bool> orbit(gSavedSettings, "RPTopBarEnabled", false);
-    return setting() && orbit() && layout() == "Halo" && !calm && !gAgentCamera.cameraMouselook();
+    if (!setting() || !orbit() || calm || gAgentCamera.cameraMouselook()) return false;
+    return layout() == "Halo" || (!AeloHudPack::active() && AeloNativePremium::isSidekick(AurexaGlass::premiumStyle()));
 }
 
 // Keep the same type hierarchy as the Overview's message list. Aging a
@@ -62,6 +65,7 @@ void drawIsoline(S32 left, S32 bottom, S32 width, F64 now, const Isoline::Paper&
     constexpr S32 row = 36;
     const LLRect list(left, bottom + row * count + 6, left + width, bottom);
     if (p.meridian) Meridian::plate(list,15.f);
+    else if (p.sidekick) Sidekick::shell(list, 14.f, 1.f);
     else Isoline::plate(list, 10.f, p.rule, p.face);
     const bool badges = width >= 232;
     const S32 start = left + (badges ? inputLead : 12);
@@ -84,6 +88,7 @@ void drawIsoline(S32 left, S32 bottom, S32 width, F64 now, const Isoline::Paper&
                 Meridian::orb(x,level,12.f,p.rule,Meridian::palette().rim);
                 Meridian::orb(x,level,11.f,p.raised,p.face);
             }
+            else if (p.sidekick) Isoline::plate(badge, 12.f, p.rule, p.raised);
             else AurexaProfileDraw::rounded(badge, 6.f, p.raised, p.raised);
             LLRect glyph(badge);
             glyph.stretch(-4);
@@ -94,12 +99,12 @@ void drawIsoline(S32 left, S32 bottom, S32 width, F64 now, const Isoline::Paper&
                                Meridian::palette().accent % line.presence.alpha());
             else if (!i && fresh && !line.self)
                 Isoline::dot(F32(badge.mRight - 1), F32(badge.mTop - 1), 5,
-                             AeloAppearance::rgb(0xed4d26u) % line.presence.alpha());
+                             (p.sidekick ? Sidekick::amber() : AeloAppearance::rgb(0xed4d26u)) % line.presence.alpha());
         }
         const std::string name = line.self ? "You" : line.name;
         const S32 sender = llmin(AeloRPDraw::textWidth(name, true), available * 2 / 5);
         const S32 indent = sender ? sender + 8 : 0;
-        AeloRPDraw::text(name, start, mid, p.meridian?Meridian::palette().accent:p.ink, true, sender);
+        AeloRPDraw::text(name, start, mid, p.meridian ? Meridian::palette().accent : p.sidekick ? Sidekick::cobalt() : p.ink, true, sender);
         AeloRPDraw::text(line.text, start + indent, mid, fresh ? p.ink : p.muted, false, available - indent);
         if (line.notice)
         {
@@ -185,7 +190,7 @@ void drawInputDetails(LLLineEditor& input)
         Isoline::plate(key, 5.f, input.hasFocus() ? p.muted : p.rule, p.face);
         AeloRPDraw::text("Enter", key.getCenterX(), mid, p.muted, false, hintWidth - 6, 1);
     }
-    if (input.hasFocus())
+    if (input.hasFocus() && !p.sidekick)
         gl_rect_2d(field.mLeft + 10, field.mBottom + 2, field.mRight - 10, field.mBottom, p.ink);
 }
 

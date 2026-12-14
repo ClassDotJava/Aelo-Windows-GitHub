@@ -3408,14 +3408,13 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
     if (key == 'K' && mask == (MASK_CONTROL | MASK_SHIFT) &&
         LLModalDialog::activeCount() == 0 && !AeloPhoto::cameraMode())
     {
-        // Halo: Search everything (places, inventory, people, tools, settings);
-        // its "Go to a place" row opens the full Go to window. Orbit keeps Go to.
-        if (gSavedSettings.getString("AeloHudLayout") == "Halo" && gSavedSettings.getBOOL("RPTopBarEnabled"))
+        // Search everything, in every layout: a pasted link goes there, words
+        // find places, groups, people, inventory, tools and settings.
+        if (gAgent.getRegion())
         {
             LLFloaterAeloSearchEverything::show();
             return true;
         }
-        if (LLAeloGoTo::open()) return true;
     }
 
     LLFocusableElement* keyboard_focus = gFocusMgr.getKeyboardFocus();

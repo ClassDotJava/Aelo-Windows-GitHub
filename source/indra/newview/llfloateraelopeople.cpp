@@ -4,6 +4,7 @@
 #include "llaeloavatarportrait.h"
 #include "llaeloinventorylist.h" // search words
 #include "llaeloinventoryflow.h"
+#include "llaelofriendsonly.h"
 #include "llaelolinktext.h"
 #include "llaelomotion.h"
 #include "llagent.h"
@@ -694,7 +695,25 @@ void LLPanelAeloPeople::draw()
         y -= requestHeight + 8;
     }
 
-    mList.set(6, y, width - 6, 6);
+    // Friends only: whether the world shows anybody else.
+    {
+        const bool on = AeloFriendsOnly::on();
+        AeloMotion::step(mOnlyFriends, on ? 1.f : 0.f, AeloMotion::snappy);
+        const F32 slid = llclamp(mOnlyFriends.value, 0.f, 1.f);
+        const LLRect box(margin, 46, width - margin, 8);
+        const LLColor4 face = box.pointInRect(mx, my) ? c.hover : AurexaProfileDraw::mix(c.raised, c.soft, slid);
+        AurexaProfileDraw::rounded(box, 10.f, face, face);
+        const LLRect track(box.mRight - 46, box.getCenterY() + 10, box.mRight - 10, box.getCenterY() - 10);
+        const LLColor4 fill = AurexaProfileDraw::mix(AurexaProfileDraw::mix(c.raised, c.text, .28f), c.accent, slid);
+        AurexaProfileDraw::rounded(track, 10.f, fill, fill);
+        const S32 knob = track.mLeft + 3 + ll_round(slid * 16.f);
+        const LLColor4 dot = AurexaProfileDraw::mix(c.side, c.on, slid);
+        AurexaProfileDraw::rounded(LLRect(knob, track.mTop - 3, knob + 14, track.mBottom + 3), 7.f, dot, dot);
+        AeloRPDraw::text(on ? "Only friends are shown in-world" : "Show only friends in-world", box.mLeft + 12, box.getCenterY(), c.text, on, track.mLeft - box.mLeft - 20);
+        mHits.push_back({box, [] { AeloFriendsOnly::toggle(); }, on ? "Click to see everyone again" : "Hides everyone who isn't your friend. They can still see and talk to you"});
+    }
+
+    mList.set(6, y, width - 6, 50);
     S32 tall = 4;
     {
         const std::string* section = nullptr;

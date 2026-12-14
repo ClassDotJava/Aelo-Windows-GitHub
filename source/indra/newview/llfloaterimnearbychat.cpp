@@ -37,6 +37,7 @@
 
 #include "lliconctrl.h"
 #include "llappviewer.h"
+#include "llaurexaaudio.h"
 #include "llchatentry.h"
 #include "llfloaterreg.h"
 #include "lltrans.h"
@@ -1256,6 +1257,9 @@ void send_chat_from_viewer(const std::string& utf8_out_text, EChatType type, S32
     }
 
     gAgent.sendReliableMessage();
+    if (channel == 0 && !out_text.empty() &&
+        (type == CHAT_TYPE_NORMAL || type == CHAT_TYPE_WHISPER || type == CHAT_TYPE_SHOUT))
+        AurexaAudio::playTrace("send");
     add(LLStatViewer::CHAT_COUNT, 1);
 }
 

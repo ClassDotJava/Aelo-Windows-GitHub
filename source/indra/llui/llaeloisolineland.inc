@@ -12,10 +12,14 @@ using Spot = std::array<F32, 2>;
 
 inline LLColor4 signal()
 {
+    if (isTrace(artwork.id)) return TraceStyle::accent();
+    if (isSidekick(artwork.id)) return Sidekick::cobalt();
     return isMeridian(artwork.id) ? Meridian::palette().accent : LLColor4(.98f,.28f,.12f,1.f);
 }
 inline Paper paper(std::string_view id)
 {
+    if (isTrace(id)) return TraceStyle::paper();
+    if (isSidekick(id)) return Sidekick::paper();
     Paper page(id == "isoline_dark");
     if (isMeridian(id))
     {
@@ -36,7 +40,7 @@ inline bool lively()
 }
 inline F32 glide(const void* who, Part part, F32 target, AeloFluid::Feel feel = AeloFluid::smooth)
 {
-    return who && !AeloAppearance::tokens.reduceMotion && (!isMeridian(artwork.id) || lively()) ? AeloFluid::follow(who, part, target, feel) : target;
+    return who && !AeloAppearance::tokens.reduceMotion && (!(isMeridian(artwork.id) || isSidekick(artwork.id)) || lively()) ? AeloFluid::follow(who, part, target, feel) : target;
 }
 inline F32 unit(F32 v) { return llclamp(v, 0.f, 1.f); }
 inline F32 ease(F32 v) { v = 1.f - unit(v); return 1.f - v * v * v; }
@@ -161,6 +165,8 @@ inline void horizon(const void* who, const LLRect& box, S32 header, F32 wordsFro
     const F32 left = F32(box.mLeft) + 1.f, right = F32(box.mRight) - 1.f, top = F32(box.mTop) - 1.f;
     const F32 wide = right - left, ground = F32(box.mTop - header) + 2.5f, rise = top - ground;
     if (wide < 40.f || rise < 8.f || alpha <= 0.f) return;
+    if (p.trace) return TraceStyle::title(box,header,wordsTo,keys,front,alpha);
+    if (p.sidekick) return Sidekick::title(box, header, wordsTo, keys, front, alpha);
     if (p.meridian)
     {
         const Moment now = moment(who, front);
@@ -233,7 +239,15 @@ inline void foot(const LLRect& box, const LLColor4& ink, F32 t)
 // behind it. The hill is decoration above the card; the card itself is unchanged.
 inline void crest(const void* who, const LLRect& box, F32 radius, F32 rise, const Paper& p, F32 alpha, F32 heat = 0.f)
 {
+    if (p.trace) return TraceStyle::window(box,alpha);
     if (box.isEmpty() || alpha <= 0.f) return;
+    if (p.sidekick)
+    {
+        Sidekick::shell(box, llmax(10.f, radius), alpha);
+        if (box.getWidth() > 68 && box.getHeight() > 15)
+            Sidekick::strip(box.getCenterX() - 20, box.getCenterX() + 20, box.mTop - 2, phase(true), alpha);
+        return;
+    }
     if (p.meridian)
     {
         // A little sun comes up behind the card, then the card is drawn over it.
@@ -299,6 +313,17 @@ struct Ground
 };
 inline void ground(const void* who, const LLRect& box, F32 level, F32 room, const Paper& p, F32 alpha, bool fill, F32 heat = 0.f, F32 radius = 10.f)
 {
+    if (p.trace)
+    {
+        if (fill) TraceStyle::window(box,alpha);
+        return;
+    }
+    if (p.sidekick)
+    {
+        if (fill) Sidekick::shell(box, radius, alpha);
+        if (room > 3.f) Sidekick::strip(box.mLeft + 12, box.mRight - 12, ll_round(level), phase(true), alpha);
+        return;
+    }
     if (p.meridian)
     {
         // The line is a shore: the sun rests on it, and the buttons stand at the water.
@@ -376,6 +401,8 @@ inline void button(const void* who, const LLRect& box, F32 radius, const Paper& 
     LLRect key(box);
     key.stretch(-ll_round(1.4f * down));
     radius = llmin(radius, F32(key.getHeight()) * .5f);
+    if (p.trace) return TraceStyle::button(key, solid, focus, down, hover, alpha, rim);
+    if (p.sidekick) return Sidekick::button(key, solid, focus, down, hover, alpha, rim);
     if (p.meridian)
     {
         // Enamel set in gold. Pointed at, light gathers at its foot, a gleam
@@ -486,7 +513,21 @@ inline void button(const void* who, const LLRect& box, F32 radius, const Paper& 
 // The row being pointed at or chosen in a menu, a list or a folder.
 inline void row(const LLRect& box, const Paper& p, F32 hover, F32 chosen, F32 alpha)
 {
+    if (p.trace)
+    {
+        const F32 level=unit(hover+chosen);
+        if (level>0.f) TraceStyle::button(box,false,chosen>.01f,0.f,level,alpha,false);
+        return;
+    }
     if (box.getWidth() < 8 || box.getHeight() < 6) return;
+    if (p.sidekick)
+    {
+        const auto accent = Sidekick::cobalt();
+        const F32 amount = (.09f * unit(hover) + .13f * unit(chosen)) * alpha;
+        AurexaProfileDraw::rounded(box, 8.f, accent % (.6f * amount), accent % amount);
+        if (chosen > .01f) dot(F32(box.mLeft + 4), F32(box.getCenterY()), 5, accent % (unit(chosen) * alpha));
+        return;
+    }
     if (p.meridian)
     {
         const auto tint = Meridian::palette().accent;
@@ -517,6 +558,8 @@ inline void field(const LLRect& box, F32 focus, const Paper& p, F32 alpha)
 {
     const F32 radius = llmin(10.f, box.getHeight() * .34f);
     focus = unit(focus);
+    if (p.trace) return TraceStyle::plate(box,AurexaProfileDraw::mix(p.rule,TraceStyle::accent(),focus),p.face,alpha);
+    if (p.sidekick) return Sidekick::field(box, focus, alpha);
     if (p.meridian)
     {
         const auto& sky = Meridian::palette();
@@ -547,6 +590,22 @@ inline void shelf(F32 left, F32 right, F32 base, F32 low, F32 high, F32 tall, F3
 {
     const F32 wide = right - left;
     if (wide < 20.f || high <= low) return;
+    if (p.trace)
+    {
+        const S32 y=ll_round(base+way);
+        gl_rect_2d(ll_round(left),y+1,ll_round(right),y,p.rule%alpha);
+        gl_rect_2d(ll_round(low),y+2,ll_round(high),y-1,TraceStyle::accent()%alpha);
+        return;
+    }
+    if (p.sidekick)
+    {
+        const S32 y = ll_round(base + way);
+        gl_rect_2d(ll_round(left), y + 1, ll_round(right), y, p.rule % alpha);
+        const S32 start = ll_round(llmax(low, left)), end = ll_round(llmin(high, right));
+        if (end > start)
+            AurexaProfileDraw::rounded(LLRect(start, y + 2, end, y - 1), 1.5f, Sidekick::cobalt() % alpha, Sidekick::cobalt() % alpha);
+        return;
+    }
     if (p.meridian)
     {
         // The sun stands on the horizon under the chosen tab, and travels with it.
@@ -602,6 +661,21 @@ inline void track(const LLRect& box, bool across, F32 place, bool held, F32 lift
     const F32 middle = F32(across ? box.getCenterY() : box.getCenterX()) + .5f;
     if (to - from < 8.f) return;
     place = llclamp(place, from, to);
+    if (p.sidekick)
+    {
+        const auto bar = [&](S32 a, S32 b, LLColor4 tone)
+        {
+            const S32 mid = ll_round(middle);
+            if (b > a) gl_rect_2d(across ? LLRect(a, mid + 1, b, mid - 2) : LLRect(mid - 1, b, mid + 2, a), tone % alpha);
+        };
+        bar(ll_round(from), ll_round(place), Sidekick::cobalt());
+        bar(ll_round(place), ll_round(to), p.rule);
+        const F32 x = across ? place : middle, y = across ? middle : place;
+        const S32 diameter = ll_round(2.f * knob);
+        dot(x, y, diameter, Sidekick::cobalt() % alpha);
+        dot(x, y, diameter - 4, (held ? Sidekick::amber() : AurexaProfileDraw::mix(p.raised, Sidekick::emitter(), unit(lift))) % alpha);
+        return;
+    }
     if (p.meridian)
     {
         // The sun on its path. It shows its rays while it is held.

@@ -24,7 +24,6 @@ struct Corner { Point point; float alpha; Tone tone; };
 template<typename Emit>
 void fill(const std::vector<Point>& outline, float feather, Emit emit)
 {
-    using namespace AeloIconGeometry;
     const std::size_t count = outline.size();
     if (count < 3) return;
     const auto cross = [](Point a, Point b, Point c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); };
@@ -63,9 +62,11 @@ void fill(const std::vector<Point>& outline, float feather, Emit emit)
     const auto out = [&](std::size_t i)
     {
         const Point a = outline[(i + count - 1) % count], b = outline[i], c = outline[(i + 1) % count];
-        const Point before = normal(unit(b - a)) * -turn, after = normal(unit(c - b)) * -turn;
-        const Point middle = unit(before + after);
-        return b + middle * (feather * std::min(1.6f, 1.f / std::max(.3f, dot(middle, after))));
+        const Point before = AeloIconGeometry::normal(AeloIconGeometry::unit(b - a)) * -turn;
+        const Point after = AeloIconGeometry::normal(AeloIconGeometry::unit(c - b)) * -turn;
+        const Point middle = AeloIconGeometry::unit(before + after);
+        const float alignment = AeloIconGeometry::dot(middle, after);
+        return b + middle * (feather * std::min(1.6f, 1.f / std::max(.3f, alignment)));
     };
     for (std::size_t i = 0; i < count; ++i)
     {

@@ -121,6 +121,14 @@ THEMES = {
         "0 driftwood 59 .33 20; 3 porcelain 71 .78 37; 12 water 59 .19 24",
         "0 porcelain 74 .68 83; 13 water 62 .29 58; 132 porcelain 81 .39 107; 145 felt 69 .28 90",
         "koto", 47, (0,7,10,14), ".29 12 .44; 1.31 19 .28; 1.68 14 .34; 3.13 10 .22; 4.49 17 .38; 5.44 14 .26; 6.84 12 .37", "garden"),
+    "trace": Theme("TRACE", "A soft key pulse and two glassy signals above a quiet train of low synth notes.",
+        "0 felt 53 .49 20; 2 beacon 64 .60 24; 9 chip 76 .12 16",
+        "0 sonar 69 .63 87; 83 beacon 76 .51 101; 121 signal 71 .22 92",
+        "sonar", 45, (0,7,12,15,19), ".12 12 .45; .26 19 .31; .52 26 .13; 1.78 15 .26; 2.42 10 .24; 3.58 7 .34; 4.19 12 .39; 4.39 19 .31; 5.86 14 .26; 6.53 17 .22; 7.30 7 .29", "deep"),
+    "sidekick": Theme("SIDEKICK", "A soft servo tap and two rising projector chirps. A warm electric piano answers the companion over quiet surf.",
+        "0 rubber 59 .55 21; 2 servo 67 .24 25; 10 beacon 72 .43 30",
+        "0 felt 55 .26 62; 4 beacon 67 .67 69; 105 beacon 72 .72 93; 123 pearl 76 .13 78",
+        "rhodes", 48, (0,7,12,16,21), ".29 19 .41; .61 24 .33; 1.70 21 .23; 2.91 16 .29; 4.36 12 .34; 4.71 16 .30; 5.39 19 .35; 6.74 14 .25", "coast"),
     "meridian": Theme("MERIDIAN", "A small brass escapement on felt. Two glass harmonics answer over a slow harp tide.",
         "0 felt 56 .57 26; 3 porcelain 68 .47 33; 15 glass 80 .085 23",
         "0 felt 57 .28 80; 5 pearl 69 .66 110; 143 sonar 76 .47 143; 148 glass 81 .10 105",
@@ -171,6 +179,7 @@ MODES = {
     "synth": ((1,1,1),(1.005,.41,.92),(2,.32,.68),(3,.19,.42)),
     "water": ((1,1,1),(1.91,.19,.67),(3,.09,.34)),
     "sonar": ((1,1,1),(2,.14,.73)),
+    "beacon": ((1,1,1),(2,.18,.75),(3,.055,.41)),
     "servo": ((1,1,1),(2,.47,.90),(3,.28,.75),(5,.11,.48)),
 }
 # Smooth bandpass noise for contacts, woven materials, leaves and paper.
@@ -199,9 +208,9 @@ def voice(kind, midi, decay, rng):
     t = np.arange(max(2, round(5 * decay * RATE))) / RATE
     hz = 440 * 2 ** ((midi - 69) / 12)
     attack = {"flute":.039, "veil":.065, "organ":.042, "felt":.005, "rhodes":.007,
-              "sonar":.010, "signal":.012, "silk":.012, "paper":.006, "porcelain":.006}.get(kind, .0032)
+              "sonar":.010, "signal":.012, "silk":.012, "paper":.006, "porcelain":.006, "beacon":.007}.get(kind, .0032)
     bend = {"water":.39, "servo":-.22, "rubber":.18, "deck":.12, "koto":.032,
-            "sonar":.024, "shutter":.07, "porcelain":-.03}.get(kind, 0.)
+            "sonar":.024, "shutter":.07, "porcelain":-.03, "beacon":-.115}.get(kind, 0.)
     phase = 2 * np.pi * hz * (t + bend * .026 * (1 - np.exp(-t/.026)))
     if kind in ("rhodes", "veil", "flute", "synth"):
         phase += .0015 * hz * (1 - np.cos(2 * np.pi * 3.7 * t)) / 3.7
@@ -257,6 +266,7 @@ ROOMS = {
     "vinyl": (190,1480,.050), "film": (200,1120,.055), "paper": (260,1500,.054),
     "leaves": (220,1460,.075), "wind": (155,920,.10), "rail": (85,510,.092),
     "garden": (210,1230,.042),
+    "coast": (120,1160,.056),
 }
 
 
@@ -282,6 +292,11 @@ def ambience(theme, rng):
         for beat in range(8):
             place(track, voice("felt",32 if beat%2==0 else 39,.08,rng),beat+.03,.29,True)
             place(track, voice("silk",61,.043,rng),beat+.655,.17 if beat%2 else .10,True)
+    elif theme.room == "coast":
+        # Repeat the companion's rising fourth on each chord, tucked between
+        # the piano phrases. The returned notes fall gently towards the sea.
+        for at, pitch, level in ((2.08,67,.13),(2.24,72,.15),(5.96,62,.12),(6.12,67,.14),(7.46,60,.085)):
+            place(track,voice("beacon",pitch,.10,rng),at,level,True)
     elif theme.room == "garden":
         for at, pitch, level in ((.91,59,.11),(2.70,71,.06),(2.95,66,.09),(5.98,64,.08),(7.50,59,.07)):
             place(track,voice("water",pitch,.077,rng),at,level,True)
@@ -312,6 +327,53 @@ def sound_id(name, data):
     return str(uuid.uuid5(NAMESPACE, name+sha256(data).hexdigest()))
 
 
+# TRACE uses the same portamento and FM envelopes as its control surface.
+# Semitones above A3, onset, duration, initial pitch ratio, gain and pan.
+TRACE_SCORE = {
+    "on": [(0,0,.42,.72,.62,0),(7,.055,.4,.94,.36,-.32),(14,.112,.42,.98,.23,.35)],
+    "off": [(7,0,.23,1.03,.4,.2),(0,.065,.29,1.25,.51,-.14)],
+    "travel": [(-9,0,.82,.61,.58,0),(0,.055,.76,.55,.44,-.46),(7,.15,.71,.66,.29,.48),
+               (12,.265,.61,.81,.22,-.24),(19,.38,.57,.93,.14,.27)],
+    "focus": [(7,0,.26,.89,.39,-.14),(12,.038,.25,.94,.24,.24)],
+    "back": [(3,0,.18,1.11,.43,.16),(-2,.044,.21,1.05,.32,-.12)],
+    "send": [(10,0,.21,.72,.36,-.23),(17,.054,.28,.91,.22,.34)],
+    "glitch": [(3,0,.076,.81,.36,-.4),(15,.038,.067,1.21,.19,.43),(0,.086,.17,1.34,.36,0)],
+    "select": [(0,0,.16,.93,.4,0)],
+}
+TRACE_STEPS = (0,3,5,7,10,12)
+
+
+def trace_phrase(key, step=0):
+    phrase = TRACE_SCORE[key]
+    shift = TRACE_STEPS[step] if key=="select" else 0
+    track = np.zeros(round(max(at+duration for _,at,duration,*_ in phrase)*RATE))
+    for note,at,duration,bend,level,pan in phrase:
+        t = np.arange(round(duration*RATE))/RATE
+        hz = 220 * 2 ** ((note+shift)/12)
+        pitch = hz * bend ** np.maximum(0,1-t/(duration*.4))
+        depth = np.geomspace(hz*(.72 if key=="glitch" else .26),.1,len(t))
+        signal = pitch + depth*np.sin(2*np.pi*hz*2.007*t)
+        phase = 2*np.pi*np.cumsum(signal)/RATE
+        # Aelo plays mono UI samples. Fold the equal-power stereo pair to
+        # mono at unity center gain before applying the preview's bus gain.
+        attack = duration*.09
+        amp = np.minimum(t/attack,1)*level*(.0001/level)**np.maximum(0,(t-attack)/(duration-attack))
+        amp *= np.clip((t[-1]-t)/.005,0,1)
+        place(track,np.sin(phase)*amp,at,.095*np.cos(np.pi*pan/4))
+    return np.rint(track*32767).astype("<i2")
+
+
+def generate_trace(root):
+    rows = ["// Generated by generate_aelo_theme_audio.py. These HUD cues stay out of the click picker."]
+    for key in TRACE_SCORE:
+        for index in range(len(TRACE_STEPS) if key=="select" else 1):
+            name = "trace_"+key+(str(index) if key=="select" else "")+".wav"
+            data = wav_bytes(trace_phrase(key,index))
+            write_changed(root/"app_settings/aurexa_audio"/name,data)
+            rows.append(f'    {{"{key}", {index}, "{sound_id(name,data)}", "{name}"}},')
+    write_changed(root/"llaelotracesounds.inc", ("\n".join(rows)+"\n").encode())
+
+
 def generate(root=ROOT, *, login_only=False, audition=None):
     manifest_path = root/"app_settings/aurexa_theme_manifests.json"
     manifest = json.loads(manifest_path.read_bytes())
@@ -335,6 +397,7 @@ def generate(root=ROOT, *, login_only=False, audition=None):
         manifest["themes"][key]["login"]["audio"] = {
             "asset":"aurexa_audio/"+name,"uuid":sound_id(key,data),"gain":.30}
     if not login_only:
+        generate_trace(root)
         write_changed(root.parent/"llui/llaelopremiumsounds.inc", ("// Original material cues. Generated by generate_aelo_theme_audio.py.\n"+"\n".join(rows)+"\n").encode())
     write_changed(manifest_path,(json.dumps(manifest,indent=2,ensure_ascii=True)+"\n").encode())
     if audition:

@@ -6,6 +6,9 @@
 namespace AurexaSound
 {
 const char* defaultClick(bool toggle = false);
+// A custom control that supplies its own feedback can consume the shared
+// pointer click. Returns false if this gesture already had a click.
+bool claimClick();
 // One sound per UI mouse gesture, including controls that have no sound flags.
 // A negative button disables gesture tracking (e.g. non-pointer activation).
 class ClickScope

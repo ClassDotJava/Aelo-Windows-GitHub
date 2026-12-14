@@ -155,6 +155,11 @@ bool arm(U64 ticket, F64 aspect)
 }
 
 bool busy() { return grab().phase != Phase::Idle; }
+bool owns(U64 ticket)
+{
+    const auto& s = grab();
+    return s.phase != Phase::Idle && s.ticket == ticket;
+}
 
 void frame()
 {

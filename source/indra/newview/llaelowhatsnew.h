@@ -17,6 +17,20 @@ struct Release
 inline const std::vector<Release>& releases()
 {
     static const std::vector<Release> list{
+        {"December 13, 2026", "Updates",
+         {"Worn hair: dreads, braids and locks no longer flick or pass through each other, and settle when you stand still.",
+          "Sidekick: livelier flight and faces, flying tool buttons with names, and a smoother hologram.",
+          "Hold Sidekick, slide to a tool and release. Click Chat for conversations or right-click it for Nearby Chat.",
+          "Brush across Sidekick's head and back for heart eyes. Click the counter in Places, Looks or People to preview any entry.",
+          "The inventory's New tab now shows what really just arrived, including everything you unpack, and nothing old.",
+          "Every kind of thing in your inventory has its own coloured picture and its name in plain words.",
+          "Start typing in the inventory to search it; no need to click the search field first.",
+          "One search box: paste a link to go there, or find places, groups, people and your friends by name.",
+          "Friends only: a switch under the People list hides everyone in-world except you and your friends.",
+          "Unpacked boxes now show in the New tab by themselves, without opening the folder first.",
+          "Shape Mixer keeps your base shape's creator and permissions, like Save As.",
+          "New Signature theme, Trace: a glitch-style HUD with a city of your tools, typed commands and a code view of the world.",
+          "Trace: open Tools for the city, or hold the mouse and slide to a shortcut."}},
         {"December 12, 2026", "Updates",
          {"Meridian joins Aelo Signature. Follow your clock or the region sun, drag the dial to hold an hour, or watch a full day in 24 seconds.",
           "The free themes look cleaner and more modern: fine line signs, calmer title bars, buttons and docks, and new login art.",

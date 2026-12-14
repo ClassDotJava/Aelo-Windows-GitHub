@@ -7,6 +7,8 @@ struct Paper
 {
     LLColor4 face, ink, rule, raised, muted;
     bool meridian = false;
+    bool sidekick = false;
+    bool trace = false;
     explicit Paper(bool dark):
         face(AeloAppearance::rgb(dark ? 0x1B1E23u : 0xFFFFFFu)),
         ink(AeloAppearance::rgb(dark ? 0xF6F8FBu : 0x15171Au)),

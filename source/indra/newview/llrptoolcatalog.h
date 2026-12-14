@@ -101,6 +101,7 @@ inline constexpr std::array tools{
     Tool{"aelo_outfit_catalog", "Outfit Catalog", Group::Roleplay, "outfits lookbook fashion spin favorites", "aelo_outfit_catalog", "Command_Appearance_Icon"},
     Tool{"chat", "Conversations", Group::Social, "friends groups chat messages"},
     Tool{"nearby_chat", "Nearby Chat", Group::Social, "local chat history transcript", "nearby_chat", "Command_Chat_Icon"},
+    Tool{"aelo_friends_only", "Friends only", Group::Social, "hide everyone strangers avatars show render only my friends inworld in-world alone", nullptr, "Command_People_Icon", nullptr, "AeloFriendsOnly.Toggle"},
     Tool{"aelo_whos_nearby", "Who's Nearby", Group::Social, "nearby people around me who is here radar list volume mute", nullptr, "Command_People_Icon", nullptr, "AeloNearby.Show"},
     Tool{"people", "People & Groups", Group::Social, "friends groups notices block mute list"},
     Tool{"reporter", "Report Abuse", Group::Social, "report safety support"},

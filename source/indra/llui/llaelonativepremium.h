@@ -33,6 +33,8 @@ enum class Surface { Button, Hover, Pressed, Selected, Dock, VerticalDock, Compa
     Utility, UtilityHover, UtilityPressed, UtilitySelected, Field, FieldFocused, TopBar };
 struct Theme { const char* id; const char* name; const char* purchase; };
 inline constexpr std::array themes{
+    Theme{"trace","TRACE","trace_theme"},
+    Theme{"sidekick","SIDEKICK","sidekick_theme"},
     Theme{"meridian","MERIDIAN","meridian_theme"},
     // White is the default when opening this one purchase from the shop.
     Theme{"isoline","ISOLINE White","isoline_theme"},
@@ -79,7 +81,14 @@ inline constexpr bool isIsoline(std::string_view id)
     return id == "isoline" || id == "isoline_dark";
 }
 inline constexpr bool isMeridian(std::string_view id) { return id == "meridian"; }
-inline constexpr bool isSignature(std::string_view id) { return isIsoline(id) || isMeridian(id); }
+inline constexpr bool isSidekick(std::string_view id) { return id == "sidekick"; }
+inline constexpr bool isTrace(std::string_view id) { return id == "trace"; }
+inline constexpr bool isSignature(std::string_view id) { return isIsoline(id) || isMeridian(id) || isSidekick(id) || isTrace(id); }
+inline const Theme* signaturePurchase(std::string_view purchase)
+{
+    const auto* theme = purchasedAs(purchase);
+    return theme && isSignature(theme->id) ? theme : nullptr;
+}
 // Window rims sit on the outside of the window: the painted band lies over
 // the window's edge and beyond it, never over its contents. Callers that
 // capture a window (the open animation) widen their capture by this much.
@@ -99,7 +108,7 @@ inline constexpr std::array<S32,13> buttonSizes{24,32,40,48,56,64,80,96,112,128,
 inline S32 dockEndGutter(S32 height,std::string_view id={})
 {
     if(isMeridian(id))return 6;
-    if(isIsoline(id))return 2;
+    if(isIsoline(id) || isSidekick(id) || isTrace(id))return 2;
     // Keys can use the quiet inner connector of each cap. Reserve only the
     // outer subject, rather than adding a second empty spacer after the art.
     return AeloPremiumLayout::dockPadding(height,id);
@@ -150,12 +159,16 @@ struct Artwork
 inline Artwork artwork;
 #include "llaelomeridian.inc"
 #include "llaeloisoline.inc"
+#include "llaelosidekick.inc"
+#include "llaelotracestyle.inc"
 #include "llaeloisolineland.inc"
 inline bool artworkLoadFailed=false;
 
 struct CompassSpec { const char* id;F32 wings,wingHeight,trim,crest,roundness; };
 inline constexpr std::array compassSpecs{
     CompassSpec{"mecha_pulse",.19f,.72f,.10f,.18f,.12f},
+    CompassSpec{"trace",.16f,.70f,.05f,.14f,.10f},
+    CompassSpec{"sidekick",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"meridian",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"isoline",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"isoline_dark",.16f,.70f,.05f,.14f,.10f},
@@ -1558,6 +1571,17 @@ inline bool draw(std::string_view id,Surface role,const LLRect& box,F32 alpha,
                  const LLColor4& surface,const LLColor4& accent,F32 hover=0.f,bool animate=true)
 {
     if(!find(id)||box.isEmpty())return false;
+    if (isTrace(id))
+    {
+        TraceStyle::draw(role,box,alpha,hover,animate);
+        return true;
+    }
+    if (isSidekick(id))
+    {
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
+        Sidekick::draw(role,box,alpha,hover,animate);
+        return true;
+    }
     if (isMeridian(id))
     {
         gGL.setSceneBlendType(LLRender::BT_ALPHA);
@@ -1838,6 +1862,16 @@ inline void courierLetters(const LLRect& box,F32 alpha,F32 time)
 inline bool scene(std::string_view id,const LLRect& box,F32 alpha,F32 time)
 {
     if(!find(id)||box.isEmpty())return false;
+    if(isTrace(id))
+    {
+        TraceStyle::pulse(box,time,alpha);
+        return true;
+    }
+    if(isSidekick(id))
+    {
+        Sidekick::sunlight(box,time,alpha);
+        return true;
+    }
     if(isMeridian(id))
     {
         const F32 t=Meridian::seconds();

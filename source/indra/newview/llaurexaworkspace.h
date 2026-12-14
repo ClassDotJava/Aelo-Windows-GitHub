@@ -76,10 +76,26 @@ private:
     bool mPresetDirty = true, mObserved = false, mApplyingPreset = false;
     boost::signals2::scoped_connection mEnvironmentConnection;
 };
+class LLFloaterAeloSidekick final : public LLFloater
+{
+public:
+    explicit LLFloaterAeloSidekick(const LLSD& key) : LLFloater(key) {}
+    bool postBuild() override;
+    bool matchesKey(const LLSD&) override { return true; }
+    void onOpen(const LLSD& key) override;
+    void draw() override;
+    bool handleScrollWheel(S32 x, S32 y, S32 clicks) override;
+    bool handleKeyHere(KEY key, MASK mask) override;
+private:
+    class Projection;
+    Projection* mProjection = nullptr;
+};
+
 class LLFloaterAurexaHome final : public LLFloater
 {
 public:
     explicit LLFloaterAurexaHome(const LLSD& key) : LLFloater(key) {}
+    void onOpen(const LLSD& key) override;
     bool postBuild() override;
     void draw() override;
 private:

@@ -97,7 +97,8 @@ struct Settings
    spring   a pull back to the styled shape on top of gravity; high for coarse hair
    flutter  how much of the wind becomes ripples
    give     how far it stretches: curls uncoil and bounce back
-   apart    how near two strands can come, for hair made of ropes            */
+   apart    how near two strands can come, for hair made of ropes
+   cling    how much strands that touch move as one                          */
 struct Nature
 {
     const char* id;
@@ -106,21 +107,21 @@ struct Nature
     const char* one;
     const char* many;
     Settings usual;
-    float rope, spring, flutter, give, apart;
+    float rope, spring, flutter, give, apart, cling;
 };
 inline const Nature& nature(Kind kind)
 {
     static const Nature table[kinds] = {
         {"dreads", "Dreads", "Heavy ropes. A slow swing from the root that bumps and settles.", "dread", "dreads",
-            {0, 8.f, 72.f, 46.f, 38.f, 34.f}, .62f, 5.f, .25f, .004f, .0125f},
+            {0, 8.f, 72.f, 46.f, 38.f, 34.f}, .62f, 5.f, .25f, .004f, .0125f, 8.f},
         {"flowy", "Flowy", "Light and loose. Ripples run down it and it streams in the wind.", "lock", "locks",
-            {1, 6.f, 18.f, 88.f, 30.f, 82.f}, .16f, 1.5f, 1.f, .003f, 0.f},
+            {1, 6.f, 18.f, 88.f, 30.f, 82.f}, .16f, 1.5f, 1.f, .003f, 0.f, 14.f},
         {"coarse", "Coarse", "Springy. Holds its shape, leans with the wind and jiggles as one.", "tuft", "tufts",
-            {2, 20.f, 24.f, 34.f, 46.f, 42.f}, .2f, 130.f, .35f, .05f, 0.f},
+            {2, 20.f, 24.f, 34.f, 46.f, 42.f}, .2f, 130.f, .35f, .05f, 0.f, 10.f},
         {"curls", "Curls", "Coils that stretch and bounce back up, lagging behind you.", "curl", "curls",
-            {3, 8.f, 34.f, 64.f, 24.f, 56.f}, .3f, 26.f, .5f, .16f, 0.f},
+            {3, 8.f, 34.f, 64.f, 24.f, 56.f}, .3f, 26.f, .5f, .16f, 0.f, 10.f},
         {"braids", "Braids", "Smooth and even. They swing together and lie flat when you stop.", "braid", "braids",
-            {4, 7.f, 50.f, 62.f, 44.f, 44.f}, .5f, 3.f, .35f, .003f, .0085f}
+            {4, 7.f, 50.f, 62.f, 44.f, 44.f}, .5f, 3.f, .35f, .003f, .0085f, 10.f}
     };
     return table[std::clamp(int(kind), 0, kinds - 1)];
 }
@@ -187,11 +188,15 @@ public:
             if (mParent.back() >= 0) mOdd.back() = mOdd[mParent.back()];
         }
         mHang.assign(mRest.size(), {0.f, -1.f, 0.f});
+        meet(guides);
         mAt = mBefore = mRest;
         mSpeed.assign(mRest.size(), {});
+        mCaught.assign(mHeld.size(), {});
+        mTwitch.assign(mHeld.size(), {});
+        mBlocked.assign(mHeld.size(), 0);
         mDeep.clear();
         mGrabbed.clear();
-        mClock = 0.f;
+        mClock = mStir = 0.f;
         mRested = true;
     }
     // Another level of detail of the same hair: carry on where the old one was.
@@ -251,6 +256,8 @@ public:
     {
         mAt = mBefore = mRest;
         std::fill(mSpeed.begin(), mSpeed.end(), Vec{});
+        std::fill(mCaught.begin(), mCaught.end(), Caught{});
+        std::fill(mTwitch.begin(), mTwitch.end(), Twitch{});
         mRested = true;
     }
 
@@ -265,7 +272,11 @@ public:
             mAt[i] = moved.turn.turn(mAt[i]);
             mSpeed[i] = moved.turn.turn(mSpeed[i]) - moved.kick;
         }
+        // How much the wearer moves about: a step, a dance, a quick look round.
+        const float stir = length(moved.kick) / seconds + length(moved.turn.x - Vec{1.f, 0.f, 0.f}) / seconds + length(air.wind) * .5f;
+        mStir += (stir - mStir) * (1.f - std::exp(-seconds * (stir > mStir ? 8.f : 1.5f)));
         rests(body);
+        blocked(body);
         hold(grab);
         // Faster swings without wider ones: the same swing in less time.
         const float time = (std::min)(seconds, .09f) * (std::isfinite(speed) ? std::clamp(speed, .4f, 2.5f) : 1.f);
@@ -297,14 +308,246 @@ private:
     std::vector<Vec> mGrabOffset;
     int mGrabNode = -1;
     std::vector<int> mCellHead, mCellNext;
-    float mClock = 0.f;
-    bool mRested = true;
+    // A node and the place on another strand it lies beside, as fitted.
+    struct Beside { int a, b; float t; };
+    std::vector<Beside> mTouching;
+    std::vector<std::size_t> mFirst; // of each strand in there
+    struct Caught
+    {
+        bool now = false, arm = false; // on its way home; an arm holds it
+        bool home = false;       // all the way, not just to its neighbours
+        float time = 0.f;        // held for so long, then gliding for so long
+        float fold = 0.f, slow = 0.f; // folded, or a little out of place, for so long
+        float wait = 0.f;        // not again for so long
+        float since = 99.f;      // since it was let go
+        int tries = 0;           // how often lately
+        Vec off, push, pull;     // how far from home, what pulls on it now and lately
+    };
+    std::vector<Caught> mCaught;
+    std::vector<char> mBlocked;  // the body is where it was fitted, so it lies on the body
+    std::vector<Vec> mFrom;      // where each node was before this step
+    // A strand that twitches much faster than hair swings, and how far it is calmed.
+    struct Twitch { float fast = 0.f, much = 0.f, keep = 0.f; bool now = false; Vec speed; };
+    std::vector<Twitch> mTwitch;
+    float mClock = 0.f, mStir = 0.f;
+    bool mRested = true, mLies = false; // some of it lies on the body
 
     static float share(float value, float fallback)
     {
         return (std::isfinite(value) ? std::clamp(value, 0.f, 100.f) : fallback) * .01f;
     }
     static float own(int strand) { const float v = std::sin(float(strand) * 12.9898f) * 43758.547f; return v - std::floor(v); }
+
+    // Finds what lies beside what. Strands that belong to one solid piece are
+    // kept together elsewhere, and a fork may lie on the strand it comes from.
+    void meet(const std::vector<Guide>& guides)
+    {
+        constexpr float reach = .035f;
+        constexpr int most = 4;
+        mTouching.clear();
+        mFirst.assign(1, 0);
+        const int count = strands();
+        std::vector<Vec> low(count), high(count);
+        for (int s = 0; s < count; ++s)
+        {
+            low[s] = high[s] = mRest[s*nodes];
+            for (int i = 1; i < nodes; ++i)
+            {
+                const Vec p = mRest[s*nodes + i];
+                low[s] = {(std::min)(low[s].x, p.x), (std::min)(low[s].y, p.y), (std::min)(low[s].z, p.z)};
+                high[s] = {(std::max)(high[s].x, p.x), (std::max)(high[s].y, p.y), (std::max)(high[s].z, p.z)};
+            }
+            // Neighbours ripple nearly in step: a wave runs through the hair.
+            if (guides[s].odd >= 0.f || mParent[s] >= 0) continue;
+            const Vec p = mRest[s*nodes + nodes/2];
+            mOdd[s] = .44f + .22f * std::sin(p.x * 9.f) + .22f * std::sin(p.z * 8.f + p.y * 4.f) + .12f * own(s);
+        }
+        for (int s = 0; s < count; ++s) if (mParent[s] >= 0) mOdd[s] = mOdd[mParent[s]];
+        struct Near { float size; Beside at; Vec way; };
+        std::vector<Near> found;
+        for (int s = 0; s < count; ++s)
+        {
+            for (int i = 2; i < nodes && mBeside[s][0] < 0; ++i)
+            {
+                const int a = s*nodes + i;
+                const Vec p = mRest[a];
+                found.clear();
+                for (int other = 0; other < count; ++other)
+                {
+                    if (other == s || mBeside[other][0] >= 0 || mParent[s] == other || mParent[other] == s) continue;
+                    if (p.x + reach < low[other].x || p.x - reach > high[other].x || p.y + reach < low[other].y
+                        || p.y - reach > high[other].y || p.z + reach < low[other].z || p.z - reach > high[other].z) continue;
+                    Near best{reach, {a, -1, 0.f}, {}};
+                    for (int n = 0; n + 1 < nodes; ++n)
+                    {
+                        const int b = other*nodes + n;
+                        const Vec d = mRest[b+1] - mRest[b];
+                        const float t = std::clamp(dot(p - mRest[b], d) / (std::max)(dot(d, d), 1.e-9f), 0.f, 1.f);
+                        const Vec way = p - (mRest[b] + d * t);
+                        const float size = length(way);
+                        if (size < best.size) best = {size, {a, b, t}, way};
+                    }
+                    if (best.at.b >= 0 && best.size > 5.e-4f) found.push_back(best);
+                }
+                std::sort(found.begin(), found.end(), [](const Near& x, const Near& y) { return x.size < y.size; });
+                // The nearest one on each side, not four in a row.
+                const std::size_t first = mTouching.size();
+                std::vector<Vec> sides;
+                for (const auto& each : found)
+                {
+                    if (mTouching.size() - first == std::size_t(most)) break;
+                    const Vec way = each.way * (1.f / each.size);
+                    bool taken = false;
+                    for (const Vec& side : sides) taken = taken || dot(side, way) > .75f;
+                    if (taken) continue;
+                    sides.push_back(way);
+                    mTouching.push_back(each.at);
+                }
+            }
+            mFirst.push_back(mTouching.size());
+        }
+    }
+    // Strands that lie beside each other rub: they lose most of the speed
+    // between them, and what they share stays as it was.
+    void rub(float h, float cling)
+    {
+        const float much = (1.f - std::exp(-h * cling)) * .5f;
+        for (const auto& each : mTouching)
+        {
+            const Vec between = (mSpeed[each.a] - mix(mSpeed[each.b], mSpeed[each.b+1], each.t)) * much;
+            mSpeed[each.a] = mSpeed[each.a] - between;
+            mSpeed[each.b] = mSpeed[each.b] + between * (1.f - each.t);
+            mSpeed[each.b+1] = mSpeed[each.b+1] + between * each.t;
+        }
+    }
+    // And they stay on their own side: a lock that was fitted in front of
+    // another is never drawn through it.
+    void sides()
+    {
+        for (const auto& each : mTouching)
+        {
+            if (mCaught[each.a / nodes].now || mCaught[each.b / nodes].now) continue;
+            const float u = 1.f - each.t, t = each.t;
+            const Vec fitted = mRest[each.a] - mix(mRest[each.b], mRest[each.b+1], t);
+            const float size = length(fitted);
+            if (size < 5.e-4f) continue;
+            const Vec way = fitted * (1.f / size);
+            const Vec now = mAt[each.a] - mix(mAt[each.b], mAt[each.b+1], t);
+            const float closer = size - dot(now, way), room = size * .2f;
+            if (closer <= room) continue;
+            const Vec step = way * ((closer - room) / (1.f + u*u + t*t));
+            const auto shift = [this](int a, Vec by)
+            {
+                if (a % nodes == 0) return;
+                mAt[a] = mAt[a] + by;
+                mBefore[a] = mBefore[a] + by * .8f; // It stops there. It is not thrown back.
+            };
+            shift(each.a, step);
+            shift(each.b, step * -u);
+            shift(each.b + 1, step * -t);
+        }
+    }
+
+    bool folded(int base) const
+    {
+        for (int i = 2; i < nodes; ++i)
+        {
+            const int a = base + i;
+            // Straight on from the part above, with the bend it was styled with.
+            const Vec on = unit(unit(mAt[a-1] - mAt[a-2]) + unit(mRest[a] - mRest[a-1]) - unit(mRest[a-1] - mRest[a-2]));
+            if (dot(unit(mAt[a] - mAt[a-1]), on) < -.2f) return true;
+        }
+        return false;
+    }
+    // Shaken hard, a strand can end up folded back along itself, with the body
+    // between it and its place, or wedged behind others. What pulls it home
+    // then runs against what holds it out, and it would twitch there for ever.
+    // Such a strand is caught: it stops touching things, glides to where its
+    // neighbours are, and joins in again there.
+    void caught(int s, float h, const std::vector<Ball>& body, bool calm)
+    {
+        auto& state = mCaught[s];
+        if (state.now) return;
+        const int base = s * nodes;
+        Vec off;
+        for (int i = 1; i < nodes; ++i) off = off + (mAt[base + i] - mRest[base + i]) * (1.f / float(nodes - 1));
+        // Wind may well press hair on the body, far from home. That is not stuck.
+        const auto homeward = [&off](Vec push) { return -dot(push, off) > .6f * length(push) * length(off); };
+        const bool bent = folded(base);
+        // A gust folds a tip for a moment too, and opens it again.
+        state.fold = bent ? state.fold + h : 0.f;
+        state.wait = (std::max)(0.f, state.wait - h);
+        state.since += h;
+        if (state.since > 30.f) state.tries = 0;
+        const bool may = state.wait <= 0.f && !mBlocked[s];
+        if (state.fold > .25f && may) state.now = true;
+        for (std::size_t b = 0; b < mBalls && may && !state.now && homeward(state.push); ++b)
+        {
+            if (body[b].limb) continue;
+            for (int i = 2; i < nodes && !state.now; ++i)
+            {
+                const int a = base + i;
+                const Vec at = mAt[a] - body[b].centre;
+                Vec out;
+                state.now = dot(at, mRest[a] - body[b].centre) < 0.f && body[b].distance(mAt[a], out) < 0.f;
+            }
+        }
+        // Held: it hardly gets anywhere although it is pulled sideways.
+        const float blend = 1.f - std::exp(-h * 5.f);
+        const Vec change = (off - state.off) * blend;
+        state.off = state.off + change;
+        state.pull = state.pull + (state.push - state.pull) * blend;
+        const bool held = length(state.off) > .012f && length(change) < .03f * h && length(state.pull) > 1.f && homeward(state.pull) && !state.arm;
+        state.time = held ? state.time + h : 0.f;
+        // Hardly out of place, it may take its time.
+        const bool leans = calm && length(state.off) > 3.e-4f && length(change) < .001f * h && homeward(state.pull) && !state.arm;
+        state.slow = leans ? state.slow + h : 0.f;
+        state.arm = false;
+        if ((state.time > .4f || state.slow > 2.f) && may) state.now = true;
+        if (!state.now) return;
+        state.time = 0.f;
+        // With nothing going on, its own place is where it belongs.
+        state.home = calm;
+    }
+    // Where a caught strand goes: along with the free ones beside it, or home.
+    void glide(int s, float h)
+    {
+        std::array<Vec, nodes> to{}, speed{};
+        std::array<float, nodes> sum{};
+        for (std::size_t k = mFirst[s]; k < mFirst[s+1] && !mCaught[s].home; ++k)
+        {
+            const auto& each = mTouching[k];
+            const auto& other = mCaught[each.b / nodes];
+            if (other.now || other.time > .05f) continue;
+            const int i = each.a % nodes;
+            to[i] = to[i] + mix(mAt[each.b] - mRest[each.b], mAt[each.b+1] - mRest[each.b+1], each.t);
+            speed[i] = speed[i] + mix(mSpeed[each.b], mSpeed[each.b+1], each.t);
+            sum[i] += 1.f;
+        }
+        const float much = 1.f - std::exp(-h * 10.f);
+        float most = 0.f;
+        for (int i = 1; i < nodes; ++i)
+        {
+            const int a = s*nodes + i;
+            if (sum[i] > 0.f) { to[i] = to[i] * (1.f / sum[i]); speed[i] = speed[i] * (1.f / sum[i]); }
+            const Vec left = mRest[a] + to[i] - mAt[a];
+            most = (std::max)(most, length(left));
+            mAt[a] = mAt[a] + left * much;
+            // It ends up as fast as they are, not as fast as it glides.
+            const Vec own = (mAt[a] - mBefore[a] - left * much) * (1.f / h);
+            mBefore[a] = mAt[a] - mix(own, speed[i], much) * h;
+        }
+        // In a storm nothing lies still enough to catch up with exactly.
+        auto& state = mCaught[s];
+        state.time += h;
+        if (most > (state.home ? .002f : .01f) + .05f * (std::max)(0.f, state.time - (state.home ? .5f : 0.f)) || (folded(s * nodes) && state.time < 1.f)) return;
+        const int tries = (std::min)(state.tries + 1, 6);
+        state = {};
+        state.since = 0.f;
+        state.tries = tries;
+        // Beside hair that has to lie on the body, it does not help to keep at it.
+        state.wait = tries < 3 || !mLies ? .3f : float(1 << tries);
+    }
 
     // Hair is often fitted a little into the body. Nothing is pushed out of
     // where it was fitted.
@@ -327,6 +570,33 @@ private:
                 const auto room = [&](float deep) { return body[b].limb ? std::clamp(deep, -.012f, .004f) : (std::min)(.006f, deep); };
                 mDeep[i*mBalls + b] = room(fitted);
                 mBetween[i*mBalls + b] = room(middle);
+            }
+    }
+
+    // Turn the head and a shoulder comes to be where the hair was fitted. It
+    // lies on the shoulder then, and what lies beside it is held up as well.
+    void blocked(const std::vector<Ball>& body)
+    {
+        std::fill(mBlocked.begin(), mBlocked.end(), char(0));
+        for (std::size_t b = 0; b < mBalls; ++b)
+        {
+            const float reach = (std::max)({body[b].radius.x, body[b].radius.y, body[b].radius.z}) + .01f;
+            for (std::size_t a = 0; a < mRest.size(); ++a)
+            {
+                const Vec away = mRest[a] - body[b].centre;
+                if (a % nodes == 0 || dot(away, away) > reach * reach || mBlocked[a / nodes]) continue;
+                Vec out;
+                if (body[b].distance(mRest[a], out) < room(body[b], mDeep[a*mBalls + b], 0.f) - .002f) mBlocked[a / nodes] = 1;
+            }
+        }
+        mLies = std::find(mBlocked.begin(), mBlocked.end(), char(1)) != mBlocked.end();
+        for (char hops = 1; mLies && hops < 4; ++hops)
+            for (const auto& each : mTouching)
+            {
+                char& one = mBlocked[each.a / nodes];
+                char& two = mBlocked[each.b / nodes];
+                if (one == hops && !two) two = char(hops + 1);
+                if (two == hops && !one) one = char(hops + 1);
             }
     }
 
@@ -365,15 +635,18 @@ private:
         const float blow = length(air.wind);
         const Vec side = blow > .02f ? unit(cross(air.wind, {0.f, 1.f, 0.f}), {1.f, 0.f, 0.f}) : Vec{};
         mClock += h;
+        mFrom = mAt;
         const int count = strands();
         // Pulling one strand along its neighbours does not depend on the length of a step.
         const float along = 1.f - std::pow(1.f - rope * .5f, h * 120.f);
 
+        rub(h, kind.cling);
         for (int s = 0; s < count; ++s)
         {
             const float odd = mOdd[s], each = .82f + .36f * odd, shift = odd * 37.1f;
             const float stays = (std::max)(pin * .8f, mHeld[s]);
             const int base = s * nodes;
+            mCaught[s].push = {};
             for (int i = 0; i < nodes; ++i)
             {
                 const int a = base + i;
@@ -398,6 +671,8 @@ private:
                     const float force = (std::min)(catching * (1.15f + .22f * length(past)) * (.35f + .65f * u), .5f / h);
                     push = push + Vec{past.x, past.y * .8f, past.z} * force;
                 }
+                const Vec along0 = unit(mAt[a] - mAt[a-1]);
+                mCaught[s].push = mCaught[s].push + (push - along0 * dot(push, along0)) * (loose / float(nodes - 1));
                 speed = (speed + push * h) * (loose < 1.f ? std::pow(loose, h * 60.f) : 1.f);
                 mAt[a] = mAt[a] + speed * h;
             }
@@ -416,23 +691,27 @@ private:
             at = at + (grab.to + mGrabOffset[i] - at) * ((1.f - std::pow(.78f, h * 120.f)) * mGrabbed[i].second);
         }
         if (kind.apart > 0.f) bump(kind.apart);
+        for (int again = 0; again < 3; ++again) sides();
 
         for (int s = 0; s < count; ++s)
         {
             const int base = s * nodes;
+            const bool free0 = mCaught[s].now;
+            if (free0) glide(s, h);
             for (int again = 0; again < 2; ++again)
                 for (int i = 1; i < nodes; ++i)
                 {
                     const int a = base + i;
                     const Vec d = mAt[a] - mAt[a-1];
-                    const float size = length(d), want = std::clamp(size, mSize[a] * (1.f - give * 1.6f), mSize[a] * (1.f + give));
+                    const float size = length(d), want = std::clamp(size, free0 ? 0.f : mSize[a] * (1.f - give * 1.6f), mSize[a] * (1.f + give));
                     if (size < 1.e-7f || want == size) continue;
                     const Vec e = d * ((size - want) / size);
                     const float above = i < 2 ? 0.f : .35f;
                     mAt[a] = mAt[a] - e * (1.f - above);
                     mAt[a-1] = mAt[a-1] + e * above;
                 }
-            collide(base, body);
+            if (!free0) collide(base, body);
+            if (mBeside[s][0] < 0) caught(s, h, body, mStir < 1.5f);
             // A fork stays on the strand it comes from.
             if (mParent[s] >= 0)
                 for (int i = 1; i < nodes && mAlong[base + i] <= mFork[s] + 1.e-4f; ++i)
@@ -445,11 +724,43 @@ private:
                 }
         }
         const float per = 1.f / h;
+        calm(h);
         for (std::size_t i = 0; i < mAt.size(); ++i)
         {
             Vec speed = (mAt[i] - mBefore[i]) * per;
             const float size = length(speed);
             mSpeed[i] = size > 9.f ? speed * (9.f / size) : speed;
+        }
+    }
+
+    // Held between two things that both push, a strand could jump from one to
+    // the other many times a second. It goes ever slower then, until it lies.
+    void calm(float h)
+    {
+        const float quick = 1.f - std::exp(-h * 14.f);
+        for (int s = 0; s < strands(); ++s)
+        {
+            auto& state = mTwitch[s];
+            const int base = s * nodes;
+            Vec speed;
+            for (int i = nodes - 3; i < nodes; ++i) speed = speed + (mAt[base + i] - mFrom[base + i]) * (1.f / (3.f * h));
+            state.speed = state.speed + (speed - state.speed) * quick;
+            state.fast = state.fast + (length(speed - state.speed) - state.fast) * quick;
+            const bool twitches = mStir < 1.5f && state.fast > .02f + length(state.speed) * .8f;
+            state.much = twitches ? (std::min)(1.f, state.much + h * 4.f) : state.much * std::exp(-h * (mStir < 1.5f ? 1.f : 8.f));
+            // One that lies on the body and does it again and again stays calm until the wearer moves.
+            if (twitches && !state.now) state.keep = (std::min)(1.f, state.keep + .3f);
+            state.keep *= std::exp(-h * (mStir < 1.5f ? .02f : 8.f));
+            state.now = twitches;
+            state.much = (std::max)(state.much, mLies && state.keep > .5f ? state.keep : 0.f);
+            if (state.much < .05f) continue;
+            const float goes = 1.f - .92f * state.much;
+            for (int i = 1; i < nodes; ++i)
+            {
+                const int a = base + i;
+                mAt[a] = mix(mFrom[a], mAt[a], goes);
+                mBefore[a] = mix(mBefore[a], mFrom[a], state.much);
+            }
         }
     }
 
@@ -468,6 +779,12 @@ private:
         went = (went - out * (std::min)(0.f, dot(went, out))) * .84f + out * (much * .2f);
         mAt[a] = mAt[a] + step;
         mBefore[a] = mAt[a] - went;
+    }
+    // Much hair is made running a little through the shoulders. Close
+    // to home it may sink back in, or it would stay lying on top.
+    static float room(const Ball& ball, float fitted, float gone)
+    {
+        return fitted < 0.f && !ball.limb ? fitted - (std::max)(0.f, .03f - gone) * .6f : fitted;
     }
     // Hair rests on the body and arms push it aside. Half way between two
     // nodes counts too, or an arm would slip through long hair.
@@ -494,12 +811,6 @@ private:
                 const Vec gone = now - home;
                 return dot(now - c, home - c) < 0.f && (!body[b].limb || dot(gone, gone) > .16f * .16f);
             };
-            // Much hair is made running a little through the shoulders. Close
-            // to home it may sink back in, or it would stay lying on top.
-            const auto room = [&](float fitted, Vec now, Vec home)
-            {
-                return fitted < 0.f && !body[b].limb ? fitted - (std::max)(0.f, .03f - length(now - home)) * .6f : fitted;
-            };
             for (int i = 1; i < nodes; ++i)
             {
                 const int a = base + i;
@@ -507,11 +818,14 @@ private:
                 Vec away = mAt[a] - c;
                 if (dot(away, away) < reach * reach && !lost(mAt[a], mRest[a]))
                 {
-                    const float deep = body[b].distance(mAt[a], out), allowed = room(mDeep[a*mBalls + b], mAt[a], mRest[a]);
+                    const float deep = body[b].distance(mAt[a], out), allowed = room(body[b], mDeep[a*mBalls + b], length(mAt[a] - mRest[a]));
                     if (deep < allowed)
                     {
                         // Rubs on the shoulders and back.
+                        mCaught[a / nodes].arm = mCaught[a / nodes].arm || body[b].limb;
                         const float much = (std::min)(allowed - deep, .03f);
+                        // An arm that comes through moves it, calmed or not.
+                        if (body[b].limb && much > .002f) mTwitch[a / nodes] = {};
                         touch(a, out, much, slide(out, much, mRest[a] - mAt[a]));
                     }
                 }
@@ -519,7 +833,7 @@ private:
                 const Vec middle = (mAt[a] + mAt[a-1]) * .5f, home = (mRest[a] + mRest[a-1]) * .5f;
                 away = middle - c;
                 if (dot(away, away) >= reach * reach) continue;
-                const float deep = body[b].distance(middle, out), allowed = room(mBetween[a*mBalls + b], middle, home);
+                const float deep = body[b].distance(middle, out), allowed = room(body[b], mBetween[a*mBalls + b], length(middle - home));
                 if (deep >= allowed || lost(middle, home)) continue;
                 const float much = (std::min)(allowed - deep, .03f);
                 const Vec step = slide(out, much, home - middle);
@@ -565,7 +879,7 @@ private:
         mCellNext.assign(mAt.size(), -1);
         for (int a = 0; a < int(mAt.size()); ++a)
         {
-            if (a % nodes < 3) continue;
+            if (a % nodes < 3 || mCaught[a / nodes].now) continue;
             const std::uint32_t x = std::uint32_t(int(std::floor(mAt[a].x * size))), y = std::uint32_t(int(std::floor(mAt[a].y * size))),
                 z = std::uint32_t(int(std::floor(mAt[a].z * size)));
             const int cell = int((x * 73856093u ^ y * 19349663u ^ z * 83492791u) % std::uint32_t(cells));

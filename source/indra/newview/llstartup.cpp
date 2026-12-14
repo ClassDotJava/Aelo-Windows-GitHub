@@ -161,6 +161,9 @@
 #include "v3math.h"
 
 #include "llagent.h"
+#include "llaeloarrivals.h"
+#include "llaelofriendsonly.h"
+#include "llaelosearcheverything.h"
 #include "llaeloaccountswitch.h"
 #include "llagentbenefits.h"
 #include "llagentcamera.h"
@@ -2187,6 +2190,8 @@ bool idle_startup()
             return false;
         }
 
+        AeloArrivals::start(); // before anything can arrive
+        AeloFriendsOnly::remind();
         LLInventoryModelBackgroundFetch::instance().start();
         LLAppearanceMgr::instance().initCOFID();
         LLUUID cof_id = LLAppearanceMgr::instance().getCOF();
@@ -2215,6 +2220,8 @@ bool idle_startup()
         LLMessageSystem* msg = gMessageSystem;
         LL_INFOS() << " Inventory" << LL_ENDL;
         LLInventoryModel::registerCallbacks(msg);
+        // Keep the inventory model's normal handler inside the delivery scope.
+        msg->setHandlerFuncFast(_PREHASH_BulkUpdateInventory, AeloArrivals::processBulkUpdate);
         LL_INFOS() << " Landmark" << LL_ENDL;
         LLLandmark::registerCallbacks(msg);
         do_startup_frame();
@@ -3054,10 +3061,10 @@ void register_viewer_callbacks(LLMessageSystem* msg)
 
     msg->setHandlerFuncFast(_PREHASH_AvatarPickerReply,             LLFloaterAvatarPicker::processAvatarPickerReply);
 
-    msg->setHandlerFuncFast(_PREHASH_DirPlacesReply,                LLPanelDirBrowser::processDirPlacesReply);
+    msg->setHandlerFuncFast(_PREHASH_DirPlacesReply,                LLFloaterAeloSearchEverything::placesReply);
     msg->setHandlerFuncFast(_PREHASH_DirPeopleReply,                LLPanelDirBrowser::processDirPeopleReply);
     msg->setHandlerFuncFast(_PREHASH_DirEventsReply,                LLPanelDirBrowser::processDirEventsReply);
-    msg->setHandlerFuncFast(_PREHASH_DirGroupsReply,                LLPanelDirBrowser::processDirGroupsReply);
+    msg->setHandlerFuncFast(_PREHASH_DirGroupsReply,                LLFloaterAeloSearchEverything::groupsReply);
     msg->setHandlerFuncFast(_PREHASH_DirClassifiedReply,            LLPanelDirBrowser::processDirClassifiedReply);
     msg->setHandlerFuncFast(_PREHASH_DirLandReply,                  LLPanelDirBrowser::processDirLandReply);
 

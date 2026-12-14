@@ -13,7 +13,7 @@
 
 namespace AeloCursors
 {
-enum class Style { Viewer, Aelo, Frosted, Rose, PixelBlush=4096, InkMischief, KoiGarden, Meridian };
+enum class Style { Viewer, Aelo, Frosted, Rose, PixelBlush=4096, InkMischief, KoiGarden, Meridian, Sidekick, Trace };
 struct Design
 {
     ECursorType type;
@@ -64,7 +64,7 @@ inline constexpr std::array<std::string_view, 36> themePacks{
 inline constexpr std::size_t designCount = designs.size() + themePacks.size() * themedDesigns;
 inline constexpr std::size_t firstThemeStyle = std::size_t(Style::Rose) + 1;
 // Generated-only native themes reserve a cache slot without claiming bundled files.
-inline constexpr std::array<std::string_view,4> generatedThemes{"pixel_blush", "ink_mischief", "koi_garden", "meridian"};
+inline constexpr std::array<std::string_view,6> generatedThemes{"pixel_blush", "ink_mischief", "koi_garden", "meridian", "sidekick", "trace"};
 inline constexpr std::size_t firstGeneratedStyle = std::size_t(Style::PixelBlush);
 // The OS cursor caches have a separate slot for each wing position, including
 // resized pointers on Windows. Animation never replaces handles in use.
@@ -72,7 +72,7 @@ inline constexpr std::size_t dragonflyPoses = 3;
 inline constexpr std::size_t firstPose = themePacks.size()+generatedThemes.size();
 inline constexpr std::size_t generatedStyleCount = firstPose+dragonflyPoses;
 inline std::size_t wingFrame=0;
-static_assert(std::size_t(Style::Meridian) == firstGeneratedStyle + generatedThemes.size() - 1);
+static_assert(std::size_t(Style::Trace) == firstGeneratedStyle + generatedThemes.size() - 1);
 inline std::size_t generatedIndex(Style selected)
 {
     if(selected==Style::KoiGarden && wingFrame) return firstPose+wingFrame-1;
@@ -225,6 +225,94 @@ inline GeneratedArtwork meridianNeedle()
         }
         auto& frames=link?art.link:art.pointer;
         for(size_t i=0;i<sizes.size();++i) frames[i]=resized(src,sizes[i]);
+    }
+    return art;
+}
+
+// A pearl pointer with the companion's cobalt casing and projector lens.
+// The hotspot stays on the nose when the link indicator lights up.
+inline GeneratedArtwork sidekickPointer()
+{
+    GeneratedArtwork art;
+    art.theme = "sidekick";
+    constexpr unsigned shell = 0xfffaf5u, edge = 0x11263du, cobalt = 0x184ca9u;
+    for (bool link : {false, true})
+    {
+        PixelCursor src;
+        src.side = 128;
+        src.hotX = 12;
+        src.hotY = 8;
+        src.fingerprint = link ? 0x534944454B49434BULL : 0x534944454B49434CULL;
+        src.rgba.resize(128 * 128 * 4);
+        for (int j = 0; j < 128; ++j)
+        for (int i = 0; i < 128; ++i)
+        {
+            const float x = (i + .5f) / 4.f - 3.f, y = (j + .5f) / 4.f - 2.f;
+            const float along = x * .6f + y * .8f, across = x * .8f - y * .6f;
+            const float bevel = std::min(.39f * along - std::abs(across), 16.f + .68f * std::abs(across) - along);
+            const float lens = std::hypot(x - 11.f, y - 15.f);
+            unsigned color = 0;
+            if (bevel > -.8f && along > -.65f)
+                color = bevel < .35f ? edge : bevel < 1.45f && across < 0.f ? cobalt : shell;
+            if (lens < 5.2f)
+                color = lens > 4.3f ? edge : lens > 3.3f ? shell : lens > 2.2f ? cobalt : link ? 0xff8525u : 0x50f6ffu;
+            if (link && lens > 6.6f && lens < 8.2f && along > 18.f)
+                color = lens > 7.8f ? edge : 0xff8525u;
+            if (!color) continue;
+            auto* pixel = &src.rgba[(j * 128 + i) * 4];
+            pixel[0] = (color >> 16) & 255u;
+            pixel[1] = (color >> 8) & 255u;
+            pixel[2] = color & 255u;
+            pixel[3] = 255;
+        }
+        auto& frames = link ? art.link : art.pointer;
+        for (size_t i = 0; i < sizes.size(); ++i) frames[i] = resized(src, sizes[i]);
+    }
+    return art;
+}
+
+// TRACE keeps the tip intact while a few scan lines split off the tail.
+inline GeneratedArtwork tracePointer()
+{
+    GeneratedArtwork art;
+    art.theme = "trace";
+    constexpr unsigned dark = 0x020905u, jade = 0x69ffaeu, pearl = 0xeafff5u, cyan = 0x89e7ffu;
+    for (bool link : {false, true})
+    {
+        PixelCursor src;
+        src.side = 128;
+        src.hotX = 12;
+        src.hotY = 8;
+        src.fingerprint = link ? 0x54524143454C4E4BULL : 0x5452414345415257ULL;
+        src.rgba.resize(128 * 128 * 4);
+        for (int j = 0; j < 128; ++j)
+        for (int i = 0; i < 128; ++i)
+        {
+            const float y = (j + .5f) / 4.f - 2.f;
+            const float x = (i + .5f) / 4.f - 3.f;
+            const float shift = y > 14.f && y < 15.5f ? 2.4f : y > 18.f && y < 19.f ? -1.4f : 0.f;
+            const float along = (x - shift) * .6f + y * .8f;
+            const float across = (x - shift) * .8f - y * .6f;
+            const float edge = std::min(.41f * along - std::abs(across), 15.f + .77f * std::abs(across) - along);
+            unsigned color = 0;
+            if (along > -.55f && edge > -.95f)
+                color = edge < .15f ? dark : edge < 1.65f ? pearl : across < -.5f ? jade : dark;
+            if (x > 14.f && x < 23.f && y > 17.f && y < 18.5f) color = cyan;
+            if (x > 16.f && x < 19.f && y > 21.f && y < 23.f) color = jade;
+            if (link)
+            {
+                const float r = std::abs(x - 19.f) + std::abs(y - 20.f);
+                if (r < 7.f) color = r > 5.5f ? dark : r > 3.f ? jade : pearl;
+            }
+            if (!color) continue;
+            auto* pixel = &src.rgba[(j * 128 + i) * 4];
+            pixel[0] = (color >> 16) & 255u;
+            pixel[1] = (color >> 8) & 255u;
+            pixel[2] = color & 255u;
+            pixel[3] = 255;
+        }
+        auto& frames = link ? art.link : art.pointer;
+        for (size_t i = 0; i < sizes.size(); ++i) frames[i] = resized(src, sizes[i]);
     }
     return art;
 }

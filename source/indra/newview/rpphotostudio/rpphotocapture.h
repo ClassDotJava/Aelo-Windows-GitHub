@@ -19,6 +19,8 @@ enum class Poll { Idle, Waiting, Ready, Failed };
 // Main thread. Ask for the next finished world frame, centered to this aspect.
 bool arm(U64 ticket, F64 aspect);
 bool busy();
+// Check ownership before polling or cancelling a shared frame readback.
+bool owns(U64 ticket);
 // Render hook: after final post-processing, before HUD attachments and UI.
 void frame();
 // Main thread, non-blocking. Ready hands over a bottom-up RGB image.

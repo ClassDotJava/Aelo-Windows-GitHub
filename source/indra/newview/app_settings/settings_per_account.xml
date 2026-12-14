@@ -1466,6 +1466,12 @@
       <key>Value</key>
       <map />
     </map>
+    <key>AeloSidekickPlaces</key>
+    <map>
+      <key>Comment</key><string>Personal landmark item IDs pinned to the front of Sidekick's place projector.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>LLSD</string>
+      <key>Value</key><array /></map>
     <key>AeloWeatherPresets</key>
     <map>
       <key>Comment</key>

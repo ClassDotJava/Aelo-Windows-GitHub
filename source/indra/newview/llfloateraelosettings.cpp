@@ -173,6 +173,7 @@ const std::vector<Entry>& entries()
         };
         // Settings and actions the classic window handled in code, and Aelo's own.
         const std::vector<Entry> extra{
+            {"graphics", "Avatars", "Friends only", "Only you and your friends are drawn in the world. Everyone else is hidden completely", "RenderAvatarFriendsOnly", false, Kind::Toggle, 0, 1, {}},
             {"renderer", "Experimental preview", "Rust preview", "Render avatars and captured scenes in a separate preview", "AeloRustRendererEnabled", false, Kind::Toggle, 0, 1, {}},
             {"renderer", "Experimental preview", "Rust main view", "Rust draws the world itself; menus and HUDs stay the same", "AeloRustMainView", false, Kind::Toggle, 0, 1, {}},
             {"renderer", "Experimental preview", "Automatic picture size", "Draws a little smaller while the Rust view falls behind", "AeloRustMainViewAutoScale", false, Kind::Toggle, 0, 1, {}},

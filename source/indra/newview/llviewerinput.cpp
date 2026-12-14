@@ -42,6 +42,8 @@
 #include "llsetkeybinddialog.h"
 #include "lltoolfocus.h"
 #include "lltoolpie.h"
+#include "llrptopbar.h"
+#include "lltoolmgr.h"
 #include "llviewercontrol.h"
 #include "llviewerwindow.h"
 #include "llvoavatarself.h"
@@ -2068,6 +2070,28 @@ bool LLViewerInput::handleMouse(LLWindow *window_impl, LLCoordGL pos, MASK mask,
         if ((clicktype == CLICK_LEFT) && down)
         {
             skip_double_click = is_toolmgr_action ? false : handled;
+
+            // Defer the world binding only after UI, objects and tools have declined
+            // a fresh press. A held TRACE fan must not start a walk or teleport.
+            if (!handled && mask == MASK_NONE && gAgent.getRegion() &&
+                mMouseLevel[CLICK_LEFT] == MOUSE_STATE_SILENT && !double_click_sp &&
+                !gAgent.leftButtonGrabbed() && LLToolMgr::instance().getCurrentTool() == LLToolPie::getInstance() &&
+                RPTopBar::armTrace(pos))
+            {
+                // Treat the gesture as UI until a world tap is confirmed. A click
+                // just after a fan selection must not count as a double-click.
+                skip_double_click = true;
+                return true;
+            }
+        }
+        else if (clicktype == CLICK_LEFT && !down && RPTopBar::releaseTraceTap(pos,
+                 is_toolmgr_action && mask == MASK_NONE && LLToolMgr::instance().getCurrentTool() == LLToolPie::getInstance()))
+        {
+            // LLToolPie handles ordinary mouse-ups. Replay a short world tap through
+            // the bindings, but never replay a release intercepted by a UI capture.
+            skip_double_click = false;
+            mMouseLevel[CLICK_LEFT] = MOUSE_STATE_CLICK;
+            return true;
         }
 
         if (double_click_sp && down)

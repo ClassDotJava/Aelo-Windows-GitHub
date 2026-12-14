@@ -36,6 +36,7 @@ uniform float gamma;
 #endif
 
 vec3 linear_to_srgb(vec3 cl);
+vec3 srgb_to_linear(vec3 cs);
 vec3 toneMap(vec3 color);
 
 vec3 clampHDRRange(vec3 color);
@@ -51,6 +52,7 @@ uniform float aurexa_rp_desaturation;
 uniform vec4 aurexa_grade; // strength, contrast, saturation, warmth
 uniform int aurexa_cutout; // diffuseRect alpha is photo coverage only in this pass
 uniform int aurexa_black_background; // preserve the live isolation backdrop
+uniform vec4 aeloTraceView; // coverage, motion clock, signal color, gamma-only pass
 uniform sampler2D depthMap;
 uniform vec4 aeloWeather; // rain, snow, haze, ground soak
 uniform vec4 aeloWeatherWind; // world X/Y drift, animation clock, reflections on
@@ -738,10 +740,81 @@ vec3 legacyGamma(vec3 color)
 }
 #endif
 
+// TRACE. A 4 by 6 pixel alphabet packed one horizontal row per nibble. No
+// additional texture units, scene copies or passes are needed. A transparent
+// border separates cells and the four bit samples soften fractional UI sizes.
+float aeloTraceBit(int glyph, ivec2 p)
+{
+    if (p.x < 0 || p.x >= 4 || p.y < 0 || p.y >= 6) return 0.0;
+    return float((glyph >> (23 - p.x - 4*p.y)) & 1);
+}
+
+float aeloTraceGlyph(int index, vec2 local)
+{
+    const int letters[32] = int[32](
+        0x699996, 0x262227, 0xF12644, 0x124C44, 0x4F9116, 0x0F444F, 0x2F26A2, 0x4F5593,
+        0x4F4F42, 0x479126, 0x8F4A24, 0xF1111F, 0x5F5516, 0x408196, 0xF22469, 0x4F5916,
+        0x991126, 0x092224, 0xF1F116, 0x44888F, 0x44F448, 0xF0F126, 0xB99A44, 0xF22649,
+        0x699696, 0x68E996, 0x26AF22, 0x69124F, 0xE1611E, 0xF8E11E, 0xF12244, 0x699716);
+    int glyph = letters[index];
+    vec2 at = local * vec2(5.6, 7.6) - 1.3;
+    ivec2 p = ivec2(floor(at));
+    vec2 f = smoothstep(vec2(0.10), vec2(0.90), fract(at));
+    float top = mix(aeloTraceBit(glyph, p), aeloTraceBit(glyph, p+ivec2(1,0)), f.x);
+    float bottom = mix(aeloTraceBit(glyph, p+ivec2(0,1)), aeloTraceBit(glyph, p+ivec2(1,1)), f.x);
+    return mix(top, bottom, f.y);
+}
+
+float aeloTraceHash(float n)
+{
+    float v = fract(n * 0.1031);
+    v *= v + 33.33;
+    return fract(v * (v + v));
+}
+
+vec3 aeloTraceCode(vec3 scene)
+{
+    // Match the city preview's top-down rain and staggered, reversible sweep.
+    vec2 size = vec2(textureSize(diffuseRect, 0));
+    float pitch = max(5.8, size.x / 161.0);
+    vec2 grid = ceil(size / (pitch * vec2(1.0, 1.27)));
+    vec2 position = vec2(vary_fragcoord.x, 1.0-vary_fragcoord.y) * grid;
+    vec2 cell = floor(position);
+    float strength = clamp((aeloTraceView.x*1.3 - cell.x/grid.x - aeloTraceHash(cell.x+5.0)*0.16)*8.0, 0.0, 1.0);
+    if (strength == 0.0) return scene;
+    float clockTime = aeloTraceView.y;
+    float fall = mod(clockTime * (8.0 + 15.0*aeloTraceHash(cell.x+33.0)) + cell.x*16.1, grid.y+20.0);
+    float wave = fall-cell.y;
+    float glow = max(0.0, 1.0-abs(wave-2.0)*0.092);
+    float variation = 0.27 + 0.73*aeloTraceHash(cell.x*103.0-cell.y*0.3);
+    float brightness = dot(scene, vec3(1.0, 0.8, 0.25)) * (255.0/290.0);
+    float alpha = clamp(0.055 + brightness*(0.84+0.85*variation) + glow*glow*0.56, 0.0, 1.0);
+    int index = int(mod(dot(cell, vec2(31.0,29.0)) + floor(clockTime*(0.8+variation*2.3)), 32.0));
+    float glyph = aeloTraceGlyph(index, fract(position));
+    vec3 ink = aeloTraceView.z < 0.5 ? vec3(105.0,255.0,174.0) :
+              (aeloTraceView.z < 1.5 ? vec3(126.0,220.0,255.0) : vec3(255.0,178.0,114.0));
+    if (abs(wave) < 0.65 || brightness > 0.67) ink = vec3(218.0,255.0,233.0);
+    vec3 backdrop = mix(scene, vec3(0.0,9.0,5.0)/255.0, 0.75*strength);
+    return mix(backdrop, ink/255.0, glyph*alpha*strength);
+}
+
 void main()
 {
     //this is the one of the rare spots where diffuseRect contains linear color values (not sRGB)
     vec4 diff = texture(diffuseRect, vary_fragcoord);
+#if defined(NO_POST) && defined(GAMMA_CORRECT)
+    // The non-HDR renderer uses just this branch, retaining its usual gamma
+    // conversion and bypassing all reads from HDR-only render targets.
+    if (aeloTraceView.w > 0.5)
+    {
+        vec3 displayColor = linear_to_srgb(diff.rgb);
+#ifdef LEGACY_GAMMA
+        displayColor = legacyGamma(displayColor);
+#endif
+        frag_color = vec4(aeloTraceCode(clamp(displayColor, 0.0, 1.0)), diff.a);
+        return;
+    }
+#endif
     if ((aurexa_cutout != 0 && diff.a <= 0.0) ||
         (aurexa_black_background != 0 && all(lessThanEqual(abs(diff.rgb), vec3(0.000001))))) {
         frag_color = vec4(0.0, 0.0, 0.0, diff.a);
@@ -786,6 +859,15 @@ void main()
         diff.rgb = mix(diff.rgb, vec3(gray), aurexa_rp_desaturation);
     }
     diff.rgb = clamp(diff.rgb, vec3(0.0), vec3(1.0)); // We should always be 0-1 past this point
+    if (aeloTraceView.x > 0.0 && aurexa_cutout == 0 && aurexa_black_background == 0)
+    {
+#ifdef GAMMA_CORRECT
+        diff.rgb = aeloTraceCode(diff.rgb);
+#else
+        // CAS runs next in linear color and supplies its own gamma conversion.
+        diff.rgb = srgb_to_linear(aeloTraceCode(linear_to_srgb(diff.rgb)));
+#endif
+    }
 
     //debugExposure(diff.rgb);
     if(aeloRealismMode.w>0.0&&abs(vary_fragcoord.x-aeloRealismMode.w)*float(textureSize(diffuseRect,0).x)<1.0)

@@ -97,10 +97,12 @@ LLUUID find_ui_sound(const char * namep)
     std::string name = ll_safe_string(namep);
     {
         auto* config = LLUI::getInstance()->mSettingGroups["config"];
-        // Garden sounds are opt-in. Only guard inherited cues; a sound
+        // Guard inherited theme cues only. A sound
         // explicitly picked in the sound preferences still takes precedence.
         const auto useTheme = [&] {
-            return AurexaGlass::presentation() != "koi_garden" || config->getBOOL("AeloKoiGardenSounds");
+            const auto current = AurexaGlass::presentation();
+            if (current == "trace") return config->getBOOL("AeloTraceSounds");
+            return current != "koi_garden" || config->getBOOL("AeloKoiGardenSounds");
         };
         if (name == "AurexaSoundThemeClick")
             return useTheme() ? LLUUID(AurexaThemeClicks::forTheme(AurexaGlass::presentation()).playback) : LLUUID::null;
@@ -188,6 +190,10 @@ bool ClickScope::claim()
     gestureSoundHandled[mButton] = true;
     return true;
 }
+bool claimClick()
+{
+    return !activeClick || activeClick->claim();
+}
 const char* route(const char* requested)
 {
     if (!requested) return nullptr;
@@ -215,7 +221,7 @@ const char* route(const char* requested)
     if (!legacyClick && !customClick) return requested;
     const char* selected = legacyClick ? defaultClick() : requested;
     if (!selected) return requested; // Classic mode retains its press/release sounds.
-    return !activeClick || activeClick->claim() ? selected : nullptr;
+    return claimClick() ? selected : nullptr;
 }
 }
 

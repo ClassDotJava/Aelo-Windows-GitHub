@@ -2,9 +2,11 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaeloinventoryflow.h"
 #include "llaeloappearance.h"
+#include "llaeloarrivals.h"
 #include "llaelofloaterredirect.h"
 #include "llaelohaloicons.h"
 #include "llaeloinventoryframe.h"
+#include "llaeloitemdraw.h"
 #include "llaelomotion.h"
 #include "llaelopaymath.h" // grouped()
 #include "llagent.h"
@@ -65,7 +67,6 @@ bool contains_nocopy_items(const LLUUID& id); // llinventoryfunctions.cpp
 namespace
 {
 constexpr S32 rowHeight = 28, indent = 16, pad = 12, maxFound = 5000;
-constexpr F64 newSeconds = 3. * 24. * 3600.;
 constexpr const char* plusIcon = "path:12,5 12,19|5,12 19,12";
 constexpr const char* dotsIcon = "path:c5.5,12,1.2|c12,12,1.2|c18.5,12,1.2";
 constexpr const char* crossIcon = "path:6,6 18,18|18,6 6,18";
@@ -81,6 +82,7 @@ enum Look { Plain, Quiet, Accent };
 
 namespace Isoline = AeloNativePremium::Isoline;
 namespace Sky = AeloNativePremium::Meridian;
+namespace Sidekick = AeloNativePremium::Sidekick;
 
 // Use the same paper and ink for the list, transient menus and row controls.
 // Only the active window's paint pass resolves the theme, never individual rows.
@@ -91,6 +93,8 @@ AeloRPDraw::Colors inventoryColors(const Isoline::Paper* paper)
     c.surface = paper->raised;
     c.text = c.accent = paper->ink;
     if (paper->meridian) c.accent = Sky::palette().accent;
+    if (paper->sidekick) c.accent = Sidekick::cobalt();
+    if (paper->trace) c.accent = AeloNativePremium::TraceStyle::accent();
     c.on = paper->face;
     c.muted = paper->muted;
     c.rim = paper->rule;
@@ -500,15 +504,15 @@ void LLFloaterAeloInventoryFlow::readAll(F64 now)
     Index& next = all.next;
     if (!all.reading)
     {
+        if (all.arrivals != AeloArrivals::serial()) all.stale = true;
         if (!all.stale || now < all.nextRead || root().isNull()) return;
         all.stale = false;
         all.reading = true;
+        all.arrivals = AeloArrivals::serial();
         next = Index();
         next.waiting.emplace_back(root(), -1);
     }
     const LLUUID trash = system(LLFolderType::FT_TRASH), outfit = system(LLFolderType::FT_CURRENT_OUTFIT);
-    const LLUUID inbox = system(LLFolderType::FT_INBOX);
-    const time_t recent = time_corrected() - time_t(newSeconds);
     LLTimer timer;
     while (!next.waiting.empty())
     {
@@ -530,7 +534,7 @@ void LLFloaterAeloInventoryFlow::readAll(F64 now)
         {
             const int index = int(next.entries.size());
             const auto* item = static_cast<const LLViewerInventoryItem*>(object);
-            if (item->getCreationDate() > recent || (inbox.notNull() && folder == inbox)) next.fresh.push_back(index);
+            if (AeloArrivals::when(item->getUUID()) > 0) next.fresh.push_back(index);
             if (item->getIsFavorite()) next.favorites.push_back(index);
             next.at[object->getUUID()] = index;
             next.ids.push_back(object->getUUID());
@@ -556,9 +560,7 @@ void LLFloaterAeloInventoryFlow::readAll(F64 now)
     next.sizes = AeloInventoryList::sizes(next.entries);
     std::sort(next.fresh.begin(), next.fresh.end(), [&next](int a, int b)
     {
-        const auto* one = gInventory.getItem(next.ids[size_t(a)]);
-        const auto* two = gInventory.getItem(next.ids[size_t(b)]);
-        const time_t when = one ? one->getCreationDate() : 0, then = two ? two->getCreationDate() : 0;
+        const auto when = AeloArrivals::when(next.ids[size_t(a)]), then = AeloArrivals::when(next.ids[size_t(b)]);
         return when != then ? when > then : a < b;
     });
     all.index = std::move(next);
@@ -606,7 +608,11 @@ void LLFloaterAeloInventoryFlow::addChildren(const LLUUID& folder, S32 depth)
         for (const auto& child : *items) if (child) list.push_back(child.get());
         std::sort(list.begin(), list.end(), [&](const auto* a, const auto* b)
         {
-            if (newest && a->getCreationDate() != b->getCreationDate()) return a->getCreationDate() > b->getCreationDate();
+            if (newest)
+            {
+                const auto when = std::max<S64>(a->getCreationDate(), AeloArrivals::when(a->getUUID())), then = std::max<S64>(b->getCreationDate(), AeloArrivals::when(b->getUUID()));
+                if (when != then) return when > then;
+            }
             return byName(a, b);
         });
         for (const auto* child : list) mRows.push_back({child->getUUID(), folder, depth, false, false});
@@ -1273,6 +1279,7 @@ void LLFloaterAeloInventoryFlow::openWindowMenu(S32 x, S32 y)
     menu.push_back({"Close all folders", [this] { mOpen.clear(); mDirty = true; mScrollTarget = 0.f; }});
     menu.push_back({"New inventory window", [this] { openWindow(LLUUID::null, this); }, true});
     if (mHome.notNull()) menu.push_back({"Show this folder in Inventory", [id = mHome] { revealInMain(id, true); }});
+    if (!mFresh.empty()) menu.push_back({"Clear New", [] { AeloArrivals::clear(); }});
     menu.push_back({"Tidy up loose things", [] { LLFloaterReg::showInstance("aelo_inventory_sort"); }, true});
     menu.push_back({"Empty the bin", [] { gInventory.emptyFolderType("ConfirmEmptyTrash", LLFolderType::FT_TRASH); }});
     menu.push_back({"Outfits", [] { LLFloaterReg::showInstance("appearance"); }, true});
@@ -1611,7 +1618,11 @@ void LLFloaterAeloInventoryFlow::button(const LLRect& box, const std::string& la
 {
     const auto c = inventoryColors(mIsoline);
     const bool over = mMenu.empty() && box.pointInRect(mMouseX, mMouseY);
-    if (mIsoline)
+    if (mIsoline && mIsoline->trace)
+        AeloNativePremium::TraceStyle::button(box, look == Accent, false, 0.f, over ? 1.f : 0.f, alpha, look != Plain);
+    else if (mIsoline && mIsoline->sidekick)
+        Sidekick::button(box, look == Accent, false, 0.f, over ? 1.f : 0.f, alpha, look != Plain);
+    else if (mIsoline)
     {
         const auto& p = *mIsoline;
         const auto face = look == Accent ? AurexaProfileDraw::mix(p.ink, p.face, over ? .14f : 0.f) :
@@ -1673,6 +1684,8 @@ void LLFloaterAeloInventoryFlow::drawRow(const Row& row, const LLRect& box, cons
             Isoline::plate(rowBox,11.f,dropping?c.accent%alpha:glaze,glaze);
             if (current || ticked) Sky::star(rowBox.mLeft+3.f,F32(y),3.4f,c.accent%alpha);
         }
+        else if (p.sidekick)
+            Isoline::row(rowBox, p, over || dropping ? 1.f : 0.f, dropping || current || ticked ? 1.f : 0.f, alpha);
         else Isoline::plate(rowBox, 7.f, dropping || current ? p.muted % alpha : face, face);
     }
     else if (dropping) AurexaProfileDraw::rounded(box, 7.f, c.accent % .34f, c.accent % .34f);
@@ -1704,10 +1717,9 @@ void LLFloaterAeloInventoryFlow::drawRow(const Row& row, const LLRect& box, cons
     if (row.folder && !flat())
         AeloRPDraw::icon(row.open ? "path:6,9 12,15 18,9" : "path:9,6 15,12 9,18", LLRect(x, y + 7, x + 14, y - 7), c.muted % alpha, 2.4f);
     x += flat() ? 2 : 16;
-    const char* type = LLAssetType::lookup(object->getType());
-    AeloRPDraw::icon(AeloHaloIcons::forItem(type ? type : "", row.folder, row.open), LLRect(x, y + 8, x + 16, y - 8),
-        (row.folder || on ? c.accent : AurexaProfileDraw::mix(c.muted, c.text, .25f)) % alpha, 2.f);
-    x += 24;
+    const auto picture = item ? AeloItemDraw::pictureOf(item) : row.open ? AeloItemIcons::Picture::FolderOpen : AeloItemIcons::Picture::Folder;
+    AeloItemDraw::draw(picture, LLRect(x - 1, y + 10, x + 19, y - 10), c.surface, alpha);
+    x += 26;
 
     // The buttons, right to left. They replace the note on the right.
     S32 right = box.mRight - 6;
@@ -1727,6 +1739,12 @@ void LLFloaterAeloInventoryFlow::drawRow(const Row& row, const LLRect& box, cons
             if (!may[size_t(i)]) gl_rect_2d(middle - 6, y + 1, middle + 6, y, c.muted % (.9f * alpha));
         }
         right -= 48;
+    }
+    // What it is, in a word, under each other on every row.
+    if (item && !open && box.getWidth() >= 380)
+    {
+        AeloRPDraw::text(AeloItemIcons::faces[size_t(picture)].word, right - 2, y, c.muted % alpha, false, 84, 2);
+        right -= 92;
     }
     const F32 shown = open ? alpha * (over ? llclamp(mHoverFade.value, 0.f, 1.f) : 1.f) : 0.f;
     if (open)
@@ -1774,7 +1792,7 @@ void LLFloaterAeloInventoryFlow::drawRow(const Row& row, const LLRect& box, cons
             if (inside > 0) note = AeloPayNote::grouped(inside);
         }
         else if (on) note = mView == View::Wearing ? "" : "Wearing";
-        else if (mView != View::New && item && item->getCreationDate() > time_corrected() - time_t(newSeconds)) note = "New";
+        else if (mView != View::New && item && AeloArrivals::when(item->getUUID()) > 0) note = "New";
         else if (item && item->getIsLinkType()) note = "Link";
         if (!note.empty())
         {
@@ -1904,6 +1922,7 @@ void LLFloaterAeloInventoryFlow::drawBar(const LLRect& bar)
                 mHome.notNull() ? mNamed : "Inventory";
             const LLRect mark(left, y + 17, left + 34, y - 17);
             if (mIsoline->meridian) Sky::dial(mark,Sky::seconds());
+            else if (mIsoline->sidekick || mIsoline->trace) AeloRPDraw::icon(AeloIcons::Icon::Package, mark, c.accent);
             else if (mList.mLeft <= 2) Isoline::mark(mark, c.text, Isoline::phase(true));
             else AeloRPDraw::icon(AeloIcons::Icon::Build, LLRect(left + 5, y + 12, left + 29, y - 12), c.text);
             AeloRPDraw::text(heading, left + 44, y + 9, c.text, true, right - left - 44);
@@ -1925,18 +1944,18 @@ void LLFloaterAeloInventoryFlow::drawBar(const LLRect& bar)
     if (picture && picture->hasGLTexture()) AurexaProfileDraw::rounded(tile, 8.f, LLColor4::white, LLColor4::white, picture);
     else
     {
-        const char* type = LLAssetType::lookup(object->getType());
-        LLRect icon(tile);
-        icon.stretch(-10);
-        AeloRPDraw::icon(AeloHaloIcons::forItem(type ? type : "", item == nullptr, false), icon, c.accent, 1.8f);
+        LLRect picture(tile);
+        picture.stretch(-4);
+        AeloItemDraw::draw(item ? AeloItemDraw::pictureOf(item) : AeloItemIcons::Picture::Folder, picture, c.surface, 1.f);
     }
     AeloRPDraw::text(object->getName(), tile.mRight + 10, y + 10, c.text, true, right - tile.mRight - 10, 0, false);
     std::string line;
     if (item)
     {
+        line = AeloItemIcons::faces[size_t(AeloItemDraw::pictureOf(item))].word;
         LLAvatarName maker;
-        if (LLAvatarNameCache::get(item->getCreatorUUID(), &maker)) line = "by " + maker.getDisplayName();
-        line += (line.empty() ? "" : "  \xC2\xB7  ") + rights(item);
+        if (LLAvatarNameCache::get(item->getCreatorUUID(), &maker)) line += " by " + maker.getDisplayName();
+        line += "  \xC2\xB7  " + rights(item);
         if (const auto path = pathOf(id); !path.empty() && !flat()) line += "  \xC2\xB7  in " + path;
     }
     else if (const auto at = shared().index.at.find(id); at != shared().index.at.end())
@@ -2009,7 +2028,10 @@ void LLFloaterAeloInventoryFlow::drawIsolineViews(const LLRect& area, bool sideb
     {
         gl_rect_2d(area.mRight - 1, area.mTop, area.mRight, area.mBottom, p.rule);
         const S32 y = area.mTop - 27;
-        Isoline::mark(LLRect(left + 4, y + 13, left + 30, y - 13), p.ink, Isoline::phase(true));
+        const LLRect badge(left + 4, y + 13, left + 30, y - 13);
+        if (p.trace) AeloRPDraw::icon(Icon::Package, badge, AeloNativePremium::TraceStyle::accent());
+        else if (p.sidekick) AeloRPDraw::icon(Icon::Package, badge, Sidekick::cobalt());
+        else Isoline::mark(badge, p.ink, Isoline::phase(true));
         AeloRPDraw::text(mHome.isNull() ? "LIBRARY" : "IN THIS FOLDER", left + 39, y, p.muted, true, span - 40);
     }
 
@@ -2078,7 +2100,9 @@ void LLFloaterAeloInventoryFlow::drawIsolineViews(const LLRect& area, bool sideb
             sidebar ? right : left + step * (i + 1) - 3, top - (sidebar ? 38 : 32));
         const bool selected = mView == filter.view;
         const bool hot = mMenu.empty() && box.pointInRect(mMouseX, mMouseY);
-        if (selected || hot)
+        if (p.sidekick)
+            Sidekick::button(box, selected, false, 0.f, hot ? 1.f : 0.f, 1.f, false);
+        else if (selected || hot)
         {
             const auto& color = selected ? p.ink : p.raised;
             AurexaProfileDraw::rounded(box, sidebar ? 7.f : 16.f, color, color);
@@ -2152,13 +2176,15 @@ void LLFloaterAeloInventoryFlow::drawFloaterContent()
         AeloMotion::step(it->second, 1.f, AeloMotion::gentle);
         it = it->second.settled(1.f) ? mReveal.erase(it) : std::next(it);
     }
-    static const Isoline::Paper white(false), dark(true);
+    static const Isoline::Paper white(false), dark(true), sidekick = Sidekick::paper();
     const auto style = AurexaGlass::premiumStyle();
     const bool isoline = AeloNativePremium::isSignature(style);
     if (isoline != (mIsoline != nullptr)) mSearch->setTextPadding(isoline ? 33 : 10, 34);
     static Isoline::Paper meridian(false);
     if (AeloNativePremium::isMeridian(style)) meridian = Isoline::paper(style);
-    mIsoline = isoline ? (AeloNativePremium::isMeridian(style) ? &meridian : style == "isoline_dark" ? &dark : &white) : nullptr;
+    static const auto tracePage = AeloNativePremium::TraceStyle::paper();
+    mIsoline = !isoline ? nullptr : AeloNativePremium::isTrace(style) ? &tracePage : AeloNativePremium::isSidekick(style) ? &sidekick :
+        AeloNativePremium::isMeridian(style) ? &meridian : style == "isoline_dark" ? &dark : &white;
     const auto c = inventoryColors(mIsoline);
     LLRect body = AeloInventoryFrame::content(getLocalRect(), getHeaderHeight());
     if (mIsoline) body.stretch(mIsoline->meridian ? -5 : -1);
@@ -2285,7 +2311,8 @@ void LLFloaterAeloInventoryFlow::drawFloaterContent()
     mList.set(body.mLeft, path.mBottom, body.mRight, bar.mTop);
     if (mIsoline && !mList.isEmpty())
     {
-        if (mIsoline->meridian) AurexaProfileDraw::rounded(mList,11.f,c.surface,mIsoline->face);
+        if (mIsoline->sidekick) Isoline::plate(mList, 12.f, c.rim, c.surface);
+        else if (mIsoline->meridian) AurexaProfileDraw::rounded(mList,11.f,c.surface,mIsoline->face);
         else gl_rect_2d(mList, c.surface);
     }
     const S32 tall = S32(mRows.size()) * rowHeight + 10, view = mList.getHeight();
@@ -2320,7 +2347,7 @@ void LLFloaterAeloInventoryFlow::drawFloaterContent()
         if (mRows.empty())
         {
             const char* nothing = !mWords.empty() ? "Nothing matches that. Try fewer words, like just the maker or the colour." :
-                mView == View::Favorites ? "No favorites yet. Open More on anything to add it." : mView == View::New ? "Nothing new in the last three days." :
+                mView == View::Favorites ? "No favorites yet. Open More on anything to add it." : mView == View::New ? "Nothing new yet. Whatever you unpack, buy or are given shows up here for three days." :
                 !gInventory.isInventoryUsable() ? "Getting your things ready\xE2\x80\xA6" : "Nothing here right now.";
             AeloRPDraw::text(nothing, mList.getCenterX(), mList.getCenterY(), c.muted, false, mList.getWidth() - 40, 1);
         }
@@ -2529,6 +2556,20 @@ bool LLFloaterAeloInventoryFlow::handleDragAndDrop(S32 x, S32 y, MASK mask, bool
     return true;
 }
 
+// Just start typing to search; nothing has to be clicked first.
+bool LLFloaterAeloInventoryFlow::handleUnicodeCharHere(llwchar letter)
+{
+    if (letter <= 32 || letter == 127 || mSearch->hasFocus() || mAnswer->hasFocus() || !mSearch->getVisible() || !mMenu.empty() || mAsk != Ask::None)
+        return LLFloater::handleUnicodeCharHere(letter);
+    mSearch->setFocus(true);
+    if (letter == '/') { mSearch->selectAll(); return true; }
+    const std::string text = wstring_to_utf8str(LLWString(1, letter));
+    mSearch->setText(text);
+    mSearch->setCursorToEnd();
+    setQuery(text);
+    return true;
+}
+
 bool LLFloaterAeloInventoryFlow::handleKeyHere(KEY key, MASK mask)
 {
     if (key == KEY_ESCAPE && mask == MASK_NONE)
@@ -2553,6 +2594,13 @@ bool LLFloaterAeloInventoryFlow::handleKeyHere(KEY key, MASK mask)
     const LLUUID id = mCurrent;
     const S32 index = find(id);
     const auto ids = !mChosen.empty() ? uuid_vec_t(mChosen.begin(), mChosen.end()) : index >= 0 ? uuid_vec_t{id} : uuid_vec_t{};
+    if (mask == MASK_CONTROL && key == 'A')
+    {
+        // With nothing chosen yet, everything on the first level.
+        const LLUUID in = index >= 0 ? mRows[size_t(index)].parent : mRows.empty() ? LLUUID::null : mRows.front().parent;
+        for (const auto& row : mRows) if (row.parent == in || flat()) mChosen.insert(row.id);
+        return true;
+    }
     if (mask == MASK_CONTROL && !ids.empty())
     {
         if (key == 'C') { copy(ids, false); return true; }
@@ -2564,18 +2612,12 @@ bool LLFloaterAeloInventoryFlow::handleKeyHere(KEY key, MASK mask)
                 rulebook->pasteFromClipboard();
             return true;
         }
-        if (key == 'A')
-        {
-            for (const auto& row : mRows) if (row.parent == mRows[size_t(llmax(0, index))].parent || flat()) mChosen.insert(row.id);
-            return true;
-        }
     }
     if (mask == MASK_CONTROL && key == KEY_RETURN && index >= 0 && mRows[size_t(index)].folder) { openWindow(id, this); return true; }
     if (mask != MASK_NONE) return LLFloater::handleKeyHere(key, mask);
     const S32 page = llmax(1, mList.getHeight() / rowHeight - 1);
     switch (key)
     {
-        case '/': mSearch->setFocus(true); return true;
         case KEY_DOWN: step(1); return true;
         case KEY_UP: step(-1); return true;
         case KEY_PAGE_DOWN: step(page); return true;
@@ -2600,7 +2642,6 @@ bool LLFloaterAeloInventoryFlow::handleKeyHere(KEY key, MASK mask)
             else act(id);
             return true;
         case ' ': mark(id); return true;
-        case 'A': wear(ids, false); return true;
         case KEY_DELETE: bin(ids); return true;
         case KEY_F2:
             if (canRename(id)) ask(Ask::Rename, {id});

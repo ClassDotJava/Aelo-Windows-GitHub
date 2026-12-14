@@ -78,6 +78,8 @@ inline constexpr std::array originalThemes{
 };
 
 inline constexpr std::array collectionThemes{
+    Theme{"trace", "TRACE", 0x111419, 0xEAFFF5, 0x69FFAE, 0x111419, 0xEAFFF5, 0x69FFAE, 7.f, Finish::Solid, Shape::Rounded, Motif::Signal, "trace", true},
+    Theme{"sidekick", "SIDEKICK", 0xF5F8FC, 0x14263E, 0x174EA9, 0xF5F8FC, 0x14263E, 0x174EA9, 15.f, Finish::Satin, Shape::Capsule, Motif::Modern, "sidekick", true},
     Theme{"meridian", "MERIDIAN", 0xF9F1D6, 0x142426, 0x125853, 0x102447, 0xFFF9EB, 0xACF4ED, 12.f, Finish::Solid, Shape::Rounded, Motif::Modern, "meridian", true},
     Theme{"isoline", "ISOLINE White", 0xFFFFFF, 0x15171A, 0x15171A, 0xFFFFFF, 0x15171A, 0x15171A, 7.f, Finish::Solid, Shape::Rounded, Motif::Modern, "isoline", true},
     Theme{"isoline_dark", "ISOLINE Dark", 0x1B1E23, 0xF6F8FB, 0xF6F8FB, 0x1B1E23, 0xF6F8FB, 0xF6F8FB, 7.f, Finish::Solid, Shape::Rounded, Motif::Modern, "isoline_dark", true},
@@ -227,6 +229,14 @@ inline LLColor4 rgb(U32 hex)
 {
     return LLColor4(F32((hex >> 16) & 255) / 255.f, F32((hex >> 8) & 255) / 255.f,
         F32(hex & 255) / 255.f, 1.f);
+}
+
+// The Studio preview, standard controls and TRACE HUD share the selected signal.
+inline S32 traceSignalIndex = 0;
+inline LLColor4 traceSurface(bool raised) { return rgb(raised ? 0x1B2027 : 0x111419); }
+inline LLColor4 traceSignal(S32 index)
+{
+    return rgb(index == 1 ? 0x7EDCFF : index == 2 ? 0xFFB272 : 0x69FFAE);
 }
 
 inline F32 luminance(const LLColor4& color)

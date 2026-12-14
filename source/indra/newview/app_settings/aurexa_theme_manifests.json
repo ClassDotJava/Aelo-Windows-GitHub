@@ -2946,6 +2946,126 @@
         }
       }
     },
+    "trace": {
+      "schema_version": 1,
+      "id": "trace",
+      "premium": true,
+      "theme_tier": "signature",
+      "button_style": {
+        "family": "holo",
+        "shape": "bevel",
+        "detail": 2
+      },
+      "palette": {
+        "surface": [
+          0.00784,
+          0.03529,
+          0.01961,
+          1
+        ],
+        "text": [
+          0.91765,
+          1,
+          0.96078,
+          1
+        ],
+        "accent": [
+          0.41176,
+          1,
+          0.68235,
+          1
+        ],
+        "frame": [
+          0.1451,
+          0.27059,
+          0.22353,
+          1
+        ],
+        "muted": [
+          0.66667,
+          0.77647,
+          0.71765,
+          1
+        ],
+        "font": "SansSerif",
+        "gloss": 0
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_trace_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_trace.wav",
+          "uuid": "3f15e849-d543-51c3-9507-a2fb43afa131",
+          "gain": 0.3
+        }
+      }
+    },
+    "sidekick": {
+      "schema_version": 1,
+      "id": "sidekick",
+      "premium": true,
+      "theme_tier": "signature",
+      "button_style": {
+        "family": "carbon",
+        "shape": "round",
+        "detail": 1
+      },
+      "palette": {
+        "surface": [
+          0.96078,
+          0.97255,
+          0.98824,
+          1
+        ],
+        "text": [
+          0.07843,
+          0.14902,
+          0.24314,
+          1
+        ],
+        "accent": [
+          0.0902,
+          0.30588,
+          0.66275,
+          1
+        ],
+        "frame": [
+          0.69412,
+          0.76863,
+          0.8549,
+          1
+        ],
+        "muted": [
+          0.27451,
+          0.37255,
+          0.47059,
+          1
+        ],
+        "font": "SansSerif",
+        "gloss": 0.4
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_sidekick_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_sidekick.wav",
+          "uuid": "ad509a61-e74c-5381-8292-cf49d50f8b59",
+          "gain": 0.3
+        }
+      }
+    },
     "meridian": {
       "schema_version": 1,
       "id": "meridian",
@@ -2954,7 +3074,7 @@
       "button_style": {
         "family": "carbon",
         "shape": "round",
-        "detail": 0
+        "detail": 3
       },
       "palette": {
         "surface": [
@@ -3014,7 +3134,7 @@
       "button_style": {
         "family": "carbon",
         "shape": "round",
-        "detail": 0
+        "detail": 4
       },
       "palette": {
         "surface": [
@@ -3074,7 +3194,7 @@
       "button_style": {
         "family": "carbon",
         "shape": "round",
-        "detail": 0
+        "detail": 5
       },
       "palette": {
         "surface": [

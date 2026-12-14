@@ -65,6 +65,8 @@ class LLFloaterAeloPhotoStudio final : public LLFloater {
 public:
  explicit LLFloaterAeloPhotoStudio(const LLSD& key);
  ~LLFloaterAeloPhotoStudio() override;
+ // The key selects a page. Every entry point shares the same camera session.
+ bool matchesKey(const LLSD&) override { return true; }
  bool postBuild() override;
  void onOpen(const LLSD& key) override;
  void draw() override;

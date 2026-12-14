@@ -1,6 +1,7 @@
 /** Orbit HUD integration. SPDX-License-Identifier: LGPL-2.1-only */
 #pragma once
 
+#include "llcoord.h"
 #include "llkeyboard.h"
 #include "llrect.h"
 #include "llsd.h"
@@ -17,6 +18,15 @@ namespace RPTopBar
 {
 bool enabled();
 bool presented();
+bool openTrace();
+bool armTrace(const LLCoordGL& pos);
+bool releaseTraceTap(const LLCoordGL& pos,bool worldRelease);
+// Project the Sidekick window from the same screen-space box as the HUD lens.
+bool sidekickVisible();
+LLRect sidekickAnchor();
+// Reveal a folded companion and open its Places projection if active.
+bool openSidekick();
+void launchSidekickWindow(const std::string& name,const LLSD& key);
 enum class ToolDock { Left = 1, Right, Action, Overflow };
 const char* dockKey(ToolDock dock);
 const char* dockLabel(ToolDock dock);

@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
+#include "llaelotraceview.h"
 #include "llaelolook.h"
 #include "llaeloweather.h"
 #include "llaelosurfaceplacement.h"
@@ -7460,6 +7461,36 @@ void LLPipeline::generateExposure(LLRenderTarget* scene, LLRenderTarget* dst, bo
 
 extern LLPointer<LLImageGL> gEXRImage;
 
+// TRACE belongs to the live world only. In particular, never write characters
+// into an avatar cutout, a probe, a tiled photo or the UI drawn after this pass.
+static bool aeloTraceLiveWorld(LLPipeline& pipeline)
+{
+    return AeloTraceView::coverage > 0.f && pipeline.mRT == &pipeline.mMainRT &&
+           !gSnapshot && !gSnapshotNoPost && !gCubeSnapshot &&
+           !LLPipeline::sReflectionRender && !LLPipeline::sShadowRender &&
+           !LLPipeline::sImpostorRender && !LLPipeline::sRenderingHUDs &&
+           LLViewerCamera::sCurCameraID == LLViewerCamera::CAMERA_WORLD &&
+           !pipeline.mHeroProbeManager.isMirrorPass() &&
+           AeloPhotoMatch::state.viewHeight == 0.f && !AeloPhoto::cameraMode() &&
+           !AeloPhoto::isolatingSubjects() && !AeloPhoto::gradingCutout() && !AeloPhoto::mattePass();
+}
+
+static const LLStaticHashedString& aeloTraceUniform()
+{
+    static const LLStaticHashedString trace_view("aeloTraceView");
+    return trace_view;
+}
+
+static void bindAeloTraceView(LLGLSLShader& shader, bool enabled, bool gamma_only)
+{
+    if (shader.getUniformLocation(aeloTraceUniform()) < 0) return;
+    // Reset every reused variant when the HUD closes or a capture takes over.
+    shader.uniform4f(aeloTraceUniform(), enabled ? llclamp(AeloTraceView::coverage, 0.f, 1.f) : 0.f,
+                     enabled ? AeloTraceView::seconds : 0.f,
+                     enabled ? F32(AeloTraceView::signal) : 0.f, gamma_only ? 1.f : 0.f);
+    if (enabled) AeloTraceView::rendered = true;
+}
+
 void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_correct)
 {
     LL_PROFILE_GPU_ZONE("tonemap");
@@ -7606,6 +7637,7 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
         shader->uniform1f(photo_scale, AeloPhotoMatch::state.scale);
         shader->uniform1f(tonemap_mix, grade ? bounded(aurexa_tonemix, 0.f, 1.f, .95f) : psky->getTonemapMix(should_auto_adjust()));
         const bool scenePass=!gSnapshotNoPost&&!gCubeSnapshot&&!sReflectionRender&&!sShadowRender&&!AeloPhoto::isolatingSubjects()&&!cutout_grade;
+        bindAeloTraceView(*shader, scenePass && aeloTraceLiveWorld(*this), false);
         // Realism first: weather then refines the shared sky and camera inputs.
         const bool look=AeloLook::bind(*shader,scenePass);
         const bool weather=AeloWeather::bind(*shader,scenePass);
@@ -7647,10 +7679,18 @@ void LLPipeline::gammaCorrect(LLRenderTarget* src, LLRenderTarget* dst)
         static LLCachedControl<bool> should_auto_adjust(gSavedSettings, "RenderSkyAutoAdjustLegacy", false);
 
         LLSettingsSky::ptr_t psky = LLEnvironment::instance().getCurrentSky();
-        LLGLSLShader& shader = psky->getReflectionProbeAmbiance(should_auto_adjust) == 0.f ? gLegacyPostGammaCorrectProgram :
-            gDeferredPostGammaCorrectProgram;
+        // The non-HDR path normally skips tonemapping entirely. Reuse its
+        // matching NO_POST gamma variant just for TRACE, with an early return
+        // before any exposure, look, weather or LUT sampling.
+        const bool legacy = psky->getReflectionProbeAmbiance(should_auto_adjust) == 0.f;
+        LLGLSLShader& trace = legacy ? gNoPostTonemapLegacyGammaCorrectProgram : gNoPostTonemapGammaCorrectProgram;
+        const bool trace_active = aeloTraceLiveWorld(*this) && trace.isComplete() &&
+                                  trace.getUniformLocation(aeloTraceUniform()) >= 0;
+        LLGLSLShader& shader = trace_active ? trace :
+            (legacy ? gLegacyPostGammaCorrectProgram : gDeferredPostGammaCorrectProgram);
 
         shader.bind();
+        if (trace_active) bindAeloTraceView(shader, true, true);
         shader.bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, src, false, LLTexUnit::TFO_POINT);
         shader.uniform2f(LLShaderMgr::DEFERRED_SCREEN_RES, (GLfloat)src->getWidth(), (GLfloat)src->getHeight());
 
