@@ -6,7 +6,17 @@ A custom Second Life viewer for creating, styling, photography and everyday use.
 
 **Windows x64 · Intel and AMD**
 
-[Website](https://aelo-viewer-website-production.up.railway.app) · [Downloads](https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases) · [Build guide](docs/BUILDING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/ClassDotJava/Aelo-Windows-GitHub/issues)
+[Website](https://www.aeloviewer.com) · [Downloads](https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases) · [Build guide](docs/BUILDING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/ClassDotJava/Aelo-Windows-GitHub/issues)
+
+## Downloads
+
+Download packaged builds from the [Aelo website](https://www.aeloviewer.com) or this repository's
+[Releases page](https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases). GitHub's
+**Code → Download ZIP** contains source code, not an installed viewer.
+
+This software is not provided or supported by Linden Lab, the makers of Second Life.
+
+[Viewer privacy policy](https://www.aeloviewer.com/viewer-privacy)
 
 ## What is included
 
@@ -18,19 +28,13 @@ A custom Second Life viewer for creating, styling, photography and everyday use.
 - **Personalization:** native themes, profile decorations and adjustable docks.
 - **Graphics:** local weather, lighting presets and screen-space effects.
 
-## Downloads
-
-Download packaged builds from the [Aelo website](https://aelo-viewer-website-production.up.railway.app) or this repository's
-[Releases page](https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases). GitHub's
-**Code → Download ZIP** contains source code, not an installed viewer.
-
 ## Build from source
 
 Open **Actions → Build Aelo for Windows → Run workflow**, or follow the
 [local build instructions](docs/BUILDING.md). Every packaged build includes its
 matching source archive and checksums.
 
-The [other platform repository](https://github.com/ClassDotJava/Aurexa-Mac-083-GitHub-20261106) uses the
+The [other platform repository](https://github.com/ClassDotJava/Aelo-Viewer-Mac) uses the
 same viewer source. See [release packaging](docs/RELEASING.md) and
 [contributing](CONTRIBUTING.md) for development details.
 
