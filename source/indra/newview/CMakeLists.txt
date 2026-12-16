@@ -925,6 +925,8 @@ set(viewer_HEADER_FILES
     llaelosurfaceplacement.h
     llaelolookat.h
     llaelologinhome.h
+    llaelofluxart.h
+    llaelofluxlayout.h
     llaelologindraw.h
     llaelolobby.h
     llaelolook.h
@@ -940,6 +942,9 @@ set(viewer_HEADER_FILES
     llaeloinventorysortpolicy.h
     llaelochatheads.h
     llaelochatswitcher.h
+    llaelobodyart.h
+    llaelowindowart.h
+    llaeloscrollfloater.h
     llaelooutfits.h
     llaeloaccessorymotion.h
     llaelochainmodel.h
@@ -963,6 +968,9 @@ set(viewer_HEADER_FILES
     llaelotogether.h
     llaeloportal.h
     llaeloavatarphoto.h
+    llaelobend.h
+    llaelobendcard.h
+    llaelojewelry.h
     llaelohair.h
     llaelohairstrands.h
     llaelohang.h

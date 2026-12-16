@@ -135,6 +135,59 @@ class Hud final : public LLPanel
         const S32 lastStart=llmax(0,count-resultRows);
         mFirstResult=llclamp(mFirstResult,llmax(0,mResult-resultRows+1),llmin(lastStart,mResult));
     }
+    struct ResultBar
+    {
+        LLRect track,thumb;
+        S32 travel() const {return track.getHeight()-thumb.getHeight();}
+        bool hit(S32 x,S32 y) const
+        {
+            if(travel()<=0)return false;
+            // Keep the 3px line, but use the gutter beside the rows for input.
+            LLRect target=track;
+            target.stretch(8,0);
+            return target.pointInRect(x,y);
+        }
+    };
+    struct ResultDrag {S32 grab,offset;};
+    std::optional<ResultDrag> mResultDrag;
+    bool mResultBarHot=false;
+    ResultBar resultBar() const
+    {
+        const S32 count=S32(mMatches.size());
+        if(mPage!=Find || count<=resultRows)return {};
+        const S32 right=mPanel.mRight,top=mBox[Item0].mTop,bottom=mBox[Item3].mBottom;
+        const S32 length=top-bottom;
+        if(length<2)return {};
+        const S32 height=llclamp(ll_round(F32(length)*resultRows/count),1,length-1);
+        const S32 travel=length-height;
+        const S32 offset=mResultDrag?llclamp(mResultDrag->offset,0,travel):
+            ll_round(F32(travel)*mFirstResult/(count-resultRows));
+        return {LLRect(right-13,top,right-10,bottom),LLRect(right-13,top-offset,right-10,top-offset-height)};
+    }
+    void scrollResults(S32 first)
+    {
+        mFirstResult=llclamp(first,0,llmax(0,S32(mMatches.size())-resultRows));
+        selectResult(llclamp(mResult,mFirstResult,mFirstResult+resultRows-1));
+        dirtyRect();
+    }
+    void stopResultDrag()
+    {
+        if(!mResultDrag)return;
+        mResultDrag.reset();
+        if(gFocusMgr.getMouseCapture()==this)gFocusMgr.setMouseCapture(nullptr);
+        dirtyRect();
+    }
+    void dragResults(S32 y)
+    {
+        const auto bar=resultBar();
+        if(bar.travel()<=0 || gFocusMgr.getMouseCapture()!=this)return stopResultDrag();
+        // Events with capture already use local, scaled UI coordinates.
+        // Follow the pointer between rows, then snap on release.
+        const S32 offset=llclamp(bar.track.mTop-y-mResultDrag->grab,0,bar.travel());
+        if(offset==mResultDrag->offset)return;
+        mResultDrag->offset=offset;
+        scrollResults(ll_round(F32(offset)*(S32(mMatches.size())-resultRows)/bar.travel()));
+    }
     std::array<LLRect,Count> mBox{};
     LLRect mPanel, mChatAtPress;
     LLUUID mAccount, mConfirm;
@@ -226,6 +279,8 @@ class Hud final : public LLPanel
     {
         if(mPage==Find)
         {
+            stopResultDrag();
+            mResultBarHot=false;
             if(mQuery->hasFocus())mQuery->setFocus(false);
             mQuery->setVisible(false);
             mMatches.clear();
@@ -326,6 +381,12 @@ class Hud final : public LLPanel
 public:
     S32 workspaceInset() const { return mCity?0:rail(); }
     bool overlayOpen() const { return sheet() || mFan; }
+    LLRect allToolsBox() const
+    {
+        const auto& terminal=mBox[Tools];
+        return hasPanel() || mFan || terminal.isEmpty()?LLRect():
+            LLRect(terminal.mRight,statusHeight,mBox[Location].mLeft,0);
+    }
     explicit Hud(const LLPanel::Params& p) : LLPanel(p)
     {
         setFollowsAll();
@@ -396,9 +457,8 @@ public:
         if(mPage!=Find || !mPanel.pointInRect(x,y))return LLPanel::handleScrollWheel(x,y,clicks);
         if(clicks && S32(mMatches.size())>resultRows)
         {
-            const S32 shift=llclamp(clicks,-resultRows,resultRows);
-            mFirstResult=llclamp(mFirstResult+shift,0,S32(mMatches.size())-resultRows);
-            selectResult(llclamp(mResult,mFirstResult,mFirstResult+resultRows-1));
+            stopResultDrag();
+            scrollResults(mFirstResult+llclamp(clicks,-resultRows,resultRows));
         }
         return true;
     }
@@ -406,6 +466,7 @@ public:
     void draw() override;
     void onMouseCaptureLost() override
     {
+        if(mResultDrag){mResultDrag.reset();dirtyRect();}
         mPress=Press::Idle;
         mFan=false;
         mPick=none;
@@ -414,6 +475,22 @@ public:
     bool handleMouseDown(S32 x,S32 y,MASK mask) override
     {
         if(mPending!=none)cancelLaunch();
+        const auto bar=resultBar();
+        if(mButton[Item3]->getVisible() && bar.hit(x,y))
+        {
+            if(y>=bar.thumb.mTop)scrollResults(mFirstResult-resultRows);
+            else if(y<bar.thumb.mBottom)scrollResults(mFirstResult+resultRows);
+            else
+            {
+                gFocusMgr.setMouseCapture(this);
+                if(gFocusMgr.getMouseCapture()==this)
+                {
+                    mResultDrag=ResultDrag{bar.thumb.mTop-y,bar.track.mTop-bar.thumb.mTop};
+                    dirtyRect();
+                }
+            }
+            return true;
+        }
         // Take the press before the transparent Tools button or the world can own it.
         if(mask==MASK_NONE && mHold && !hasPanel())
         {
@@ -424,6 +501,12 @@ public:
     }
     bool handleHover(S32 x,S32 y,MASK mask) override
     {
+        if(mResultDrag || (mButton[Item3]->getVisible() && resultBar().hit(x,y)))
+        {
+            if(mResultDrag)dragResults(y);
+            gViewerWindow->setCursor(UI_CURSOR_HAND);
+            return true;
+        }
         if(mPress!=Press::Idle)
         {
             // tick() releases early world drags to camera steering. Do not let
@@ -442,6 +525,12 @@ public:
     }
     bool handleMouseUp(S32 x,S32 y,MASK mask) override
     {
+        if(mResultDrag)
+        {
+            dragResults(y);
+            stopResultDrag();
+            return true;
+        }
         if(!mFan && !hudPress())return LLPanel::handleMouseUp(x,y,mask) || hasPanel();
         mX=x;mY=y;
         S32 destination=none;
@@ -466,6 +555,7 @@ public:
     }
     bool handleRightMouseDown(S32 x,S32 y,MASK mask) override
     {
+        if(mResultDrag){stopResultDrag();return true;}
         if(mPress!=Press::Idle){stopAim();return true;}
         return LLPanel::handleRightMouseDown(x,y,mask) || hasPanel() || chromeAt(x,y);
     }
@@ -559,6 +649,7 @@ void Hud::search()
     auto parsed=paletteQuery();
     auto& query=parsed.text;
     LLStringUtil::toLower(query);
+    const auto previousCount=mMatches.size();
     mMatches.clear();
     const bool call=query.starts_with("open.");
     for(const auto& action:commands)
@@ -587,6 +678,7 @@ void Hud::search()
         if(!AurexaRLV::blocked("showloc") && !AurexaRLV::blocked("showinv"))
             for(S32 i=0;i<S32(mPlaces.size()) && mMatches.size()<4;++i)add(Places,i,mPlaces[i].name);
     }
+    if(previousCount!=mMatches.size())stopResultDrag();
     selectResult(mResult);
 }
 
@@ -894,6 +986,7 @@ bool Hud::handleKeyHere(KEY key,MASK mask)
     // before it scans for avatar movement. Keep ordinary focus traversal.
     if(mask==MASK_NONE && mPage==Find && mQuery->hasFocus() && (key==KEY_UP || key==KEY_DOWN))
     {
+        stopResultDrag();
         const S32 count=S32(mMatches.size());
         if(count>1)
         {
@@ -1057,7 +1150,10 @@ void Hud::layoutWorkspace()
     put(Tools,terminal/2,statusHeight/2,terminal,statusHeight);
     put(Messages,mW-46,statusHeight/2,92,statusHeight);
     const S32 edge=mW>=960?mW-326:mW>=760?mW-226:mBox[Messages].mLeft;
-    mBox[Location]=LLRect(terminal,statusHeight,llmin(edge,terminal+310),0);
+    // The launcher is a separate cell. The terminal keeps its complete
+    // click, hold and slide target even when the explorer is folded.
+    const S32 start=terminal+(mW>=640?104:40);
+    mBox[Location]=LLRect(start,statusHeight,llmin(edge,start+310),0);
 }
 
 void Hud::layout()
@@ -1168,6 +1264,8 @@ void Hud::tick(const LLCoordGL& mouse,bool covered,bool fresh)
     mSignal=Style::accent();
     mHold=gSavedSettings.getBOOL("AeloTraceHold");
     const bool focused=gFocusMgr.getAppHasFocus();
+    if(mResultDrag && (!focused || !gViewerWindow->getLeftMouseDown() ||
+       gFocusMgr.getMouseCapture()!=this || gFocusMgr.getTopCtrl() || LLModalDialog::activeCount()))stopResultDrag();
     mMotion=gSavedSettings.getBOOL("AeloTraceMotion") && AeloAppearance::tokens.premiumMotion &&
         !AeloAppearance::tokens.reduceMotion && !AeloHudPack::reduceDockMotion();
     Style::moving=mMotion;
@@ -1212,10 +1310,12 @@ void Hud::tick(const LLCoordGL& mouse,bool covered,bool fresh)
     layout();
     const S32 previous=mHover;
     mHover=none;
+    const bool overBar=focused && !covered && mButton[Item3]->getVisible() && resultBar().hit(mX,mY);
+    if(overBar!=mResultBarHot){mResultBarHot=overBar;dirtyRect();}
     const F32 blend=mMotion?1.f-std::exp(-elapsed*15.f):1.f;
     for(S32 i=0;i<Count;++i)
     {
-        if(focused && !covered && !mFan && mButton[i]->getVisible() && hit(i))mHover=i>=Roof0?i-Roof0:i;
+        if(focused && !covered && !mFan && !mResultDrag && mButton[i]->getVisible() && hit(i))mHover=i>=Roof0?i-Roof0:i;
     }
     for(S32 i=0;i<Count;++i)
     {
@@ -1287,6 +1387,7 @@ void Hud::draw()
 void Orbit::sleepTrace()
 {
     if(!mTraceActive)return;
+    if(mPage==Page::Tools)show(Page::None);
     mTrace->sleep();
     mTrace->setVisible(false);
     mTraceActive=false;
@@ -1317,6 +1418,7 @@ bool Orbit::updateTrace(const LLCoordGL& mouse)
     if(first)
     {
         if(mSidekick && mBotProjected)LLFloaterReg::hideInstance("aelo_sidekick");
+        mSidekick=false;
         stopVoice();
         if(gFocusMgr.getMouseCapture()==this)gFocusMgr.setMouseCapture(nullptr);
         mHeld=KEY_NONE;
@@ -1327,7 +1429,7 @@ bool Orbit::updateTrace(const LLCoordGL& mouse)
         mTrace->setVisible(true);
     }
     for(auto* child:*getChildList())
-        if(child!=mTrace && !dynamic_cast<LLChicletBar*>(child) && child->getVisible())child->setVisible(false);
+        if(child!=mTrace && child->getVisible() && !launcherChild(child) && !dynamic_cast<LLChicletBar*>(child))child->setVisible(false);
     const S32 w=getRect().getWidth(),h=getRect().getHeight();
     mTrace->tick(mouse,pointerCoveredAt(mouse.mX,mouse.mY),first && !mTraceReturning);
     // A conversation icon can otherwise steal the close button or a fan

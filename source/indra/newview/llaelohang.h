@@ -303,20 +303,29 @@ struct Bounds
 struct Layer
 {
     std::array<float, nodes + 1> height{}, depth{};
+    float right = -1.f, left = 1.f;  // how far it reaches to each side
+    int group = -1;                  // chains of one item were fitted to each other
     Shape* shape = nullptr;
 
     // How far forward it is at some height, with what it is doing now.
-    bool at(float up, float& forward) const
+    bool at(float up, float& forward, bool fitted = false) const
     {
+        const auto moved = [&](int i) { return fitted ? Vec{} : shape->offset[i]; };
         for (int i = 0; i < nodes; ++i)
         {
-            const float a = height[i] + shape->offset[i].y, b = height[i+1] + shape->offset[i+1].y;
+            const float a = height[i] + moved(i).y, b = height[i+1] + moved(i+1).y;
             if (up > a + 1.e-4f || up < b - 1.e-4f) continue;
             const float t = std::clamp((a - up) / (std::max)(1.e-5f, a - b), 0.f, 1.f);
-            forward = (depth[i] + shape->offset[i].z) * (1.f - t) + (depth[i+1] + shape->offset[i+1].z) * t;
+            forward = (depth[i] + moved(i).z) * (1.f - t) + (depth[i+1] + moved(i+1).z) * t;
             return true;
         }
         return false;
+    }
+    // Side by side they never meet.
+    bool beside(const Layer& other) const
+    {
+        const float shared = (std::min)(left, other.left) - (std::max)(right, other.right);
+        return shared < .35f * (std::min)(left - right, other.left - other.right);
     }
 };
 
@@ -348,16 +357,23 @@ inline void apart(std::vector<Layer>& layers, float gap)
         std::array<float, nodes + 1> room{};
         bool any = false;
         for (std::size_t under = 0; under < k; ++under)
+        {
+            if (mine.beside(layers[under])) continue;
+            const bool one = mine.group >= 0 && mine.group == layers[under].group;
             for (int i = 1; i <= nodes; ++i)
             {
-                float other = 0.f;
+                float other = 0.f, fitted = 0.f;
                 if (!layers[under].at(mine.height[i] + mine.shape->offset[i].y, other)) continue;
-                const float want = other + gap - (mine.depth[i] + mine.shape->offset[i].z);
+                // One item keeps the distances it was made with.
+                if (one && !layers[under].at(mine.height[i], fitted, true)) continue;
+                const float room0 = one ? (std::min)(gap, mine.depth[i] - fitted) : gap;
+                const float want = other + room0 - (mine.depth[i] + mine.shape->offset[i].z);
                 // Far apart is another part of the body, not a crossing.
-                if (want <= 0.f || want > .12f) continue;
+                if (want <= 1.e-6f || want > .12f) continue;
                 room[i] = (std::max)(room[i], (std::min)(want, .06f));
                 any = true;
             }
+        }
         if (!any) continue;
         // Ease into it, so that no link jumps.
         for (int i = 1; i <= nodes; ++i) room[i] = (std::max)(room[i], room[i-1] * .72f);

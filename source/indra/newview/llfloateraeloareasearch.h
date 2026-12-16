@@ -1,7 +1,7 @@
 /** Aelo area search: find objects around you by name, owner or description. LGPL-2.1-only. */
 #pragma once
 
-#include "llfloater.h"
+#include "llaeloscrollfloater.h"
 #include "llrect.h"
 #include "lluuid.h"
 #include <functional>
@@ -21,10 +21,10 @@ void properties(const LLUUID& object, const std::string& name, const std::string
 // Objects in the region or within a chosen range, nearest first, with their
 // names and owners. Choose one to put a beacon on it, look at it, teleport
 // next to it or inspect it.
-class LLFloaterAeloAreaSearch final : public LLFloater
+class LLFloaterAeloAreaSearch final : public LLAeloScrollFloater
 {
 public:
-    explicit LLFloaterAeloAreaSearch(const LLSD& key) : LLFloater(key) {}
+    explicit LLFloaterAeloAreaSearch(const LLSD& key) : LLAeloScrollFloater(key) {}
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
     void draw() override;

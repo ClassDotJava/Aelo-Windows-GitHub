@@ -7,7 +7,7 @@
  * are while you are in a party, even with the window closed.
  * Layout: design/aelo-together-2026/mockup.html. */
 #pragma once
-#include "llfloater.h"
+#include "llaeloscrollfloater.h"
 #include "lluuid.h"
 #include <functional>
 #include <string>
@@ -20,10 +20,10 @@ bool inParty();
 void acceptInvite(const LLUUID& party);
 }
 
-class LLFloaterAeloTogether final : public LLFloater
+class LLFloaterAeloTogether final : public LLAeloScrollFloater
 {
 public:
-    explicit LLFloaterAeloTogether(const LLSD& key) : LLFloater(key) {}
+    explicit LLFloaterAeloTogether(const LLSD& key) : LLAeloScrollFloater(key) {}
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
     void draw() override;

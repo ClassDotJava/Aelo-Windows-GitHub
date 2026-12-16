@@ -45,6 +45,7 @@
 #include "llworldmapmessage.h"
 #include "message.h"
 #include <set>
+#include <string_view>
 
 namespace
 {
@@ -61,6 +62,13 @@ std::string lower(std::string text)
 }
 bool contains(const std::string& text, const std::string& wanted) { return lower(text).find(wanted) != std::string::npos; }
 bool placesHidden() { return AurexaRLV::blocked("showloc"); }
+
+// Studio is a toggle command on the dock. Search should always open it,
+// even when it is already visible behind another window.
+const char* searchWindow(const RPToolCatalog::Tool& tool)
+{
+    return std::string_view(tool.id) == "aurexa_theme" ? tool.id : tool.floater;
+}
 
 // 12345 as 12,345.
 std::string grouped(S64 number)
@@ -357,11 +365,11 @@ void LLFloaterAeloSearchEverything::search()
     {
         // Before typing: a few handy tools to start from.
         if (wants(Show::Tools))
-            for (const char* id : {"aelo_outfits", "aelo_inventory_flow", "aelo_photo_studio", "aelo_settings"})
+            for (const char* id : {"aelo_outfits", "aelo_inventory_flow", "aelo_photo_studio", "aurexa_theme", "aelo_settings"})
                 for (const auto& tool : RPToolCatalog::tools)
-                    if (tool.floater && std::string(tool.floater) == id)
+                    if (const char* target = searchWindow(tool); target && std::string_view(target) == id)
                     {
-                        const std::string floater = tool.floater;
+                        const std::string floater = target;
                         mLocal.push_back({Kind::Tool, tool.title, "Tool", "Open", [floater] { LLFloaterReg::showInstance(floater); }, Picture::Tool});
                         break;
                     }
@@ -413,7 +421,8 @@ void LLFloaterAeloSearchEverything::search()
         for (const auto& tool : RPToolCatalog::tools)
         {
             if (added >= cap) break;
-            if (!tool.floater && !tool.menuAction) continue;
+            const char* target = searchWindow(tool);
+            if (!target && !tool.menuAction) continue;
             if (!contains(tool.title, wanted) && !(tool.keywords && contains(tool.keywords, wanted))) continue;
             ++added;
             if (std::string(tool.id) == "aelo_friends_only")
@@ -423,7 +432,7 @@ void LLFloaterAeloSearchEverything::search()
                     [] { AeloFriendsOnly::toggle(); }, Picture::Person});
                 continue;
             }
-            if (!tool.floater)
+            if (!target)
             {
                 const std::string name = tool.menuAction;
                 const auto* enabled = tool.menuEnable ? LLUICtrl::EnableCallbackRegistry::getValue(tool.menuEnable) : nullptr;
@@ -432,7 +441,7 @@ void LLFloaterAeloSearchEverything::search()
                     { if (const auto* action = LLUICtrl::CommitCallbackRegistry::getValue(name)) (*action)(nullptr, LLSD()); }, Picture::Tool});
                 continue;
             }
-            const std::string floater = tool.floater;
+            const std::string floater = target;
             mLocal.push_back({Kind::Tool, tool.title, "Tool", "Open", [floater] { LLFloaterReg::showInstance(floater); }, Picture::Tool});
         }
     }
@@ -669,6 +678,7 @@ void LLFloaterAeloSearchEverything::move(S32 by)
 
 void LLFloaterAeloSearchEverything::draw()
 {
+    clearScrollBars();
     if (isMinimized()) { LLFloater::draw(); return; }
     const std::string query = mQuery ? mQuery->getText() : std::string();
     const F64 now = LLFrameTimer::getElapsedSeconds();
@@ -846,13 +856,7 @@ void LLFloaterAeloSearchEverything::draw()
                 letters < 3 ? "Type a name, or paste a link to go there." : "Nothing found. Check the spelling, or try fewer letters.";
             AeloRPDraw::text(words, W / 2, list.getCenterY(), c.muted % a, false, W - 40, 1);
         }
-        // How far down the list you are.
-        if (content > room)
-        {
-            const S32 tall = llmax(24, room * room / content);
-            const S32 top = list.mTop - ll_round(F32(room - tall) * llclamp(mScroll.value / F32(content - room), 0.f, 1.f));
-            AurexaProfileDraw::rounded(LLRect(W - 7, top, W - 4, top - tall), 1.5f, c.text % (.25f * a), c.text % (.25f * a));
-        }
+        scrollBar(list, W - 7, content - room, mScrollTo, c.text % a, &mScroll);
     }
     gl_rect_2d(1, 40, W - 1, 39, c.text % (.07f * a));
     const bool busy = !mResults.empty() && (mWaiting > 0 || mAskAt > 0.);
@@ -865,7 +869,9 @@ void LLFloaterAeloSearchEverything::draw()
 
 bool LLFloaterAeloSearchEverything::handleMouseDown(S32 x, S32 y, MASK mask)
 {
-    if (mQuery && mQuery->getRect().pointInRect(x, y)) return LLFloater::handleMouseDown(x, y, mask);
+    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
+    if (grabScrollBar(x, y)) return true;
+    if (mQuery && mQuery->getRect().pointInRect(x, y)) return LLAeloScrollFloater::handleMouseDown(x, y, mask);
     for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
         if (it->box.pointInRect(x, y))
         {
@@ -873,11 +879,12 @@ bool LLFloaterAeloSearchEverything::handleMouseDown(S32 x, S32 y, MASK mask)
             click();
             return true;
         }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloSearchEverything::handleKeyHere(KEY key, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleKeyHere(key, mask);
     if (key == KEY_ESCAPE) { closeFloater(); return true; }
     if (key == KEY_DOWN) { move(1); return true; }
     if (key == KEY_UP) { move(-1); return true; }
@@ -895,6 +902,7 @@ bool LLFloaterAeloSearchEverything::handleKeyHere(KEY key, MASK mask)
 
 bool LLFloaterAeloSearchEverything::handleScrollWheel(S32, S32, S32 clicks)
 {
+    if (isScrolling()) return true;
     mScrollTo += F32(clicks * rowStep); // kept within the list where it is drawn
     return true;
 }

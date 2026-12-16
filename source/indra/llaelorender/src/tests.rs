@@ -109,6 +109,11 @@ fn rejects_invalid_skin_and_environment_without_gpu_work() {
         ..Environment::default()
     };
     assert!(validate_environment(&env).is_ok());
+    for mode in [0.0, 1.0, 2.0, -1.0, 0.5, 3.0] {
+        env.parameters[3] = mode;
+        assert_eq!(validate_environment(&env).is_ok(), [0.0, 1.0, 2.0].contains(&mode));
+    }
+    env.parameters[3] = 0.0;
     env.parameters[1] = 1.1;
     assert!(validate_environment(&env).is_err());
     env.parameters[1] = 0.5;
@@ -818,7 +823,13 @@ fn validates_material_maps_and_values() {
         2
     )
     .is_err());
-    assert!(validate_draws(&[Draw { flags: 256, ..draw }], 3, 2).is_err());
+    assert!(validate_draws(&[Draw { flags: 512, ..draw }], 3, 2).is_err());
+    assert!(validate_draws(&[Draw { flags: BAKE_PENDING | PBR, ..draw }], 3, 2).is_ok());
+    for flags in [BAKE_PENDING | TERRAIN, BAKE_PENDING | WATER] {
+        assert!(validate_draws(&[Draw { flags, ..draw }], 3, 2).is_err());
+    }
+    let absent = Draw { flags: BAKE_PENDING, texture_index: NO_TEXTURE, ..draw };
+    assert!(validate_draws(&[absent], 3, 2).is_err());
     assert!(validate_draws(
         &[Draw {
             flags: TERRAIN | OPAQUE,
@@ -4656,4 +4667,28 @@ fn replaced_textures_gpu_pixels() {
         unsafe { aelo_renderer_replace_textures(handle, &outside, &sharper, 1, 1, error.as_mut_ptr(), error.len()) },
         0
     );
+
+    // A pending wearable can be switched off without rebuilding the
+    // scene. Replacing a detail map must not retire the base colour hint.
+    let mut env = Environment { enabled: 1, ..Environment::default() };
+    env.quality[1] = 0.0; // No temporal history between test images.
+    let pixels_one = [250_u8, 16, 16, 255];
+    let one = Texture { width: 1, height: 1, rgba: pixels_one.as_ptr(), rgba_size: pixels_one.len() };
+    let maps = [texture, sharper];
+    let garment = Draw { flags: FULLBRIGHT | BAKE_PENDING, specular_texture: 1, ..draw };
+    let wearing = Scene { textures: maps.as_ptr(), texture_count: 2, draws: &garment, ..scene };
+    assert_eq!(unsafe { aelo_renderer_upload(handle, &wearing, error.as_mut_ptr(), error.len()) }, 0);
+    for mode in [1.0, 0.0, 2.0] {
+        env.parameters[3] = mode;
+        assert_eq!(unsafe { world::aelo_renderer_set_environment(handle, &env, error.as_mut_ptr(), error.len()) }, 0);
+        assert_eq!(unsafe { aelo_renderer_render(handle, &request, error.as_mut_ptr(), error.len()) }, 0);
+        assert_eq!(pixels[center] < pixels[center + 2], mode > 0.0);
+    }
+    assert_eq!(unsafe { aelo_renderer_replace_textures(handle, &outside, &one, 1, 2, error.as_mut_ptr(), error.len()) }, 0);
+    assert_eq!(unsafe { aelo_renderer_render(handle, &request, error.as_mut_ptr(), error.len()) }, 0);
+    assert!(pixels[center] < pixels[center + 2]);
+    // A genuine 1x1 colour is enough to retire the weave immediately.
+    assert_eq!(unsafe { aelo_renderer_replace_textures(handle, &slot, &one, 1, 2, error.as_mut_ptr(), error.len()) }, 0);
+    assert_eq!(unsafe { aelo_renderer_render(handle, &request, error.as_mut_ptr(), error.len()) }, 0);
+    assert!(pixels[center] > pixels[center + 2]);
 }

@@ -50,6 +50,8 @@ pub const EMISSIVE_MASK: u32 = 64;
 /// ABI 7: terrain. The base, normal, specular and emissive slots hold four
 /// ground textures, blended by the vertex colour's four channels as weights.
 pub const TERRAIN: u32 = 128;
+/// Wearable colour slot with no real pixels yet. Cleared on its first replacement.
+pub const BAKE_PENDING: u32 = 256;
 pub const MAX_BONES: usize = 16384;
 pub type Failure = (i32, String);
 pub type Result<T> = std::result::Result<T, Failure>;
@@ -261,8 +263,11 @@ fn validate_draws(draws: &[Draw], indices: usize, textures: usize) -> Result<()>
                     | PBR
                     | OPAQUE
                     | EMISSIVE_MASK
-                    | TERRAIN)
+                    | TERRAIN
+                    | BAKE_PENDING)
                 != 0
+            || (draw.flags & BAKE_PENDING != 0
+                && (draw.texture_index == NO_TEXTURE || draw.flags & (WATER | TERRAIN) != 0))
             || (draw.flags & TERRAIN != 0
                 && draw.flags & (ALPHA_BLEND | ALPHA_MASK | WATER | PBR) != 0)
             || draw.flags & (ALPHA_BLEND | ALPHA_MASK) == (ALPHA_BLEND | ALPHA_MASK)

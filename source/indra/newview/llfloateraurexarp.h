@@ -2,6 +2,7 @@
 #include <functional>
 #include <vector>
 #include "llfloater.h"
+#include "llaeloscrollfloater.h"
 #include "llaeloicons.h"
 #include "lluuid.h"
 #include "llaurexarpstats.h"
@@ -140,10 +141,10 @@ private:
 };
 
 // The Roleplay dashboard: Today, Home, Food and Settings in one simple window.
-class LLFloaterAeloRPDashboard final : public LLFloater
+class LLFloaterAeloRPDashboard final : public LLAeloScrollFloater
 {
 public:
-    explicit LLFloaterAeloRPDashboard(const LLSD& key) : LLFloater(key) {}
+    explicit LLFloaterAeloRPDashboard(const LLSD& key) : LLAeloScrollFloater(key) {}
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
     void draw() override;

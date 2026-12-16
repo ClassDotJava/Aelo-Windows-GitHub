@@ -65,7 +65,8 @@ protected:
         {}
         F32 getWidth(const LLFontGL* font);
         const LLWString& getText() const { return mText; }
-        void clearFontWidthMap() { mFontWidthMap.clear(); }
+        const LLWString& fit(F32 limit,F32& width);
+        void clearFontWidthMap() { mFontWidthMap.clear(); mFitLimit=-1.f; }
 
         LLColor4                mColor;
         LLFontGL::StyleFlags    mStyle;
@@ -73,6 +74,8 @@ protected:
         bool                    mAccountName = false;
     private:
         LLWString               mText;
+        LLWString               mFitted;
+        F32                     mFitLimit=-1.f, mFitWidth=0.f;
         std::map<const LLFontGL*, F32> mFontWidthMap;
     };
 
@@ -172,9 +175,9 @@ private:
     AurexaChat::OverheadLayout mOverheadLayout;
     RPSocial::BadgeMark mAccountBadge{};
     S32             mAccountBadgePixels=0;
-    // Built-in name tag art frames only the name line; these place it.
-    bool            mFramed=false;
-    F32             mFrameWidth=0.f, mFrameHeight=0.f, mFrameAbove=0.f, mFrameBelow=0.f;
+    AurexaChat::NameTagRows mNameRows;
+    F32             mTagScale=1.f;
+    S32             firstVisibleLine(S32 limit) const;
     F32             mWidth;
     F32             mHeight;
 //  LLColor4U       mPickColor;

@@ -569,12 +569,7 @@ void LLFloaterAeloPayBase::drawList(const LLRect& area, F32 alpha)
         }
         y -= row;
     }
-    if (all > inside.getHeight())
-    {
-        const S32 length = llmax(18, inside.getHeight() * inside.getHeight() / all);
-        const S32 top = inside.mTop - (inside.getHeight() - length) * mListScroll / (all - inside.getHeight());
-        AurexaProfileDraw::rounded(LLRect(inside.mRight - 3, top, inside.mRight, top - length), 1.5f, c.text % (.3f * alpha), c.text % (.3f * alpha));
-    }
+    if (alpha > .01f) scrollBar(inside, inside.mRight - 2, all - inside.getHeight(), mListScroll, c.text % alpha);
 }
 
 void LLFloaterAeloPayBase::drawForm(const LLRect& body, const LLRect& note, bool settled)
@@ -672,6 +667,7 @@ void LLFloaterAeloPayBase::advance(F32 seconds, F64 now, bool pointerInside)
 
 void LLFloaterAeloPayBase::drawFloaterContent()
 {
+    clearScrollBars();
     const F64 now = LLFrameTimer::getElapsedSeconds();
     S32 x = 0, y = 0;
     LLUI::getInstance()->getMousePositionLocal(this, &x, &y);
@@ -689,6 +685,7 @@ void LLFloaterAeloPayBase::drawFloaterContent()
 bool LLFloaterAeloPayBase::handleMouseDown(S32 x, S32 y, MASK mask)
 {
     if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
+    if (grabScrollBar(x, y)) return true;
     for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
         if (it->box.pointInRect(x, y))
         {
@@ -707,11 +704,12 @@ bool LLFloaterAeloPayBase::handleMouseDown(S32 x, S32 y, MASK mask)
         gFocusMgr.setMouseCapture(this);
         return true;
     }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloPayBase::handleHover(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleHover(x, y, mask);
     if (mHeld && hasMouseCapture())
     {
         // Sideways and down it resists; up towards them it comes freely.
@@ -723,7 +721,7 @@ bool LLFloaterAeloPayBase::handleHover(S32 x, S32 y, MASK mask)
     }
     for (const auto& hit : mHits)
         if (hit.box.pointInRect(x, y)) { getWindow()->setCursor(UI_CURSOR_HAND); return true; }
-    return LLFloater::handleHover(x, y, mask);
+    return LLAeloScrollFloater::handleHover(x, y, mask);
 }
 
 bool LLFloaterAeloPayBase::handleMouseUp(S32 x, S32 y, MASK mask)
@@ -736,23 +734,25 @@ bool LLFloaterAeloPayBase::handleMouseUp(S32 x, S32 y, MASK mask)
         if (given) go();
         return true;
     }
-    return LLFloater::handleMouseUp(x, y, mask);
+    return LLAeloScrollFloater::handleMouseUp(x, y, mask);
 }
 
 void LLFloaterAeloPayBase::onMouseCaptureLost()
 {
     mHeld = false; // the note springs back
-    LLFloater::onMouseCaptureLost();
+    LLAeloScrollFloater::onMouseCaptureLost();
 }
 
 bool LLFloaterAeloPayBase::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
     if (mListBox.pointInRect(x, y)) { mListScroll += clicks * 30; return true; }
     return LLFloater::handleScrollWheel(x, y, clicks);
 }
 
 bool LLFloaterAeloPayBase::handleKeyHere(KEY key, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleKeyHere(key, mask);
     if (mask == MASK_NONE && key == KEY_RETURN)
     {
         if (mStage == Stage::Sent) { if (mReceipt.value > .5f) closeFloater(); }

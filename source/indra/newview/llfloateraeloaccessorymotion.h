@@ -3,7 +3,7 @@
 
 #include "llaeloaccessorymotion.h"
 #include "llagentcamera.h"
-#include "llfloater.h"
+#include "llaeloscrollfloater.h"
 
 #include <array>
 #include <functional>
@@ -17,10 +17,10 @@ class LLPanelAeloChainPreview;
 // Motion: jewelry, hair and the wind on them. The stage is an opening onto
 // the world with the camera on you, so you try settings on what you really
 // wear. While the camera is taken, a practice necklace stands in.
-class LLFloaterAeloAccessoryMotion final : public LLFloater
+class LLFloaterAeloAccessoryMotion final : public LLAeloScrollFloater
 {
 public:
-    explicit LLFloaterAeloAccessoryMotion(const LLSD& key) : LLFloater(key) {}
+    explicit LLFloaterAeloAccessoryMotion(const LLSD& key) : LLAeloScrollFloater(key) {}
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
     void onClose(bool app_quitting) override;

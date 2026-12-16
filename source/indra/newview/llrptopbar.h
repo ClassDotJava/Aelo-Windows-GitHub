@@ -19,6 +19,9 @@ namespace RPTopBar
 bool enabled();
 bool presented();
 bool openTrace();
+bool openSignatureHome();
+bool riftActive();
+void riftDeparture();
 bool armTrace(const LLCoordGL& pos);
 bool releaseTraceTap(const LLCoordGL& pos,bool worldRelease);
 // Project the Sidekick window from the same screen-space box as the HUD lens.
@@ -64,6 +67,11 @@ int noticeColumn();
 LLRect workspaceBounds(LLRect nativeArea);
 LLRect bottomLeftBounds();
 LLRect toastBounds();
+// Native top-aligned notifications use this lane when a Signature world is active.
+LLRect worldToastBounds();
+// The Ghostlight HUD owns the doubles. Neither render path retains avatar data.
+void drawSpiritDoubles();
+F32 spiritSight();
 bool notificationCenter();
 bool suppressNotificationPopups();
 void noticeTyping(const LLUUID& session, const LLUUID& sender, bool typing);

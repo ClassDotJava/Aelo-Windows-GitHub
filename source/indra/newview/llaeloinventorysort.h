@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only
 #pragma once
 #include "llaeloinventorysortpolicy.h"
-#include "llfloater.h"
+#include "llaeloscrollfloater.h"
 #include "lluuid.h"
 #include <functional>
 #include <string>
@@ -44,10 +44,10 @@ void setRules(const std::vector<Rule>& rules);
 void update();
 }
 
-class LLFloaterAeloInventorySort final : public LLFloater
+class LLFloaterAeloInventorySort final : public LLAeloScrollFloater
 {
 public:
-    explicit LLFloaterAeloInventorySort(const LLSD& key) : LLFloater(key) {}
+    explicit LLFloaterAeloInventorySort(const LLSD& key) : LLAeloScrollFloater(key) {}
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
     void draw() override;

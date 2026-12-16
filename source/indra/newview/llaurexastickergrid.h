@@ -1,8 +1,8 @@
 /** Virtualized profile sticker thumbnails. Texture fetching/decoding uses viewer workers. */
 #pragma once
-#include "llpanel.h"
+#include "llaeloscrollfloater.h"
 #include <functional>
-class LLAurexaStickerGrid final:public LLPanel {
+class LLAurexaStickerGrid final:public LLAeloScrollPanel {
 public:
  LLAurexaStickerGrid();void setRows(const LLSD&);void draw() override;
  bool handleMouseDown(S32,S32,MASK) override;bool handleMouseUp(S32,S32,MASK) override;bool handleHover(S32,S32,MASK) override;bool handleScrollWheel(S32,S32,S32) override;

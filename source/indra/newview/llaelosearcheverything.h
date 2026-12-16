@@ -9,7 +9,7 @@
 #pragma once
 #include "llaeloitemicons.h"
 #include "llaelomotionmath.h"
-#include "llfloater.h"
+#include "llaeloscrollfloater.h"
 #include <array>
 #include <functional>
 #include <string>
@@ -18,10 +18,10 @@
 class LLLineEditor;
 class LLMessageSystem;
 
-class LLFloaterAeloSearchEverything final : public LLFloater
+class LLFloaterAeloSearchEverything final : public LLAeloScrollFloater
 {
 public:
-    explicit LLFloaterAeloSearchEverything(const LLSD& key) : LLFloater(key) {}
+    explicit LLFloaterAeloSearchEverything(const LLSD& key) : LLAeloScrollFloater(key) {}
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
     void draw() override;

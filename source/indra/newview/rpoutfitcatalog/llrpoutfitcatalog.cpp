@@ -8,6 +8,7 @@
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaurexaprofiledraw.h"
 #include "llaeloavatarportrait.h"
+#include "llaeloscrollfloater.h"
 #include "lldir.h"
 #include "llagent.h"
 #include "llagentui.h"
@@ -210,16 +211,17 @@ std::string pieceSource(const LLSD& piece)
 
 // The look's pieces: what each is, who made it, and either "Owned · Wear",
 // "Where to buy" or the creator when no store was found.
-class PieceList final : public LLPanel
+class PieceList final : public LLAeloScrollPanel
 {
 public:
-    PieceList(const Params& p, Catalog& catalog) : LLPanel(p), mCatalog(catalog) {}
+    PieceList(const Params& p, Catalog& catalog) : LLAeloScrollPanel(p), mCatalog(catalog) {}
     static constexpr S32 row = 50;
+    S32 contentRight() const { return getRect().getWidth() - (mMaxScroll > 0 ? 16 : 0); }
     LLRect tagBox(int index, const std::string& tag) const
     {
         const S32 top = getRect().getHeight() - index * row + mScroll;
         const S32 w = AeloRPDraw::textWidth(tag, true) + 18;
-        return LLRect(getRect().getWidth() - w, top - 14, getRect().getWidth(), top - 36);
+        return LLRect(contentRight() - w, top - 14, contentRight(), top - 36);
     }
     std::string tag(int index) const
     {
@@ -229,11 +231,13 @@ public:
     }
     void draw() override
     {
+        clearScrollBars();
         const auto c = AeloRPDraw::colors();
         const auto& pieces = mCatalog.detail()["pieces"];
         const S32 count = static_cast<S32>(pieces.size());
-        const S32 H = getRect().getHeight(), W = getRect().getWidth();
-        mScroll = llclamp(mScroll, 0, llmax(0, count * row - H));
+        const S32 H = getRect().getHeight();
+        mMaxScroll = llmax(0, count * row - H);
+        mScroll = llclamp(mScroll, 0, mMaxScroll);
         LLLocalClipRect clip(getLocalRect());
         for (S32 i = 0; i < count; ++i)
         {
@@ -241,7 +245,7 @@ public:
             if (top < 0) break;
             if (top - row > H) continue;
             const auto& piece = pieces[i];
-            gl_rect_2d(0, top, W, top - 1, c.text % .07f);
+            gl_rect_2d(0, top, contentRight(), top - 1, c.text % .07f);
             // A swatch tinted from the piece's name so each piece is easy to tell apart.
             const auto hash = std::hash<std::string>{}(piece["name"].asString());
             const LLColor4 tint(.35f + F32(hash % 7) * .06f, .3f + F32((hash >> 3) % 7) * .05f, .4f + F32((hash >> 6) % 7) * .06f, 1.f);
@@ -260,26 +264,26 @@ public:
             AurexaProfileDraw::rounded(box, 11.f, ink % (hot ? .3f : .16f), ink % (hot ? .3f : .16f));
             AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), owned || link ? ink : c.text, true, box.getWidth(), 1);
         }
-        if (count * row > H)
-        {
-            // A thin bar shows there is more to scroll.
-            const F32 shown = F32(H) / F32(count * row);
-            const S32 barH = llmax(18, S32(H * shown));
-            const S32 barTop = H - S32(F32(mScroll) / F32(count * row - H) * F32(H - barH));
-            gl_rect_2d(W - 2, barTop, W, barTop - barH, c.text % .2f);
-        }
-        LLPanel::draw();
+        scrollBar(getLocalRect(), getRect().getWidth() - 7, mMaxScroll, mScroll, c.text);
+        LLAeloScrollPanel::draw();
     }
-    bool handleScrollWheel(S32, S32, S32 clicks) override { mScroll += clicks * row; return true; }
+    bool handleScrollWheel(S32, S32, S32 clicks) override
+    {
+        if (isScrolling()) return true;
+        mScroll = llclamp(mScroll + clicks * row, 0, mMaxScroll);
+        return true;
+    }
     bool handleMouseDown(S32 x, S32 y, MASK) override
     {
+        if (grabScrollBar(x, y)) return true;
         const S32 count = static_cast<S32>(mCatalog.detail()["pieces"].size());
         for (S32 i = 0; i < count; ++i)
             if (tagBox(i, tag(i)).pointInRect(x, y)) { mCatalog.pieceAction(i); return true; }
         return true;
     }
-    bool handleHover(S32 x, S32 y, MASK) override
+    bool handleHover(S32 x, S32 y, MASK mask) override
     {
+        if (isScrolling() || x >= contentRight()) return LLAeloScrollPanel::handleHover(x, y, mask);
         const S32 count = static_cast<S32>(mCatalog.detail()["pieces"].size());
         for (S32 i = 0; i < count; ++i)
             if (tagBox(i, tag(i)).pointInRect(x, y) && tag(i) != "Creator") { getWindow()->setCursor(UI_CURSOR_HAND); break; }
@@ -287,6 +291,7 @@ public:
     }
     bool handleToolTip(S32 x, S32 y, MASK mask) override
     {
+        if (isScrolling() || x >= contentRight()) return false;
         const auto& pieces = mCatalog.detail()["pieces"];
         const S32 index = (getRect().getHeight() - y + mScroll) / row;
         if (index < 0 || index >= static_cast<S32>(pieces.size())) return false;
@@ -294,12 +299,17 @@ public:
         std::string tip = label == "Creator" ? "No store link was found for this piece. Look up its creator to find it."
             : label == "Where to buy" ? "Open the store for this piece in the viewer browser" : "You own this piece. Click to wear it.";
         setToolTip(tip);
-        return LLPanel::handleToolTip(x, y, mask);
+        return LLAeloScrollPanel::handleToolTip(x, y, mask);
     }
-    void reset() { mScroll = 0; }
+    void reset()
+    {
+        if (isScrolling()) gFocusMgr.setMouseCapture(nullptr);
+        clearScrollBars();
+        mScroll = mMaxScroll = 0;
+    }
 private:
     Catalog& mCatalog;
-    S32 mScroll = 0;
+    S32 mScroll = 0, mMaxScroll = 0;
 };
 
 bool localBlocked(const LLSD& card)

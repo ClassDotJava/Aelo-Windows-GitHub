@@ -12,6 +12,7 @@
 #include "llappearancemgr.h"
 #include "llaurexaprofiledraw.h"
 #include "llfloateraurexarp.h"
+#include "llaeloscrollfloater.h"
 #include "llfocusmgr.h"
 #include "lllandmark.h"
 #include "lllandmarkactions.h"
@@ -266,10 +267,10 @@ inline LLPointer<LLImageRaw> decodeFrame(const std::string& encoded)
 // "Share your look": your look turning in 3D on the left; on the right the
 // pieces you are wearing, found automatically with where each one is from,
 // then a name, a style and who sees it.
-class Floater final : public LLFloater
+class Floater final : public LLAeloScrollFloater
 {
 public:
-    explicit Floater(const LLSD& key): LLFloater(key) {}
+    explicit Floater(const LLSD& key): LLAeloScrollFloater(key) {}
     bool postBuild() override
     {
         const auto bind = [this](const char* name, auto callback)
@@ -408,6 +409,8 @@ public:
 
     void draw() override
     {
+        clearScrollBars();
+        if (isMinimized()) { LLFloater::draw(); return; }
         const auto now = LLFrameTimer::getElapsedSeconds();
         if (mLoading && now >= mNextPoll && mSession == gAgent.getSessionID()) loadPieces();
         // What you are wearing changes as you change: keep the list current.
@@ -437,15 +440,16 @@ public:
     void onClose(bool quitting) override
     {
         ++mPhotoTicket; ++mPublishTicket; ++mFrameTicket; mPublishing=false; mGalleryTexture=nullptr; mPublishAfterCapture.clear();
-        LLFloater::onClose(quitting);
+        LLAeloScrollFloater::onClose(quitting);
     }
 
     bool handleMouseDown(S32 x, S32 y, MASK mask) override
     {
-        if (overlay(x, y)) return LLFloater::handleMouseDown(x, y, mask);
+        if (isMinimized() || overlay(x, y)) return LLAeloScrollFloater::handleMouseDown(x, y, mask);
+        if (grabScrollBar(x, y)) return true;
         if (mListBox.pointInRect(x, y))
         {
-            LLFloater::handleMouseDown(x, y, mask);
+            LLAeloScrollFloater::handleMouseDown(x, y, mask);
             const S32 index = (mListBox.mTop - y + mListScroll) / row;
             if (index >= 0 && index < S32(mOrder.size()))
             {
@@ -463,15 +467,21 @@ public:
         }
         if (mStageBox.pointInRect(x, y) && !mFrames.empty())
         {
-            LLFloater::handleMouseDown(x, y, mask);
+            LLAeloScrollFloater::handleMouseDown(x, y, mask);
             mDragging = true; mDragX = x; mTurnPausedUntil = LLFrameTimer::getElapsedSeconds() + 5.;
             gFocusMgr.setMouseCapture(this);
             return true;
         }
-        return LLFloater::handleMouseDown(x, y, mask);
+        return LLAeloScrollFloater::handleMouseDown(x, y, mask);
+    }
+    void onMouseCaptureLost() override
+    {
+        mDragging = false;
+        LLAeloScrollFloater::onMouseCaptureLost();
     }
     bool handleHover(S32 x, S32 y, MASK mask) override
     {
+        if (isScrolling()) return LLAeloScrollFloater::handleHover(x, y, mask);
         if (mDragging && hasMouseCapture())
         {
             if (std::abs(x - mDragX) >= 8 && !mFrames.empty())
@@ -483,7 +493,7 @@ public:
             getWindow()->setCursor(UI_CURSOR_HAND);
             return true;
         }
-        const bool handled = LLFloater::handleHover(x, y, mask);
+        const bool handled = LLAeloScrollFloater::handleHover(x, y, mask);
         if (!overlay(x, y) && ((mStageBox.pointInRect(x, y) && !mFrames.empty()) || mListBox.pointInRect(x, y)))
             getWindow()->setCursor(UI_CURSOR_HAND);
         return handled;
@@ -491,11 +501,14 @@ public:
     bool handleMouseUp(S32 x, S32 y, MASK mask) override
     {
         if (mDragging) { mDragging = false; if (hasMouseCapture()) gFocusMgr.setMouseCapture(nullptr); return true; }
-        return LLFloater::handleMouseUp(x, y, mask);
+        return LLAeloScrollFloater::handleMouseUp(x, y, mask);
     }
     bool handleScrollWheel(S32 x, S32 y, S32 clicks) override
     {
-        if (mListBox.pointInRect(x, y) && !overlay(x, y))
+        if (isScrolling()) return true;
+        LLRect view = mListBox;
+        view.mRight += 14;
+        if (view.pointInRect(x, y) && !overlay(x, y))
         {
             mListScroll = llclamp(mListScroll + clicks * row, 0, llmax(0, S32(mOrder.size()) * row - mListBox.getHeight()));
             return true;
@@ -1247,6 +1260,7 @@ private:
             if (AeloRPDraw::hovered(this, refresh)) AurexaProfileDraw::rounded(rb, 8.f, c.text % .1f, c.text % .1f);
             AeloRPDraw::icon("path:20,12 19,15.5 16.5,18.5 12,20 7.5,18.5 4.5,15 4,11 6,7 9.5,4.5 14,4.3 18,6.5|18,3 18,6.5 14.5,6.5",
                 LLRect(rb.getCenterX() - 8, rb.getCenterY() + 8, rb.getCenterX() + 8, rb.getCenterY() - 8), c.text, 1.8f);
+            scrollBar(mListBox, mListBox.mRight + 8, S32(mOrder.size()) * row - mListBox.getHeight(), mListScroll, c.text);
             LLLocalClipRect clip(mListBox);
             if (mOrder.empty())
                 AeloRPDraw::text(mLoading ? "Loading\xE2\x80\xA6" : "Nothing worn was found. Put on your look, then choose Refresh.",

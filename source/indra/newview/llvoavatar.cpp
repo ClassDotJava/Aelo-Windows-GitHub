@@ -172,6 +172,7 @@ const F32 DELTA_TIME_MAX = 0.2f;    // range to insure stability of computations
 
 const F32 PELVIS_LAG_FLYING     = 0.22f;// pelvis follow half life while flying
 const F32 PELVIS_LAG_WALKING    = 0.4f; // ...while walking
+const F32 PELVIS_LAG_WALK_TURN  = 0.12f; // follow a reversal of walking direction
 const F32 PELVIS_LAG_MOUSELOOK = 0.15f;
 const F32 MOUSELOOK_PELVIS_FOLLOW_FACTOR = 0.5f;
 const F32 TORSO_NOISE_AMOUNT = 1.0f;    // Amount of deviation from up-axis, in degrees
@@ -4457,10 +4458,7 @@ void LLVOAvatar::updateOrientation(LLAgent& agent, F32 speed, F32 delta_time)
             LLQuaternion iQ;
             LLVector3 upDir( 0.0f, 0.0f, 1.0f );
 
-            // Compute a forward direction vector derived from the primitive rotation
-            // and the velocity vector.  When walking or jumping, don't let body deviate
-            // more than 90 from the view, if necessary, flip the velocity vector.
-
+            // Normally, walking backward keeps the avatar facing the agent's heading.
             LLVector3 primDir;
             if (isSelf())
             {
@@ -4473,15 +4471,30 @@ void LLVOAvatar::updateOrientation(LLAgent& agent, F32 speed, F32 delta_time)
             }
             LLVector3 velDir = getVelocity();
             velDir.normalize();
+            bool face_travel = false;
             if ( mSignaledAnimations.find(ANIM_AGENT_WALK) != mSignaledAnimations.end())
             {
-                F32 vpD = velDir * primDir;
-                if (vpD < -0.5f)
+                static LLCachedControl<bool> turn_on_backward_walk(gSavedSettings, "AeloTurnOnBackwardWalk", false);
+                if (isSelf() && turn_on_backward_walk && gAgentCamera.cameraThirdPerson() &&
+                    !isSitting() && !mInAir && !agent.getFlying())
+                {
+                    // Match the walk cycle's ground-relative velocity, including on moving platforms.
+                    LLVector3 travel = getCharacterVelocity();
+                    travel.mV[VZ] = 0.f;
+                    if (travel.normalize() > 0.1f && travel * primDir < -0.5f)
+                    {
+                        velDir = travel;
+                        face_travel = true;
+                    }
+                }
+                if (!face_travel && velDir * primDir < -0.5f)
                 {
                     velDir *= -1.0f;
                 }
             }
-            LLVector3 fwdDir = lerp(primDir, velDir, clamp_rescale(speed, 0.5f, 2.0f, 0.0f, 1.0f));
+            // Blending opposite vectors can cancel them out as the walk gathers speed.
+            LLVector3 fwdDir = face_travel ? velDir :
+                lerp(primDir, velDir, clamp_rescale(speed, 0.5f, 2.0f, 0.0f, 1.0f));
             if (isSelf() && gAgentCamera.cameraMouselook())
             {
                 // make sure fwdDir stays in same general direction as primdir
@@ -4576,7 +4589,9 @@ void LLVOAvatar::updateOrientation(LLAgent& agent, F32 speed, F32 delta_time)
             fwdDir = leftDir % upDir;
             LLQuaternion wQv( fwdDir, leftDir, upDir );
 
-            if (isSelf() && mTurning)
+            // Only the skeleton turns. Don't feed either half of this turn back into movement.
+            mLocalWalkTurn = face_travel || (mLocalWalkTurn && mTurning);
+            if (isSelf() && mTurning && !mLocalWalkTurn)
             {
                 if ((fwdDir % pelvisDir) * upDir > 0.f)
                 {
@@ -4604,7 +4619,7 @@ void LLVOAvatar::updateOrientation(LLAgent& agent, F32 speed, F32 delta_time)
             }
             else
             {
-                pelvis_lag_time = PELVIS_LAG_WALKING;
+                pelvis_lag_time = mLocalWalkTurn ? PELVIS_LAG_WALK_TURN : PELVIS_LAG_WALKING;
             }
 
     F32 u = llclamp((delta_time / pelvis_lag_time), 0.0f, 1.0f);
@@ -5967,6 +5982,7 @@ void LLVOAvatar::addBakedTextureStats( LLViewerFetchedTexture* imagep, F32 pixel
     mMinPixelArea = llmin(pixel_area, mMinPixelArea);
     imagep->addTextureStats(pixel_area / texel_area_ratio);
     imagep->setBoostLevel(boost_level);
+    gTextureList.noteVisibleTexture(imagep, pixel_area, isSelf());
 }
 
 //virtual
@@ -7692,7 +7708,12 @@ const LLViewerJointAttachment *LLVOAvatar::attachObject(LLViewerObject *viewer_o
     }
 
     viewer_object->refreshBakeTexture();
-
+    // A cached attachment can already have drawable geometry when it is worn.
+    if (isSelf() && !viewer_object->isHUDAttachment())
+    {
+        auto* volume = dynamic_cast<LLVOVolume*>(viewer_object);
+        if (volume && !volume->awaitingFirstDisplay()) AeloMaterialize::appearanceChanged();
+    }
 
     LLViewerObject::const_child_list_t& child_list = viewer_object->getChildren();
     for (LLViewerObject::child_list_t::const_iterator iter = child_list.begin();
@@ -7987,6 +8008,8 @@ bool LLVOAvatar::detachObject(LLViewerObject *viewer_object)
 
         if (attachment->isObjectAttached(viewer_object))
         {
+            if (isSelf() && !attachment->getIsHUDAttachment() && !isDead() && !LLApp::isExiting())
+                AeloMaterialize::appearanceChanged();
             markAttachmentComplexityDirty(viewer_object->getID(), true);
             bool is_animated_object = viewer_object->isAnimatedObject();
             cleanupAttachedMesh(viewer_object);
@@ -10359,6 +10382,11 @@ void LLVOAvatar::useBakedTexture( const LLUUID& id )
         LLViewerTexture* image_baked = getImage( mBakedTextureDatas[i].mTextureIndex, 0 );
         if (id == image_baked->getID())
         {
+            const auto& old = mBakedTextureDatas[i].mLastTextureID;
+            if (isSelf() && !isUsingLocalAppearance() && old != id && old.notNull() &&
+                old != IMG_DEFAULT && old != IMG_DEFAULT_AVATAR && id.notNull() &&
+                id != IMG_DEFAULT && id != IMG_DEFAULT_AVATAR)
+                AeloMaterialize::appearanceChanged();
             //LL_DEBUGS("Avatar") << avString() << " i " << i << " id " << id << LL_ENDL;
             mBakedTextureDatas[i].mIsLoaded = true;
             mBakedTextureDatas[i].mLastTextureID = id;

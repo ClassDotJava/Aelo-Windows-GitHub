@@ -40,6 +40,7 @@
 #include "llrptopbar.h"
 
 #include "llviewerdisplay.h"
+#include "llaelomaterialize.h"
 
 #include "fsyspath.h"
 #include "hexdump.h"
@@ -1689,6 +1690,7 @@ void updateAppearanceBlur()
 
 void releaseAeloAppearanceBlur()
 {
+    AeloMaterialize::releaseDissolve();
     appearanceBlur.release();
     appearanceScratch.release();
     appearanceReady = false;
@@ -1738,10 +1740,17 @@ void render_ui(F32 zoom_factor, int subfield)
     {
         AeloRealism::Scope timing(AeloRealism::Pass::Post);
         gPipeline.renderFinalize();
+        if (!gSnapshot) AeloMaterialize::dissolveFrame(false);
     }
     // Rust main view: its world picture replaces OpenGL's, under HUDs and UI.
     if (gSnapshot) AeloRenderer::MainView::drawPhoto(zoom_factor, subfield);
     else AeloRenderer::MainView::draw();
+    // Rust replaces the deferred world. Draw over its shared depth before HUDs
+    // and before the photo recorder takes the world-only frame.
+    if (rust_world_now() && !gCubeSnapshot && !AeloPhoto::isolatingSubjects() &&
+        !AeloPhoto::mattePass() && !AeloPhoto::gradingCutout() &&
+        gPipeline.hasRenderType(LLPipeline::RENDER_TYPE_AVATAR))
+        RPTopBar::drawSpiritDoubles();
     updateAppearanceBlur();
     if (!gSnapshot)
     {

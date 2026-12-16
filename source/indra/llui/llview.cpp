@@ -38,6 +38,7 @@
 #include "llevent.h"
 #include "llfloater.h"
 #include "llaelomotionrender.h"
+#include "llaelopocketdrag.h"
 #include "llfocusmgr.h"
 #include "llrect.h"
 #include "llstl.h"
@@ -757,13 +758,19 @@ namespace
 bool mapFloaterPointer(LLView* view, S32& x, S32& y)
 {
     const auto* parent = view->getParent();
-    const bool canBeFloater = AeloOriginMotion::enabled() &&
-        (parent == gFloaterView || parent == AeloOriginMotion::alternateFloaterView);
+    // A pocketed window has no title bar to click even with animation off.
+    const bool canBeFloater = parent && (parent == gFloaterView ||
+        (parent == AeloOriginMotion::alternateFloaterView && (AeloOriginMotion::enabled() || AeloPocketDrag::active)));
     const auto* floater = canBeFloater ? dynamic_cast<LLFloater*>(view) : nullptr;
     const bool external = parent && parent == AeloOriginMotion::externalParent.get() && AeloOriginMotion::externalPointer;
     if (!floater && !external && !AeloMotionRender::animation(view)) return true;
     S32 screenX, screenY;
-    view->localPointToScreen(x, y, &screenX, &screenY);
+    // At the floater boundary x/y still describe a screen displacement.
+    // Undo the arrival animation first, then the persistent layout scale.
+    if (floater)
+        parent->localPointToScreen(x + view->getRect().mLeft, y + view->getRect().mBottom, &screenX, &screenY);
+    else
+        view->localPointToScreen(x, y, &screenX, &screenY);
     if (floater ? !floater->mapOriginPointer(screenX, screenY) : !AeloMotionRender::pointer(view, screenX, screenY)) return false;
     if (external && !AeloOriginMotion::externalPointer(view, screenX, screenY)) return false;
     view->screenPointToLocal(screenX, screenY, &x, &y);
@@ -1594,8 +1601,7 @@ void LLView::updateBoundingRect()
 LLRect LLView::calcScreenRect() const
 {
     LLRect screen_rect;
-    localPointToScreen(0, 0, &screen_rect.mLeft, &screen_rect.mBottom);
-    localPointToScreen(getRect().getWidth(), getRect().getHeight(), &screen_rect.mRight, &screen_rect.mTop);
+    localRectToScreen(getLocalRect(), &screen_rect);
     return screen_rect;
 }
 
@@ -1608,8 +1614,7 @@ LLRect LLView::calcScreenBoundingRect() const
     // convert to local coordinates, as defined by mRect
     bounding_rect.translate(-mRect.mLeft, -mRect.mBottom);
 
-    localPointToScreen(bounding_rect.mLeft, bounding_rect.mBottom, &screen_rect.mLeft, &screen_rect.mBottom);
-    localPointToScreen(bounding_rect.mRight, bounding_rect.mTop, &screen_rect.mRight, &screen_rect.mTop);
+    localRectToScreen(bounding_rect, &screen_rect);
     return screen_rect;
 }
 
@@ -1737,61 +1742,80 @@ bool LLView::blockMouseEvent(S32 x, S32 y) const
     return mMouseOpaque && pointInView(x, y, HIT_TEST_IGNORE_BOUNDING_RECT);
 }
 
-// virtual
+namespace
+{
+// Translation is exact within a layout. Only crossing the root floater's
+// boundary applies zoom, around the same top-left point as the renderer.
+struct ViewSpace
+{
+    S32 x = 0, y = 0, left = 0, top = 0;
+    F32 zoom = 1.f;
+    const LLFloater* scaled = nullptr;
+
+    explicit ViewSpace(const LLView* view)
+    {
+        for (; view; view = view->getParent())
+        {
+            if (gFloaterView && view->getParent() == gFloaterView)
+            {
+                const auto* window = dynamic_cast<const LLFloater*>(view);
+                if (window && window->aeloWindowScale() != 1.f)
+                {
+                    scaled = window;
+                    zoom = window->aeloWindowScale();
+                    left = -x;
+                    top = view->getRect().getHeight() - y;
+                }
+            }
+            x += view->getRect().mLeft;
+            y += view->getRect().mBottom;
+        }
+    }
+
+    S32 screenX(S32 value) const { return x + (scaled ? left + ll_round(F32(value - left) * zoom) : value); }
+    S32 screenY(S32 value) const { return y + (scaled ? top - ll_round(F32(top - value) * zoom) : value); }
+    // Invert the rounded edge positions at pixel centres. This also keeps the
+    // first pixel outside a shrunken window from swallowing clicks.
+    S32 localX(S32 value) const { return scaled ? left + llceil((F32(value - x - left) + .5f) / zoom) - 1 : value - x; }
+    S32 localY(S32 value) const { return scaled ? top - llceil((F32(y + top - value) - .5f) / zoom) : value - y; }
+
+    LLRect screenRect(const LLRect& r) const
+    {
+        return LLRect(screenX(r.mLeft), screenY(r.mTop), screenX(r.mRight), screenY(r.mBottom));
+    }
+
+    LLRect localRect(const LLRect& r) const
+    {
+        if (!scaled) return LLRect(r.mLeft - x, r.mTop - y, r.mRight - x, r.mBottom - y);
+        const auto horizontal = [this](S32 v) { return left + ll_round(F32(v - x - left) / zoom); };
+        const auto vertical = [this](S32 v) { return top - ll_round(F32(y + top - v) / zoom); };
+        return LLRect(horizontal(r.mLeft), vertical(r.mTop), horizontal(r.mRight), vertical(r.mBottom));
+    }
+};
+}
+
 void LLView::screenPointToLocal(S32 screen_x, S32 screen_y, S32* local_x, S32* local_y) const
 {
-    *local_x = screen_x - getRect().mLeft;
-    *local_y = screen_y - getRect().mBottom;
-
-    const LLView* cur = this;
-    while( cur->mParentView )
-    {
-        cur = cur->mParentView;
-        *local_x -= cur->getRect().mLeft;
-        *local_y -= cur->getRect().mBottom;
-    }
+    const ViewSpace space(this);
+    *local_x = space.localX(screen_x);
+    *local_y = space.localY(screen_y);
 }
 
 void LLView::localPointToScreen(S32 local_x, S32 local_y, S32* screen_x, S32* screen_y) const
 {
-    *screen_x = local_x;
-    *screen_y = local_y;
-
-    const LLView* cur = this;
-    do
-    {
-        LLRect cur_rect = cur->getRect();
-        *screen_x += cur_rect.mLeft;
-        *screen_y += cur_rect.mBottom;
-        cur = cur->mParentView;
-    }
-    while( cur );
+    const ViewSpace space(this);
+    *screen_x = space.screenX(local_x);
+    *screen_y = space.screenY(local_y);
 }
 
 void LLView::screenRectToLocal(const LLRect& screen, LLRect* local) const
 {
-    *local = screen;
-    local->translate( -getRect().mLeft, -getRect().mBottom );
-
-    const LLView* cur = this;
-    while( cur->mParentView )
-    {
-        cur = cur->mParentView;
-        local->translate( -cur->getRect().mLeft, -cur->getRect().mBottom );
-    }
+    *local = ViewSpace(this).localRect(screen);
 }
 
 void LLView::localRectToScreen(const LLRect& local, LLRect* screen) const
 {
-    *screen = local;
-    screen->translate( getRect().mLeft, getRect().mBottom );
-
-    const LLView* cur = this;
-    while( cur->mParentView )
-    {
-        cur = cur->mParentView;
-        screen->translate( cur->getRect().mLeft, cur->getRect().mBottom );
-    }
+    *screen = ViewSpace(this).screenRect(local);
 }
 
 LLView* LLView::getRootView()
@@ -1933,84 +1957,33 @@ void LLView::centerWithin(const LLRect& bounds)
 
 bool LLView::localPointToOtherView( S32 x, S32 y, S32 *other_x, S32 *other_y, const LLView* other_view) const
 {
-    const LLView* cur_view = this;
-    const LLView* root_view = NULL;
-
-    while (cur_view)
+    const ViewSpace from(this), to(other_view);
+    if (from.scaled == to.scaled)
     {
-        if (cur_view == other_view)
-        {
-            *other_x = x;
-            *other_y = y;
-            return true;
-        }
-
-        x += cur_view->getRect().mLeft;
-        y += cur_view->getRect().mBottom;
-
-        cur_view = cur_view->getParent();
-        root_view = cur_view;
+        *other_x = x + from.x - to.x;
+        *other_y = y + from.y - to.y;
     }
-
-    // assuming common root between two views, chase other_view's parents up to root
-    cur_view = other_view;
-    while (cur_view)
+    else
     {
-        x -= cur_view->getRect().mLeft;
-        y -= cur_view->getRect().mBottom;
-
-        cur_view = cur_view->getParent();
-
-        if (cur_view == root_view)
-        {
-            *other_x = x;
-            *other_y = y;
-            return true;
-        }
+        *other_x = to.localX(from.screenX(x));
+        *other_y = to.localY(from.screenY(y));
     }
-
-    *other_x = x;
-    *other_y = y;
-    return false;
+    return other_view != nullptr;
 }
 
 bool LLView::localRectToOtherView( const LLRect& local, LLRect* other, const LLView* other_view ) const
 {
-    LLRect cur_rect = local;
-    const LLView* cur_view = this;
-    const LLView* root_view = NULL;
-
-    while (cur_view)
+    const ViewSpace from(this), to(other_view);
+    if (from.scaled == to.scaled)
     {
-        if (cur_view == other_view)
-        {
-            *other = cur_rect;
-            return true;
-        }
-
-        cur_rect.translate(cur_view->getRect().mLeft, cur_view->getRect().mBottom);
-
-        cur_view = cur_view->getParent();
-        root_view = cur_view;
+        *other = local;
+        other->translate(from.x - to.x, from.y - to.y);
     }
-
-    // assuming common root between two views, chase other_view's parents up to root
-    cur_view = other_view;
-    while (cur_view)
+    else
     {
-        cur_rect.translate(-cur_view->getRect().mLeft, -cur_view->getRect().mBottom);
-
-        cur_view = cur_view->getParent();
-
-        if (cur_view == root_view)
-        {
-            *other = cur_rect;
-            return true;
-        }
+        *other = to.localRect(from.screenRect(local));
     }
-
-    *other = cur_rect;
-    return false;
+    return other_view != nullptr;
 }
 
 
@@ -2124,37 +2097,38 @@ LLView* LLView::findSnapRect(LLRect& new_rect, const LLCoordGL& mouse_dir,
         return NULL;
     }
 
+    const LLRect bounds = getParent() == gFloaterView ? getSnapRect() : mRect;
     S32 delta_x = 0;
     S32 delta_y = 0;
     if (mouse_dir.mX >= 0)
     {
-        S32 new_right = mRect.mRight;
+        S32 new_right = bounds.mRight;
         LLView* view = findSnapEdge(new_right, mouse_dir, SNAP_RIGHT, snap_type, threshold, padding);
-        delta_x = new_right - mRect.mRight;
+        delta_x = new_right - bounds.mRight;
         snap_view = view ? view : snap_view;
     }
 
     if (mouse_dir.mX <= 0)
     {
-        S32 new_left = mRect.mLeft;
+        S32 new_left = bounds.mLeft;
         LLView* view = findSnapEdge(new_left, mouse_dir, SNAP_LEFT, snap_type, threshold, padding);
-        delta_x = new_left - mRect.mLeft;
+        delta_x = new_left - bounds.mLeft;
         snap_view = view ? view : snap_view;
     }
 
     if (mouse_dir.mY >= 0)
     {
-        S32 new_top = mRect.mTop;
+        S32 new_top = bounds.mTop;
         LLView* view = findSnapEdge(new_top, mouse_dir, SNAP_TOP, snap_type, threshold, padding);
-        delta_y = new_top - mRect.mTop;
+        delta_y = new_top - bounds.mTop;
         snap_view = view ? view : snap_view;
     }
 
     if (mouse_dir.mY <= 0)
     {
-        S32 new_bottom = mRect.mBottom;
+        S32 new_bottom = bounds.mBottom;
         LLView* view = findSnapEdge(new_bottom, mouse_dir, SNAP_BOTTOM, snap_type, threshold, padding);
-        delta_y = new_bottom - mRect.mBottom;
+        delta_y = new_bottom - bounds.mBottom;
         snap_view = view ? view : snap_view;
     }
 

@@ -3,7 +3,6 @@
 #include "llfloateraelosettings.h"
 #include "llaelomeridianclock.h"
 #include "llfloateraelorenderpreview.h"
-#include "llaelologinportrait.h"
 #include "llaeloupdater.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaelolook.h"
@@ -15,6 +14,7 @@
 #include "llagent.h"
 #include "llbutton.h"
 #include "llchatservicehistory.h"
+#include "llcolorswatch.h"
 #include "llconversationlog.h"
 #include "lldirpicker.h"
 #include "llfeaturemanager.h"
@@ -116,7 +116,7 @@ void toggleSwitch(const LLRect& track, bool on, const AeloRPDraw::Colors& c)
     Draw::ellipse(LLRect(knob, track.mTop - 3, knob + 20, track.mBottom + 3), LLColor4::white);
 }
 
-enum class Kind { Toggle, Slider, Choice, Text, Action };
+enum class Kind { Toggle, Slider, Choice, Color, Text, Action };
 
 struct Entry
 {
@@ -194,12 +194,10 @@ const std::vector<Entry>& entries()
             {"graphics", "Rust picture", "Smooth edges", "Blends shifted frames so edges are not jagged", "AeloRustPreviewSmoothEdges", false, Kind::Toggle, 0, 1, {}},
             {"graphics", "Rust picture", "Resolution", "Below 1 is faster, above 1 is crisper", "AeloRustPreviewScale", false, Kind::Slider, .5f, 2, {}},
             {"general", "When you log in", "Lobby", "Sign in from a room with a record player, a window and an elevator", "AeloLobbyRoom", false, Kind::Toggle, 0, 1, {}},
+            {"general", "When you log in", "Flux login", "Pair animated glass artwork with a compact sign-in panel", "AeloLoginFlux", false, Kind::Toggle, 0, 1, {}},
             {"general", "When you log in", "Quick login", "Keeps the Lobby's sign-in bar and leaves the room off", "AeloLobbyQuick", false, Kind::Toggle, 0, 1, {}},
-            {"general", "When you log in", "Account cards", "Saved accounts as cards on the login screen", "AeloLoginAccountHome", false, Kind::Toggle, 0, 1, {}},
-            {"general", "When you log in", "Account pictures", "A picture of your look, kept on this computer", "AeloLoginPortraits", false, Kind::Toggle, 0, 1, {}},
-            {"general", "When you log in", "Living pictures", "Your picture breathes and waves hello at the login screen", "AeloLoginLivePortraits", false, Kind::Toggle, 0, 1, {}},
-            {"general", "When you log in", "Record my login picture now", "A few seconds; it also updates by itself when you change your look", "login.record", false, Kind::Action, 0, 0, {}},
-            {"general", "When you log in", "Loading scene", "You fly toward a bright horizon while the viewer loads", "AeloLoadingScreen", false, Kind::Toggle, 0, 1, {}},
+            {"general", "When you log in", "Account picker", "Use account cards when the Lobby and Flux are off. Turn off for the basic form.", "AeloLoginAccountHome", false, Kind::Toggle, 0, 1, {}},
+            {"general", "When you log in", "Loading screen", "Show your destination and connection progress", "AeloLoadingScreen", false, Kind::Toggle, 0, 1, {}},
             {"general", "Teleports", "Portals", "The world draws into a glowing portal, then opens onto where you arrive", "AeloPortals", false, Kind::Toggle, 0, 1, {}},
             {"general", "Teleports", "Quick portals", "A shorter transition, for when you hop around a lot", "AeloPortalQuick", false, Kind::Toggle, 0, 1, {}},
             {"general", "Teleports", "Arrival sound", "A soft sound as the portal opens", "AeloPortalSound", false, Kind::Toggle, 0, 1, {}},
@@ -385,6 +383,7 @@ bool LLFloaterAeloSettings::postBuild()
     mSearch = getChild<LLLineEditor>("settings_search");
     mSearch->setKeystrokeCallback([](LLLineEditor*, void* data) { static_cast<LLFloaterAeloSettings*>(data)->mScroll = 0; }, this);
     mEdit = getChild<LLLineEditor>("settings_text_edit");
+    mColorPicker = getChild<LLColorSwatchCtrl>("settings_color_picker");
     mEdit->setVisible(false);
     mEdit->setCommitOnFocusLost(true);
     mEdit->setCommitCallback([this](LLUICtrl*, const LLSD&)
@@ -414,9 +413,10 @@ void LLFloaterAeloSettings::onOpen(const LLSD& key)
 
 void LLFloaterAeloSettings::onClose(bool quitting)
 {
+    mColorPicker->closeFloaterColorPicker();
     applyHosted();
     LLUIColorTable::instance().saveUserSettings();
-    LLFloater::onClose(quitting);
+    LLAeloScrollFloater::onClose(quitting);
 }
 
 LLPanel* LLFloaterAeloSettings::hosted(const char* panelClass, const char* file, LLPanel*& slot)
@@ -459,6 +459,25 @@ void LLFloaterAeloSettings::remember(const std::string& setting, bool account)
 // What the classic window did in code when these changed (or on OK).
 void LLFloaterAeloSettings::changed(const std::string& setting)
 {
+    if (setting == "AeloLoginFlux" || setting == "AeloLobbyRoom" || setting == "AeloLoginAccountHome")
+    {
+        // Include companion changes in the same Cancel operation.
+        const auto setLogin = [this](const char* key, bool value) {
+            if (gSavedSettings.getBOOL(key) == value) return;
+            remember(key, false);
+            gSavedSettings.setBOOL(key, value);
+        };
+        if (setting == "AeloLoginAccountHome" && !gSavedSettings.getBOOL(setting))
+        {
+            setLogin("AeloLoginFlux", false);
+            setLogin("AeloLobbyRoom", false);
+        }
+        else if (setting != "AeloLoginAccountHome" && gSavedSettings.getBOOL(setting))
+        {
+            setLogin("AeloLoginAccountHome", true);
+            setLogin(setting == "AeloLoginFlux" ? "AeloLobbyRoom" : "AeloLoginFlux", false);
+        }
+    }
     if (setting == "UIScaleFactor") gViewerWindow->requestResolutionUpdate();
     static const std::map<std::string, std::string> unmute{{"AudioLevelMaster", "MuteAudio"}, {"AudioLevelUI", "MuteUI"},
         {"AudioLevelAmbient", "MuteAmbient"}, {"AudioLevelSFX", "MuteSounds"}, {"AudioLevelMusic", "MuteMusic"},
@@ -503,6 +522,7 @@ void LLFloaterAeloSettings::changed(const std::string& setting)
 
 void LLFloaterAeloSettings::undo()
 {
+    mColorPicker->closeFloaterColorPicker();
     // The quality level first: it resets every standard graphics value, so the
     // exact values you had are put back after it, not overwritten by it.
     if (mBefore.count("c:RenderQualityPerformance"))
@@ -539,12 +559,6 @@ void LLFloaterAeloSettings::runAction(const std::string& id)
     if (id == "renderer.preview") { if (AeloRenderer::enabled()) show("aelo_render_preview"); return; }
     if (id == "inventory.sort") { show("aelo_inventory_sort"); return; }
     if (id == "updates.check") { AeloUpdater::checkNow(true); return; }
-    if (id == "login.record")
-    {
-        toast(AeloLoginPortrait::recordNow() ? "Recording your login pictureâ¦ hold still for a few seconds." :
-            "Your login picture can be recorded once your avatar has finished loading.");
-        return;
-    }
     if (id == "hud.calm_help") { toast("Press Ctrl+Alt+C in-world to tuck the HUD away; touch the top or bottom edge to peek."); return; }
     if (id == "graphics.recommended")
     {
@@ -651,10 +665,12 @@ void LLFloaterAeloSettings::runAction(const std::string& id)
 
 bool LLFloaterAeloSettings::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
+    if (grabScrollBar(x, y)) return true;
     // Children that take typing or are hosted panels come first when under the mouse.
     for (auto* child : {static_cast<LLView*>(mSearch), static_cast<LLView*>(mEdit), static_cast<LLView*>(mKeys),
              static_cast<LLView*>(mGamepad), static_cast<LLView*>(mVoice)})
-        if (child && child->getVisible() && child->getRect().pointInRect(x, y)) return LLFloater::handleMouseDown(x, y, mask);
+        if (child && child->getVisible() && child->getRect().pointInRect(x, y)) return LLAeloScrollFloater::handleMouseDown(x, y, mask);
     // Our own controls next: the drag handle lies under the whole window.
     for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
     {
@@ -671,30 +687,38 @@ bool LLFloaterAeloSettings::handleMouseDown(S32 x, S32 y, MASK mask)
         if (it->click) { const auto click = it->click; click(); }
         return true;
     }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloSettings::handleMouseUp(S32 x, S32 y, MASK mask)
 {
-    if (hasMouseCapture() && mDrag) { gFocusMgr.setMouseCapture(nullptr); mDrag = {}; return true; }
-    return LLFloater::handleMouseUp(x, y, mask);
+    if (hasMouseCapture() && mDrag) { gFocusMgr.setMouseCapture(nullptr); return true; }
+    return LLAeloScrollFloater::handleMouseUp(x, y, mask);
+}
+
+void LLFloaterAeloSettings::onMouseCaptureLost()
+{
+    mDrag = {};
+    LLAeloScrollFloater::onMouseCaptureLost();
 }
 
 bool LLFloaterAeloSettings::handleHover(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleHover(x, y, mask);
     mMouseX = x;
     mMouseY = y;
     if (hasMouseCapture() && mDrag) { mDrag(x); return true; }
     for (const auto& h : mHits)
         if (h.rect.pointInRect(x, y)) { getWindow()->setCursor(UI_CURSOR_HAND); return true; }
-    return LLFloater::handleHover(x, y, mask);
+    return LLAeloScrollFloater::handleHover(x, y, mask);
 }
 
 bool LLFloaterAeloSettings::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
     for (auto* panel : {mKeys, mGamepad, mVoice})
         if (panel && panel->getVisible() && panel->getRect().pointInRect(x, y)) return LLFloater::handleScrollWheel(x, y, clicks);
-    if (x < sidebarWidth + 10)
+    if (x < sidebarWidth + 12)
     {
         mSidebarScroll = llclamp(mSidebarScroll + clicks * 40, 0, mSidebarMaxScroll);
         return true;
@@ -709,7 +733,7 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
 {
     const auto& e = entries()[index];
     const bool hasDetail = e.detail[0] != 0;
-    const S32 height = e.kind == Kind::Slider ? 58 : e.kind == Kind::Action ? 44 : hasDetail ? 52 : 44;
+    const S32 height = e.kind == Kind::Color ? 64 : e.kind == Kind::Slider ? 58 : e.kind == Kind::Action ? 44 : hasDetail ? 52 : 44;
     if (measureOnly) return height;
     const auto colors = AeloRPDraw::colors();
     const S32 cy = y - height / 2;
@@ -769,9 +793,9 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
     }
     case Kind::Slider:
     {
-        const F32 value = F32(variable->getValue().asReal());
-        const F32 low = e.low, high = e.high;
-        const F32 t = llclamp((value - low) / llmax(.0001f, high - low), 0.f, 1.f);
+        F32 value = F32(variable->getValue().asReal());
+        // Performance uses 32 m, below the classic panel's generated minimum.
+        const F32 low = name == "RenderFarClip" ? 32.f : e.low, high = e.high;
         const bool whole = variable->isType(TYPE_U32) || variable->isType(TYPE_S32);
         std::string shown;
         if (name == "RenderQualityPerformance")
@@ -779,8 +803,21 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
             static const char* levels[] = {"Lowest", "Low", "Medium", "High", "Ultra", "Cinematic", "Photo"};
             shown = levels[llclamp(S32(std::lround(value)), 0, 6)];
         }
-        else if (name == "IndirectMaxComplexity") shown = value >= 101.f ? "No limit" : llformat("%u", gSavedSettings.getU32("RenderAvatarMaxComplexity"));
-        else if (name == "IndirectMaxNonImpostors") shown = value <= 0.f || value >= 66.f ? "No limit" : llformat("%d", S32(value));
+        // The indirect controls are transient. Read the actual limits even if a
+        // preset, another window or Undo changed them while this panel was open.
+        else if (name == "IndirectMaxComplexity")
+        {
+            const U32 arc = gSavedSettings.getU32("RenderAvatarMaxComplexity");
+            value = arc ? llclamp(1.f + std::round((std::log(F32(arc)) - minArcLog) / arcScale), low, high - 1.f) : high;
+            shown = arc ? llformat("%u", arc) : "No limit";
+        }
+        else if (name == "IndirectMaxNonImpostors")
+        {
+            const U32 count = gSavedSettings.getU32("RenderAvatarMaxNonImpostors");
+            const bool limited = count > 0 && count < LLVOAvatar::NON_IMPOSTORS_MAX_SLIDER;
+            value = limited ? F32(count) : high;
+            shown = limited ? llformat("%u", count) : "No limit";
+        }
         else if (name == "RenderFarClip") shown = llformat("%d m", S32(std::lround(value)));
         else if (name == "AeloCursorScale" || name == "AeloNameTagScale") shown = llformat("%d%%", S32(std::lround(value * 100.f)));
         else if (name == "AeloMeridianHour")
@@ -795,6 +832,7 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
         write(font("Medium", true), shown, right, y - 14, colors.muted, LLFontGL::RIGHT);
         const S32 ty = y - 40;
         Draw::rounded(LLRect(left, ty + 3, right, ty - 3), 3.f, colors.text % .14f, colors.text % .14f);
+        const F32 t = llclamp((value - low) / llmax(.0001f, high - low), 0.f, 1.f);
         const S32 x = left + S32(std::lround(t * (right - left)));
         if (x > left + 1) Draw::rounded(LLRect(left, ty + 3, x, ty - 3), 3.f, colors.accent, colors.accent);
         Draw::ellipse(LLRect(x - 10, ty + 10, x + 10, ty - 10), colors.text % .2f);
@@ -856,6 +894,44 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
                 hit(prev, [set, variablePick, choices, current, count] { set(typed(variablePick, choices[(current + count - 1) % count].second)); });
             }
         }
+        break;
+    }
+    case Kind::Color:
+    {
+        const LLColor4 current(variable->getValue());
+        const bool custom = current != LLColor4(variable->getDefault());
+        const S32 line = hasDetail ? cy + 10 : cy;
+        const LLRect reset(right - 62, line + 15, right, line - 15);
+        const LLRect pick(reset.mLeft - 80, line + 15, reset.mLeft - 6, line - 15);
+        write(font("Large", false), e.label, left, line, ink, LLFontGL::LEFT, pick.mLeft - left - 8);
+        if (hasDetail) write(font("Medium", false), e.detail, left, cy - 15, colors.muted, LLFontGL::LEFT, right - left);
+        const auto button = [&](const LLRect& box, bool active)
+        {
+            const LLColor4 fill = colors.text % (active && over(box) ? .14f : .07f);
+            Draw::rounded(box, 10.f, fill, fill);
+        };
+        button(pick, true);
+        button(reset, custom);
+        Draw::ellipse(LLRect(pick.mLeft + 8, line + 10, pick.mLeft + 28, line - 10), colors.text % .55f);
+        Draw::ellipse(LLRect(pick.mLeft + 9, line + 9, pick.mLeft + 27, line - 9), current);
+        write(font("Medium", true), "Edit", pick.mLeft + 35, line, colors.text);
+        write(font("Medium", true), "Reset", reset.getCenterX(), line, custom ? colors.text : colors.muted, LLFontGL::HCENTER);
+        // Keep the picker unbound so only Select writes through the normal Undo path.
+        hit(pick, [this, variable, set]
+        {
+            mColorPicker->setValue(variable->getValue());
+            mColorPicker->setOnSelectCallback([variable, set](LLUICtrl* swatch, const LLSD&)
+            {
+                const LLSD value = swatch->getValue();
+                if (LLColor4(value) != LLColor4(variable->getValue())) set(value);
+            });
+            mColorPicker->showPicker(false);
+        });
+        if (custom) hit(reset, [this, variable, set]
+        {
+            mColorPicker->closeFloaterColorPicker();
+            set(variable->getDefault());
+        });
         break;
     }
     case Kind::Text:
@@ -1177,13 +1253,7 @@ void LLFloaterAeloSettings::drawSidebar(const LLRect& area)
             y -= rowH;
         }
     }
-    if (mSidebarMaxScroll > 0)
-    {
-        const S32 height = navigation.getHeight();
-        const S32 thumb = llmax(24, height * height / (height + mSidebarMaxScroll));
-        const S32 top = navigation.mTop - (height - thumb) * mSidebarScroll / mSidebarMaxScroll;
-        Draw::rounded(LLRect(area.mRight - 5, top, area.mRight - 2, top - thumb), 1.5f, c.muted % .45f, c.muted % .45f);
-    }
+    scrollBar(navigation, area.mRight - 4, mSidebarMaxScroll, mSidebarScroll, c.text);
     // Footer: changes are live, and undo is one click.
     const LLRect note(area.mLeft + 10, area.mBottom + 62, area.mRight - 10, area.mBottom + 10);
     if (note.mTop < navigation.mBottom)
@@ -1453,6 +1523,7 @@ void LLFloaterAeloSettings::drawSearch(const LLRect& area)
 
 void LLFloaterAeloSettings::draw()
 {
+    clearScrollBars();
     // Minimized, only the title bar shows; the custom painting would spill out of it.
     if (isMinimized()) { mHits.clear(); LLFloater::draw(); return; }
     mHits.clear();
@@ -1474,6 +1545,9 @@ void LLFloaterAeloSettings::draw()
         else drawSection(content);
     }
     mScroll = llclamp(mScroll, 0, mMaxScroll);
+    LLRect track = content;
+    track.mTop = llmin(track.mTop, H - 56);
+    scrollBar(track, content.mRight + 16, mMaxScroll, mScroll, c.text);
     // The text box follows its row; hide it when the row scrolled away.
     if (mEdit->getVisible() && !content.overlaps(mEdit->getRect())) mEdit->onCommit();
     if (!mToast.empty() && secondsNow() < mToastUntil)

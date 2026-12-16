@@ -28,7 +28,9 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewertexture.h"
+#include "llaelomaterialize.h"
 #include "rpflow/llrpflow.h"
+#include <cmath>
 
 // Library includes
 #include "llmath.h"
@@ -108,6 +110,35 @@ F32 LLViewerTexture::sFreeVRAMMegabytes = MIN_VRAM_BUDGET;
 LLViewerTexture::EDebugTexels LLViewerTexture::sDebugTexelsMode = LLViewerTexture::DEBUG_TEXELS_OFF;
 
 const F64 log_2 = log(2.0);
+
+// UI controls use arbitrary pixel sizes, but GL validates each texture edge
+// as a power of two. Keep the draw size intact and never enlarge a small mip.
+static constexpr S32 thumbnailTextureEdge(S32 source, S32 requested, S32 fallback)
+{
+    if (source <= 0 || source > MAX_IMAGE_SIZE) return source;
+    const S32 target = requested > 0 ? requested : fallback;
+    S32 edge = 1;
+    while (edge < target && edge <= source / 2) edge *= 2;
+    return edge;
+}
+
+static_assert(thumbnailTextureEdge(256, 36, DEFAULT_ICON_DIMENSIONS) == 64);
+static_assert(thumbnailTextureEdge(16, 36, DEFAULT_ICON_DIMENSIONS) == 16);
+static_assert(thumbnailTextureEdge(512, 0, DEFAULT_THUMBNAIL_DIMENSIONS) == 256);
+
+static void sizeThumbnailForUpload(LLPointer<LLImageRaw>& raw, S32 boostLevel, S32 drawWidth, S32 drawHeight)
+{
+    if (boostLevel != LLGLTexture::BOOST_ICON && boostLevel != LLGLTexture::BOOST_THUMBNAIL) return;
+    if (raw.isNull() || raw->getWidth() <= 0 || raw->getHeight() <= 0) return;
+    const S32 fallback = boostLevel == LLGLTexture::BOOST_ICON ? DEFAULT_ICON_DIMENSIONS : DEFAULT_THUMBNAIL_DIMENSIONS;
+    const S32 width = thumbnailTextureEdge(raw->getWidth(), drawWidth, fallback);
+    const S32 height = thumbnailTextureEdge(raw->getHeight(), drawHeight, fallback);
+    if (width == raw->getWidth() && height == raw->getHeight()) return;
+
+    // The worker may still be writing the original image to the texture cache.
+    LLPointer<LLImageRaw> scaled = raw->scaled(width, height);
+    if (scaled.notNull()) raw = scaled;
+}
 
 //----------------------------------------------------------------------------------------------
 //namespace: LLViewerTextureAccess
@@ -453,6 +484,7 @@ void LLViewerTextureManager::cleanup()
 {
     stop_glerror();
 
+    AeloMaterialize::releaseLoadingSurface();
     delete gTextureManagerBridgep;
     LLImageGL::sDefaultGLTexture = NULL;
     LLViewerTexture::sNullImagep = NULL;
@@ -485,6 +517,7 @@ void LLViewerTexture::updateClass()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     sCurrentTime = gFrameTimeSeconds;
+    AeloMaterialize::updateLoadingSurface();
 
     LLTexturePipelineTester* tester = (LLTexturePipelineTester*)LLMetricPerformanceTesterBasic::getTester(sTesterName);
     if (tester)
@@ -830,8 +863,8 @@ bool LLViewerTexture::bindDefaultImage(S32 stage)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     if (stage < 0) return false;
 
-    bool res = true;
-    if (LLViewerFetchedTexture::sDefaultImagep.notNull() && (this != LLViewerFetchedTexture::sDefaultImagep.get()))
+    bool res = AeloMaterialize::bindLoadingSurface(*this, stage);
+    if (!res && LLViewerFetchedTexture::sDefaultImagep.notNull() && (this != LLViewerFetchedTexture::sDefaultImagep.get()))
     {
         // use default if we've got it
         res = gGL.getTexUnit(stage)->bind(LLViewerFetchedTexture::sDefaultImagep);
@@ -1276,28 +1309,7 @@ void LLViewerFetchedTexture::loadFromFastCache()
         }
         else
         {
-            if (mBoostLevel == LLGLTexture::BOOST_ICON)
-            {
-                // Shouldn't do anything usefull since texures in fast cache are 16x16,
-                // it is here in case fast cache changes.
-                S32 expected_width = mKnownDrawWidth > 0 ? mKnownDrawWidth : DEFAULT_ICON_DIMENSIONS;
-                S32 expected_height = mKnownDrawHeight > 0 ? mKnownDrawHeight : DEFAULT_ICON_DIMENSIONS;
-                if (mRawImage && (mRawImage->getWidth() > expected_width || mRawImage->getHeight() > expected_height))
-                {
-                    // scale oversized icon, no need to give more work to gl
-                    mRawImage->scale(expected_width, expected_height);
-                }
-            }
-
-            if (mBoostLevel == LLGLTexture::BOOST_THUMBNAIL)
-            {
-                if (mRawImage && (mRawImage->getWidth() > DEFAULT_THUMBNAIL_DIMENSIONS || mRawImage->getHeight() > DEFAULT_THUMBNAIL_DIMENSIONS))
-                {
-                    // Scale oversized thumbnail
-                    // thumbnails aren't supposed to go over DEFAULT_THUMBNAIL_DIMENSIONS
-                    mRawImage->scale(DEFAULT_THUMBNAIL_DIMENSIONS, DEFAULT_THUMBNAIL_DIMENSIONS);
-                }
-            }
+            sizeThumbnailForUpload(mRawImage, mBoostLevel, mKnownDrawWidth, mKnownDrawHeight);
 
             mRequestedDiscardLevel = mDesiredDiscardLevel + 1;
             mIsRawImageValid = true;
@@ -1577,6 +1589,7 @@ void LLViewerFetchedTexture::postCreateTexture()
 #endif
 
     setActive();
+    gTextureList.recordFirstColour(*this);
 
     // rebuild any volumes that are using this texture for sculpts in case their LoD has changed
     for (U32 i = 0; i < mNumVolumes[LLRender::SCULPT_TEX]; ++i)
@@ -1671,7 +1684,7 @@ void LLViewerFetchedTexture::scheduleCreateTexture()
                 if (!mCreatePending)
                 {
                     mCreatePending = true;
-                    gTextureList.mCreateTextureList.push(this);
+                    gTextureList.mCreateTextureList.push(this, gTextureList.firstViewPriority(*this) > 0.f);
                 }
             }
         }
@@ -1890,43 +1903,7 @@ bool LLViewerFetchedTexture::processFetchResults(S32& desired_discard, S32 curre
 
             mIsRawImageValid = true;
 
-            if (mBoostLevel == LLGLTexture::BOOST_ICON)
-            {
-                S32 expected_width = mKnownDrawWidth > 0 ? mKnownDrawWidth : DEFAULT_ICON_DIMENSIONS;
-                S32 expected_height = mKnownDrawHeight > 0 ? mKnownDrawHeight : DEFAULT_ICON_DIMENSIONS;
-                if (mRawImage && (mRawImage->getWidth() > expected_width || mRawImage->getHeight() > expected_height))
-                {
-                    // scale oversized icon, no need to give more work to gl
-                    // since we got mRawImage from thread worker and image may be in use (ex: writing cache), make a copy
-                    //
-                    // BOOST_ICON gets scaling because profile icons can have a bunch of different formats, not just j2c
-                    // Might need another pass to use discard for j2c and scaling for everything else.
-                    LLPointer<LLImageRaw> scaled = mRawImage->scaled(expected_width, expected_height);
-                    if (scaled.notNull())
-                    {
-                        mRawImage = scaled;
-                    }
-                }
-            }
-
-            if (mBoostLevel == LLGLTexture::BOOST_THUMBNAIL)
-            {
-                S32 expected_width = mKnownDrawWidth > 0 ? mKnownDrawWidth : DEFAULT_THUMBNAIL_DIMENSIONS;
-                S32 expected_height = mKnownDrawHeight > 0 ? mKnownDrawHeight : DEFAULT_THUMBNAIL_DIMENSIONS;
-                if (mRawImage && (mRawImage->getWidth() > expected_width || mRawImage->getHeight() > expected_height))
-                {
-                    // scale oversized icon, no need to give more work to gl
-                    // since we got mRawImage from thread worker and image may be in use (ex: writing cache), make a copy
-                    //
-                    // Todo: probably needs to be remade to use discard, all thumbnails are supposed to be j2c,
-                    // so no need to scale, should be posible to use discard to scale image down.
-                    LLPointer<LLImageRaw> scaled = mRawImage->scaled(expected_width, expected_height);
-                    if (scaled.notNull())
-                    {
-                        mRawImage = scaled;
-                    }
-                }
-            }
+            sizeThumbnailForUpload(mRawImage, mBoostLevel, mKnownDrawWidth, mKnownDrawHeight);
 
             addToCreateTexture();
 
@@ -2048,7 +2025,13 @@ bool LLViewerFetchedTexture::updateFetch()
 
     S32 current_discard = getCurrentDiscardLevelForFetching();
     S32 desired_discard = getDesiredDiscardLevel();
+    // The fetch worker sorts waiting HTTP requests by this value. Keep the
+    // priority separate from the requested resolution and native zero demand.
     F32 decode_priority = RPFlow::texturePriority(*this, mMaxVirtualSize);
+    if (decode_priority > 0.f)
+    {
+        decode_priority = llmax(decode_priority, gTextureList.firstViewPriority(*this));
+    }
 
     if (mIsFetching)
     {
@@ -2090,7 +2073,12 @@ bool LLViewerFetchedTexture::updateFetch()
             if (decode_priority > 0.0f || mStopFetchingTimer.getElapsedTimeF32() > MAX_HOLD_TIME)
             {
                 mStopFetchingTimer.reset();
-                LLAppViewer::getTextureFetch()->updateRequestPriority(mID, decode_priority);
+                // getFetchState reports the worker's integer priority. Avoid
+                // posting a job on every poll for an unchanged priority.
+                if (!mFetchPriority || decode_priority <= 0.f || F32(mFetchPriority) != std::floor(decode_priority))
+                {
+                    LLAppViewer::getTextureFetch()->updateRequestPriority(mID, decode_priority);
+                }
             }
         }
     }
@@ -2818,25 +2806,15 @@ void LLViewerFetchedTexture::saveRawImage()
     LLImageDataSharedLock lock(mRawImage);
 
     mSavedRawDiscardLevel = mRawDiscardLevel;
-    if (mBoostLevel == LLGLTexture::BOOST_ICON)
+    if (mBoostLevel == LLGLTexture::BOOST_ICON || mBoostLevel == LLGLTexture::BOOST_THUMBNAIL)
     {
-        S32 expected_width = mKnownDrawWidth > 0 ? mKnownDrawWidth : DEFAULT_ICON_DIMENSIONS;
-        S32 expected_height = mKnownDrawHeight > 0 ? mKnownDrawHeight : DEFAULT_ICON_DIMENSIONS;
+        const bool icon = mBoostLevel == LLGLTexture::BOOST_ICON;
+        const S32 fallback = icon ? DEFAULT_ICON_DIMENSIONS : DEFAULT_THUMBNAIL_DIMENSIONS;
+        const S32 expected_width = thumbnailTextureEdge(mRawImage->getWidth(), icon ? mKnownDrawWidth : 0, fallback);
+        const S32 expected_height = thumbnailTextureEdge(mRawImage->getHeight(), icon ? mKnownDrawHeight : 0, fallback);
         if (mRawImage->getWidth() > expected_width || mRawImage->getHeight() > expected_height)
         {
             mSavedRawImage = new LLImageRaw(expected_width, expected_height, mRawImage->getComponents());
-            mSavedRawImage->copyScaled(mRawImage);
-        }
-        else
-        {
-            mSavedRawImage = new LLImageRaw(mRawImage->getData(), mRawImage->getWidth(), mRawImage->getHeight(), mRawImage->getComponents());
-        }
-    }
-    else if (mBoostLevel == LLGLTexture::BOOST_THUMBNAIL)
-    {
-        if (mRawImage->getWidth() > DEFAULT_THUMBNAIL_DIMENSIONS || mRawImage->getHeight() > DEFAULT_THUMBNAIL_DIMENSIONS)
-        {
-            mSavedRawImage = new LLImageRaw(DEFAULT_THUMBNAIL_DIMENSIONS, DEFAULT_THUMBNAIL_DIMENSIONS, mRawImage->getComponents());
             mSavedRawImage->copyScaled(mRawImage);
         }
         else

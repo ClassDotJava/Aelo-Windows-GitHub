@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes" ?>
-<floater name="aelo_shape_mixer" title="" width="1040" height="700"
+<floater name="aelo_shape_mixer" title="" width="1120" height="740" min_width="960" min_height="640"
          header_height="64" legacy_header_height="64" background_visible="false"
-         can_resize="false" can_minimize="true" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft">
-  <!-- Drawn in code (llaeloshapemixer.cpp): base, borrow from, the figure, blends, before/after, undo and save. -->
-  <line_editor name="shape_name" left="690" top="550" width="326" height="40" max_length_bytes="63" />
+         can_resize="true" can_minimize="true" single_instance="true" reuse_instance="true" save_rect="true" layout="topleft">
+  <!-- Drawn in code (llaeloshapemixer.cpp): your shapes, the figure, the blends, before/after, undo and save. -->
+  <line_editor name="shape_search" left="30" top="206" width="276" height="34" max_length_chars="80" text_pad_left="34"
+               tool_tip="Search your shapes" />
+  <line_editor name="shape_name" left="816" top="578" width="276" height="38" max_length_bytes="63" />
 </floater>

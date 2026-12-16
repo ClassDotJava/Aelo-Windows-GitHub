@@ -7,6 +7,7 @@
 #include "llrender.h"
 #include "llstring.h"
 #include "v4color.h"
+#include <array>
 #include <cmath>
 #include <string>
 
@@ -80,6 +81,49 @@ inline void panel(const LLRect& box, F32 radius, const LLColor4& face, const LLC
     ring(box, radius, thickness, edge);
 }
 
+// A stack of offset, rotated ellipses, like the leaves of a book seen
+// edge-on. The same fixed mark works as a small seal and full-size print.
+inline void folio(const LLRect& bounds, const LLColor4& paper, const LLColor4& spot)
+{
+    const S32 size = llmin(bounds.getWidth(), bounds.getHeight());
+    if (size < 18) return;
+    const F32 r = size * .476f, cx = F32(bounds.getCenterX()), cy = F32(bounds.getCenterY());
+    const S32 count = llclamp(size / 8, 5, 32);
+    // Precompute the shared curve once, independent of scale or UI size.
+    struct Point { F32 x, y; };
+    static const auto circle = []
+    {
+        std::array<Point, 97> points;
+        for (S32 i = 0; i <= 96; ++i)
+        {
+            const F32 a = F_TWO_PI * F32(i) / 96.f;
+            points[i] = {std::cos(a), std::sin(a)};
+        }
+        return points;
+    }();
+    const S32 step = size < 100 ? 3 : 1;
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    for (S32 i = 0; i < count; ++i)
+    {
+        const F32 t = F32(i) / F32(count - 1);
+        const F32 angle = -.78f + 1.83f * t, x = std::cos(angle), y = std::sin(angle);
+        const LLColor4 tone = i == count - 1 ? spot : fade(paper, .32f + .66f * t);
+        const F32 weight = i == count - 1 ? 1.8f : 1.f;
+        gGL.color4fv(tone.mV);
+        gGL.begin(LLRender::TRIANGLE_STRIP);
+        for (S32 j = 0; j <= 96; j += step)
+        {
+            const F32 u = circle[j].x, v = circle[j].y;
+            const F32 dx = x * u - y * v * .42f, dy = y * u + x * v * .42f;
+            gGL.vertex2f(cx + r * dx, cy + r * dy);
+            gGL.vertex2f(cx + r * dx - weight * (x * u - y * v),
+                         cy + r * dy - weight * (y * u + x * v));
+        }
+        gGL.end();
+    }
+    gGL.color4f(1.f, 1.f, 1.f, 1.f);
+}
+
 inline F32 smooth(F32 t)
 {
     t = llclamp(t, 0.f, 1.f);
@@ -90,13 +134,13 @@ inline std::string lastOn(F64 seen)
 {
     if (seen <= 0.) return {};
     const F64 ago = LLDate::now().secondsSinceEpoch() - seen;
-    if (ago < 90.) return "last on just now";
-    if (ago < 3600.) return llformat("last on %d minutes ago", S32(ago / 60.));
-    if (ago < 7200.) return "last on an hour ago";
-    if (ago < 86400.) return llformat("last on %d hours ago", S32(ago / 3600.));
-    if (ago < 172800.) return "last on yesterday";
-    if (ago < 86400. * 30.) return llformat("last on %d days ago", S32(ago / 86400.));
-    return "last on " + LLDate(seen).toHTTPDateString(std::string("%d %b %Y"));
+    if (ago < 90.) return "Last seen just now";
+    if (ago < 3600.) return llformat("Last seen %d minutes ago", S32(ago / 60.));
+    if (ago < 7200.) return "Last seen an hour ago";
+    if (ago < 86400.) return llformat("Last seen %d hours ago", S32(ago / 3600.));
+    if (ago < 172800.) return "Last seen yesterday";
+    if (ago < 86400. * 30.) return llformat("Last seen %d days ago", S32(ago / 86400.));
+    return "Last seen " + LLDate(seen).toHTTPDateString(std::string("%d %b %Y"));
 }
 
 inline std::string firstName(const std::string& name)

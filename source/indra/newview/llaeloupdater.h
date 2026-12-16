@@ -13,8 +13,12 @@
 #include <string>
 #include <vector>
 
-// The Aelo release this viewer is (bump with each release on the website).
-inline constexpr const char* AELO_RELEASE_VERSION = "1.5";
+// The Aelo release this viewer is. Change it BEFORE starting the build, and
+// publish on the website under the same number: a viewer that thinks it is
+// older than the website says keeps asking to update. The installer build
+// reads it back from the finished viewer and stops if the two differ.
+#define AELO_RELEASE_NUMBER "1.5.2"
+inline constexpr const char* AELO_RELEASE_VERSION = AELO_RELEASE_NUMBER;
 
 namespace AeloUpdater
 {

@@ -62,6 +62,7 @@
 #include "llviewercamera.h"
 #include "llviewertexturelist.h"
 #include "llviewerobjectlist.h"
+#include "llaelomaterialize.h"
 #include "llviewerregion.h"
 #include "llviewertextureanim.h"
 #include "llworld.h"
@@ -798,6 +799,8 @@ void LLVOVolume::updateTextureVirtualSize(bool forced)
     const S32 num_faces = mDrawable->getNumFaces();
     F32 min_vsize=999999999.f, max_vsize=0.f;
     LLViewerCamera* camera = LLViewerCamera::getInstance();
+    const LLVOAvatar* wearer = isAttachment() ? getAvatar() : nullptr;
+    const bool self_attachment = wearer && wearer->isSelf();
     std::stringstream debug_text;
     for (S32 i = 0; i < num_faces; i++)
     {
@@ -846,6 +849,11 @@ void LLVOVolume::updateTextureVirtualSize(bool forced)
         }
 
         mPixelArea = llmax(mPixelArea, face->getPixelArea());
+
+        // First paint uses the diffuse or PBR base colour. Normal, roughness
+        // and emissive maps continue through the ordinary texture scheduler.
+        if (vsize > 0.f && (self_attachment || vsize >= 4096.f))
+            gTextureList.noteVisibleTexture(imagep, vsize, self_attachment);
 
         // if the face has gotten small enough to turn off texture animation and texture
         // animation is running, rebuild the render batch for this face to turn off
@@ -5365,6 +5373,13 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
         return;
     }
 
+    // Keep weather cards out of every draw pass until their alpha is available.
+    if (!selected && !LLDrawPoolAlpha::sShowDebugAlpha && AeloMaterialize::deferLoadingSheet(*facep))
+    {
+        facep->setDrawInfo(nullptr);
+        return;
+    }
+
     LL_LABEL_VERTEX_BUFFER(facep->getVertexBuffer(), LLRenderPass::lookupPassName(type));
 
     U32 passType = type;
@@ -5434,6 +5449,14 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
     LLViewerTexture* tex = facep->getTexture();
 
     U8 index = facep->getTextureIndex();
+
+    // There can be a frame before the first bake UUID arrives. Substitute
+    // only in this draw batch, never on the face or shared default image.
+    if (tex && tex == LLViewerFetchedTexture::sDefaultImagep.get() && !facep->hasMedia() &&
+        !te->getGLTFRenderMaterial() && AeloMaterialize::waitingForBakeId(*facep->getViewerObject(), te->getID()))
+    {
+        if (auto* pending = AeloMaterialize::pendingBakeDrawTexture()) tex = pending;
+    }
 
     LLMaterial* mat = nullptr;
 
@@ -5783,6 +5806,9 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
             LLVolume* volume = vobj->getVolume();
             if (volume)
             {
+                if (vobj->awaitingFirstDisplay() && volume->getNumVolumeFaces() > 0 &&
+                    num_tex > 0 && !AeloRenderer::MainView::replacesWorld())
+                    AeloMaterialize::volumeReady(*vobj);
                 const LLVector3& scale = vobj->getScale();
                 group->mSurfaceArea += volume->getSurfaceArea() * llmax(llmax(scale.mV[0], scale.mV[1]), scale.mV[2]);
             }

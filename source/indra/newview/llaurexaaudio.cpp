@@ -24,15 +24,39 @@ const LLUUID clickID("e7219c1a-2abb-4c4b-b9ed-11e1f125d19c");
 const LLUUID musicID("f3e277a8-8bd8-47f4-a7bf-33ec5aecc99f");
 const LLUUID sourceID("39a1037f-c3e6-469b-b3e9-a9f747cc9271");
 LLUUID readyTrack,requestedTrack;bool preparing=false;F64 retryAt=0.;
-struct TraceCue
+struct HudCue
 {
     const char* key;
     int index;
     const char* id;
     const char* file;
 };
-constexpr auto traceCues = std::to_array<TraceCue>({
+constexpr auto traceCues = std::to_array<HudCue>({
 #include "llaelotracesounds.inc"
+});
+constexpr auto riftCues = std::to_array<HudCue>({
+#include "llaeloriftsounds.inc"
+});
+constexpr auto cardCues = std::to_array<HudCue>({
+#include "llaelowildcardsounds.inc"
+});
+constexpr auto graffitiCues = std::to_array<HudCue>({
+#include "llaelograffitisounds.inc"
+});
+constexpr auto switchboardCues = std::to_array<HudCue>({
+#include "llaeloswitchboardsounds.inc"
+});
+constexpr auto papercraftCues = std::to_array<HudCue>({
+#include "llaelopapercraftsounds.inc"
+});
+constexpr auto ghostlightCues = std::to_array<HudCue>({
+#include "llaeloghostlightsounds.inc"
+});
+constexpr auto typesetCues = std::to_array<HudCue>({
+#include "llaelotypesetsounds.inc"
+});
+constexpr auto driftCues = std::to_array<HudCue>({
+#include "llaelodriftsounds.inc"
 });
 
 // Decode-ready files are staged by the worker once per bank, never during
@@ -47,6 +71,14 @@ struct CueBank
 };
 CueBank<AeloAppearance::sounds> modernAudio;
 CueBank<traceCues> traceAudio;
+CueBank<riftCues> riftAudio;
+CueBank<cardCues> cardAudio;
+CueBank<graffitiCues> graffitiAudio;
+CueBank<switchboardCues> switchboardAudio;
+CueBank<papercraftCues> papercraftAudio;
+CueBank<ghostlightCues> ghostlightAudio;
+CueBank<typesetCues> typesetAudio;
+CueBank<driftCues> driftAudio;
 
 template<const auto& Sounds>
 void CueBank<Sounds>::prepare()
@@ -130,18 +162,18 @@ bool AurexaAudio::prepareClick(const LLUUID& id)
         if (id == bundledIds[i]) return install(id, AurexaThemeClicks::sounds[i].file);
     return id != clickID || install(clickID, "soft-pop.wav");
 }
-void AurexaAudio::reserveTraceClick()
+namespace
 {
-    if (AurexaGlass::premiumStyle() == "trace" && gSavedSettings.getBOOL("AurexaThemeClicks") &&
-        gSavedSettings.getString("AurexaSoundButtons").empty())
-        AurexaSound::claimClick();
+bool useHudCues()
+{
+    return gSavedSettings.getBOOL("AurexaThemeClicks") && gSavedSettings.getString("AurexaSoundButtons").empty();
 }
 
-void AurexaAudio::playTrace(std::string_view cue, int index)
+template<const auto& Sounds>
+void playHudCue(const CueBank<Sounds>& bank, std::string_view theme, std::string_view cue, int index)
 {
-    if (!gAudiop || AurexaGlass::premiumStyle() != "trace" ||
-        !gSavedSettings.getBOOL("AurexaThemeClicks") || !gSavedSettings.getString("AurexaSoundButtons").empty() ||
-        (!gSavedSettings.getBOOL("AeloTraceSounds") && cue != "off") ||
+    const auto* setting = AurexaThemeClicks::soundSwitch(theme);
+    if (!gAudiop || !setting || !useHudCues() || (!gSavedSettings.getBOOL(setting) && cue != "off") ||
         !gFocusMgr.getAppHasFocus() || !gViewerWindow || !gViewerWindow->getActive() ||
         gSavedSettings.getBOOL("MuteAudio") || gSavedSettings.getBOOL("MuteUI") ||
         unit(gSavedSettings.getF32("AudioLevelMaster")) <= 0.f ||
@@ -150,31 +182,70 @@ void AurexaAudio::playTrace(std::string_view cue, int index)
     const auto callback = LLUI::getInstance()->mAudioCallback;
     if (!callback) return;
     index = cue == "select" ? llclamp(index, 0, 5) : 0;
-    for (size_t i = 0; i < traceCues.size(); ++i)
+    for (size_t i = 0; i < Sounds.size(); ++i)
     {
-        const auto& sound = traceCues[i];
+        const auto& sound = Sounds[i];
         if (cue != sound.key || index != sound.index) continue;
-        // The slide menu reserves the gesture on press and resolves on
+        // The HUD reserves the gesture on press and resolves on
         // release. A normal chat send button may already have clicked.
         if (!AurexaSound::claimClick() && cue == "send") return;
-        if (!traceAudio.ready[i]) return;
+        if (!bank.ready[i]) return;
         static F64 nextSelection = 0.;
-        static std::array<F64, traceCues.size()> nextCue{};
+        static std::array<F64, Sounds.size()> nextCue{};
         const F64 now = LLFrameTimer::getElapsedSeconds();
         if (now < nextCue[i] || (cue == "select" && now < nextSelection)) return;
         if (cue == "select") nextSelection = now + .055;
-        nextCue[i] = now + (cue == "travel" ? .46 : .085);
+        nextCue[i] = now + (cue == "travel" || cue == "shuffle" ? .46 : .085);
         callback(LLUUID(sound.id));
         return;
     }
+}
+}
+
+void AurexaAudio::reserveTraceClick()
+{
+    if (AurexaGlass::premiumStyle() == "trace" && useHudCues()) AurexaSound::claimClick();
+}
+
+void AurexaAudio::playTrace(std::string_view cue, int index)
+{
+    if (AurexaGlass::premiumStyle() == "trace") playHudCue(traceAudio, "trace", cue, index);
+}
+
+void AurexaAudio::reserveSignatureClick()
+{
+    const auto theme = AurexaGlass::premiumStyle();
+    if ((theme == "rift" || theme == "wildcard" ||
+         theme == "graffiti" || theme == "switchboard" || theme == "papercraft" || theme == "ghostlight" || theme == "typeset" || theme == "drift") && useHudCues()) AurexaSound::claimClick();
+}
+
+void AurexaAudio::playSignature(std::string_view cue, int index)
+{
+    const auto theme = AurexaGlass::premiumStyle();
+    if (theme == "rift") playHudCue(riftAudio, theme, cue, index);
+    else if (theme == "wildcard") playHudCue(cardAudio, theme, cue, index);
+    else if (theme == "graffiti") playHudCue(graffitiAudio, theme, cue, index);
+    else if (theme == "switchboard") playHudCue(switchboardAudio, theme, cue, index);
+    else if (theme == "papercraft") playHudCue(papercraftAudio, theme, cue, index);
+    else if (theme == "ghostlight") playHudCue(ghostlightAudio, theme, cue, index);
+    else if (theme == "typeset") playHudCue(typesetAudio, theme, cue, index);
+    else if (theme == "drift") playHudCue(driftAudio, theme, cue, index);
 }
 
 void AurexaAudio::updateLogin()
 {
     if (!gAudiop) return;
     if (AeloAppearance::enabled()) modernAudio.prepare();
-    if (AurexaGlass::premiumStyle() == "trace" && gSavedSettings.getBOOL("AeloTraceSounds"))
-        traceAudio.prepare();
+    const auto theme = AurexaGlass::premiumStyle();
+    if (theme == "trace" && gSavedSettings.getBOOL("AeloTraceSounds")) traceAudio.prepare();
+    else if (theme == "rift" && gSavedSettings.getBOOL("AeloRiftSounds")) riftAudio.prepare();
+    else if (theme == "wildcard" && gSavedSettings.getBOOL("AeloWildCardSounds")) cardAudio.prepare();
+    else if (theme == "graffiti" && gSavedSettings.getBOOL("AeloGraffitiSounds")) graffitiAudio.prepare();
+    else if (theme == "switchboard" && gSavedSettings.getBOOL("AeloSwitchboardSounds")) switchboardAudio.prepare();
+    else if (theme == "papercraft" && gSavedSettings.getBOOL("AeloPapercraftSounds")) papercraftAudio.prepare();
+    else if (theme == "ghostlight" && gSavedSettings.getBOOL("AeloGhostlightSounds")) ghostlightAudio.prepare();
+    else if (theme == "typeset" && gSavedSettings.getBOOL("AeloTypesetSounds")) typesetAudio.prepare();
+    else if (theme == "drift" && gSavedSettings.getBOOL("AeloDriftSounds")) driftAudio.prepare();
     const bool login = LLStartUp::getStartupState() == STATE_LOGIN_WAIT;
     auto* source = gAudiop->findAudioSource(sourceID);
     const bool muted = gSavedSettings.getBOOL("MuteAudio") || gSavedSettings.getBOOL("MuteMusic") ||
@@ -182,7 +253,7 @@ void AurexaAudio::updateLogin()
     const auto manifest = login ? AurexaLoginAnimation::audio() : LLSD();
     // Palette manifests load on a worker. Wait for the selected collection's
     // track to arrive before starting audio on the login screen.
-    const bool waitingForTheme = login && !manifest.isMap() && !AurexaGlass::premiumStyle().empty();
+    const bool waitingForTheme = login && !manifest.isMap() && !theme.empty();
     const bool play = login && !waitingForTheme && !muted && gFocusMgr.getAppHasFocus() && gViewerWindow && gViewerWindow->getActive() && gSavedSettings.getBOOL("AurexaLoginMusic");
     const LLUUID track=manifest.isMap()?LLUUID(manifest["uuid"].asString()):musicID;
     const std::string file=manifest.isMap()?manifest["asset"].asString().substr(13):"aurexa-dawn.wav";

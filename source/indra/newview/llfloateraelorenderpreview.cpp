@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-only
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelorenderpreview.h"
+#include "llaelomaterialize.h"
+#include "llrptopbar.h"
 #include "llagent.h"
 #include "llbutton.h"
 #include "llcheckboxctrl.h"
@@ -128,7 +130,7 @@ struct SurfaceTexture
     // The edge it should reach: its own size, capped by `edge`. 0 until known.
     // Pixels smaller than this keep loading; `resolved` means they got there.
     U32 wanted = 0;
-    // Main view: a grey stand-in for a texture not in yet, swapped for the
+    // Main view: a shared stand-in for a texture not in yet, swapped for the
     // real one when it arrives (see touchUp).
     bool placeholder = false;
     bool media = false; // web media playing on a face
@@ -175,6 +177,7 @@ struct Snapshot
     unsigned int motion = 0; // which worn items swung when captured
     int sample_gem = -1; // wearer-local sample at the time we captured the avatar
     std::vector<LLUUID> object_ids; // every object captured, to notice edits
+    std::vector<LLUUID> arrivals; // first usable geometry, consumed only on presentation
     std::set<LLUUID> followed; // objects whose bones follow them every frame: moving them needs no new capture
     std::size_t mover_bones = 0; // bones given to scripted movers (doors, lifts)
     std::map<LLUUID, std::size_t> places; // where each still object was when captured; see objectPlace
@@ -217,6 +220,7 @@ struct Snapshot
     std::string error;
     std::size_t objects = 0, skipped = 0;
     std::set<std::size_t> needs_texture; // draws that must not show without their texture
+    std::vector<std::size_t> waiting_bakes; // indices into the sealed draws; cleared on first pixels
     // Local lights seen while capturing: camera distance, then position xyz,
     // radius, linear colour rgb and falloff, in metres.
     std::vector<std::pair<F32, std::array<F32, 17>>> lights; // then the way a projector points and its cone,
@@ -610,8 +614,8 @@ void sealTextures(Snapshot& scene)
         const auto& weights = scene.influences[point].weights;
         return weights[0] + weights[1] + weights[2] + weights[3] > 0.f;
     };
-    // One grey pixel, as OpenGL shows a texture still loading: a surface
-    // reads as "on its way", not as plain white paint.
+    // A single shared texel holds every missing colour slot. Wearable draws
+    // mark only the slots still missing at seal time for the procedural weave.
     static const auto loading = std::make_shared<const std::vector<U8>>(std::vector<U8>{128, 128, 128, 255});
     std::vector<SurfaceTexture> available;
     std::vector<U32> mapping(scene.textures.size(), AELO_RENDERER_NO_TEXTURE);
@@ -634,7 +638,7 @@ void sealTextures(Snapshot& scene)
         available.push_back(std::move(texture));
     }
     scene.textures = std::move(available);
-    // Only a colour texture may stand in as grey; bumps, shine, glow and
+    // Only colour textures take a stand-in. Bumps, shine, glow and
     // projector pictures go without until a new capture.
     const auto real = [&](U32 slot) {
         return slot < mapping.size() && !standing_in[slot] ? mapping[slot] : AELO_RENDERER_NO_TEXTURE;
@@ -656,6 +660,17 @@ void sealTextures(Snapshot& scene)
     for (auto& draw : scene.draws)
     {
         if (draw.texture_index != AELO_RENDERER_NO_TEXTURE) draw.texture_index = mapping.at(draw.texture_index);
+        if (draw.flags & AELO_RENDERER_BAKE_PENDING)
+        {
+            // A draw still awaiting its bake UUID uses the shared default
+            // slot. Its next scene capture supplies the actual texture ID.
+            const bool awaiting_id = draw.texture_index != AELO_RENDERER_NO_TEXTURE &&
+                scene.textures[draw.texture_index].id == IMG_DEFAULT;
+            if (!awaiting_id && draw.texture_index != AELO_RENDERER_NO_TEXTURE &&
+                scene.textures[draw.texture_index].placeholder)
+                scene.waiting_bakes.push_back(static_cast<std::size_t>(&draw - scene.draws.data()));
+            else if (!awaiting_id) draw.flags &= ~AELO_RENDERER_BAKE_PENDING;
+        }
         for (U32* slot : {&draw.normal_texture, &draw.specular_texture, &draw.emissive_texture})
             if (*slot != AELO_RENDERER_NO_TEXTURE) *slot = real(*slot);
         // A material that sets its own alpha mode wins over the texture's pixels.
@@ -1064,8 +1079,8 @@ bool captureSome(CaptureWork& work, std::chrono::steady_clock::time_point until)
             // Bakes on Mesh faces name a placeholder; the viewer draws the wearer's
             // baked skin in its place, so the preview does the same.
             LLViewerTexture* face_image = mesh->getTEImage(U8(face));
-            if (LLAvatarAppearanceDefines::LLAvatarAppearanceDictionary::isBakedImageId(entry->getID()))
-                face_image = mesh->getBakedTextureForMagicId(entry->getID());
+            const bool baked = LLAvatarAppearanceDefines::LLAvatarAppearanceDictionary::isBakedImageId(entry->getID());
+            if (baked) face_image = mesh->getBakedTextureForMagicId(entry->getID());
             // Web media playing on the face shows its current picture.
             if (entry->hasMedia() && face < mesh->mDrawable->getNumFaces())
                 if (const LLFace* shown = mesh->mDrawable->getFace(face))
@@ -1172,6 +1187,18 @@ bool captureSome(CaptureWork& work, std::chrono::steady_clock::time_point until)
             if (face_color.mV[3] < .001f) { ++scene->skipped; continue; }
             if (face_color.mV[3] < .999f) draw.flags |= AELO_RENDERER_ALPHA_BLEND;
             if (draw.flags & AELO_RENDERER_ALPHA_BLEND) draw.flags &= ~AELO_RENDERER_ALPHA_MASK;
+            // Tag the draw, never the texture. The same image may also be
+            // used by a wall, a projector, or a normal map. Leave native
+            // invisible faces and the system avatar's alpha cuts alone.
+            if (world && (baked || mesh->isAttachment()) && draw.texture_index != AELO_RENDERER_NO_TEXTURE)
+            {
+                const auto& base_image = scene->textures[draw.texture_index];
+                const bool awaiting_id = baked && !gltf && base_image.id == IMG_DEFAULT &&
+                    AeloMaterialize::waitingForBakeId(*mesh, entry->getID());
+                if (awaiting_id || (!base_image.media && base_image.id != IMG_INVISIBLE && base_image.id != IMG_DEFAULT_AVATAR &&
+                    base_image.id != IMG_DEFAULT && base_image.source && !base_image.source->isMissingAsset()))
+                    draw.flags |= AELO_RENDERER_BAKE_PENDING;
+            }
             scene->draws.push_back(draw);
             const U32 base = static_cast<U32>(scene->vertices.size());
             const std::size_t first_index = scene->indices.size();
@@ -1291,7 +1318,11 @@ bool captureSome(CaptureWork& work, std::chrono::steady_clock::time_point until)
                 cache.vertices += cached->vertices.size();
             }
         }
-        if (scene->vertices.size() != before) ++scene->objects;
+        if (scene->vertices.size() != before)
+        {
+            ++scene->objects;
+            if (world && mesh->awaitingFirstDisplay()) scene->arrivals.push_back(mesh->getID());
+        }
         // Lamps and fixtures light the room around them.
         if (world && mesh->getIsLight() && mesh->getLightRadius() > 0.f)
         {
@@ -2308,6 +2339,7 @@ struct MainViewState : LiveScene
     // The scene Rust has on show; refreshes load beside it and swap in.
     std::shared_ptr<Snapshot> drawing;
     U64 drawing_revision = 0;
+    U64 presented_revision = 0;
     std::shared_ptr<Job> stage_job; // a refresh loading in the background
     std::shared_ptr<Snapshot> stage_scene;
     U64 stage_revision = 0;
@@ -2639,6 +2671,8 @@ void postFrame(MainViewState& v, bool from_draw)
 #endif
     in.revision = v.drawing_revision;
     describeFrame(*scene, in);
+    // Main view only. Photo readback and preview leave the weave disabled.
+    in.sky.parameters[3] = F32(AeloMaterialize::bakeLoadingMode());
     in.picture.quality[0] = std::max(.5f, in.picture.quality[0] * v.auto_scale);
     const LLRect world = gViewerWindow->getWorldViewRectRaw();
     const auto side = [](S32 pixels) { return llclamp(U32(std::max(pixels, 1)), PREVIEW_MIN, U32(AELO_RENDERER_MAX_EXTENT)); };
@@ -2733,6 +2767,7 @@ void touchUp(MainViewState& v, std::chrono::steady_clock::time_point now)
     // Whatever arrived since the last frame goes to Rust now.
     if (v.touch_ups_of != v.drawing.get()) v.touch_ups.clear();
     v.touch_ups_of = v.drawing.get();
+    bool replaced_placeholder = false;
     for (std::size_t i = 0; i < reads.textures.size(); ++i)
     {
         const auto& fresh = reads.textures[i];
@@ -2760,6 +2795,7 @@ void touchUp(MainViewState& v, std::chrono::steady_clock::time_point now)
         if (shown.placeholder)
         {
             shown.placeholder = false;
+            replaced_placeholder = true;
             scene.missing_textures -= std::min<std::size_t>(scene.missing_textures, 1);
             if (!fresh.resolved) ++scene.soft_textures;
         }
@@ -2770,6 +2806,17 @@ void touchUp(MainViewState& v, std::chrono::steady_clock::time_point now)
         shown.resolved = shown.media || fresh.resolved;
         shown.alpha_flags = fresh.alpha_flags;
         if (!redraw) v.touch_ups.push_back({v.touch_slots[i], shown.width, shown.height, shown.rgba});
+    }
+    // A context reset can upload this same snapshot again. Keep its CPU
+    // copy in step with the GPU's first replacement, even for 1x1 bakes.
+    if (replaced_placeholder)
+    {
+        std::erase_if(scene.waiting_bakes, [&](std::size_t index) {
+            auto& draw = scene.draws[index];
+            if (scene.textures[draw.texture_index].placeholder) return false;
+            draw.flags &= ~AELO_RENDERER_BAKE_PENDING;
+            return true;
+        });
     }
     const bool all_in = reads.unread_at >= reads.unread.size() && reads.reading.empty() &&
         std::all_of(reads.textures.begin(), reads.textures.end(), [](const SurfaceTexture& texture) { return texture.resolved; });
@@ -2848,6 +2895,15 @@ void takeFinished(MainViewState& v, std::chrono::steady_clock::time_point now)
         else
         {
             v.failures = 0; v.context_ready = true; v.uploading = false; showFrame(v, *job); v.scene_at = v.shown_at; v.shown_scale = v.posted_scale;
+            // Capturing and staging can take seconds. Start only when this scene is shown.
+            if (v.shown && v.drawing && v.presented_revision != v.drawing_revision)
+            {
+                v.presented_revision = v.drawing_revision;
+                AeloMaterialize::rustSceneReady();
+                for (const auto& id : v.drawing->arrivals)
+                    if (auto* object = dynamic_cast<LLVOVolume*>(gObjectList.findObject(id)))
+                        AeloMaterialize::volumeReady(*object);
+            }
             measureFrame(v, now);
             v.render_ms = v.render_ms > 0.f ? v.render_ms * .9f + job->milliseconds * .1f : job->milliseconds;
             if (job->timed) { v.gpu = job->gpu; v.timed = true; }
@@ -3166,7 +3222,7 @@ void draw()
         auto& program = mainViewProgram();
         program.bind();
         program.uniform4f(LLStaticHashedString("aeloRustDepth"), WORLD_NEAR, WORLD_FAR, std::max(v.shown_scale, 1e-6f), F32(v.frame_size[1]));
-        program.uniform4f(LLStaticHashedString("aeloRustProjection"), projection[2][2], projection[3][2], has_depth ? 1.f : 0.f, 0.f);
+        program.uniform4f(LLStaticHashedString("aeloRustProjection"), projection[2][2], projection[3][2], has_depth ? 1.f : 0.f, RPTopBar::spiritSight());
         const S32 channel = program.bindTexture(LLShaderMgr::DIFFUSE_MAP, v.shown.get());
         gGL.begin(LLRender::TRIANGLE_STRIP);
         gGL.color4f(1.f, 1.f, 1.f, 1.f);
@@ -3189,6 +3245,11 @@ void draw()
         gl_draw_scaled_image(world.mLeft, world.mBottom, world.getWidth(), world.getHeight(), v.shown.get(), LLColor4::white, v.uv);
         gUIProgram.unbind();
     }
+    // Read shared depth before the interop signal releases this picture to Rust.
+    const bool depthAvailable = v.shown_shared && mainViewProgram().isComplete() &&
+        v.frame_size[1] > 0 && U32(v.shown->getFullHeight()) >= v.frame_size[1] * 2;
+    AeloMaterialize::dissolveFrame(true, depthAvailable ? v.shown.get() : nullptr,
+        int(v.frame_size[0]), int(v.frame_size[1]), WORLD_NEAR, WORLD_FAR, std::max(v.shown_scale, 1e-6f));
     // Speed readout (Preferences): Rust's own frame rate, not the viewer's.
     static LLCachedControl<bool> stats(gSavedSettings, "AeloRustMainViewStats", false);
     if (stats && v.average_ms > 0.f)

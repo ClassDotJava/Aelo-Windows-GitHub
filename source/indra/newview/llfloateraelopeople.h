@@ -3,6 +3,7 @@
 #include "llaelomotionmath.h"
 #include "llavatarpropertiesprocessor.h"
 #include "llpanel.h"
+#include "llaeloscrollfloater.h"
 #include "llrect.h"
 #include "lluuid.h"
 #include <functional>
@@ -15,10 +16,10 @@ class LLTextEditor;
 // Everyone and every chat in one list: people asking to be friends, the chat
 // around you, your chats, then friends and groups. One search looks through all
 // of it, and through everyone in Second Life when nobody you know matches.
-class LLPanelAeloPeople final : public LLPanel
+class LLPanelAeloPeople final : public LLAeloScrollPanel
 {
 public:
-    LLPanelAeloPeople() : LLPanel(LLPanel::Params()) {}
+    LLPanelAeloPeople() : LLAeloScrollPanel(LLPanel::Params()) {}
     static LLPanelAeloPeople* create();
     bool postBuild() override;
     void draw() override;
@@ -38,6 +39,7 @@ public:
 
 private:
     enum class Kind { Nearby, Chat, Person, Group, Blocked, Everyone };
+    enum class BlockFilter { All, People, Objects, Groups };
     struct Row
     {
         Kind kind = Kind::Person;
@@ -53,6 +55,7 @@ private:
 
     void rebuild();
     void open(const Row& row);
+    void unblock(const Row& row);
     void answer(const LLUUID& notice, const char* button);
     void searchEveryone(const std::string& text);
     void newMenu(S32 x, S32 y);
@@ -62,6 +65,9 @@ private:
     std::string typed() const;
 
     std::string mTab = "all", mQuery;
+    std::string mBeforeBlocks = "all", mBlockStatus;
+    BlockFilter mBlockFilter = BlockFilter::All;
+    F64 mBlockStatusUntil = 0.;
     std::vector<Row> mRows, mFound;
     std::vector<Request> mRequests;
     std::vector<Hit> mHits;
@@ -79,10 +85,10 @@ private:
 
 // About whoever you are talking to: their picture, what you can do together,
 // what they may see and do, their voice, and your private note.
-class LLPanelAeloAbout final : public LLPanel, public LLAvatarPropertiesObserver
+class LLPanelAeloAbout final : public LLAeloScrollPanel, public LLAvatarPropertiesObserver
 {
 public:
-    LLPanelAeloAbout() : LLPanel(LLPanel::Params()) {}
+    LLPanelAeloAbout() : LLAeloScrollPanel(LLPanel::Params()) {}
     ~LLPanelAeloAbout() override;
     static LLPanelAeloAbout* create();
     bool postBuild() override;

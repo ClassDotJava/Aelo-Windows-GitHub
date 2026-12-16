@@ -1,7 +1,7 @@
 /** Aelo group window from the redesign. LGPL-2.1-only. */
 #pragma once
 
-#include "llfloater.h"
+#include "llaeloscrollfloater.h"
 #include "llrect.h"
 #include "lluuid.h"
 #include <functional>
@@ -14,10 +14,10 @@ class LLLineEditor;
 // and tag, the things you do most (chat, call, notices, invite), its charter
 // and a searchable member list. Everything the stock group window offers is
 // still one click away under All settings.
-class LLFloaterAeloGroup final : public LLFloater
+class LLFloaterAeloGroup final : public LLAeloScrollFloater
 {
 public:
-    explicit LLFloaterAeloGroup(const LLSD& key) : LLFloater(key) {}
+    explicit LLFloaterAeloGroup(const LLSD& key) : LLAeloScrollFloater(key) {}
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
     void draw() override;

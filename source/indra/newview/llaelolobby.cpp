@@ -305,8 +305,9 @@ Stage stage(const LLRect& area)
 
 bool on()
 {
-    static LLCachedControl<bool> room(gSavedSettings, "AeloLobbyRoom", true);
-    return room();
+    static LLCachedControl<bool> room(gSavedSettings, "AeloLobbyRoom", false);
+    static LLCachedControl<bool> flux(gSavedSettings, "AeloLoginFlux", false);
+    return room() && !flux();
 }
 
 bool quick()

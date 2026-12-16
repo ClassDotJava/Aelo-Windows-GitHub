@@ -2,7 +2,9 @@
 #pragma once
 #include "llimage.h"
 #include "llpointer.h"
+#include "v3dmath.h"
 #include "v4color.h"
+#include <memory>
 #include <string>
 
 // Pictures of you drawn by Rig Preview's renderer: your body and everything
@@ -79,6 +81,15 @@ bool outfitSettled();
 // Changes whenever what you're wearing changes, including an attachment that
 // arrives late. Compare it with the one a picture was taken at.
 std::size_t outfitKey();
+
+// Ghostlight's local double. Freeze on the main thread from idle, with a
+// Studio open. An echo owns the displayed clothing and the captured pose;
+// it has no in-world object, inventory item or representation on the grid.
+class Echo;
+std::shared_ptr<Echo> freezeEcho(std::string& why);
+LLVector3d echoPosition(const Echo& echo);
+// Call inside the world pass with the current camera matrices already set.
+void drawEcho(const Echo& echo, F32 opacity);
 
 // Backgrounds for a finished picture.
 enum class Backdrop { Clear, Studio, Solid, Grid };

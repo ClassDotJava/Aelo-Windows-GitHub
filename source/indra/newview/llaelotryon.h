@@ -8,7 +8,7 @@
  * Love or Pass each look, see it side by side with the one before, then wear
  * it, save it as an outfit, or go back to how you looked. */
 #pragma once
-#include "llfloater.h"
+#include "llaeloscrollfloater.h"
 #include "llaeloavatarphoto.h"
 #include "llaelomotionmath.h"
 #include "llviewertexture.h"
@@ -17,10 +17,10 @@
 #include <string>
 #include <vector>
 
-class LLFloaterAeloTryOn final : public LLFloater
+class LLFloaterAeloTryOn final : public LLAeloScrollFloater
 {
 public:
-    explicit LLFloaterAeloTryOn(const LLSD& key) : LLFloater(key) {}
+    explicit LLFloaterAeloTryOn(const LLSD& key) : LLAeloScrollFloater(key) {}
     // Adds a clothing folder and opens the window. Several selected folders
     // arrive one call each; the first look goes on once they are all in.
     static void add(const LLUUID& folder);

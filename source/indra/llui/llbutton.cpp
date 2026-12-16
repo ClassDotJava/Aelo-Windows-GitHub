@@ -1138,10 +1138,15 @@ void LLButton::draw()
     // Keep focus independent of selection and use the same ink for icon and label.
     const auto drawIsolineControl = [&](const LLRect& rect)
     {
-        const F32 radius = appearance_role == AeloAppearance::Role::Primary ? 18.f : 8.f;
+        const F32 radius = isoline->world == AeloNativePremium::Isoline::Paper::World::Typeset ? 0.f :
+            isoline->world == AeloNativePremium::Isoline::Paper::World::Drift ? .5f*rect.getHeight() :
+            appearance_role == AeloAppearance::Role::Primary ? 18.f : 8.f;
         // A tab is marked by the ground that rises under it, so it has no plate of its own.
         AeloNativePremium::Isoline::button(this, rect, radius, *isoline, isoline_solid, pressed, focused, emphasis, alpha, mAeloMarked);
-        AeloStandard::ripple(this, rect, radius, (isoline->meridian ? AeloNativePremium::Meridian::palette().accent : AeloNativePremium::Isoline::signal()) % (.30f * alpha));
+        const auto pulse = isoline->world == AeloNativePremium::Isoline::Paper::World::Drift ?
+            AeloNativePremium::SignatureFinish::accent(*isoline) :
+            isoline->meridian ? AeloNativePremium::Meridian::palette().accent : AeloNativePremium::Isoline::signal();
+        AeloStandard::ripple(this, rect, radius, pulse % (.30f * alpha));
     };
     const auto isolineInk = [&]
     {
@@ -1175,7 +1180,10 @@ void LLButton::draw()
         // Closing is the one that glows; the rest darken like any other key.
         const auto wash = closes ? AurexaProfileDraw::mix(AurexaProfileDraw::mix(page.raised, AeloNativePremium::Isoline::signal(), llmax(over, down)),
             LLColor4::black, .16f * down) : AurexaProfileDraw::mix(page.raised, page.ink, .14f * over + .86f * down * (1.f - .14f * over));
-        AeloNativePremium::Isoline::plate(face, radius, (focused ? page.ink : wash) % opacity, wash % opacity);
+        if (page.world == AeloNativePremium::Isoline::Paper::World::Typeset)
+            AeloNativePremium::SignatureFinish::plate(page, face, focused ? page.ink : page.rule, wash, opacity);
+        else
+            AeloNativePremium::Isoline::plate(face, radius, (focused ? page.ink : wash) % opacity, wash % opacity);
         const auto ink = closes ? AurexaProfileDraw::mix(page.ink, LLColor4::white, llmax(over, down)) :
             AurexaProfileDraw::mix(page.ink, page.face, down);
         // The cross turns a quarter, the others lift a little.

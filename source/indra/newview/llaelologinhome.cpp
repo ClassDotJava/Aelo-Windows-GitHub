@@ -3,8 +3,10 @@
 #include "llaelologinhome.h"
 #include "llaelolobby.h"
 #include "llaelologindraw.h"
+#include "llaelofluxlayout.h"
+#include "llaurexaloginbackground.h"
+#include "llaeloicondraw.h"
 #include "llaelowhatsnew.h"
-#include "lllocalcliprect.h"
 #include "llaelologinportrait.h"
 #include "llaeloappearance.h"
 #include "llaurexacomponents.h"
@@ -16,7 +18,6 @@
 #include "llfocusmgr.h"
 #include "llfontgl.h"
 #include "llframetimer.h"
-#include "llimagepng.h"
 #include "lllocalcliprect.h"
 #include "lllineeditor.h"
 #include "llpanellogin.h"
@@ -33,8 +34,6 @@
 #include "llwindow.h"
 #include "llviewerwindow.h"
 #include "lldate.h"
-#include "llrand.h"
-#include "workqueue.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -114,7 +113,7 @@ AeloLoginHome* AeloLoginHome::create(const LLRect& rect)
     return new AeloLoginHome(p);
 }
 
-AeloLoginHome::AeloLoginHome(const LLPanel::Params& p) : LLPanel(p)
+AeloLoginHome::AeloLoginHome(const LLPanel::Params& p) : LLAeloScrollPanel(p)
 {
     mPreview = AurexaGlass::previewTheme;
     loadAccounts();
@@ -202,6 +201,13 @@ void AeloLoginHome::loadAccounts()
 
 void AeloLoginHome::show(Screen screen)
 {
+    const bool secondary = screen == Screen::News || screen == Screen::Themes;
+    const bool returning = mScreen == Screen::Themes || mScreen == Screen::News;
+    if (secondary && !returning)
+        mReturnScreen = mScreen == Screen::SignIn ? Screen::SignIn : Screen::Accounts;
+    mPopup = Menu::None;
+    mCursor = -1;
+    mOverEnter = false;
     // The Lobby takes the account cards' place while it is on.
     if (screen == Screen::Accounts || screen == Screen::Room)
         screen = mAccounts.empty() ? Screen::SignIn : AeloLobby::on() ? Screen::Room : Screen::Accounts;
@@ -222,6 +228,7 @@ void AeloLoginHome::show(Screen screen)
     LLPanelLogin::aeloCloseNews();
     LLPanelLogin::aeloShowForm(screen == Screen::SignIn);
     if (screen != Screen::SignIn) gFocusMgr.setKeyboardFocus(this);
+    else if (returning) LLPanelLogin::giveFocus();
 }
 
 void AeloLoginHome::choose(const std::string& key)
@@ -258,216 +265,14 @@ void AeloLoginHome::forget(const std::string& key)
 {
     LLPanelLogin::aeloForgetAccount(key);
     AeloLoginPortrait::forget(key);
-    mPortraits.erase(key);
     mPendingRemove.clear();
     if (mFeatured == key) mFeatured.clear();
     loadAccounts();
     if (!mFeatured.empty()) LLPanelLogin::aeloChooseAccount(mFeatured);
-    mNotice = "Removed. Its saved password and picture are gone from this computer.";
+    mNotice = "Account and saved password removed from this computer.";
     mNoticeUntil = secondsNow() + 4.;
     if (mAccounts.empty()) show(Screen::SignIn);
 }
-
-LLViewerTexture* AeloLoginHome::portrait(const std::string& key)
-{
-    auto& entry = mPortraits[key];
-    const auto path = AeloLoginPortrait::pictureFile(key);
-    const F64 stamp = path.empty() ? 0. : llmax(1., AeloLoginPortrait::accounts()[key]["picture"].asReal());
-    if (!entry.loading && entry.stamp != stamp)
-    {
-        entry.stamp = stamp;
-        if (path.empty()) entry.texture = nullptr;
-        else if (const auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General"); main && worker)
-        {
-            entry.loading = true;
-            const auto handle = getHandle();
-            struct Loaded { LLPointer<LLImageRaw> raw; S32 width = 0, height = 0; };
-            if (!main->postTo(worker, [path]() -> Loaded
-                {
-                    LLPointer<LLImagePNG> png = new LLImagePNG;
-                    LLPointer<LLImageRaw> raw = new LLImageRaw;
-                    if (!png->load(path) || !png->decode(raw, 0.f) || raw->getWidth() < 8 || raw->getHeight() < 8) return {};
-                    Loaded loaded;
-                    loaded.width = raw->getWidth();
-                    loaded.height = raw->getHeight();
-                    // GL textures here must be a power of two on each side; the
-                    // card crops by the picture's own shape, so a stretch is fine.
-                    if (!raw->scale(512, 512) || raw->isBufferInvalid()) return {};
-                    loaded.raw = raw;
-                    return loaded;
-                },
-                [handle, key](Loaded loaded)
-                {
-                    auto* self = static_cast<AeloLoginHome*>(handle.get());
-                    if (!self) return;
-                    auto& entry = self->mPortraits[key];
-                    entry.loading = false;
-                    entry.texture = nullptr;
-                    if (loaded.raw.isNull()) return;
-                    auto texture = LLViewerTextureManager::getLocalTexture(loaded.raw.get(), false);
-                    if (texture.isNull() || !texture->hasGLTexture()) return;
-                    texture->setAddressMode(LLTexUnit::TAM_CLAMP);
-                    texture->setFilteringOption(LLTexUnit::TFO_BILINEAR);
-                    entry.texture = texture;
-                    entry.width = loaded.width;
-                    entry.height = loaded.height;
-                })) entry.loading = false;
-        }
-    }
-    return entry.texture.get();
-}
-
-// The living frames for an account, loaded like its picture. The sheet is
-// stretched to a power-of-two texture; frames are found by fraction, so the
-// stretch changes nothing.
-LLViewerTexture* AeloLoginHome::motion(const std::string& key)
-{
-    auto& entry = mPortraits[key];
-    const auto path = AeloLoginPortrait::motionFile(key);
-    const F64 stamp = path.empty() ? 0. : llmax(1., AeloLoginPortrait::accounts()[key]["motion"].asReal());
-    if (!entry.motionLoading && entry.motionStamp != stamp)
-    {
-        entry.motionStamp = stamp;
-        entry.motion = nullptr;
-        if (!path.empty())
-            if (const auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General"); main && worker)
-            {
-                entry.motionLoading = true;
-                const auto handle = getHandle();
-                if (!main->postTo(worker, [path]() -> LLPointer<LLImageRaw>
-                    {
-                        LLPointer<LLImagePNG> png = new LLImagePNG;
-                        LLPointer<LLImageRaw> raw = new LLImageRaw;
-                        if (!png->load(path) || !png->decode(raw, 0.f) || raw->getWidth() != AeloLoginPortrait::Sheet::width ||
-                            raw->getHeight() != AeloLoginPortrait::Sheet::height || raw->getComponents() != 4) return {};
-                        if (!raw->scale(2048, 2048) || raw->isBufferInvalid()) return {};
-                        return raw;
-                    },
-                    [handle, key](LLPointer<LLImageRaw> raw)
-                    {
-                        auto* self = static_cast<AeloLoginHome*>(handle.get());
-                        if (!self) return;
-                        auto& entry = self->mPortraits[key];
-                        entry.motionLoading = false;
-                        entry.motion = nullptr;
-                        if (raw.isNull()) return;
-                        auto texture = LLViewerTextureManager::getLocalTexture(raw.get(), false);
-                        if (texture.isNull() || !texture->hasGLTexture()) return;
-                        texture->setAddressMode(LLTexUnit::TAM_CLAMP);
-                        texture->setFilteringOption(LLTexUnit::TFO_BILINEAR);
-                        entry.motion = texture;
-                    })) entry.motionLoading = false;
-            }
-    }
-    return entry.motion.get();
-}
-
-// The featured card breathes, and waves when it is chosen, when you point at
-// it, and now and then on its own. Neighbouring frames are blended, so a few
-// frames a second still move smoothly. False when there is nothing to play.
-bool AeloLoginHome::drawLive(const std::string& key, const LLRect& box, F32 radius, F32 alpha)
-{
-    using namespace AeloLoginPortrait;
-    static LLCachedControl<bool> live(gSavedSettings, "AeloLoginLivePortraits", true);
-    if (!live() || AeloAppearance::tokens.reduceMotion) return false;
-    auto* sheet = motion(key);
-    if (!sheet) return false;
-    const F64 now = secondsNow();
-    const F64 dt = llclamp(now - mLiveLast, 0., .1);
-    mLiveLast = now;
-    if (key != mLiveKey)
-    {
-        mLiveKey = key;
-        mLiveExact = seamless(motionFile(key));
-        mIdleFrame = 0;
-        mIdleTime = 0.;
-        mWaveStart = -1.;
-        mWaveWanted = false;
-        mNextWave = now + .9; // hello, shortly after the card comes up
-    }
-    const bool exact = mLiveExact;
-    const auto idleAt = [exact](F64 time)
-    {
-        // A new sheet's idle loop ends where it begins: it plays straight round.
-        // An older recording starts at rest the first time through, and later
-        // turns dissolve its end into its start, so the restart never jumps.
-        const bool first = time < Sheet::idleSeconds * (Sheet::idleFrames - 6) / Sheet::idleFrames;
-        const auto loop = Sheet::loopAt(time, Sheet::idleSeconds, Sheet::idleFrames, exact ? 0 : 6, first);
-        Frame frame;
-        frame.a = loop.a; frame.b = loop.b; frame.t = loop.t;
-        frame.tailA = loop.tailA; frame.tailB = loop.tailB; frame.tail = loop.tail;
-        return frame;
-    };
-    if (mWaveStart < 0.)
-    {
-        mIdleTime += dt;
-        // A new sheet's wave starts from the idle loop's rest frame, so it waits
-        // for the loop to come round to it: nothing jumps or dissolves.
-        const int idleFrame = idleAt(mIdleTime).a;
-        const bool atRest = !exact || idleFrame < mIdleFrame;
-        mIdleFrame = idleFrame;
-        if ((now >= mNextWave || mWaveWanted) && atRest)
-        {
-            if (exact) mIdleTime = 0.;
-            mWaveWanted = false;
-            mWaveFrom = idleAt(mIdleTime);
-            mWaveStart = now;
-        }
-    }
-    const S32 w = box.getWidth(), h = box.getHeight();
-    // Hold each wave frame, then dissolve into the next over the last 45% of it.
-    const auto crisp = [](F32 t) { t = llclamp((t - .55f) / .45f, 0.f, 1.f); return t * t * (3.f - 2.f * t); };
-    const auto layer = [&](int frame, F32 opacity)
-    {
-        if (opacity <= .004f) return;
-        const auto uv = Draw::clippedCover(Sheet::cell(frame), Sheet::frameWidth, Sheet::frameHeight, w, h);
-        const auto tint = fade(LLColor4(1.f, 1.f, 1.f, opacity), alpha);
-        Draw::rounded(box, radius, tint, tint, sheet, uv);
-    };
-    if (mWaveStart >= 0.)
-    {
-        const F64 progress = (now - mWaveStart) / Sheet::waveSeconds;
-        if (progress < 1. && exact)
-        {
-            // Straight through and on into the idle loop's first frame, which is
-            // where the wave ends.
-            const F32 f = F32(progress) * Sheet::waveFrames;
-            const int a = llclamp(int(f), 0, Sheet::waveFrames - 1);
-            layer(Sheet::idleFrames + a, 1.f);
-            layer(a + 1 < Sheet::waveFrames ? Sheet::idleFrames + a + 1 : 0, crisp(f - F32(a)));
-            return true;
-        }
-        if (progress < 1.)
-        {
-            const F32 f = F32(progress) * (Sheet::waveFrames - 1);
-            const int a = llclamp(int(f), 0, Sheet::waveFrames - 2);
-            layer(Sheet::idleFrames + a, 1.f);
-            layer(Sheet::idleFrames + a + 1, crisp(f - F32(a)));
-            // Out of whatever breath it was in, over a third of a second.
-            const F32 settle = 1.f - llclamp(F32((now - mWaveStart) / .35), 0.f, 1.f);
-            layer(mWaveFrom.a, settle);
-            layer(mWaveFrom.b, settle * mWaveFrom.t);
-            return true;
-        }
-        // The wave ends at rest, where the idle loop begins; ease into it.
-        mWaveStart = -1.;
-        mIdleTime = 0.;
-        mIdleFrame = 0;
-        mWaveEnded = exact ? 0. : now; // a new sheet needs no fade back
-        mNextWave = now + 14. + 10. * ll_frand();
-    }
-    const auto frame = idleAt(mIdleTime);
-    // The stronger of start and end goes underneath at full strength and the other
-    // fades on top, so each end of the dissolve is one clean frame, never a ghost.
-    const auto pair = [&](int a, int b, F32 opacity) { layer(a, opacity); layer(b, opacity * frame.t); };
-    if (frame.tail >= .5f) { pair(frame.tailA, frame.tailB, 1.f); pair(frame.a, frame.b, 1.f - frame.tail); }
-    else { pair(frame.a, frame.b, 1.f); pair(frame.tailA, frame.tailB, frame.tail); }
-    if (const F32 out = 1.f - llclamp(F32((now - mWaveEnded) / .3), 0.f, 1.f); out > 0.f && mWaveEnded > 0.)
-        layer(Sheet::idleFrames + Sheet::waveFrames - 1, out);
-    return true;
-}
-
-// ---- Themes ---------------------------------------------------------------
 
 std::string AeloLoginHome::currentTheme() const
 {
@@ -545,7 +350,9 @@ void AeloLoginHome::hit(const LLRect& box, std::function<void()> click, std::fun
 
 bool AeloLoginHome::handleMouseDown(S32 x, S32 y, MASK mask)
 {
-    if (childrenHandleMouseDown(x, y, mask)) return true;
+    mCursor=-1;
+    if (mPopup == Menu::None && childrenHandleMouseDown(x, y, mask)) return true;
+    if (mPopup == Menu::None && grabScrollBar(x, y)) return true;
     // Later hits sit on top of earlier ones (a button on a card).
     for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
     {
@@ -565,11 +372,13 @@ bool AeloLoginHome::handleMouseDown(S32 x, S32 y, MASK mask)
         }
         return true;
     }
+    if (mPopup!=Menu::None) { popup(Menu::None, LLRect()); return true; }
     return false;
 }
 
 bool AeloLoginHome::handleMouseUp(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollPanel::handleMouseUp(x, y, mask);
     if (hasMouseCapture())
     {
         gFocusMgr.setMouseCapture(nullptr);
@@ -577,6 +386,12 @@ bool AeloLoginHome::handleMouseUp(S32 x, S32 y, MASK mask)
         return true;
     }
     return LLPanel::handleMouseUp(x, y, mask);
+}
+
+void AeloLoginHome::onMouseCaptureLost()
+{
+    mDrag = {};
+    LLAeloScrollPanel::onMouseCaptureLost();
 }
 
 bool AeloLoginHome::handleDoubleClick(S32 x, S32 y, MASK mask)
@@ -592,6 +407,7 @@ bool AeloLoginHome::handleDoubleClick(S32 x, S32 y, MASK mask)
 
 bool AeloLoginHome::handleHover(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollPanel::handleHover(x, y, mask);
     mMouseX = x;
     mMouseY = y;
     if (hasMouseCapture() && mDrag) { mDrag(x); return true; }
@@ -601,11 +417,21 @@ bool AeloLoginHome::handleHover(S32 x, S32 y, MASK mask)
             getWindow()->setCursor(it->click || it->drag ? UI_CURSOR_HAND : UI_CURSOR_ARROW);
             return true;
         }
-    return LLPanel::handleHover(x, y, mask);
+    return LLAeloScrollPanel::handleHover(x, y, mask);
 }
 
 bool AeloLoginHome::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
+    if (mPopup!=Menu::None)
+    {
+        if (mPopup==Menu::Accounts)
+        {
+            mFirstAccount=llclamp(mFirstAccount+clicks,0,llmax(0,S32(mAccounts.size())-mAccountCapacity));
+            mCursor=-1;
+        }
+        return true;
+    }
     if (mScreen == Screen::Room)
     {
         if (mNook == Nook::Account) mRoomScroll = llmax(0, mRoomScroll + clicks); // drawing keeps it in range
@@ -621,20 +447,18 @@ bool AeloLoginHome::handleScrollWheel(S32 x, S32 y, S32 clicks)
         mThemeScroll = llclamp(mThemeScroll + clicks * 60, 0, mMaxThemeScroll);
         return true;
     }
-    if (mScreen == Screen::Accounts && mMaxAccountScroll > 0)
-    {
-        mAccountScroll = llclamp(mAccountScroll + clicks * 80, 0, mMaxAccountScroll);
-        return true;
-    }
     return false;
 }
 
 bool AeloLoginHome::handleKeyHere(KEY key, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollPanel::handleKeyHere(key, mask);
     if (key == KEY_ESCAPE && LLPanelLogin::aeloNewsOpen()) { LLPanelLogin::aeloCloseNews(); return true; }
-    if (mScreen == Screen::News && mask == MASK_NONE && (key == KEY_ESCAPE || key == KEY_BACKSPACE))
+    if ((fluxActive() || mScreen == Screen::Accounts || mPopup!=Menu::None) && fluxKey(key,mask)) return true;
+    if (mask == MASK_NONE && ((mScreen == Screen::News && (key == KEY_ESCAPE || key == KEY_BACKSPACE)) ||
+                              (mScreen == Screen::Themes && key == KEY_ESCAPE)))
     {
-        show(mAccounts.empty() ? Screen::SignIn : Screen::Accounts);
+        show(mReturnScreen);
         return true;
     }
     if (mScreen == Screen::News && mask == MASK_NONE && (key == KEY_DOWN || key == KEY_UP || key == KEY_PAGE_DOWN || key == KEY_PAGE_UP))
@@ -645,7 +469,6 @@ bool AeloLoginHome::handleKeyHere(KEY key, MASK mask)
     }
     if (mScreen == Screen::Room && roomKey(key, mask)) return true;
     if (mScreen != Screen::Accounts || mask != MASK_NONE) return LLPanel::handleKeyHere(key, mask);
-    if (key == KEY_RETURN) { logIn(mFeatured); return true; }
     if (key == KEY_LEFT || key == KEY_RIGHT)
     {
         auto it = std::find_if(mAccounts.begin(), mAccounts.end(), [this](const Account& a) { return a.key == mFeatured; });
@@ -684,8 +507,8 @@ void AeloLoginHome::drawScrim(F32 alpha)
     // the background art still shows.
     const S32 mid = S32(H * .62f);
     gGL.begin(LLRender::TRIANGLE_STRIP);
-    gGL.color4fv(fade(night, .82f * alpha).mV); gGL.vertex2i(0, 0); gGL.vertex2i(W, 0);
-    gGL.color4fv(fade(night, .62f * alpha).mV); gGL.vertex2i(0, mid); gGL.vertex2i(W, mid);
+    gGL.color4fv(fade(night, .43f * alpha).mV); gGL.vertex2i(0, 0); gGL.vertex2i(W, 0);
+    gGL.color4fv(fade(night, .22f * alpha).mV); gGL.vertex2i(0, mid); gGL.vertex2i(W, mid);
     gGL.color4fv(fade(night, .30f * alpha).mV); gGL.vertex2i(0, H); gGL.vertex2i(W, H);
     gGL.end();
     gGL.color4f(1.f, 1.f, 1.f, 1.f);
@@ -696,23 +519,32 @@ void AeloLoginHome::drawTopBar(F32 alpha)
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
     const S32 pad = llclamp(S32(W * .045f), 20, 64);
     const S32 y = H - llmax(30, pad * 2 / 3) - 8;
-    Draw::ellipse(LLRect(pad, y + 6, pad + 12, y - 6), fade(accent, alpha));
-    text(titleFont(), "AELO", pad + 20, y, fade(LLColor4(.92f, .93f, 1.f, 1.f), alpha));
+    const bool picking = mScreen == Screen::Accounts;
+    const bool stacked = picking && W < 880;
+    if (!picking)
+    {
+        Draw::ellipse(LLRect(pad, y + 6, pad + 12, y - 6), fade(accent, alpha));
+        text(titleFont(), "AELO", pad + 20, y, fade(LLColor4(.92f, .93f, 1.f, 1.f), alpha));
+    }
 
     struct Tab { const char* label; S32 kind; };
     const bool system = LLGridManager::getInstance()->isSystemGrid();
-    std::vector<Tab> tabs{{AeloLobby::on() ? "Lobby" : "Accounts", 0}, {"Themes", 1}, {"What\xE2\x80\x99s new", 2}};
+    const bool form = mScreen != Screen::Accounts && mReturnScreen == Screen::SignIn;
+    std::vector<Tab> tabs{{form ? "Sign in" : AeloLobby::on() ? "Lobby" : "Accounts", 0}, {"Themes", 1}, {"What\xE2\x80\x99s new", 2}};
     if (system) tabs.push_back({"Grid status", 3});
-    // The tabs sit in one frosted capsule; the open one is a filled pill.
-    const auto* f = bodyFont(true);
+    const auto* f = W < 620 ? smallFont(true) : bodyFont(true);
+    const S32 space = W < 620 ? 16 : 32;
+    if (picking && W < 450) tabs.erase(tabs.begin());
     S32 total = 8;
-    for (const auto& tab : tabs) total += width(f, tab.label) + 36;
+    for (const auto& tab : tabs) total += width(f, tab.label) + space;
     const LLRect capsule(W / 2 - total / 2, y + 22, W / 2 + total / 2, y - 22);
-    panel(capsule, 22.f, fade(LLColor4(.06f, .07f, .1f, .55f), alpha), fade(LLColor4(1.f, 1.f, 1.f, .1f), alpha));
+    const S32 sideY = stacked ? y - 47 : y;
+    if (picking) drawStyle(LLRect(pad, sideY + 19, pad + 136, sideY - 19));
+    panel(capsule, 22.f, fade(hex(0x111318), .96f * alpha), fade(ink, .18f * alpha));
     S32 x = capsule.mLeft + 4;
     for (const auto& tab : tabs)
     {
-        const S32 w = width(f, tab.label) + 36;
+        const S32 w = width(f, tab.label) + space;
         const LLRect box(x, y + 18, x + w, y - 18);
         const bool active = (tab.kind == 0 && mScreen != Screen::Themes && mScreen != Screen::News) ||
             (tab.kind == 1 && mScreen == Screen::Themes) || (tab.kind == 2 && mScreen == Screen::News);
@@ -722,7 +554,7 @@ void AeloLoginHome::drawTopBar(F32 alpha)
         const S32 kind = tab.kind;
         hit(box, [this, kind]
         {
-            if (kind == 0) show(mAccounts.empty() ? Screen::SignIn : Screen::Accounts);
+            if (kind == 0) show(mScreen == Screen::Accounts ? Screen::Accounts : mReturnScreen);
             else if (kind == 1) show(Screen::Themes);
             else if (kind == 2) show(Screen::News);
             else LLWeb::loadURLExternal("https://status.secondlifegrid.net/");
@@ -733,179 +565,31 @@ void AeloLoginHome::drawTopBar(F32 alpha)
     // Which grid you're logging in to; opens the sign-in options to change it.
     const std::string grid = LLGridManager::getInstance()->getGridLabel();
     const auto* pf = bodyFont();
-    const S32 pw = width(pf, grid) + 44;
-    const LLRect pill(W - pad - pw, y + 17, W - pad, y - 17);
-    panel(pill, 17.f, fade(LLColor4(1.f, 1.f, 1.f, hovered(pill) ? .12f : .06f), alpha), fade(LLColor4(1.f, 1.f, 1.f, .12f), alpha));
-    Draw::ellipse(LLRect(pill.mLeft + 14, y + 4, pill.mLeft + 22, y - 4), fade(good, alpha));
-    text(pf, grid, pill.mLeft + 30, y, fade(soft, alpha), LLFontGL::LEFT, pw - 36);
+    const S32 available = stacked ? W - 2 * pad - 144 : W - pad - capsule.mRight - 12;
+    if (available < 64) return;
+    const S32 pw = llmin(available, width(pf, grid) + 44);
+    const LLRect pill(W - pad - pw, sideY + 17, W - pad, sideY - 17);
+    panel(pill, 17.f, fade(hex(0x111318), (hovered(pill) ? 1.f : .95f) * alpha), fade(ink, .18f * alpha));
+    Draw::ellipse(LLRect(pill.mLeft + 14, sideY + 4, pill.mLeft + 22, sideY - 4), fade(good, alpha));
+    text(pf, grid, pill.mLeft + 30, sideY, fade(ink, alpha), LLFontGL::LEFT, pw - 36);
     hit(pill, [this] { show(Screen::SignIn); LLPanelLogin::aeloOpenOptions(); });
-}
-
-void AeloLoginHome::drawStart(S32 centerX, S32 y, F32 alpha)
-{
-    const auto where = LLPanelLogin::aeloStart();
-    const bool region = where != "last" && where != "home";
-    const std::string regionLabel = region ? utf8str_truncate(where, 22) : std::string("A region\xE2\x80\xA6");
-    const std::array<std::pair<std::string, std::string>, 3> pills{{{"Last location", "last"}, {"Home", "home"}, {regionLabel, "region"}}};
-    const auto* f = bodyFont(true);
-    S32 total = 8;
-    std::array<S32, 3> widths{};
-    for (std::size_t i = 0; i < pills.size(); ++i) { widths[i] = width(f, pills[i].first) + 30; total += widths[i]; }
-    const S32 labelW = width(bodyFont(), "Start at") + 16;
-    const S32 left = centerX - (labelW + total) / 2 + labelW;
-    const LLRect group(left, y + 22, left + total, y - 22);
-    panel(group, 14.f, fade(LLColor4(1.f, 1.f, 1.f, .06f), alpha), fade(LLColor4(1.f, 1.f, 1.f, .09f), alpha));
-    text(bodyFont(), "Start at", group.mLeft - 14, y, fade(muted, alpha), LLFontGL::RIGHT);
-    S32 x = group.mLeft + 4;
-    for (std::size_t i = 0; i < pills.size(); ++i)
-    {
-        const LLRect box(x, y + 18, x + widths[i], y - 18);
-        const bool on = pills[i].second == "region" ? region || mRegionOpen : pills[i].second == where && !mRegionOpen;
-        if (on) Draw::rounded(box, 11.f, fade(ink, alpha), fade(ink, alpha));
-        else if (hovered(box)) Draw::rounded(box, 11.f, fade(LLColor4(1.f, 1.f, 1.f, .08f), alpha), fade(LLColor4(1.f, 1.f, 1.f, .08f), alpha));
-        text(f, pills[i].first, box.getCenterX(), y, fade(on ? accentInk : soft, alpha), LLFontGL::HCENTER);
-        const auto value = pills[i].second;
-        hit(box, [this, value, where]
-        {
-            ensureEditors();
-            if (value != "region") { mRegionOpen = false; LLPanelLogin::aeloSetStart(value); return; }
-            mRegionOpen = !mRegionOpen;
-            if (mRegionOpen)
-            {
-                mRegion->setText(where != "last" && where != "home" ? where : std::string());
-                mRegion->setFocus(true);
-                mRegion->selectAll();
-            }
-        });
-        x += widths[i];
-    }
-    ensureEditors();
-    mRegion->setVisible(mRegionOpen && mScreen == Screen::Accounts);
-    if (mRegionOpen)
-    {
-        const LLRect box(centerX - 160, group.mBottom - 10, centerX + 160, group.mBottom - 52);
-        if (mRegion->getRect() != box) mRegion->setShape(box);
-    }
-}
-
-void AeloLoginHome::drawAvatar(const std::string& key, const LLRect& box, F32 radius, F32 alpha, bool live)
-{
-    Draw::rounded(box, radius, fade(LLColor4(.21f, .24f, .38f, 1.f), alpha), fade(LLColor4(.08f, .09f, .14f, 1.f), alpha));
-    const S32 w = box.getWidth(), h = box.getHeight();
-    // A soft light behind the figure.
-    const S32 glow = llmin(w, h);
-    Draw::ellipse(LLRect(box.getCenterX() - glow / 2, box.mTop - h / 8, box.getCenterX() + glow / 2, box.mTop - h / 8 - glow),
-        fade(LLColor4(.56f, .59f, 1.f, .16f), alpha), fade(LLColor4(.56f, .59f, 1.f, 0.f), alpha));
-    if (live && drawLive(key, box, radius, alpha)) return;
-    if (auto* picture = portrait(key))
-    {
-        const auto& loaded = mPortraits[key];
-        const auto uv = Draw::cover(loaded.width, loaded.height, w, h);
-        Draw::rounded(box, radius, fade(LLColor4::white, alpha), fade(LLColor4::white, alpha), picture, uv);
-        return;
-    }
-    // No picture yet: a calm figure until this account logs in once.
-    const LLColor4 figure(.80f, .83f, .95f, .22f);
-    const S32 head = llmax(12, w / 4);
-    const S32 cx = box.getCenterX(), top = box.mTop - h / 5;
-    Draw::ellipse(LLRect(cx - head / 2, top, cx + head / 2, top - head * 6 / 5), fade(figure, alpha));
-    const S32 shoulders = llmin(w - 16, head * 3);
-    const S32 chest = top - head * 7 / 5;
-    LLLocalClipRect clip(box);
-    Draw::ellipse(LLRect(cx - shoulders / 2, chest, cx + shoulders / 2, chest - shoulders * 3 / 2), fade(figure, alpha));
-}
-
-// ---- Accounts ----------------------------------------------------------------
-
-void AeloLoginHome::drawCard(const Account& account, const LLRect& base, bool featured, F32 alpha)
-{
-    // The whole card is the picture; the name sits over a dark fade at its foot.
-    const bool over = hovered(base);
-    LLRect box = base;
-    if (over && !featured) box.translate(0, 5);
-    const F32 radius = 24.f;
-    Draw::rounded(LLRect(box.mLeft + 8, box.mTop - 14, box.mRight - 8, box.mBottom - 14), radius + 4.f,
-        fade(LLColor4(0.f, 0.f, 0.f, 0.f), alpha), fade(LLColor4(0.f, 0.f, 0.f, featured ? .42f : .3f), alpha));
-    if (featured)
-    {
-        // Pointing at the card says hello again, once it has had a moment's rest.
-        if (over && !mLiveOver && mWaveStart < 0. && secondsNow() - mWaveEnded > 2.5) mWaveWanted = true;
-        mLiveOver = over;
-    }
-    drawAvatar(account.key, box, radius, alpha, featured);
-    const S32 shade = featured ? box.getHeight() * 46 / 100 : box.getHeight() * 40 / 100;
-    Draw::rounded(LLRect(box.mLeft, box.mBottom + shade, box.mRight, box.mBottom), radius,
-        fade(LLColor4(.03f, .035f, .06f, 0.f), alpha), fade(LLColor4(.03f, .035f, .06f, .92f), alpha));
-    if (!featured)
-    {
-        // Resting cards sit back a little until you point at them.
-        const F32 dim = over ? 0.f : .22f;
-        if (dim > 0.f) Draw::rounded(box, radius, fade(LLColor4(0.f, 0.f, 0.f, dim), alpha), fade(LLColor4(0.f, 0.f, 0.f, dim), alpha));
-    }
-    ring(box, radius, featured ? 2.f : 1.f, fade(featured ? accent : LLColor4(1.f, 1.f, 1.f, over ? .3f : .1f), alpha));
-
-    const S32 x = box.mLeft + 20, maxW = box.getWidth() - 40;
-    S32 y = box.mBottom + (featured ? 132 : 64);
-    text(featured ? titleFont() : bodyFont(true), account.name, x, y, fade(LLColor4::white, alpha), LLFontGL::LEFT, maxW);
-    y -= featured ? 26 : 21;
-    std::string line = account.user;
-    if (const auto when = lastOn(account.seen); !when.empty()) line += " \xC2\xB7 " + when;
-    text(smallFont(), line, x, y, fade(LLColor4(1.f, 1.f, 1.f, .72f), alpha), LLFontGL::LEFT, maxW);
-    if (featured && !account.region.empty())
-    {
-        y -= 20;
-        Draw::ellipse(LLRect(x, y + 4, x + 8, y - 4), fade(good, alpha));
-        text(smallFont(), account.region, x + 14, y, fade(LLColor4(1.f, 1.f, 1.f, .82f), alpha), LLFontGL::LEFT, maxW - 14);
-    }
-
-    const auto key = account.key;
-    hit(base, [this, key, featured] { if (featured) logIn(key); else choose(key); }, [this, key] { logIn(key); });
-    if (featured)
-    {
-        const std::string label = account.password ? "Log in as " + firstName(account.name) : "Enter password for " + firstName(account.name);
-        const LLRect go(box.mLeft + 16, box.mBottom + 62, box.mRight - 16, box.mBottom + 16);
-        const auto face = hovered(go) ? Draw::mix(accent, LLColor4::white, .14f) : accent;
-        Draw::rounded(go, 23.f, fade(face, alpha), fade(face, alpha));
-        text(titleFont(), label, go.getCenterX(), go.getCenterY(), fade(accentInk, alpha), LLFontGL::HCENTER, go.getWidth() - 24);
-        hit(go, [this, key] { logIn(key); });
-        const bool hasPicture = !AeloLoginPortrait::pictureFile(account.key).empty();
-        if (!hasPicture)
-        {
-            const std::string caption = "Your picture appears after you log in";
-            const auto* cf = smallFont();
-            const S32 cw = llmin(box.getWidth() - 32, width(cf, caption) + 22);
-            const LLRect chip(box.getCenterX() - cw / 2, box.mTop - 16, box.getCenterX() + cw / 2, box.mTop - 42);
-            Draw::rounded(chip, 13.f, fade(LLColor4(.04f, .05f, .08f, .6f), alpha), fade(LLColor4(.04f, .05f, .08f, .6f), alpha));
-            text(cf, caption, chip.getCenterX(), chip.getCenterY(), fade(soft, alpha), LLFontGL::HCENTER, cw - 16);
-        }
-    }
-    // Forget this account: asks once before it removes anything.
-    if (over || mPendingRemove == key)
-    {
-        const bool asking = mPendingRemove == key && secondsNow() < mRemoveUntil;
-        const std::string label = asking ? "Remove saved login?" : "Remove";
-        const auto* rf = smallFont(true);
-        const S32 rw = width(rf, label) + 22;
-        const LLRect chip(box.mRight - 12 - rw, box.mTop - 12, box.mRight - 12, box.mTop - 38);
-        const auto face = asking ? LLColor4(.75f, .22f, .28f, .92f) : LLColor4(.04f, .05f, .08f, hovered(chip) ? .82f : .55f);
-        Draw::rounded(chip, 13.f, fade(face, alpha), fade(face, alpha));
-        text(rf, label, chip.getCenterX(), chip.getCenterY(), fade(ink, alpha), LLFontGL::HCENTER);
-        hit(chip, [this, key, asking]
-        {
-            if (asking) { forget(key); return; }
-            mPendingRemove = key;
-            mRemoveUntil = secondsNow() + 4.;
-        });
-    }
 }
 
 void AeloLoginHome::drawFooter(const LLRect& box, F32 alpha)
 {
-    panel(box, box.getHeight() * .5f, fade(LLColor4(.06f, .07f, .1f, .5f), alpha), fade(LLColor4(1.f, 1.f, 1.f, .08f), alpha));
+    panel(box, box.getHeight() * .5f, fade(LLColor4(.06f, .07f, .1f, .86f), alpha), fade(LLColor4(1.f, 1.f, 1.f, .08f), alpha));
     const auto* f = smallFont();
     const auto* link = smallFont(true);
     const S32 y = box.getCenterY();
     S32 x = box.mLeft + 18;
+    if (box.getWidth() < 620)
+    {
+        text(link, "Change background", x, y, fade(hovered(box) ? ink : soft, alpha));
+        text(f, LLVersionInfo::instance().getShortVersion(), box.mRight - 18, y, fade(soft, alpha),
+             LLFontGL::RIGHT, llmax(24, box.getWidth() - 180));
+        hit(box, [this] { show(Screen::Themes); });
+        return;
+    }
     const bool own = !gSavedSettings.getString("AurexaLoginBackgroundFile").empty();
     const S32 dim = ll_round(llclamp(gSavedSettings.getF32("AurexaLoginBackgroundDim"), 0.f, .8f) * 100.f);
     const std::string background = std::string("Background: ") + (own ? "your picture" : "theme art") + llformat(" \xC2\xB7 dimmed %d%%", dim);
@@ -937,157 +621,56 @@ void AeloLoginHome::drawFooter(const LLRect& box, F32 alpha)
 
 void AeloLoginHome::drawAccounts(F32 alpha)
 {
-    const S32 W = getRect().getWidth(), H = getRect().getHeight();
-    const S32 pad = llclamp(S32(W * .045f), 20, 64);
-    const S32 barY = H - llmax(30, pad * 2 / 3) - 8;
-    const LLRect footer(pad, pad + 44, W - pad, pad);
-    const S32 cx = W / 2;
-
-    // One centred column: greeting, the accounts, then where you start.
-    const S32 room = (barY - 40) - (footer.mTop + 24);
-    const S32 extra = mRegionOpen ? 56 : 0;
-    const S32 fixed = 40 + 30 + 40 + 36 + 44 + extra;
-    const S32 h = llclamp(room - fixed, 220, 500);
-    const S32 block = fixed + h;
-    const S32 blockTop = footer.mTop + 24 + (room + block) / 2;
-
-    const S32 headY = blockTop - 20;
-    std::string greeting = "Welcome back";
-    if (mAccounts.size() == 1) greeting += ", " + firstName(mAccounts.front().name);
-    text(displayFont(), greeting, cx, headY, fade(ink, alpha), LLFontGL::HCENTER, W - 2 * pad);
-    text(bodyFont(), mAccounts.size() > 1 ? "Choose who\xE2\x80\x99s playing" : "Your look from last time",
-        cx, headY - 38, fade(muted, alpha), LLFontGL::HCENTER, W - 2 * pad);
-
-    const S32 cardsTop = headY - 30 - 40;
-    const S32 bottom = cardsTop - h;
-    const S32 featuredW = llmin(S32(h * .74f), 400), otherW = llmin(S32(h * .58f), 300), gap = 24;
-    const S32 smallInset = llmin(36, h / 12);
-
-    std::vector<const Account*> order;
-    for (const auto& account : mAccounts) if (account.key == mFeatured) order.push_back(&account);
-    for (const auto& account : mAccounts) if (account.key != mFeatured) order.push_back(&account);
-    S32 total = otherW;
-    for (const auto* account : order) total += (account->key == mFeatured ? featuredW : otherW) + gap;
-    const S32 span = W - 2 * pad;
-    mMaxAccountScroll = llmax(0, total - span);
-    mAccountScroll = llclamp(mAccountScroll, 0, mMaxAccountScroll);
-    {
-        LLLocalClipRect clip(LLRect(0, cardsTop + 16, W, bottom - 24));
-        S32 x = (total <= span ? cx - total / 2 : pad) - mAccountScroll;
-        for (const auto* account : order)
-        {
-            const bool featured = account->key == mFeatured;
-            const S32 w = featured ? featuredW : otherW;
-            if (featured)
-            {
-                // A soft light behind the chosen account.
-                const LLRect glow(x - w / 3, cardsTop + h / 6, x + w + w / 3, bottom - h / 6);
-                Draw::ellipse(glow, fade(LLColor4(.56f, .59f, 1.f, .10f), alpha), fade(LLColor4(.56f, .59f, 1.f, .02f), alpha));
-            }
-            const LLRect card = featured ? LLRect(x, cardsTop, x + w, bottom) : LLRect(x, cardsTop - smallInset, x + w, bottom + smallInset);
-            drawCard(*account, card, featured, alpha);
-            x += w + gap;
-        }
-        // Add an account.
-        const LLRect add(x, cardsTop - smallInset, x + otherW, bottom + smallInset);
-        const bool over = hovered(add);
-        panel(add, 20.f, fade(LLColor4(1.f, 1.f, 1.f, over ? .07f : .025f), alpha), fade(LLColor4(.72f, .74f, 1.f, over ? .45f : .18f), alpha));
-        const S32 py = add.getCenterY() + 24;
-        const LLRect plus(add.getCenterX() - 28, py + 28, add.getCenterX() + 28, py - 28);
-        Draw::ellipse(plus, fade(LLColor4(.56f, .59f, 1.f, over ? .26f : .16f), alpha));
-        Draw::rounded(LLRect(plus.getCenterX() - 11, plus.getCenterY() + 2, plus.getCenterX() + 11, plus.getCenterY() - 1), 1.5f, fade(accent, alpha), fade(accent, alpha));
-        Draw::rounded(LLRect(plus.getCenterX() - 1, plus.getCenterY() + 12, plus.getCenterX() + 2, plus.getCenterY() - 11), 1.5f, fade(accent, alpha), fade(accent, alpha));
-        text(bodyFont(true), "Add an account", add.getCenterX(), py - 50, fade(ink, alpha), LLFontGL::HCENTER, otherW - 24);
-        text(smallFont(), "Passwords stay in this", add.getCenterX(), py - 74, fade(muted, alpha), LLFontGL::HCENTER, otherW - 24);
-        text(smallFont(), "computer\xE2\x80\x99s secure store.", add.getCenterX(), py - 92, fade(muted, alpha), LLFontGL::HCENTER, otherW - 24);
-        hit(add, [this] { addAccount(); });
-    }
-    if (mMaxAccountScroll > 0)
-        text(smallFont(), "Scroll for more accounts", W - pad, bottom - 12, fade(muted, alpha), LLFontGL::RIGHT);
-    drawStart(cx, bottom - 40 - 22, alpha);
-    drawFooter(footer, alpha);
+    const S32 w = getRect().getWidth(), h = getRect().getHeight();
+    const S32 pad = llclamp(S32(w * .045f), 20, 64);
+    const bool footer = h >= 570;
+    const S32 gap = footer ? llmin(42, pad) : 0;
+    const S32 top = h - llmax(30, pad * 2 / 3) - (w < 880 ? 83 : 44);
+    const S32 bottom = footer ? gap + 60 : 12;
+    const S32 span = llmin(462, w - 36);
+    const S32 tall = llmax(0, llmin(490, top - bottom));
+    if (span < 180 || tall < 100) return;
+    const S32 y = (top + bottom) / 2;
+    const S32 center = AeloFlux::cardCenter(w);
+    const LLRect card(center - span / 2, y + tall / 2, center + span / 2, y - tall / 2);
+    const S32 inset = llclamp(span / 13, 12, 34);
+    const S32 insetY = llclamp(tall / 14, 8, 32);
+    panel(card, 24.f, fade(hex(0x111318), .985f * alpha), fade(ink, .22f * alpha));
+    drawAccountPanel(LLRect(card.mLeft + inset, card.mTop - insetY, card.mRight - inset, card.mBottom + insetY),
+                     alpha, false);
+    if (footer) drawFooter(LLRect(pad, gap + 44, w - pad, gap), alpha);
 }
 
 // ---- Sign in ------------------------------------------------------------------
 
+bool AeloLoginHome::compactSignIn() const
+{
+    return mScreen == Screen::SignIn && !LLPanelLogin::aeloNewsOpen();
+}
+
 void AeloLoginHome::drawSignIn(F32 alpha)
 {
     if (mAccounts.empty() && mNextReload < secondsNow()) loadAccounts();
-    const S32 W = getRect().getWidth(), H = getRect().getHeight();
-    const S32 pad = llclamp(S32(W * .045f), 20, 64);
-    LLRect card;
-    if (auto* login = LLPanelLogin::aeloInstance())
-        if (auto* view = login->findChild<LLView>("login_card"); view && view->isInVisibleChain())
-            view->localRectToOtherView(view->getLocalRect(), &card, this);
+    const S32 w = getRect().getWidth(), h = getRect().getHeight();
+    const auto plan = AeloFlux::layout(w, h);
+    const S32 y = h - plan.bar / 2;
+    const S32 margin = llclamp(w / 30, 12, 44);
+    drawStyle(LLRect(margin, y + 19, margin + 136, y - 19));
+    const auto link = [&](const LLRect& rect, const std::string& label, Screen screen)
+    {
+        const auto base = fade(hex(0x111318), (hovered(rect) ? 1.f : .95f) * alpha);
+        panel(rect, 12.f, base, fade(ink, .2f * alpha));
+        text(smallFont(true), label, rect.getCenterX(), rect.getCenterY(), fade(ink, alpha),
+             LLFontGL::HCENTER, rect.getWidth() - 14);
+        hit(rect, [this, screen] { show(screen); });
+    };
     if (!mAccounts.empty())
     {
-        const auto* f = bodyFont(true);
-        const std::string label = "\xE2\x86\x90  Back to accounts";
-        const S32 w = width(f, label) + 32;
-        LLRect back(pad, H - pad + 4, pad + w, H - pad - 34);
-        if (card.notEmpty() && card.overlaps(back)) back.translate(card.mRight + 24 - back.mLeft, 0);
-        panel(back, 18.f, fade(LLColor4(.08f, .09f, .13f, hovered(back) ? .9f : .7f), alpha), fade(LLColor4(1.f, 1.f, 1.f, .14f), alpha));
-        text(f, label, back.mLeft + 16, back.getCenterY(), fade(ink, alpha));
-        hit(back, [this] { show(Screen::Accounts); });
+        const S32 width = llmin(164, w - margin * 2 - 144);
+        link(LLRect(w - margin - width, y + 19, w - margin, y - 19), width < 138 ? "Accounts" : "Saved accounts", Screen::Accounts);
     }
-    {
-        // Themes and the background stay one click away, even before any account is saved.
-        const auto* f = bodyFont(true);
-        const std::string label = "Themes and background";
-        const S32 w = width(f, label) + 32;
-        LLRect themes(W - pad - w, H - pad + 4, W - pad, H - pad - 34);
-        if (card.notEmpty() && card.overlaps(themes)) themes.translate(card.mLeft - 24 - themes.mRight, 0);
-        if (themes.mLeft > 0)
-        {
-            panel(themes, 18.f, fade(LLColor4(.08f, .09f, .13f, hovered(themes) ? .9f : .7f), alpha), fade(LLColor4(1.f, 1.f, 1.f, .14f), alpha));
-            text(f, label, themes.getCenterX(), themes.getCenterY(), fade(ink, alpha), LLFontGL::HCENTER);
-            hit(themes, [this] { show(Screen::Themes); });
-        }
-    }
-    // Saved accounts beside the card, when there's room for them.
-    const S32 left = llmax(card.notEmpty() ? card.mRight + 56 : W / 2, W / 2);
-    const S32 right = W - pad;
-    if (right - left < 300 || mAccounts.empty()) return;
-    S32 y = H - pad - 90;
-    text(smallFont(true), "ON THIS COMPUTER", left, y, fade(muted, alpha));
-    y -= 24;
-    const S32 rowH = 82;
-    for (const auto& account : mAccounts)
-    {
-        if (y - rowH < pad + 110) break;
-        const LLRect row(left, y, right, y - rowH + 8);
-        const bool over = hovered(row);
-        const bool current = account.key == LLPanelLogin::aeloSelectedAccount();
-        panel(row, 16.f, fade(LLColor4(.1f, .115f, .16f, over ? .92f : .78f), alpha), fade(current ? accent : rim, alpha));
-        const LLRect face(row.mLeft + 10, row.mTop - 10, row.mLeft + 10 + (row.getHeight() - 20) * 3 / 4, row.mBottom + 10);
-        drawAvatar(account.key, face, 12.f, alpha);
-        const S32 tx = face.mRight + 16, maxW = row.mRight - tx - 110;
-        text(bodyFont(true), account.name, tx, row.getCenterY() + 11, fade(ink, alpha), LLFontGL::LEFT, maxW);
-        text(smallFont(), account.password ? "Password saved" : "Name saved", tx, row.getCenterY() - 11, fade(muted, alpha), LLFontGL::LEFT, maxW);
-        const auto key = account.key;
-        hit(row, [this, key] { choose(key); LLPanelLogin::aeloFocusPassword(); });
-        const bool asking = mPendingRemove == key && secondsNow() < mRemoveUntil;
-        const std::string label = asking ? "Sure?" : "Remove";
-        const LLRect remove(row.mRight - 16 - width(smallFont(true), label) - 12, row.getCenterY() + 13, row.mRight - 10, row.getCenterY() - 13);
-        text(smallFont(true), label, remove.mRight - 6, remove.getCenterY(),
-            fade(asking ? LLColor4(1.f, .5f, .55f, 1.f) : hovered(remove) ? ink : muted, alpha), LLFontGL::RIGHT);
-        hit(remove, [this, key, asking]
-        {
-            if (asking) { forget(key); return; }
-            mPendingRemove = key;
-            mRemoveUntil = secondsNow() + 4.;
-        });
-        y -= rowH;
-    }
-    const LLRect note(left, y - 6, right, y - 92);
-    if (note.mBottom > pad)
-    {
-        panel(note, 16.f, fade(LLColor4(.56f, .59f, 1.f, .09f), alpha), fade(LLColor4(.56f, .59f, 1.f, .24f), alpha));
-        const auto* f = smallFont();
-        text(f, "Saved passwords stay encrypted on this computer, the same way", note.mLeft + 16, note.mTop - 22, fade(LLColor4(.78f, .8f, 1.f, 1.f), alpha), LLFontGL::LEFT, note.getWidth() - 32);
-        text(f, "the viewer already keeps them. Removing an account forgets its", note.mLeft + 16, note.mTop - 42, fade(LLColor4(.78f, .8f, 1.f, 1.f), alpha), LLFontGL::LEFT, note.getWidth() - 32);
-        text(f, "password and its picture.", note.mLeft + 16, note.mTop - 62, fade(LLColor4(.78f, .8f, 1.f, 1.f), alpha), LLFontGL::LEFT, note.getWidth() - 32);
-    }
+    const S32 bottom = plan.bottom / 2;
+    link(LLRect(w / 2 - 103, bottom + 18, w / 2 + 103, bottom - 18), "Themes and background", Screen::Themes);
 }
 
 // ---- Themes ---------------------------------------------------------------------
@@ -1138,7 +721,7 @@ void AeloLoginHome::drawNews(F32 alpha)
     if (mRegion) mRegion->setVisible(false);
     text(displayFont(), "What\xE2\x80\x99s new", pad, headY, fade(ink, alpha));
     button("Back", LLRect(W - pad - 120, headY + 22, W - pad, headY - 22), false, alpha,
-        [this] { show(mAccounts.empty() ? Screen::SignIn : Screen::Accounts); });
+        [this] { show(mReturnScreen); });
 
     // Word wrap for the bullet lines.
     const auto wrap = [](const LLFontGL* f, const std::string& value, S32 maxWidth)
@@ -1186,6 +769,7 @@ void AeloLoginHome::drawNews(F32 alpha)
     }
     mMaxNewsScroll = llmax(0, content - area.getHeight());
     mNewsScroll = llclamp(mNewsScroll, 0, mMaxNewsScroll);
+    scrollBar(area, area.mRight + 4, mMaxNewsScroll, mNewsScroll, fade(ink, alpha));
 
     LLLocalClipRect clip(area);
     S32 y = area.mTop + mNewsScroll;
@@ -1288,6 +872,7 @@ void AeloLoginHome::drawThemes(F32 alpha)
     const S32 rows = (S32(shown.size()) + columns - 1) / columns;
     mMaxThemeScroll = llmax(0, rows * (cardH + gap) - (bodyTop - bodyBottom));
     mThemeScroll = llclamp(mThemeScroll, 0, mMaxThemeScroll);
+    scrollBar(LLRect(gridLeft, bodyTop, gridRight, bodyBottom), gridRight + 14, mMaxThemeScroll, mThemeScroll, fade(ink, alpha));
     {
         LLLocalClipRect clip(LLRect(gridLeft - 12, bodyTop + 6, gridRight + 12, bodyBottom));
         if (shown.empty())
@@ -1382,7 +967,7 @@ void AeloLoginHome::drawThemes(F32 alpha)
         y -= 50;
     }
 
-    if (y - 30 > panelBox.mBottom + 110) drawToggle("Lobby room", "AeloLobbyRoom", false, LLRect(px, y, pr, y - 30), alpha);
+    if (y - 30 > panelBox.mBottom + 110) drawStyle(LLRect(px, y + 3, pr, y - 33));
     y -= 38;
 
     // Apply
@@ -1418,10 +1003,13 @@ void AeloLoginHome::drawThemes(F32 alpha)
         text(smallFont(), note, px, apply.mTop + 18, fade(muted, alpha), LLFontGL::LEFT, pr - px);
 }
 
+#include "llaelofluxlogin.inc"
+
 // ---- Frame -------------------------------------------------------------------------
 
 void AeloLoginHome::draw()
 {
+    clearScrollBars();
     mHits.clear();
     const F64 now = secondsNow();
     if (!mStarted)
@@ -1434,6 +1022,7 @@ void AeloLoginHome::draw()
         mScreenAt = now - 1.; // nothing to fade from
     }
     if (now > mNextReload && mScreen != Screen::SignIn) loadAccounts();
+    if (mScreen==Screen::Room || mScreen==Screen::Accounts) loginFeedback();
     // Also follows the Lobby being switched on or off in Preferences.
     if ((mScreen == Screen::Accounts || mScreen == Screen::Room) && (mAccounts.empty() || (mScreen == Screen::Room) != AeloLobby::on()))
         show(Screen::Accounts);
@@ -1453,15 +1042,25 @@ void AeloLoginHome::draw()
         if (!focus || (focusView && !focusView->isInVisibleChain())) gFocusMgr.setKeyboardFocus(this);
     }
 
-    const F32 alpha = smooth(F32(now - mScreenAt) / .22f);
-    if (mScreen != Screen::SignIn && mScreen != Screen::Room) { drawScrim(1.f); drawTopBar(1.f); }
-    switch (mScreen)
+    const F32 alpha = AeloLobby::still() ? 1.f : smooth(F32(now - mScreenAt) / .22f);
+    if (fluxActive()) drawFlux(alpha);
+    else
     {
-    case Screen::Accounts: drawAccounts(alpha); break;
-    case Screen::SignIn: drawSignIn(alpha); break;
-    case Screen::Themes: drawThemes(alpha); break;
-    case Screen::News: drawNews(alpha); break;
-    case Screen::Room: drawRoom(alpha); break;
+        if (mScreen != Screen::SignIn && mScreen != Screen::Room) { drawScrim(1.f); drawTopBar(1.f); }
+        switch (mScreen)
+        {
+        case Screen::Accounts: drawAccounts(alpha); break;
+        case Screen::SignIn: drawSignIn(alpha); break;
+        case Screen::Themes: drawThemes(alpha); break;
+        case Screen::News: drawNews(alpha); break;
+        case Screen::Room: drawRoom(alpha); break;
+        }
+    }
+    if (mPopup!=Menu::None) drawPopup();
+    if ((fluxActive() || mScreen == Screen::Accounts || mPopup!=Menu::None) && mCursor>=0 && mCursor<S32(mHits.size()))
+    {
+        auto outline=mHits[mCursor].rect;outline.stretch(3);
+        ring(outline,11.f,2.f,hex(0x94a4ff));
     }
     if (!mNotice.empty() && now < mNoticeUntil)
     {
@@ -1469,6 +1068,7 @@ void AeloLoginHome::draw()
         const S32 W = getRect().getWidth();
         const S32 w = llmin(W - 40, width(f, mNotice) + 40);
         LLRect toast(W / 2 - w / 2, 116, W / 2 + w / 2, 76);
+        if(fluxActive())toast.translate(0,-68);
         if (mScreen == Screen::Room) toast.translate(0, mBarBox.mTop + 16 - toast.mBottom);
         const F32 a = smooth(F32(mNoticeUntil - now) / .3f);
         panel(toast, 20.f, fade(LLColor4(.08f, .09f, .13f, .94f), a), fade(LLColor4(.56f, .59f, 1.f, .4f), a));

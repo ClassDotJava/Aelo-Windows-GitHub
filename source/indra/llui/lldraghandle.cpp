@@ -30,6 +30,7 @@
 
 #include "lldraghandle.h"
 #include "llfloater.h"
+#include "llaelopocketdrag.h"
 #include "llaeloappearance.h"
 #include "llaurexaglass.h"
 
@@ -449,6 +450,9 @@ bool LLDragHandle::handleMouseDown(S32 x, S32 y, MASK mask)
         LLUI::getInstance()->getMousePositionScreen(&mDragLastScreenX, &mDragLastScreenY);
     mLastMouseScreenX = mDragLastScreenX;
     mLastMouseScreenY = mDragLastScreenY;
+    if (AeloPocketDrag::active)
+        if (auto* window = dynamic_cast<LLFloater*>(getParent()))
+            AeloPocketDrag::active->startPocketDrag(*window, mDragLastScreenX, mDragLastScreenY);
 
     // Note: don't pass on to children
     return true;
@@ -459,6 +463,13 @@ bool LLDragHandle::handleMouseUp(S32 x, S32 y, MASK mask)
 {
     if( hasMouseCapture() )
     {
+        if (AeloPocketDrag::active)
+            if (auto* window = dynamic_cast<LLFloater*>(getParent()))
+            {
+                S32 screenX, screenY;
+                localPointToScreen(x, y, &screenX, &screenY);
+                AeloPocketDrag::active->endPocketDrag(*window, screenX, screenY);
+            }
         // Release the mouse
         gFocusMgr.setMouseCapture( NULL );
     }

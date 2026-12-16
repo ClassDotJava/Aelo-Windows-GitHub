@@ -12,12 +12,14 @@ using Spot = std::array<F32, 2>;
 
 inline LLColor4 signal()
 {
+    if (customFinish(artwork.id)) return SignatureFinish::accent(SignatureFinish::paper(artwork.id));
     if (isTrace(artwork.id)) return TraceStyle::accent();
     if (isSidekick(artwork.id)) return Sidekick::cobalt();
     return isMeridian(artwork.id) ? Meridian::palette().accent : LLColor4(.98f,.28f,.12f,1.f);
 }
 inline Paper paper(std::string_view id)
 {
+    if (customFinish(id)) return SignatureFinish::paper(id);
     if (isTrace(id)) return TraceStyle::paper();
     if (isSidekick(id)) return Sidekick::paper();
     Paper page(id == "isoline_dark");
@@ -165,8 +167,23 @@ inline void horizon(const void* who, const LLRect& box, S32 header, F32 wordsFro
     const F32 left = F32(box.mLeft) + 1.f, right = F32(box.mRight) - 1.f, top = F32(box.mTop) - 1.f;
     const F32 wide = right - left, ground = F32(box.mTop - header) + 2.5f, rise = top - ground;
     if (wide < 40.f || rise < 8.f || alpha <= 0.f) return;
-    if (p.trace) return TraceStyle::title(box,header,wordsTo,keys,front,alpha);
-    if (p.sidekick) return Sidekick::title(box, header, wordsTo, keys, front, alpha);
+    if (p.signatureFinish())
+    {
+        const Moment now = moment(who, front);
+        return SignatureFinish::title(p,box,header,wordsTo,keys,front,alpha,now.open,now.rouse,unit(glide(who, Part::Focus, front ? 1.f : 0.f)));
+    }
+    if (p.trace || p.sidekick)
+    {
+        const Moment now = moment(who, front);
+        const F32 shown = unit(glide(who, Part::Focus, front ? 1.f : 0.f));
+        if (p.trace)
+        {
+            TraceStyle::title(box,header,wordsTo,keys,front,alpha);
+            return SignatureFinish::source(box,header,wordsTo,keys,alpha,now.open,now.rouse,shown);
+        }
+        Sidekick::title(box, header, front, alpha);
+        return SignatureFinish::companion(box,header,wordsTo,keys,alpha,now.open,now.rouse,shown);
+    }
     if (p.meridian)
     {
         const Moment now = moment(who, front);
@@ -220,6 +237,14 @@ inline void horizon(const void* who, const LLRect& box, S32 header, F32 wordsFro
     {
         return AurexaProfileDraw::mix(tone, signal(), glow.at(x(i))) % (alpha * unit((x(i) - left) / 6.f) * unit((right - x(i)) / (radius + 14.f)));
     }, .85f);
+    // The survey marker from the overview walks the ridge of the window in front.
+    if (t == 0.f || shown < .5f || now.open < .8f) return;
+    const F32 at = left + 16.f + (to - left - 26.f) * (.5f - .5f * std::cos(t * .5f)), foot_ = line(at), seen = alpha * clear(at) * unit((roof(at) - foot_ - 5.f) * .5f);
+    if (seen < .02f) return;
+    const F32 beat = .5f + .5f * std::sin(t * 2.f);
+    gl_rect_2d(ll_round(at), ll_round(foot_ + 5.f), ll_round(at) + 1, ll_round(foot_), signal() % seen);
+    dot(at + .5f, foot_ + 6.f, 7, signal() % (seen * .30f * beat));
+    dot(at + .5f, foot_ + 6.f, 3, signal() % seen);
 }
 
 // Two low hills in the window's foot, clear of its content.
@@ -239,6 +264,7 @@ inline void foot(const LLRect& box, const LLColor4& ink, F32 t)
 // behind it. The hill is decoration above the card; the card itself is unchanged.
 inline void crest(const void* who, const LLRect& box, F32 radius, F32 rise, const Paper& p, F32 alpha, F32 heat = 0.f)
 {
+    if (p.signatureFinish()) return SignatureFinish::window(p,box,alpha);
     if (p.trace) return TraceStyle::window(box,alpha);
     if (box.isEmpty() || alpha <= 0.f) return;
     if (p.sidekick)
@@ -313,6 +339,11 @@ struct Ground
 };
 inline void ground(const void* who, const LLRect& box, F32 level, F32 room, const Paper& p, F32 alpha, bool fill, F32 heat = 0.f, F32 radius = 10.f)
 {
+    if (p.signatureFinish())
+    {
+        if (fill) SignatureFinish::window(p,box,alpha);
+        return;
+    }
     if (p.trace)
     {
         if (fill) TraceStyle::window(box,alpha);
@@ -401,6 +432,7 @@ inline void button(const void* who, const LLRect& box, F32 radius, const Paper& 
     LLRect key(box);
     key.stretch(-ll_round(1.4f * down));
     radius = llmin(radius, F32(key.getHeight()) * .5f);
+    if (p.signatureFinish()) return SignatureFinish::button(p,key,solid,focus,down,hover,alpha,rim);
     if (p.trace) return TraceStyle::button(key, solid, focus, down, hover, alpha, rim);
     if (p.sidekick) return Sidekick::button(key, solid, focus, down, hover, alpha, rim);
     if (p.meridian)
@@ -513,6 +545,12 @@ inline void button(const void* who, const LLRect& box, F32 radius, const Paper& 
 // The row being pointed at or chosen in a menu, a list or a folder.
 inline void row(const LLRect& box, const Paper& p, F32 hover, F32 chosen, F32 alpha)
 {
+    if (p.signatureFinish())
+    {
+        const F32 lit=unit(hover+chosen);
+        if(lit>0.f) SignatureFinish::plate(p,box,p.rule,AurexaProfileDraw::mix(p.face,SignatureFinish::accent(p),.13f),alpha*lit);
+        return;
+    }
     if (p.trace)
     {
         const F32 level=unit(hover+chosen);
@@ -558,6 +596,9 @@ inline void field(const LLRect& box, F32 focus, const Paper& p, F32 alpha)
 {
     const F32 radius = llmin(10.f, box.getHeight() * .34f);
     focus = unit(focus);
+    if (p.world == Paper::World::Drift)
+        return SignatureFinish::plate(p,box,AurexaProfileDraw::mix(p.rule,SignatureFinish::accent(p),focus),p.raised,alpha,llmin(16.f,.5f*box.getHeight()));
+    if (p.signatureFinish()) return SignatureFinish::plate(p,box,AurexaProfileDraw::mix(p.rule,SignatureFinish::accent(p),focus),p.face,alpha);
     if (p.trace) return TraceStyle::plate(box,AurexaProfileDraw::mix(p.rule,TraceStyle::accent(),focus),p.face,alpha);
     if (p.sidekick) return Sidekick::field(box, focus, alpha);
     if (p.meridian)
@@ -590,11 +631,11 @@ inline void shelf(F32 left, F32 right, F32 base, F32 low, F32 high, F32 tall, F3
 {
     const F32 wide = right - left;
     if (wide < 20.f || high <= low) return;
-    if (p.trace)
+    if (p.trace || p.signatureFinish())
     {
         const S32 y=ll_round(base+way);
         gl_rect_2d(ll_round(left),y+1,ll_round(right),y,p.rule%alpha);
-        gl_rect_2d(ll_round(low),y+2,ll_round(high),y-1,TraceStyle::accent()%alpha);
+        gl_rect_2d(ll_round(low),y+2,ll_round(high),y-1,(p.trace?TraceStyle::accent():SignatureFinish::accent(p))%alpha);
         return;
     }
     if (p.sidekick)
@@ -661,6 +702,27 @@ inline void track(const LLRect& box, bool across, F32 place, bool held, F32 lift
     const F32 middle = F32(across ? box.getCenterY() : box.getCenterX()) + .5f;
     if (to - from < 8.f) return;
     place = llclamp(place, from, to);
+    if (p.signatureFinish())
+    {
+        const S32 mid=ll_round(middle);
+        const auto line=[&](S32 a,S32 b,const LLColor4& col) {
+            if(b>a)gl_rect_2d(across?LLRect(a,mid+1,b,mid-1):LLRect(mid-1,b,mid+1,a),col%alpha);
+        };
+        line(ll_round(from),ll_round(to),p.rule);
+        if(p.world==Paper::World::Drift)
+        {
+            const auto color=AurexaProfileDraw::mix(p.ink,SignatureFinish::accent(p),held?1.f:unit(lift));
+            const F32 x=across?place:middle,y=across?middle:place;
+            const S32 diameter=ll_round(2.f*knob);
+            line(ll_round(from),ll_round(place),color);
+            dot(x,y,diameter,color%alpha);
+            dot(x,y,diameter-4,p.raised%alpha);
+            return;
+        }
+        line(ll_round(from),ll_round(place),SignatureFinish::accent(p));
+        SignatureFinish::diamond(across?ll_round(place):mid,across?mid:ll_round(place),ll_round(knob),SignatureFinish::accent(p)%alpha);
+        return;
+    }
     if (p.sidekick)
     {
         const auto bar = [&](S32 a, S32 b, LLColor4 tone)

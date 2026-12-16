@@ -94,6 +94,7 @@ AeloRPDraw::Colors inventoryColors(const Isoline::Paper* paper)
     c.text = c.accent = paper->ink;
     if (paper->meridian) c.accent = Sky::palette().accent;
     if (paper->sidekick) c.accent = Sidekick::cobalt();
+    if (paper->signatureFinish()) c.accent = AeloNativePremium::SignatureFinish::accent(*paper);
     if (paper->trace) c.accent = AeloNativePremium::TraceStyle::accent();
     c.on = paper->face;
     c.muted = paper->muted;
@@ -230,7 +231,7 @@ uuid_vec_t worn()
 }
 }
 
-LLFloaterAeloInventoryFlow::LLFloaterAeloInventoryFlow(const LLSD& key) : LLFloater(key), mWatch(this)
+LLFloaterAeloInventoryFlow::LLFloaterAeloInventoryFlow(const LLSD& key) : LLAeloScrollFloater(key), mWatch(this)
 {
     // An extra window is opened with the folder it shows.
     if (key.isUUID() && gInventory.getCategory(key.asUUID())) mHome = key.asUUID();
@@ -1618,7 +1619,9 @@ void LLFloaterAeloInventoryFlow::button(const LLRect& box, const std::string& la
 {
     const auto c = inventoryColors(mIsoline);
     const bool over = mMenu.empty() && box.pointInRect(mMouseX, mMouseY);
-    if (mIsoline && mIsoline->trace)
+    if (mIsoline && (mIsoline->signatureFinish()))
+        AeloNativePremium::SignatureFinish::button(*mIsoline,box,look==Accent,false,0.f,over?1.f:0.f,alpha,look!=Plain);
+    else if (mIsoline && mIsoline->trace)
         AeloNativePremium::TraceStyle::button(box, look == Accent, false, 0.f, over ? 1.f : 0.f, alpha, look != Plain);
     else if (mIsoline && mIsoline->sidekick)
         Sidekick::button(box, look == Accent, false, 0.f, over ? 1.f : 0.f, alpha, look != Plain);
@@ -1922,7 +1925,7 @@ void LLFloaterAeloInventoryFlow::drawBar(const LLRect& bar)
                 mHome.notNull() ? mNamed : "Inventory";
             const LLRect mark(left, y + 17, left + 34, y - 17);
             if (mIsoline->meridian) Sky::dial(mark,Sky::seconds());
-            else if (mIsoline->sidekick || mIsoline->trace) AeloRPDraw::icon(AeloIcons::Icon::Package, mark, c.accent);
+            else if (mIsoline->sidekick || mIsoline->trace || mIsoline->signatureFinish()) AeloRPDraw::icon(AeloIcons::Icon::Package, mark, c.accent);
             else if (mList.mLeft <= 2) Isoline::mark(mark, c.text, Isoline::phase(true));
             else AeloRPDraw::icon(AeloIcons::Icon::Build, LLRect(left + 5, y + 12, left + 29, y - 12), c.text);
             AeloRPDraw::text(heading, left + 44, y + 9, c.text, true, right - left - 44);
@@ -2029,7 +2032,8 @@ void LLFloaterAeloInventoryFlow::drawIsolineViews(const LLRect& area, bool sideb
         gl_rect_2d(area.mRight - 1, area.mTop, area.mRight, area.mBottom, p.rule);
         const S32 y = area.mTop - 27;
         const LLRect badge(left + 4, y + 13, left + 30, y - 13);
-        if (p.trace) AeloRPDraw::icon(Icon::Package, badge, AeloNativePremium::TraceStyle::accent());
+        if (p.signatureFinish()) AeloRPDraw::icon(Icon::Package, badge, AeloNativePremium::SignatureFinish::accent(p));
+        else if (p.trace) AeloRPDraw::icon(Icon::Package, badge, AeloNativePremium::TraceStyle::accent());
         else if (p.sidekick) AeloRPDraw::icon(Icon::Package, badge, Sidekick::cobalt());
         else Isoline::mark(badge, p.ink, Isoline::phase(true));
         AeloRPDraw::text(mHome.isNull() ? "LIBRARY" : "IN THIS FOLDER", left + 39, y, p.muted, true, span - 40);
@@ -2137,6 +2141,7 @@ void LLFloaterAeloInventoryFlow::drawIsolineViews(const LLRect& area, bool sideb
 
 void LLFloaterAeloInventoryFlow::draw()
 {
+    clearScrollBars();
     // Its folder has been deleted for good.
     if (mHome.notNull() && !gInventory.getCategory(mHome)) { closeFloater(); return; }
     if (mPending.notNull() && gInventory.getObject(mPending))
@@ -2181,10 +2186,11 @@ void LLFloaterAeloInventoryFlow::drawFloaterContent()
     const bool isoline = AeloNativePremium::isSignature(style);
     if (isoline != (mIsoline != nullptr)) mSearch->setTextPadding(isoline ? 33 : 10, 34);
     static Isoline::Paper meridian(false);
-    if (AeloNativePremium::isMeridian(style)) meridian = Isoline::paper(style);
+    const bool dynamicPage = AeloNativePremium::isMeridian(style) || AeloNativePremium::customFinish(style);
+    if (dynamicPage) meridian = Isoline::paper(style);
     static const auto tracePage = AeloNativePremium::TraceStyle::paper();
     mIsoline = !isoline ? nullptr : AeloNativePremium::isTrace(style) ? &tracePage : AeloNativePremium::isSidekick(style) ? &sidekick :
-        AeloNativePremium::isMeridian(style) ? &meridian : style == "isoline_dark" ? &dark : &white;
+        dynamicPage ? &meridian : style == "isoline_dark" ? &dark : &white;
     const auto c = inventoryColors(mIsoline);
     LLRect body = AeloInventoryFrame::content(getLocalRect(), getHeaderHeight());
     if (mIsoline) body.stretch(mIsoline->meridian ? -5 : -1);
@@ -2317,12 +2323,12 @@ void LLFloaterAeloInventoryFlow::drawFloaterContent()
     }
     const S32 tall = S32(mRows.size()) * rowHeight + 10, view = mList.getHeight();
     mScrollTarget = llclamp(mScrollTarget, 0.f, F32(llmax(0, tall - view)));
-    if (mThumbHeld) mScroll.snap(mScrollTarget);
+    if (isScrolling()) mScroll.snap(mScrollTarget);
     else AeloMotion::step(mScroll, mScrollTarget, AeloMotion::snappy);
     const LLUUID before = mHovered;
     mHovered.setNull();
     const S32 scroll = ll_round(mScroll.value);
-    const bool inside = mMenu.empty() && mList.pointInRect(mMouseX, mMouseY) && !mThumbHeld && gFocusMgr.childHasMouseCapture(this) == false;
+    const bool inside = mMenu.empty() && mList.pointInRect(mMouseX, mMouseY) && !isScrolling() && gFocusMgr.childHasMouseCapture(this) == false;
     if (inside && mMouseX < mList.mRight - 12)
     {
         const S32 index = (mList.mTop - 4 + scroll - mMouseY) / rowHeight;
@@ -2352,18 +2358,8 @@ void LLFloaterAeloInventoryFlow::drawFloaterContent()
             AeloRPDraw::text(nothing, mList.getCenterX(), mList.getCenterY(), c.muted, false, mList.getWidth() - 40, 1);
         }
     }
-    mThumb.set(0, 0, 0, 0);
-    if (tall > view)
-    {
-        const S32 length = llmax(30, view * view / tall), travel = view - length - 8;
-        const S32 thumbTop = mList.mTop - 4 - ll_round(F32(travel) * mScroll.value / F32(tall - view));
-        mThumb.set(mList.mRight - 11, thumbTop, mList.mRight - 2, thumbTop - length);
-        LLRect shown(mThumb);
-        shown.mLeft += 3;
-        shown.mRight -= 1;
-        const F32 strength = mThumbHeld ? .5f : mThumb.pointInRect(mMouseX, mMouseY) ? .4f : .22f;
-        AurexaProfileDraw::rounded(shown, 2.5f, c.text % strength, c.text % strength);
-    }
+    const LLRect track(mList.mLeft, mList.mTop - 4, mList.mRight, mList.mBottom + 4);
+    scrollBar(track, mList.mRight - 6, tall - view, mScrollTarget, c.text, &mScroll);
     drawBar(bar);
 }
 
@@ -2394,13 +2390,7 @@ bool LLFloaterAeloInventoryFlow::handleMouseDown(S32 x, S32 y, MASK mask)
     }
     if ((mSearch->getVisible() && mSearch->getRect().pointInRect(x, y) && !(!mQuery.empty() && x > mSearch->getRect().mRight - 40)) ||
         (mAnswer->getVisible() && mAnswer->getRect().pointInRect(x, y))) return LLFloater::handleMouseDown(x, y, mask);
-    if (mThumb.pointInRect(x, y))
-    {
-        mThumbHeld = true;
-        mThumbGrab = mThumb.mTop - y;
-        gFocusMgr.setMouseCapture(this);
-        return true;
-    }
+    if (grabScrollBar(x, y)) return true;
     for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
         if (it->box.pointInRect(x, y))
         {
@@ -2424,16 +2414,16 @@ bool LLFloaterAeloInventoryFlow::handleMouseDown(S32 x, S32 y, MASK mask)
         return true;
     }
     if (mList.pointInRect(x, y)) { bringToFront(x, y); setFocus(true); mChosen.clear(); return true; }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloInventoryFlow::handleMouseUp(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleMouseUp(x, y, mask);
     if (hasMouseCapture())
     {
         const LLUUID id = mPressed;
         mPressed.setNull();
-        mThumbHeld = false;
         gFocusMgr.setMouseCapture(nullptr);
         if (id.notNull()) press(id, mask);
         return true;
@@ -2470,19 +2460,12 @@ bool LLFloaterAeloInventoryFlow::handleRightMouseDown(S32 x, S32 y, MASK mask)
 void LLFloaterAeloInventoryFlow::onMouseCaptureLost()
 {
     mPressed.setNull();
-    mThumbHeld = false;
-    LLFloater::onMouseCaptureLost();
+    LLAeloScrollFloater::onMouseCaptureLost();
 }
 
 bool LLFloaterAeloInventoryFlow::handleHover(S32 x, S32 y, MASK mask)
 {
-    if (mThumbHeld && hasMouseCapture())
-    {
-        const S32 tall = S32(mRows.size()) * rowHeight + 10, view = mList.getHeight(), travel = llmax(1, view - mThumb.getHeight() - 8);
-        mScrollTarget = F32(mList.mTop - 4 - (y + mThumbGrab)) * F32(tall - view) / F32(travel);
-        getWindow()->setCursor(UI_CURSOR_ARROW);
-        return true;
-    }
+    if (isScrolling()) return LLAeloScrollFloater::handleHover(x, y, mask);
     if (mPressed.notNull() && hasMouseCapture())
     {
         if (llmax(std::abs(x - mPressX), std::abs(y - mPressY)) <= 5) return true;
@@ -2509,7 +2492,7 @@ bool LLFloaterAeloInventoryFlow::handleHover(S32 x, S32 y, MASK mask)
         if (mMenu.empty()) for (const auto& hit : mHits) hand = hand || hit.box.pointInRect(x, y);
         if (hand) { getWindow()->setCursor(UI_CURSOR_HAND); return true; }
     }
-    return LLFloater::handleHover(x, y, mask);
+    return LLAeloScrollFloater::handleHover(x, y, mask);
 }
 
 bool LLFloaterAeloInventoryFlow::handleToolTip(S32 x, S32 y, MASK mask)
@@ -2522,6 +2505,7 @@ bool LLFloaterAeloInventoryFlow::handleToolTip(S32 x, S32 y, MASK mask)
 
 bool LLFloaterAeloInventoryFlow::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
     mMenu.clear();
     mScrollTarget = llmax(0.f, mScrollTarget + F32(clicks * rowHeight * 3));
     return true;
@@ -2572,6 +2556,7 @@ bool LLFloaterAeloInventoryFlow::handleUnicodeCharHere(llwchar letter)
 
 bool LLFloaterAeloInventoryFlow::handleKeyHere(KEY key, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleKeyHere(key, mask);
     if (key == KEY_ESCAPE && mask == MASK_NONE)
     {
         if (!mMenu.empty()) { mMenu.clear(); return true; }

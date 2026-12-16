@@ -149,7 +149,7 @@ void LLFloaterAeloAccessoryMotion::onOpen(const LLSD& key)
     if (key.isUUID() && key.asUUID().notNull())
         if (const auto* one = item(key.asUUID()))
         {
-            if (one->movable && !mDrafts.count(one->id)) add(one->id, one->hair);
+            if (!one->problem(one->hair) && !mDrafts.count(one->id)) add(one->id, one->hair);
             mTab = mDrafts.count(one->id) && mDrafts[one->id].hair ? Hair : Jewelry;
             mPicked[mTab] = one->id;
         }
@@ -172,6 +172,7 @@ void LLFloaterAeloAccessoryMotion::onClose(bool app_quitting)
         giveBack();
         if (mPreview) mPreview->restart();
     }
+    LLAeloScrollFloater::onClose(app_quitting);
 }
 
 // ---- The list --------------------------------------------------------------
@@ -230,7 +231,7 @@ void LLFloaterAeloAccessoryMotion::suggest(Tab tab)
     S32 count = 0;
     for (const auto& one : mItems)
     {
-        if (count >= 4 || !one.movable || Motion::isSample(one.id) || mDrafts.count(one.id)) continue;
+        if (count >= 4 || one.problem(tab == Hair) || Motion::isSample(one.id) || mDrafts.count(one.id)) continue;
         if (tab == Hair ? !one.hair : one.hair || !isJewelry(one.name)) continue;
         add(one.id, tab == Hair);
         ++count;
@@ -705,7 +706,7 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
     // What fits this page comes first, what cannot move comes last.
     std::stable_sort(rest.begin(), rest.end(), [hair](const auto* a, const auto* b)
     {
-        const auto order = [hair](const auto* one) { return !one->movable ? 2 : one->hair == hair ? 0 : 1; };
+        const auto order = [hair](const auto* one) { return one->problem(hair) ? 2 : one->hair == hair ? 0 : 1; };
         return order(a) < order(b);
     });
     if (rest.empty())
@@ -715,9 +716,10 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
     }
     for (const auto* one : rest)
     {
-        const S32 tall = one->movable ? 32 : 42;
+        const auto* problem = one->problem(hair);
+        const S32 tall = problem ? 42 : 32;
         const LLRect row(mBody.mLeft - 8, y, mBody.mRight + 8, y - tall);
-        if (one->movable)
+        if (!problem)
         {
             if (over(row)) Draw::rounded(row, 8.f, c.text % .07f, c.text % .07f);
             write(font("Medium"), one->name, mBody.mLeft + 4, row.getCenterY(), c.text, LLFontGL::LEFT, mBody.getWidth() - 36);
@@ -733,7 +735,7 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
         else
         {
             write(font("Medium"), one->name, mBody.mLeft + 4, y - 13, c.muted, LLFontGL::LEFT, mBody.getWidth() - 8);
-            write(font("Small"), one->status, mBody.mLeft + 4, y - 29, c.muted, LLFontGL::LEFT, mBody.getWidth() - 8);
+            write(font("Small"), problem, mBody.mLeft + 4, y - 29, c.muted, LLFontGL::LEFT, mBody.getWidth() - 8);
         }
         y -= tall + 2;
     }
@@ -985,6 +987,7 @@ void LLFloaterAeloAccessoryMotion::drawFoot()
 
 void LLFloaterAeloAccessoryMotion::draw()
 {
+    clearScrollBars();
     mHits.clear();
     mClipping = false;
     if (isMinimized())
@@ -1042,14 +1045,7 @@ void LLFloaterAeloAccessoryMotion::draw()
         mMaxScroll = llmax(0, start - end + 8 - mBody.getHeight());
         mScroll[mTab] = llclamp(mScroll[mTab], 0, mMaxScroll);
         mClipping = false;
-        if (mMaxScroll > 0)
-        {
-            // How far down the page you are.
-            const auto c = AeloRPDraw::colors();
-            const S32 room = mBody.getHeight(), size = llmax(28, room * room / (room + mMaxScroll));
-            const S32 at = mBody.mTop - S32(F32(room - size) * F32(mScroll[mTab]) / F32(mMaxScroll));
-            Draw::rounded(LLRect(mBody.mRight + 7, at, mBody.mRight + 10, at - size), 1.5f, c.text % .25f, c.text % .25f);
-        }
+        scrollBar(mBody, mBody.mRight + 7, mMaxScroll, mScroll[mTab], AeloRPDraw::colors().text);
     }
     drawFoot();
     gGL.color4f(1.f, 1.f, 1.f, 1.f);
@@ -1059,9 +1055,10 @@ void LLFloaterAeloAccessoryMotion::draw()
 
 bool LLFloaterAeloAccessoryMotion::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
+    if (grabScrollBar(x, y)) return true;
     mMouseX = mFromX = x;
     mMouseY = mFromY = y;
-    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
     for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
     {
         if (!it->rect.pointInRect(x, y)) continue;
@@ -1089,11 +1086,12 @@ bool LLFloaterAeloAccessoryMotion::handleMouseDown(S32 x, S32 y, MASK mask)
         gFocusMgr.setMouseCapture(this);
         return true;
     }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloAccessoryMotion::handleHover(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleHover(x, y, mask);
     const S32 dx = x - mMouseX, dy = y - mMouseY;
     mMouseX = x;
     mMouseY = y;
@@ -1118,17 +1116,18 @@ bool LLFloaterAeloAccessoryMotion::handleHover(S32 x, S32 y, MASK mask)
     for (const auto& one : mHits)
         if (one.rect.pointInRect(x, y)) { getWindow()->setCursor(UI_CURSOR_HAND); return true; }
     if (mLive && mStage.pointInRect(x, y)) { getWindow()->setCursor(UI_CURSOR_TOOLGRAB); return true; }
-    return LLFloater::handleHover(x, y, mask);
+    return LLAeloScrollFloater::handleHover(x, y, mask);
 }
 
 bool LLFloaterAeloAccessoryMotion::handleMouseUp(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleMouseUp(x, y, mask);
     if (hasMouseCapture())
     {
         gFocusMgr.setMouseCapture(nullptr); // onMouseCaptureLost lets go
         return true;
     }
-    return LLFloater::handleMouseUp(x, y, mask);
+    return LLAeloScrollFloater::handleMouseUp(x, y, mask);
 }
 
 void LLFloaterAeloAccessoryMotion::onMouseCaptureLost()
@@ -1136,10 +1135,12 @@ void LLFloaterAeloAccessoryMotion::onMouseCaptureLost()
     mDrag = {};
     mOrbiting = mPulling = false;
     Motion::release();
+    LLAeloScrollFloater::onMouseCaptureLost();
 }
 
 bool LLFloaterAeloAccessoryMotion::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
     if (isMinimized()) return LLFloater::handleScrollWheel(x, y, clicks);
     if (mLive && mStage.pointInRect(x, y))
     {

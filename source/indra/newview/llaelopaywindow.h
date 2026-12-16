@@ -8,17 +8,17 @@
 #include "llaelomotionmath.h"
 #include "llaelopaymath.h"
 #include "llaelowindowmotion.h"
-#include "llfloater.h"
+#include "llaeloscrollfloater.h"
 #include <functional>
 #include <string>
 #include <vector>
 
 class LLLineEditor;
 
-class LLFloaterAeloPayBase : public LLFloater
+class LLFloaterAeloPayBase : public LLAeloScrollFloater
 {
 public:
-    explicit LLFloaterAeloPayBase(const LLSD& key) : LLFloater(key) {}
+    explicit LLFloaterAeloPayBase(const LLSD& key) : LLAeloScrollFloater(key) {}
     bool postBuild() override;
     bool handleMouseDown(S32 x, S32 y, MASK mask) override;
     bool handleMouseUp(S32 x, S32 y, MASK mask) override;

@@ -149,7 +149,46 @@ const Frame* snapshot(LLView& view, const LLRect& rect, F64 freshSince, Draw&& d
     return slot;
 }
 
-inline void composite(const Frame& frame, const Pose& pose)
+// Ghostlight only. The live window is already closed. Break its existing
+// premultiplied picture into flakes in one batch, with no extra frame capture.
+inline void dissolvePicture(const Frame& frame, const Pose& pose, F32 t)
+{
+    const auto origin = gGL.getUITranslation();
+    const F32 left = F32(frame.rect.mLeft), bottom = F32(frame.rect.mBottom);
+    const F32 width = F32(frame.rect.getWidth()), height = F32(frame.rect.getHeight());
+    const F32 pixelX = 1.f / F32(frame.target.getWidth()), pixelY = 1.f / F32(frame.target.getHeight());
+    const F32 alpha = std::sqrt(llclamp(pose.alpha, 0.f, 1.f)) * LLViewDrawContext::getCurrentContext().mAlpha;
+    constexpr S32 cols = 16, rows = 10;
+    gGL.begin(LLRender::TRIANGLES);
+    for (S32 j = 0; j < rows; ++j)
+    {
+        for (S32 i = 0; i < cols; ++i)
+        {
+            const F32 seed = F32((i * 31 + j * 43 + i * j * 11) % 73) / 72.f;
+            const F32 lift = AeloWindowMotion::smooth((t - .29f * seed - .21f * F32(j) / rows) * 2.f);
+            if (lift >= 1.f) continue;
+            const F32 a = alpha * (1.f - lift);
+            gGL.color4f(a, a, a, a);
+            const auto vertex = [&](F32 u, F32 v)
+            {
+                const F32 s = (F32(i) + .5f + (u - .5f) * (1.f - lift)) / cols;
+                const F32 r = (F32(j) + .5f + (v - .5f) * (1.f - lift)) / rows;
+                const F32 x = pose.xAt(left + s * width, left + .5f * width, r);
+                const F32 y = pose.scaleY * (bottom + r * height) + pose.y;
+                gGL.texCoord2f((.5f + s * F32(frame.width - 1)) * pixelX,
+                               (.5f + r * F32(frame.height - 1)) * pixelY);
+                gGL.vertex2f(x + (seed - .5f) * 40.f * lift - origin.mV[VX],
+                             y + (14.f + seed * 42.f) * lift - origin.mV[VY]);
+            };
+            vertex(0,0); vertex(1,0); vertex(1,1);
+            vertex(0,0); vertex(1,1); vertex(0,1);
+        }
+    }
+    gGL.end();
+    gGL.color4f(1.f,1.f,1.f,1.f);
+}
+
+inline void composite(const Frame& frame, const Pose& pose, F32 dissolve = 0.f)
 {
     const auto origin = gGL.getUITranslation();
     const F32 left = F32(frame.rect.mLeft), bottom = F32(frame.rect.mBottom);
@@ -164,6 +203,13 @@ inline void composite(const Frame& frame, const Pose& pose)
     unit->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);
     unit->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
     gGL.blendFunc(LLRender::BF_ONE, LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+    if (dissolve > 0.f)
+    {
+        dissolvePicture(frame, pose, dissolve);
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
+        unit->unbind(LLTexUnit::TT_TEXTURE);
+        return;
+    }
     const S32 strips = pose.pinch == 0.f && pose.bend == 0.f ? 1 : 24;
     gGL.begin(LLRender::TRIANGLE_STRIP);
     gGL.color4f(alpha, alpha, alpha, alpha);
@@ -257,7 +303,8 @@ void live(const Pose& pose, Draw&& draw)
     const bool priorBlur = AeloAppearance::skipMotionBlur;
     drawing = true;
     AeloAppearance::skipMotionBlur = priorBlur || adaptive;
-    AeloAppearance::windowTransform = {pose.scaleX, pose.x, pose.y, pose.scaleY};
+    AeloAppearance::windowTransform = {prior.scale * pose.scaleX, prior.x(pose.x), prior.y(pose.y),
+                                       prior.yScale() * pose.scaleY};
     LLViewDrawContext fade(pose.alpha);
     gGL.matrixMode(LLRender::MM_MODELVIEW);
     gGL.pushMatrix();
@@ -269,6 +316,17 @@ void live(const Pose& pose, Draw&& draw)
     AeloAppearance::windowTransform = prior;
     AeloAppearance::skipMotionBlur = priorBlur;
     drawing = priorDraw;
+}
+
+// Permanent zoom uses the live matrix and its matching clip/glass transform.
+// No render target is needed once an opening transition has settled.
+template<class Draw>
+void scaled(F32 zoom, F32 pivotX, F32 pivotY, Draw&& draw)
+{
+    if (zoom == 1.f) { draw(); return; }
+    Pose pose;
+    AeloWindowMotion::place(pose, zoom, pivotX, pivotY, 0.f, 0.f);
+    live(pose, draw);
 }
 
 // One shared picture, redrawn every frame for whatever is moving. Nothing inside
@@ -304,6 +362,7 @@ struct Ghost
     Feel feel;
     AeloWindowMotion::Drive drive;
     bool active = false;
+    bool dissolve = false;
     F64 used = -1.;
 };
 inline std::array<Ghost, 6> ghosts;
@@ -313,7 +372,7 @@ inline void (*betweenFrames)(const std::function<void()>&) = nullptr;
 
 // `from` is how far the window had arrived, if it was still opening.
 inline bool leave(LLView& window, std::string_view name, const LLRect& picture, const Anchor& anchor, Kind kind,
-    const AeloWindowMotion::Drive* from = nullptr)
+    const AeloWindowMotion::Drive* from = nullptr, bool dissolve = false, F32 zoom = 1.f)
 {
     if (!betweenFrames || LLView::sIsDrawing || AeloUIBlend::capturing || !available() ||
         !window.getParent() || !window.isInVisibleChain() || (overviewOwns && overviewOwns(&window))) return false;
@@ -329,7 +388,10 @@ inline bool leave(LLView& window, std::string_view name, const LLRect& picture, 
     betweenFrames([&]
     {
         LLUI::translate(F32(bounds.mLeft), F32(bounds.mBottom));
-        taken = capture(slot->frame, window, picture, layerLongest, layerMost, false, [&] { window.draw(); });
+        taken = capture(slot->frame, window, picture, layerLongest, layerMost, false, [&]
+        {
+            scaled(zoom, F32(bounds.mLeft), F32(bounds.mBottom), [&] { window.draw(); });
+        });
     });
     slot->active = taken;
     if (!taken) return false;
@@ -340,6 +402,8 @@ inline bool leave(LLView& window, std::string_view name, const LLRect& picture, 
     slot->anchor = anchor;
     slot->kind = kind;
     slot->feel = configuredFeel(AeloAppearance::tokens.reduceMotion);
+    slot->dissolve = dissolve && !slot->feel.still;
+    if (slot->dissolve) slot->feel.close = llclamp(slot->feel.close * .54f, 11.f, 25.f);
     slot->used = LLFrameTimer::getElapsedSeconds();
     if (from)
     {
@@ -376,8 +440,12 @@ inline void drawGhosts(LLView& parent)
     for (auto& ghost : ghosts)
         if (ghost.active && ghost.parent.get() == &parent)
         {
-            composite(ghost.frame, AeloWindowMotion::pose(box(ghost.bounds), box(ghost.anchor.bounds()),
-                ghost.drive.value, ghost.kind, ghost.feel));
+            const auto pose = AeloWindowMotion::pose(box(ghost.bounds), box(ghost.anchor.bounds()),
+                ghost.drive.value, ghost.kind, ghost.feel);
+            const F32 t = ghost.dissolve && haunt.animated() ?
+                1.f - std::sqrt(llclamp(ghost.drive.value, 0.f, 1.f)) : 0.f;
+            composite(ghost.frame, pose, t);
+            if (t > 0.f) haunt.draw(HauntedWindows::Phase::Release, ghost.bounds, t);
             parent.dirtyRect();
         }
 }

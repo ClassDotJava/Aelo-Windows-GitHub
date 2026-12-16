@@ -1142,6 +1142,57 @@
       <key>Value</key>
       <real>1.0</real>
     </map>
+    <key>AeloLoginFlux</key>
+    <map>
+      <key>Comment</key>
+      <string>Use the Flux login screen with a kinetic glass sculpture.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloFluxBackgroundFile</key>
+    <map>
+      <key>Comment</key><string>Local copy of the photo or GIF chosen for the Flux login screen.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>String</string>
+      <key>Value</key><string />
+    </map>
+    <key>AeloFluxCustom</key>
+    <map>
+      <key>Comment</key><string>Show the saved photo or GIF in place of the Flux sculpture.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloFluxFit</key>
+    <map>
+      <key>Comment</key><string>Fit the whole picture in Flux without cropping the edges.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloFluxDim</key>
+    <map>
+      <key>Comment</key><string>Darken custom Flux artwork.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>F32</string>
+      <key>Value</key><real>0.0</real>
+    </map>
+    <key>AeloFluxScene</key>
+    <map>
+      <key>Comment</key>
+      <string>Flux sculpture selected on this computer. Tidal, Bloom or Aurora.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>S32</string>
+      <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloFluxPaused</key>
+    <map>
+      <key>Comment</key><string>Pause motion on the Flux sign-in screen.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>0</integer>
+    </map>
     <key>AeloLobbyRoom</key>
     <map>
       <key>Comment</key>
@@ -1151,7 +1202,7 @@
       <key>Type</key>
       <string>Boolean</string>
       <key>Value</key>
-      <integer>1</integer>
+      <integer>0</integer>
     </map>
     <key>AeloLobbyQuick</key>
     <map>
@@ -1189,7 +1240,7 @@
     <key>AeloLoginAccountHome</key>
     <map>
       <key>Comment</key>
-      <string>Show saved accounts as cards with their last look at the login screen.</string>
+      <string>Choose a saved account and starting location from the login screen.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -1230,21 +1281,10 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
-    <key>AeloLoginLivePortraits</key>
-    <map>
-      <key>Comment</key>
-      <string>Record a short idle loop and a wave with your login picture so it moves on the login screen. Kept on this computer.</string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>Boolean</string>
-      <key>Value</key>
-      <integer>1</integer>
-    </map>
     <key>AeloLoadingScreen</key>
     <map>
       <key>Comment</key>
-      <string>Loading scene: you fly toward a bright horizon while the viewer logs in or teleports.</string>
+      <string>Show the destination and progress during login and ordinary teleports.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -1321,7 +1361,7 @@
     <key>AeloTourOnFirstLogin</key>
     <map>
       <key>Comment</key>
-      <string>Start the beginner tour with Aelo the first time a new account logs in.</string>
+      <string>Offer the optional beginner tour once per account after login.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -1399,17 +1439,6 @@
     <map>
       <key>Comment</key>
       <string>Wardrobe &amp; Vault is archived: Classic inventory is used everywhere.</string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>Boolean</string>
-      <key>Value</key>
-      <integer>1</integer>
-    </map>
-    <key>AeloLoginPortraits</key>
-    <map>
-      <key>Comment</key>
-      <string>Keep a local picture of your current look for your account card at the login screen. Never uploaded.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -16317,6 +16346,17 @@
       <key>Value</key>
       <string>English (United States),Second Life Glossary</string>
     </map>
+    <key>AeloTurnOnBackwardWalk</key>
+    <map>
+      <key>Comment</key>
+      <string>Turn my avatar to face backward travel in third person without turning the camera.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>UseNewWalkRun</key>
     <map>
       <key>Comment</key>
@@ -20089,6 +20129,22 @@
       <key>Value</key>
       <integer>0</integer>
     </map>
+    <key>AeloMaterializeColor</key>
+    <map>
+      <key>Comment</key>
+      <string>Materialize block color for avatars, outfits, Bakes on Mesh (BOM) and nearby objects.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Color4</string>
+      <key>Value</key>
+      <array>
+        <real>0.51764706</real>
+        <real>0.99215686</real>
+        <real>0.13333333</real>
+        <real>1</real>
+      </array>
+    </map>
     <key>AeloAvatarLoadingInSnapshots</key>
     <map>
       <key>Comment</key>
@@ -20099,6 +20155,28 @@
       <string>Boolean</string>
       <key>Value</key>
       <integer>0</integer>
+    </map>
+    <key>AeloDissolveWorld</key>
+    <map>
+      <key>Comment</key>
+      <string>Build nearby objects from glowing blocks as their textures arrive.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AeloDissolveAppearance</key>
+    <map>
+      <key>Comment</key>
+      <string>Show glowing blocks as clothing, skin and Bakes on Mesh (BOM) textures load.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
     </map>
     <key>AurexaResponsiveZoom</key>
     <map>
@@ -20191,7 +20269,7 @@
     <key>AurexaOnboardingEnabled</key>
     <map>
       <key>Comment</key>
-      <string>Offer optional account setup after first login.</string>
+      <string>Allow the first-login invitation to the beginner tour.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -20543,6 +20621,209 @@
         <key>Type</key><string>F32</string>
         <key>Value</key><real>-1</real>
     </map>
+    <key>AeloRiftFavorites</key>
+    <map>
+        <key>Comment</key><string>Pinned tool shortcuts in the RIFT constellation.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>String</string>
+        <key>Value</key><string></string>
+    </map>
+    <key>AeloRiftMotion</key>
+    <map>
+        <key>Comment</key><string>Animate the RIFT crystals and Reality Shift carousel.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloRiftLabels</key>
+    <map>
+        <key>Comment</key><string>Show names beside RIFT shortcuts.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloRiftSounds</key>
+    <map>
+        <key>Comment</key><string>Play RIFT glass sounds when interface audio is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloGraffitiMotion</key>
+    <map>
+        <key>Comment</key><string>Allow animated HUD details and transitions in Graffiti.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloGraffitiSounds</key>
+    <map>
+        <key>Comment</key><string>Use the interactive sound effects for Graffiti.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloDriftMotion</key>
+    <map>
+        <key>Comment</key><string>Animate the Drift cards and studio previews when interface motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloDriftSounds</key>
+    <map>
+        <key>Comment</key><string>Play Drift interface sounds when viewer sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloHudTuck</key>
+    <map>
+        <key>Comment</key><string>Tuck the Graffiti, Switchboard, Papercraft and Typeset HUDs away while you are not using them.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloDriftTuck</key>
+    <map>
+        <key>Comment</key><string>Tuck the Drift HUD away while you are not using it.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloDriftTilt</key>
+    <map>
+        <key>Comment</key><string>Card tilt in the Drift stack, in degrees.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>F32</string>
+        <key>Value</key><real>16</real>
+    </map>
+    <key>AeloDriftPace</key>
+    <map>
+        <key>Comment</key><string>Drift animation speed as a percentage of the original reel speed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>F32</string>
+        <key>Value</key><real>100</real>
+    </map>
+    <key>AeloTypesetPaper</key>
+    <map>
+        <key>Comment</key><string>Use the light Paper edition of TYPESET instead of Carbon.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloTypesetMotion</key>
+    <map>
+        <key>Comment</key><string>Animate the TYPESET letter tide and sculpture when interface motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloTypesetSounds</key>
+    <map>
+        <key>Comment</key><string>Play the TYPESET press and paper sounds.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloTypesetSculpture</key>
+    <map>
+        <key>Comment</key><string>TYPESET sculpture. 0 Orbit, 1 Bloom, 2 Globe.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloSwitchboardMotion</key>
+    <map>
+        <key>Comment</key><string>Allow animated HUD details and transitions in Switchboard.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloSwitchboardSounds</key>
+    <map>
+        <key>Comment</key><string>Use the interactive sound effects for Switchboard.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloPapercraftMotion</key>
+    <map>
+        <key>Comment</key><string>Allow animated HUD details and transitions in Papercraft.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloPapercraftSounds</key>
+    <map>
+        <key>Comment</key><string>Use the interactive sound effects for Papercraft.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloGhostlightMotion</key>
+    <map>
+        <key>Comment</key><string>Allow animated HUD details and transitions in Ghostlight.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloGhostlightSounds</key>
+    <map>
+        <key>Comment</key><string>Use the interactive sound effects for Ghostlight.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloWildCardDark</key>
+    <map>
+        <key>Comment</key><string>Use the black and gold Wild Card face and windows.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloWildCardMotion</key>
+    <map>
+        <key>Comment</key><string>Animate Wild Card deals and card lifts.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloWildCardSounds</key>
+    <map>
+        <key>Comment</key><string>Play card and chip sounds when interface audio is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloWildCardBack</key>
+    <map>
+        <key>Comment</key><string>Wild Card deck back.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloWildCardFolded</key>
+    <map>
+        <key>Comment</key><string>Keep the Wild Card hand folded.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloWildCardExtras</key>
+    <map>
+        <key>Comment</key><string>Player-selected Wild Card tools in deal order.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>String</string>
+        <key>Value</key><string></string>
+    </map>
+    <key>AeloWildCardOrder</key>
+    <map>
+        <key>Comment</key><string>Wild Card shortcut order.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>String</string>
+        <key>Value</key><string>01234</string>
+    </map>
     <key>AeloTraceSounds</key>
     <map>
         <key>Comment</key><string>Play TRACE interface sounds when UI sound is enabled.</string>
@@ -20689,6 +20970,17 @@
       <string>String</string>
       <key>Value</key>
       <string>https://aelo-viewer-website-production.up.railway.app</string>
+    </map>
+    <key>AeloUpdateInstalled</key>
+    <map>
+      <key>Comment</key>
+      <string>The update that was installed last, and the build that installed it, so it is not offered again.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string />
     </map>
     <key>AeloUpdateChannel</key>
     <map>
@@ -21695,6 +21987,17 @@
     <map>
       <key>Comment</key>
       <string>Rain makes hair heavier until it dries.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloMotionOnCard</key>
+    <map>
+      <key>Comment</key>
+      <string>Move hair and jewelry on the graphics card, which allows far more detailed meshes. Off: on the processor. Takes effect after a restart.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>

@@ -22,6 +22,9 @@ struct Mesh {
     /// a sharper texture swaps into its slot without building the scene again.
     views: Vec<wgpu::TextureView>,
     slot_maps: Vec<[usize; 4]>,
+    /// Pending shared materials only. The first real base map retires the
+    /// hint at its byte offset in both the uniform and the binding table.
+    pending_bakes: HashMap<usize, (u64, u32)>,
     /// Each slot's pixel fingerprint (see `surfaces`).
     keys: Vec<u64>,
     skin_binding: wgpu::BindGroup,
@@ -131,7 +134,7 @@ struct CameraUniform {
     fog: [f32; 4],
     options: [f32; 4],
     water: [f32; 4],
-    /// Exposure for surfaces, exposure for the sky, local light count, reserved.
+    /// Exposure for surfaces, sky exposure, local light count, pending bake mode.
     grade: [f32; 4],
     /// Two rows per local light: position and radius, colour and falloff.
     lights: [[f32; 4]; 16],
@@ -977,6 +980,7 @@ impl Builder {
         let mut material_bytes = Vec::new();
         let mut material_draws = Vec::with_capacity(effective_draws.len());
         let mut known: HashMap<(Vec<u8>, [u32; 4]), usize> = HashMap::new();
+        let mut pending_bakes = HashMap::new();
         let mut materials_used: Vec<usize> = Vec::new(); // a face that shows each slot
         for (face, draw) in effective_draws.iter().enumerate() {
             let present = |index: u32| u32::from(index != NO_TEXTURE);
@@ -1022,6 +1026,12 @@ impl Builder {
             let slot = *known.entry(key).or_insert_with(|| {
                 let slot = materials_used.len();
                 materials_used.push(face);
+                if draw.flags & crate::BAKE_PENDING != 0 {
+                    pending_bakes.insert(
+                        slot,
+                        ((slot * stride) as u64, draw.flags & !crate::BAKE_PENDING),
+                    );
+                }
                 material_bytes.resize((slot + 1) * stride, 0);
                 material_bytes[slot * stride..slot * stride + MATERIAL_BYTES as usize]
                     .copy_from_slice(bytemuck::bytes_of(&block));
@@ -1055,7 +1065,7 @@ impl Builder {
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("Aelo material parameters"),
                 contents: &material_bytes,
-                usage: wgpu::BufferUsages::UNIFORM,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             });
         // Stand-ins for missing maps: white (the material's own values apply
         // evenly) and a flat normal.
@@ -1173,7 +1183,7 @@ impl Builder {
                         .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                             label: Some("Aelo material table"),
                             contents: bytemuck::cast_slice(&listed),
-                            usage: wgpu::BufferUsages::STORAGE,
+                            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                         });
                 let binding =
                     table_binding(&self.device, layout, &self.sampler, &listed_buffer, &views);
@@ -1267,6 +1277,7 @@ impl Builder {
             _materials: materials,
             views,
             slot_maps,
+            pending_bakes,
             keys,
             skin_binding,
             _skin_buffers: skin_buffers,
@@ -3064,6 +3075,19 @@ impl Renderer {
             self.surfaces.insert(key, texture);
         }
         for (index, maps) in mesh.slot_maps.iter().enumerate() {
+            // Shader flags are the first word in both repr(C) layouts. Do
+            // this once per distinct material on its first real base image,
+            // never per face or frame. A detail-map swap is not a bake.
+            if !mesh.pending_bakes.is_empty() && slots.contains(&(maps[0] as u32)) {
+                if let Some((offset, flags)) = mesh.pending_bakes.remove(&index) {
+                    let word = bytemuck::bytes_of(&flags);
+                    self.queue.write_buffer(&mesh._materials, offset, word);
+                    if let Some(table) = &mesh.table {
+                        let at = (index * std::mem::size_of::<Listed>()) as u64;
+                        self.queue.write_buffer(&table.listed, at, word);
+                    }
+                }
+            }
             if maps.iter().any(|map| slots.contains(&(*map as u32))) {
                 mesh.bindings[index] = material_binding(
                     &self.device,
@@ -4337,7 +4361,7 @@ impl Renderer {
             grade: {
                 let surfaces = exposure;
                 let count = if env.enabled != 0 { env.light_count } else { 0 };
-                [surfaces, surfaces.sqrt(), count as f32, 0.0]
+                [surfaces, surfaces.sqrt(), count as f32, env.parameters[3]]
             },
             lights: {
                 let mut rows = [[0.0; 4]; 16];

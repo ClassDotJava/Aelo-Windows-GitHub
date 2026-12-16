@@ -583,6 +583,8 @@ void LLFloaterAeloRPDashboard::loadZone()
 
 bool LLFloaterAeloRPDashboard::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
+    if (grabScrollBar(x, y)) return true;
     if (mPage == "zones")
         for (const auto& [box, id] : mRowHits)
             if (box.pointInRect(x, y))
@@ -592,11 +594,12 @@ bool LLFloaterAeloRPDashboard::handleMouseDown(S32 x, S32 y, MASK mask)
                 showControls();
                 return true;
             }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloRPDashboard::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
     if (mPage == "zones" && x >= 220 && x < 640)
     {
         mScroll = llmax(0, mScroll + clicks * 58);
@@ -756,6 +759,7 @@ bool LLFloaterAeloRPDashboard::handleDragAndDrop(S32 x, S32 y, MASK mask, bool d
 
 void LLFloaterAeloRPDashboard::draw()
 {
+    clearScrollBars();
     using namespace AeloRPLabels;
     const auto c = AeloRPDraw::colors();
     const F64 now = LLFrameTimer::getElapsedSeconds();
@@ -891,6 +895,7 @@ void LLFloaterAeloRPDashboard::draw()
         AeloRPDraw::text("ROOMS", 236, H - 152, c.muted, true, 100);
         const LLRect list(228, H - 164, 632, 64);
         mScroll = llclamp(mScroll, 0, llmax(0, S32(here.size()) * 58 - list.getHeight()));
+        scrollBar(list, list.mRight + 6, S32(here.size()) * 58 - list.getHeight(), mScroll, c.text);
         mRowHits.clear();
         {
             LLLocalClipRect clip(list);
@@ -902,7 +907,9 @@ void LLFloaterAeloRPDashboard::draw()
                 top -= 58;
                 if (row.mBottom > list.mTop) continue;
                 if (row.mTop < list.mBottom) break;
-                mRowHits.emplace_back(row, zone["id"].asString());
+                LLRect visible = row;
+                visible.intersectWith(list);
+                mRowHits.emplace_back(visible, zone["id"].asString());
                 const bool on = zone["id"].asString() == mZone;
                 if (on) AurexaProfileDraw::rounded(row, 10.f, c.accent % .14f, c.accent % .14f);
                 const auto colour = hexColor(zone["color"].asString(), c.accent);

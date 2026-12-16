@@ -17,9 +17,11 @@ namespace AeloAccessoryMotion
 struct Item
 {
     LLUUID id;
-    std::string name, status;
-    bool movable = false;
+    std::string name;
     bool hair = false;     // it looks like hair
+    const char* jewelryProblem = nullptr;
+    const char* hairProblem = nullptr;
+    const char* problem(bool asHair) const { return asHair ? hairProblem : jewelryProblem; }
 };
 constexpr float usualSpeed = 130.f;
 struct Profile

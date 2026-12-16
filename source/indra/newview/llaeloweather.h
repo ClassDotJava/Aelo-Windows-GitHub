@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only
 #pragma once
 #include "llaelowind.h"
-#include "llfloater.h"
+#include "llaeloscrollfloater.h"
 #include "v3math.h"
 #include <functional>
 #include <vector>
@@ -43,16 +43,17 @@ std::vector<Look> looks(); // the built-in ones
 
 // The weather window: presets as cards, live sliders, wind dial, ground
 // state and your saved looks. Everything stays local to your view.
-class Floater final:public LLFloater
+class Floater final:public LLAeloScrollFloater
 {
 public:
-    explicit Floater(const LLSD& key):LLFloater(key){}
+    explicit Floater(const LLSD& key):LLAeloScrollFloater(key){}
     bool postBuild() override;
     void draw() override;
     bool handleMouseDown(S32 x,S32 y,MASK mask) override;
     bool handleMouseUp(S32 x,S32 y,MASK mask) override;
     bool handleHover(S32 x,S32 y,MASK mask) override;
     bool handleScrollWheel(S32 x,S32 y,S32 clicks) override;
+    void onMouseCaptureLost() override;
 private:
     struct Hit{LLRect rect;std::function<void()> click;std::function<void(S32,S32)> drag;};
     void hit(const LLRect& box,std::function<void()> click);

@@ -59,10 +59,6 @@ void nameEffect(const LLUUID& avatar,LLColor4& color,bool light=false);
 bool nameTagsEnabled();
 bool nameTagPortraitEnabled();
 std::array<S32,4> nameTagInsets(const LLUUID& avatar);
-// Width / height of an uploaded name tag artwork (0 when none or still loading).
-F32 nameTagArtAspect(const LLUUID& avatar);
-// Smallest name tag that shows a built-in artwork whole (false when none).
-bool nameTagPlate(const LLUUID& avatar,F32& width,F32& height);
 bool nameTagEquipped(const LLUUID& avatar);
 bool nameTagLightSurface(const LLUUID& avatar);
 bool drawNameTag(const LLUUID& avatar,const LLVector3& origin,const LLVector3& xAxis,const LLVector3& yAxis,const LLRect& rect,F32 alpha);

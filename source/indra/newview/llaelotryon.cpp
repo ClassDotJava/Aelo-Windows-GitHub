@@ -335,7 +335,7 @@ void LLFloaterAeloTryOn::onClose(bool app_quitting)
     mSideBySide = false;
     mScroll = 0;
     mStarted = mBeginQueued = mPictureQueued = mAutoNext = false;
-    LLFloater::onClose(app_quitting);
+    LLAeloScrollFloater::onClose(app_quitting);
 }
 
 void LLFloaterAeloTryOn::button(const LLRect& box, const std::string& label, bool primary, std::function<void()> click,
@@ -375,6 +375,7 @@ void LLFloaterAeloTryOn::button(const LLRect& box, const std::string& label, boo
 
 void LLFloaterAeloTryOn::draw()
 {
+    clearScrollBars();
     if (isMinimized()) { LLFloater::draw(); return; }
     const auto c = AeloRPDraw::colors();
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
@@ -595,6 +596,7 @@ void LLFloaterAeloTryOn::drawLooks(const LLRect& area)
     const S32 rows = (cards + 1) / 2;
     const S32 content = rows * cardHeight + (rows - 1) * gap;
     mScroll = llclamp(mScroll, 0, llmax(0, content - grid.getHeight()));
+    scrollBar(grid, grid.mRight + 6, content - grid.getHeight(), mScroll, c.text);
     {
         LLLocalClipRect clip(grid);
         for (S32 i = 0; i < cards; ++i)
@@ -660,6 +662,8 @@ void LLFloaterAeloTryOn::drawLooks(const LLRect& area)
 
 bool LLFloaterAeloTryOn::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
+    if (grabScrollBar(x, y)) return true;
     for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
         if (it->box.pointInRect(x, y))
         {
@@ -667,11 +671,12 @@ bool LLFloaterAeloTryOn::handleMouseDown(S32 x, S32 y, MASK mask)
             click();
             return true;
         }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloTryOn::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
     if (mLooks.size() > 1 && x >= mSideLeft)
     {
         mScroll += clicks * (cardHeight + gap) / 2;
@@ -682,6 +687,7 @@ bool LLFloaterAeloTryOn::handleScrollWheel(S32 x, S32 y, S32 clicks)
 
 bool LLFloaterAeloTryOn::handleKeyHere(KEY key, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleKeyHere(key, mask);
     // Arrows move between looks; L loves and P passes the look you have on.
     if (mask != MASK_NONE) return LLFloater::handleKeyHere(key, mask);
     switch (key)

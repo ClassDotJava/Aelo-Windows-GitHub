@@ -168,7 +168,7 @@ void publishMeridian()
 std::string AurexaThemePalette::key(){
  if(!AurexaGlass::previewTheme.empty())return AurexaGlass::previewTheme;
  const auto decorative=AurexaGlass::decorativeStyle();if(!decorative.empty())return decorative;
- if(const auto mockup=gSavedSettings.getString("AeloMockupTheme");!mockup.empty())return mockup;
+ if(const auto mockup=AurexaGlass::mockupStyle();!mockup.empty())return mockup;
  if(gSavedSettings.getBOOL("AurexaWhiteMatte"))return "white_matte";
  if(!gSavedSettings.getBOOL("AurexaDashboardTheme")&&!gSavedSettings.getBOOL("AurexaGlassTheme"))return "modern";
  if(gSavedSettings.getBOOL("AurexaGlassTheme"))return "glass";
@@ -180,6 +180,24 @@ void AurexaThemePalette::updateEnvironment()
     // palette refreshes. Follow theme tracks that presentation immediately.
     const auto liveTheme=key();
     AeloMeridianClock::update(AeloNativePremium::isMeridian(liveTheme) && !AurexaGlass::drawPackSurface);
+    static LLCachedControl<bool> riftMotion(gSavedSettings,"AeloRiftMotion",true);
+    static LLCachedControl<bool> cardMotion(gSavedSettings,"AeloWildCardMotion",true);
+    AeloNativePremium::SignatureFinish::riftMotion=riftMotion;
+    AeloNativePremium::SignatureFinish::cardMotion=cardMotion;
+    static LLCachedControl<bool> graffitiMotion(gSavedSettings,"AeloGraffitiMotion",true);
+    static LLCachedControl<bool> switchboardMotion(gSavedSettings,"AeloSwitchboardMotion",true);
+    static LLCachedControl<bool> papercraftMotion(gSavedSettings,"AeloPapercraftMotion",true);
+    static LLCachedControl<bool> ghostlightMotion(gSavedSettings,"AeloGhostlightMotion",true);
+    static LLCachedControl<bool> typesetMotion(gSavedSettings,"AeloTypesetMotion",true);
+    static LLCachedControl<bool> driftMotion(gSavedSettings,"AeloDriftMotion",true);
+    AeloNativePremium::SignatureFinish::worldMotion =
+        liveTheme=="graffiti" ? bool(graffitiMotion) :
+        liveTheme=="switchboard" ? bool(switchboardMotion) :
+        liveTheme=="papercraft" ? bool(papercraftMotion) :
+        liveTheme=="ghostlight" ? bool(ghostlightMotion) :
+        liveTheme=="typeset" ? bool(typesetMotion) :
+        liveTheme=="drift" ? bool(driftMotion) :
+        true;
     static std::string previousTheme;
     if(previousTheme!=liveTheme){previousTheme=liveTheme;refresh();}
     const auto livePack=AeloHudPack::activeId();
@@ -209,6 +227,18 @@ void AurexaThemePalette::useStandardLook(const std::string& theme)
     AeloStandard::look = AeloStandard::forTheme(theme, AurexaTheme::accentFor(theme), corners);
 }
 
+void AurexaThemePalette::setWildCardDark(bool dark)
+{
+    gSavedSettings.setBOOL("AeloWildCardDark",dark);
+    refresh();
+}
+
+void AurexaThemePalette::setTypesetPaper(bool paper)
+{
+    gSavedSettings.setBOOL("AeloTypesetPaper",paper);
+    refresh();
+}
+
 void AurexaThemePalette::refresh(){
  using namespace AeloAppearance;
  ensure();
@@ -217,6 +247,8 @@ void AurexaThemePalette::refresh(){
      readEnvironment();
      nextEnvironmentCheck = LLFrameTimer::getTotalSeconds() + 2.;
  }
+ wildCardDark=gSavedSettings.getBOOL("AeloWildCardDark");
+ typesetPaper=gSavedSettings.getBOOL("AeloTypesetPaper");
  Palette next;const auto theme=key();const auto entry=manifests[theme];const auto tokens=entry["palette"];
  next.compass=&RPCompassStyle::forTheme(theme);
  next.compassAnimated=entry["premium"].asBoolean();
@@ -239,11 +271,19 @@ void AurexaThemePalette::refresh(){
  const auto font=tokens["font"].asString();if(font=="SansSerif"||font=="Monospace"||font=="AurexaGothic"||font=="AurexaCafe")next.font=font;
  const auto style=entry["hud"]["frame_style"].asString();if(style=="organic"||style=="glossy"||style=="block")next.frameStyle=style;
  const auto fill=entry["hud"]["fill_style"].asString();if(fill=="smooth"||fill=="segmented"||fill=="angled")next.fillStyle=fill;
+ const bool signatureFace=premium && AeloNativePremium::customFinish(theme);
+ if(signatureFace)
+ {
+     const auto page=AeloNativePremium::SignatureFinish::paper(theme);
+     next.surface=page.face; next.text=page.ink; next.muted=page.muted;
+     next.frame=page.rule; next.accent=AeloNativePremium::SignatureFinish::accent(page);
+ }
  palette=next;
  AeloAppearance::compassHit = containsCompass;
  auto& shared = AeloAppearance::tokens;
  shared.glassBackdrop = !premium && AeloStandard::look.glass;
  shared.dark = premium ? !AurexaGlass::lightSurface() : AeloStandard::look.dark;
+ if(signatureFace)shared.dark=!AurexaPremium::light(theme);
  shared.reduceMotion = gSavedSettings.getBOOL("AurexaReducedMotion") || (systemAppearance & LessMotion) != 0;
  shared.reduceTransparency = gSavedSettings.getBOOL("AeloAppearanceLessTransparency") || (systemAppearance & LessTransparency);
  shared.adaptive = gSavedSettings.getBOOL("AeloAppearanceAdaptive");
@@ -287,6 +327,17 @@ void AurexaThemePalette::refresh(){
  AeloCursors::style = AeloCursors::select(gSavedSettings.getS32("AeloCursorStyle"),
      AeloHudPack::remoteCollection(pack) ? pack : std::string_view(theme));
  auto& colors = LLUIColorTable::instance();
+ if(signatureFace && !AurexaGlass::drawPackSurface)
+ {
+     colors.setColor("AurexaControl",palette.surface);
+     colors.setColor("AurexaText",palette.text);
+     colors.setColor("AurexaMuted",palette.muted);
+     colors.setColor("AurexaSelected",palette.accent);
+     colors.setColor("AurexaSelectedInk",palette.surface);
+     colors.setColor("AurexaFocus",palette.accent);
+     colors.setColor("InventoryMouseOverColor",palette.accent % .12f);
+     colors.setColor("InventoryFocusOutlineColor",palette.accent);
+ }
  colors.setColor("AurexaOrbitSurface", palette.surface);
  colors.setColor("AurexaOrbitFrame", palette.frame);
  colors.setColor("AurexaOrbitText", palette.text);

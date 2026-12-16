@@ -826,6 +826,14 @@ void LLScreenChannel::showToastsCentre()
 void LLScreenChannel::showToastsTop()
 {
     LLRect channel_rect = getChannelRect();
+    // The custom HUD replaces the standard chiclet strip used by getChannelRect.
+    // Keep ordinary viewer notifications and their dismissal behavior intact.
+    const auto lane = RPTopBar::worldToastBounds();
+    if (!lane.isEmpty())
+    {
+        channel_rect.mTop = llmin(channel_rect.mTop, lane.mTop);
+        channel_rect.mRight = llmin(channel_rect.mRight, lane.mRight);
+    }
 
     LLRect  toast_rect;
     S32     top = channel_rect.mTop;

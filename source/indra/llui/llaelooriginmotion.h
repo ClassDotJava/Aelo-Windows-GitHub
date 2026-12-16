@@ -80,6 +80,34 @@ using Pose = AeloWindowMotion::Pose;
 using AeloWindowMotion::Feel;
 using AeloWindowMotion::Kind;
 
+// Only an active Ghostlight HUD can paint over the native window compositor.
+// A weak handle keeps the UI library independent of the viewer's artwork.
+struct HauntedWindows
+{
+    enum class Phase { Pull, Release, Spirit };
+    LLHandle<LLView> hud, pulling;
+    void (*paint)(LLView&, Phase, const LLRect&, F32) = nullptr;
+    unsigned tick = 0, flight = 0;
+    bool moving = false;
+
+    bool live() const
+    {
+        const auto* owner = hud.get();
+        return paint && owner && AeloWindowMotion::clock.frame - tick <= 1u && owner->isInVisibleChain();
+    }
+    bool animated() const { return moving && live() && gFocusMgr.getAppHasFocus(); }
+    bool flying() const
+    {
+        return animated() && AeloWindowMotion::clock.frame - flight <= 1u && !pulling.isDead();
+    }
+    void draw(Phase phase, const LLRect& screen, F32 progress) const
+    {
+        if (!live() || (phase != Phase::Spirit && !animated())) return;
+        paint(*hud.get(), phase, screen, progress);
+    }
+};
+inline HauntedWindows haunt;
+
 inline AeloWindowMotion::Box box(const LLRect& rect)
 {
     return {static_cast<float>(rect.mLeft), static_cast<float>(rect.mBottom),

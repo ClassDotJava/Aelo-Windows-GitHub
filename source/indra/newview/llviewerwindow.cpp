@@ -3269,14 +3269,8 @@ void LLViewerWindow::draw()
         LLUICtrl* top_ctrl = gFocusMgr.getTopCtrl();
         if (top_ctrl && top_ctrl->getVisible())
         {
-            S32 screen_x, screen_y;
-            top_ctrl->localPointToScreen(0, 0, &screen_x, &screen_y);
-
             gGL.matrixMode(LLRender::MM_MODELVIEW);
-            LLUI::pushMatrix();
-            LLUI::translate( (F32) screen_x, (F32) screen_y);
-            top_ctrl->draw();
-            LLUI::popMatrix();
+            LLFloater::drawPopup(*top_ctrl);
         }
 
 

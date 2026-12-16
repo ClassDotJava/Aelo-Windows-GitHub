@@ -6348,6 +6348,15 @@ This transfers your owned item and removes your access unless another owned bund
 <tag>confirm</tag>
     <usetemplate name="okcancelbuttons" yestext="Send gift" notext="Cancel" />
   </notification>
+  <notification name="AeloTourOffer" type="notify" persist="false" show_toast="true" fade_toast="true">
+Welcome to Aelo! Would you like a tour?
+
+You can start it anytime from Help &gt; Beginner tour with Aelo.
+    <form name="form">
+      <button index="0" name="TakeTour" text="Take tour" />
+      <button default="true" index="1" name="NotNow" text="Not now" />
+    </form>
+  </notification>
   <notification name="AurexaThemesUnlocked" type="notify">Your new themes are ready in Aelo Studio. Your current theme has not changed.<usetemplate name="okcancelbuttons" yestext="Open Studio" notext="Later" />
   </notification>
   <notification name="AurexaToolsNotice" type="notifytip">[MESSAGE]</notification>

@@ -124,6 +124,15 @@
    name="tap_tap_hold_to_run"
    width="437" left="54" top="211"/>
   <check_box
+   control_name="AeloTurnOnBackwardWalk"
+   follows="left|top"
+   height="24"
+   label="Turn when walking backward"
+   layout="topleft"
+   name="turn_on_backward_walk"
+   tool_tip="Third person. Turn off to moonwalk."
+   width="437" left="54" top="237"/>
+  <check_box
    control_name="AutomaticFly"
    follows="left|top"
    height="24"
@@ -131,7 +140,7 @@
    layout="topleft"
 
    name="automatic_fly"
-   width="437" left="54" top="237"/>
+   width="437" left="54" top="263"/>
   <text
    follows="left|top"
    type="string"
@@ -140,7 +149,7 @@
    layout="topleft"
    left="54"
    name="mouse_lbl"
-   width="420" top="272">
+   width="420" top="294">
     Mouse:
   </text>
   <check_box
@@ -152,7 +161,7 @@
 
    name="first_person_avatar_visible"
 
-   width="440" left="54" top="298"/>
+   width="440" left="54" top="318"/>
   <text
    type="string"
    length="1"
@@ -163,7 +172,7 @@
    name=" Mouse Sensitivity"
 
    width="174"
-   wrap="true" left="54" top="331">
+   wrap="true" left="54" top="346">
     Mouselook mouse sensitivity:
   </text>
   <slider
@@ -177,7 +186,7 @@
    max_val="15"
    name="mouse_sensitivity"
 
-   width="139" left="237" top="332"/>
+   width="139" left="237" top="347"/>
   <check_box
    control_name="InvertMouse"
    height="24"
@@ -186,7 +195,7 @@
 
    name="invert_mouse"
 
-   width="100" left="387" top="332" follows="left|top"/>
+   width="100" left="387" top="347" follows="left|top"/>
   <text
    follows="left|top"
    type="string"
@@ -195,7 +204,7 @@
    layout="topleft"
    left="54"
    name="mouse_warp_lbl"
-   width="170" top="375">
+   width="170" top="388">
     Mouse Warp:
   </text>
   <combo_box
@@ -206,7 +215,7 @@
 
    name="mouse_warp_combo"
    tool_tip="Controls warping of the mouse to the center of the screen during alt-zoom and mouse look."
-   width="249" left="234" top="372" follows="left|top">
+   width="249" left="234" top="385" follows="left|top">
     <combo_box.item
      label="Automatic"
      name="0"
@@ -228,7 +237,7 @@
    layout="topleft"
    left="54"
    name="single_click_action_lbl"
-   width="170" top="412">
+   width="170" top="421">
     Single click on land:
   </text>
   <combo_box
@@ -237,7 +246,7 @@
 
 
    name="single_click_action_combo"
-   width="249" left="234" top="409" follows="left|top">
+   width="249" left="234" top="418" follows="left|top">
     <combo_box.item
      label="No action"
      name="0"
@@ -257,7 +266,7 @@
    layout="topleft"
    left="54"
    name="double_click_action_lbl"
-   width="170" top="449">
+   width="170" top="454">
     Double click on land:
   </text>
   <combo_box
@@ -266,7 +275,7 @@
 
 
    name="double_click_action_combo"
-   width="249" left="234" top="446" follows="left|top">
+   width="249" left="234" top="451" follows="left|top">
     <combo_box.item
      label="No action"
      name="0"

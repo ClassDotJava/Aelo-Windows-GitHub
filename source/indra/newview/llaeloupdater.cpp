@@ -16,6 +16,7 @@
 #include "llrender2dutils.h"
 #include "llstartup.h"
 #include "llui.h"
+#include "llversioninfo.h"
 #include "llviewercontrol.h"
 #include <openssl/evp.h>
 #include <cctype>
@@ -130,6 +131,16 @@ void download()
     });
 }
 
+// The installer that ran last, and the build that ran it. Once another build
+// is running that installer did its job, so it is never offered again, even
+// if it was published under a newer number than it has inside.
+bool alreadyInstalled()
+{
+    const std::string last = gSavedSettings.getString("AeloUpdateInstalled");
+    return fingerprint.size() == 64 && last.rfind(fingerprint + " ", 0) == 0
+        && last.substr(fingerprint.size() + 1) != LLVersionInfo::instance().getVersion();
+}
+
 void launchInstaller()
 {
     if (launched || file.empty() || !LLFile::isfile(file)) return;
@@ -142,6 +153,7 @@ void launchInstaller()
 #endif
     params.autokill = false;
     launched = LLProcess::create(params) != nullptr;
+    if (launched) gSavedSettings.setString("AeloUpdateInstalled", fingerprint + " " + LLVersionInfo::instance().getVersion());
 }
 }
 
@@ -159,6 +171,7 @@ void checkNow(bool show)
     {
         std::string server = gSavedSettings.getString("AeloUpdateServer");
         while (!server.empty() && server.back() == '/') server.pop_back();
+        LL_INFOS("AeloUpdater") << "This is Aelo release " AELO_RELEASE_NUMBER "." << LL_ENDL;
         const std::string channel = gSavedSettings.getString("AeloUpdateChannel") == "preview" ? "preview" : "stable";
         LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t adapter(
             new LLCoreHttpUtil::HttpCoroutineAdapter("AeloUpdaterCheck", LLCore::HttpRequest::DEFAULT_POLICY_ID));
@@ -177,7 +190,7 @@ void checkNow(bool show)
         url = result["url"].asString();
         fingerprint = result["sha256"].asString();
         LLStringUtil::toLower(fingerprint);
-        if (url.rfind("https://", 0) != 0 || compareVersions(AELO_RELEASE_VERSION, version) >= 0)
+        if (url.rfind("https://", 0) != 0 || compareVersions(AELO_RELEASE_VERSION, version) >= 0 || alreadyInstalled())
         {
             current = State::UpToDate;
             return;

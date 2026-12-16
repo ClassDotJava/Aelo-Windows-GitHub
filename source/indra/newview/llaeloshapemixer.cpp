@@ -5,13 +5,17 @@
 #include "llagent.h"
 #include "llagentwearables.h"
 #include "llappearancemgr.h"
+#include "llaelobodyart.h"
+#include "llaelowindowart.h"
 #include "llaurexaprofiledraw.h"
+#include "llbutton.h"
 #include "llfloateraurexarp.h" // AeloRPDraw
 #include "llfloaterreg.h"
 #include "llfocusmgr.h"
 #include "llframetimer.h"
 #include "llinventoryfunctions.h"
 #include "llinventorymodel.h"
+#include "llinventoryobserver.h"
 #include "lllineeditor.h"
 #include "lllocalcliprect.h"
 #include "llrender2dutils.h"
@@ -21,14 +25,16 @@
 #include "llviewerwearable.h"
 #include "llvoavatarself.h"
 #include "llwearablelist.h"
+#include "llwindow.h"
 #include <algorithm>
 #include <memory>
 
+using namespace AeloWindowArt;
+
 namespace
 {
-// Layout (design/shape-mixer-2026/mockup.html).
-constexpr S32 pad = 24, header = 72, leftWidth = 310, middleLeft = 360, middleWidth = 300, rightLeft = 690;
-constexpr S32 rowHeight = 40, blendHeight = 46, historyLimit = 50;
+// Three cards under a title: your shapes, the figure, and your mix.
+constexpr S32 pad = 16, header = 78, rowHeight = 46, blendHeight = 52, historyLimit = 50, saveHeight = 162;
 using Part = LLFloaterAeloShapeMixer::Part;
 
 const char* const lockIcon = "path:7.5,11 7.5,8 9,5.5 12,4.5 15,5.5 16.5,8 16.5,11|5.5,11 18.5,11 18.5,20 5.5,20 5.5,11";
@@ -42,19 +48,22 @@ struct Zone
     bool round;
 };
 constexpr Zone zones[] = {
-    {Part::Head, 39, 5, 61, 31, true},       {Part::Neck, 45, 31, 55, 38, false},    {Part::Shoulders, 27, 38, 73, 46, true},
-    {Part::Chest, 32, 46, 68, 62, false},    {Part::Torso, 34, 62, 66, 76, false},   {Part::Waist, 36, 76, 64, 84, false},
-    {Part::Hips, 32, 84, 68, 98, true},      {Part::Arms, 18, 42, 27, 98, true},     {Part::Arms, 73, 42, 82, 98, true},
-    {Part::Hands, 16, 98, 27, 111, true},    {Part::Hands, 73, 98, 84, 111, true},   {Part::Legs, 34, 98, 49, 176, true},
-    {Part::Legs, 51, 98, 66, 176, true},     {Part::Feet, 30, 176, 49, 187, true},   {Part::Feet, 51, 176, 70, 187, true}};
+    {Part::Head, 39, 4, 61, 31, true},       {Part::Neck, 43, 31, 57, 38, false},    {Part::Shoulders, 31, 38, 69, 47, true},
+    {Part::Chest, 33, 47, 67, 61, false},    {Part::Torso, 35, 61, 65, 73, false},   {Part::Waist, 35, 73, 65, 83, false},
+    {Part::Hips, 31, 83, 69, 102, true},     {Part::Arms, 17, 42, 33, 96, true},     {Part::Arms, 67, 42, 83, 96, true},
+    {Part::Hands, 15, 96, 27, 113, true},    {Part::Hands, 73, 96, 85, 113, true},   {Part::Legs, 31, 102, 50, 174, true},
+    {Part::Legs, 50, 102, 69, 174, true},    {Part::Feet, 31, 174, 50, 189, true},   {Part::Feet, 50, 174, 69, 189, true}};
 
 constexpr Part faceParts[] = {Part::Eyes, Part::Nose, Part::Mouth, Part::Jaw, Part::Ears, Part::Head};
 constexpr Part bodyParts[] = {Part::Torso, Part::Shoulders, Part::Chest, Part::Waist, Part::Hips,
                               Part::Arms, Part::Hands, Part::Legs, Part::Feet};
-// Chips under the mode choice: the small face parts, and proportions.
-constexpr Part chipParts[] = {Part::Eyes, Part::Nose, Part::Mouth, Part::Jaw, Part::Ears, Part::Head, Part::Build};
+// Beside the head, as buttons: too small to pick on the figure.
+constexpr Part leftFace[] = {Part::Eyes, Part::Nose, Part::Mouth};
+constexpr Part rightFace[] = {Part::Ears, Part::Jaw, Part::Head};
 
-LLColor4 onAccent(const AeloRPDraw::Colors& c) { return c.light ? LLColor4::white : LLColor4(.05f, .06f, .08f, 1.f); }
+// Each of the figure's areas (AeloBody::Figure::glow, in order) as a part.
+constexpr Part figureParts[] = {Part::Head, Part::Neck, Part::Shoulders, Part::Chest, Part::Torso, Part::Waist,
+                                Part::Hips, Part::Arms, Part::Hands, Part::Legs, Part::Feet};
 
 bool mixable(const LLInventoryItem* item)
 {
@@ -75,6 +84,19 @@ struct Pending
     LLHandle<LLFloater> handle;
     LLUUID item;
     U32 generation = 0;
+};
+
+// Only watch while the window is open. Inventory notifications can arrive in
+// bursts during login, so let draw() coalesce them before walking the tree.
+struct ShapeWatch final : LLInventoryObserver
+{
+    explicit ShapeWatch(bool& flag) : dirty(flag) { gInventory.addObserver(this); }
+    ~ShapeWatch() override { gInventory.removeObserver(this); }
+    void changed(U32 mask) override
+    {
+        if (mask & (LABEL | INTERNAL | ADD | REMOVE | STRUCTURE | REBUILD)) dirty = true;
+    }
+    bool& dirty;
 };
 } // namespace
 
@@ -111,7 +133,8 @@ void LLFloaterAeloShapeMixer::borrowFrom(const LLUUID& item)
 {
     if (auto* self = LLFloaterReg::showTypedInstance<LLFloaterAeloShapeMixer>("aelo_shape_mixer"))
     {
-        self->findShapes();
+        if (self->mShapesDirty) self->findShapes();
+        self->mPickBase = false;
         const auto found = std::find_if(self->mShapes.begin(), self->mShapes.end(), [&](const Shape& s) { return s.item == item; });
         if (found != self->mShapes.end()) self->choose(*found);
     }
@@ -120,31 +143,63 @@ void LLFloaterAeloShapeMixer::borrowFrom(const LLUUID& item)
 bool LLFloaterAeloShapeMixer::postBuild()
 {
     getChild<LLLineEditor>("shape_name")->setLabel(std::string("Name your new shape"));
+    getChild<LLLineEditor>("shape_search")->setKeystrokeCallback(
+        [](LLLineEditor*, void* data) { static_cast<LLFloaterAeloShapeMixer*>(data)->mListScroll = 0; }, this);
     return true;
 }
 
 void LLFloaterAeloShapeMixer::onOpen(const LLSD& key)
 {
     LLFloater::onOpen(key);
+    // Raising an existing mixer must never recapture its preview as the base.
+    if (mWatch && mAccount == gAgent.getID())
+    {
+        if (mBaseItem != gAgentWearables.getWearableItemID(LLWearableType::WT_SHAPE, 0) ||
+            mWearable != gAgentWearables.getViewerWearable(LLWearableType::WT_SHAPE, 0))
+        {
+            putBack(false);
+            captureBase();
+        }
+        return;
+    }
     mAccount = gAgent.getID();
-    findShapes();
+    mWatch = std::make_shared<ShapeWatch>(mShapesDirty);
     captureBase();
+    findShapes();
+}
+
+void LLFloaterAeloShapeMixer::clearMix()
+{
+    ++mGeneration;
+    mPending.setNull();
+    mDonor.clear();
+    mDonorItem.setNull();
+    mDonorAsset.setNull();
+    mDonorName.clear();
+    mHistory.clear();
+    mChoice = Choice();
+    mBefore = mPickBase = mSaving = mChanged = false;
+    mBlendScroll = 0;
+    mReveal = Part::None;
+    mBlendShown.snap(0.f);
+    mTracks.clear();
+    mHits.clear();
+    if (hasMouseCapture()) gFocusMgr.setMouseCapture(nullptr);
+    mDragging = -1;
+    getChild<LLLineEditor>("shape_name")->setText(std::string());
 }
 
 void LLFloaterAeloShapeMixer::onClose(bool app_quitting)
 {
-    // Closing without saving puts your shape back as it was.
     if (!app_quitting) putBack(false);
-    ++mGeneration;
-    mDonor.clear();
-    mDonorItem.setNull();
-    mDonorName.clear();
-    mHistory.clear();
-    mChoice = Choice();
-    mBefore = mPickBase = mSaving = false;
-    if (hasMouseCapture()) gFocusMgr.setMouseCapture(nullptr);
-    mDragging = -1;
-    LLFloater::onClose(app_quitting);
+    clearMix();
+    mWearable = nullptr;
+    mWatch.reset();
+    mStatus.clear();
+    mListScroll = 0;
+    mListShown.snap(0.f);
+    getChild<LLLineEditor>("shape_search")->setText(std::string());
+    LLAeloScrollFloater::onClose(app_quitting);
 }
 
 void LLFloaterAeloShapeMixer::status(const std::string& text)
@@ -155,6 +210,8 @@ void LLFloaterAeloShapeMixer::status(const std::string& text)
 
 void LLFloaterAeloShapeMixer::findShapes()
 {
+    mShapesDirty = false;
+    mFilterDirty = true;
     mShapesAt = LLFrameTimer::getElapsedSeconds();
     mShapes.clear();
     LLInventoryModel::cat_array_t folders;
@@ -168,10 +225,26 @@ void LLFloaterAeloShapeMixer::findShapes()
         if (a.allowed != b.allowed) return a.allowed;
         return LLStringUtil::compareDict(a.name, b.name) < 0;
     });
+    // The worn wearable may have arrived before its inventory record.
+    const auto* base = gInventory.getItem(mBaseItem);
+    mBaseAllowed = mWearable && mixable(base);
+    mBaseGives = givable(base);
+    if (base) mBaseName = base->getName();
+    if (mDonorItem.notNull() && !mSaving)
+    {
+        const auto* donor = gInventory.getItem(mDonorItem);
+        if (!mBaseAllowed || !mixable(donor) || donor->getAssetUUID() != mDonorAsset || (mBaseGives && !givable(donor)))
+        {
+            putBack(false);
+            clearMix();
+            status("One of the shapes changed. Choose a shape again.");
+        }
+    }
 }
 
 void LLFloaterAeloShapeMixer::captureBase()
 {
+    clearMix();
     mWearable = gAgentWearables.getViewerWearable(LLWearableType::WT_SHAPE, 0);
     mBaseItem = gAgentWearables.getWearableItemID(LLWearableType::WT_SHAPE, 0);
     const auto* item = gInventory.getItem(mBaseItem);
@@ -192,16 +265,6 @@ void LLFloaterAeloShapeMixer::captureBase()
         mBase[id] = mWearable->getVisualParamWeight(id);
         mParts[id] = partOf(id, visual->getEditGroup());
     }
-    // A donor read before the base changed still fits: shapes share their sliders.
-    // It may not be one this base can borrow from, though.
-    if (mDonorItem.isNull()) return;
-    if (const auto* donor = gInventory.getItem(mDonorItem); mixable(donor) && (givable(donor) || !mBaseGives)) loadDonor(mDonorItem);
-    else
-    {
-        mDonor.clear();
-        mDonorItem.setNull();
-        mDonorName.clear();
-    }
 }
 
 // The mix keeps your base's creator and permissions. So a shape that may not
@@ -213,6 +276,7 @@ bool LLFloaterAeloShapeMixer::usable(const Shape& shape) const
 
 void LLFloaterAeloShapeMixer::choose(const Shape& shape)
 {
+    if (mSaving) return;
     if (!shape.allowed)
     {
         status("The creator of " + shape.name + " doesn't allow copying or changes, so it can't be mixed.");
@@ -224,8 +288,14 @@ void LLFloaterAeloShapeMixer::choose(const Shape& shape)
         mPickBase = false;
         if (shape.item == mBaseItem) return;
         putBack(false);
+        clearMix();
         LLAppearanceMgr::instance().wearItemOnAvatar(shape.item, true, true);
         status("Wearing " + shape.name + " as your base\xE2\x80\xA6");
+        return;
+    }
+    if (!mBaseAllowed)
+    {
+        status("Use Change to wear a shape you can copy and modify first.");
         return;
     }
     if (shape.item == mBaseItem)
@@ -246,7 +316,9 @@ void LLFloaterAeloShapeMixer::loadDonor(const LLUUID& itemId)
     const auto* item = gInventory.getItem(itemId);
     if (!item || !mixable(item) || (mBaseGives && !givable(item)) || !isAgentAvatarValid()) return;
     mPending = itemId;
-    auto* pending = new Pending{getHandle(), itemId, mGeneration};
+    mPendingAt = LLFrameTimer::getElapsedSeconds();
+    mStatus.clear();
+    auto* pending = new Pending{getHandle(), itemId, ++mGeneration};
     LLWearableList::instance().getAsset(item->getAssetUUID(), item->getName(), gAgentAvatarp.get(), LLAssetType::AT_BODYPART,
         [](LLViewerWearable* wearable, void* data)
         {
@@ -261,12 +333,15 @@ void LLFloaterAeloShapeMixer::loadDonor(const LLUUID& itemId)
 void LLFloaterAeloShapeMixer::donorArrived(LLViewerWearable* wearable, const LLUUID& itemId)
 {
     mPending.setNull();
-    if (!wearable || wearable->getType() != LLWearableType::WT_SHAPE)
+    if (mAccount != gAgent.getID() || gAgentWearables.getViewerWearable(LLWearableType::WT_SHAPE, 0) != mWearable) return;
+    const auto* item = gInventory.getItem(itemId);
+    if (!wearable || wearable->getType() != LLWearableType::WT_SHAPE || !mixable(item) ||
+        (mBaseGives && !givable(item)) || item->getAssetUUID() != wearable->getAssetID())
     {
         status("That shape didn't load. Try choosing it again.");
         return;
     }
-    if (wearable == mWearable)
+    if (wearable == mWearable || itemId == mBaseItem)
     {
         status("That's the same shape you wear. Choose another shape to borrow from.");
         return;
@@ -274,11 +349,14 @@ void LLFloaterAeloShapeMixer::donorArrived(LLViewerWearable* wearable, const LLU
     mDonor.clear();
     for (const auto& [id, weight] : mBase)
         if (wearable->getVisualParam(id)) mDonor[id] = wearable->getVisualParamWeight(id);
-    mDonorItem = itemId;
-    const auto* item = gInventory.getItem(itemId);
-    mDonorName = item ? item->getName() : wearable->getName();
     auto* name = getChild<LLLineEditor>("shape_name");
-    if (!name->hasFocus()) name->setText(mBaseName + " + " + mDonorName);
+    const bool suggestName = name->getText().empty() || name->getText() == utf8str_truncate(mBaseName + " + " + mDonorName, 63);
+    mDonorItem = itemId;
+    mDonorAsset = item->getAssetUUID();
+    mDonorName = item->getName();
+    mStatus.clear();
+    mBefore = false;
+    if (suggestName) name->setText(utf8str_truncate(mBaseName + " + " + mDonorName, 63));
     // A first choice: borrow the head, the most common mix.
     if (std::none_of(mChoice.on.begin(), mChoice.on.end(), [](bool on) { return on; })) setMode(Mode::Head);
     else apply();
@@ -286,7 +364,9 @@ void LLFloaterAeloShapeMixer::donorArrived(LLViewerWearable* wearable, const LLU
 
 bool LLFloaterAeloShapeMixer::ready() const
 {
-    return mWearable && mBaseAllowed && !mDonor.empty() && isAgentAvatarValid() && !mSaving;
+    return mWearable && mBaseAllowed && !mDonor.empty() && isAgentAvatarValid() && !mSaving && mPending.isNull() &&
+        gAgentWearables.getViewerWearable(LLWearableType::WT_SHAPE, 0) == mWearable &&
+        gAgentWearables.getWearableItemID(LLWearableType::WT_SHAPE, 0) == mBaseItem;
 }
 
 F32 LLFloaterAeloShapeMixer::mixed(S32 param, bool after) const
@@ -332,7 +412,8 @@ void LLFloaterAeloShapeMixer::remember()
 
 void LLFloaterAeloShapeMixer::undo()
 {
-    if (mHistory.empty()) return;
+    if (!ready() || mHistory.empty()) return;
+    mBefore = false;
     mChoice = mHistory.back();
     mHistory.pop_back();
     apply();
@@ -341,6 +422,7 @@ void LLFloaterAeloShapeMixer::undo()
 void LLFloaterAeloShapeMixer::setMode(Mode mode)
 {
     remember();
+    mBefore = false;
     mChoice.mode = mode;
     if (mode != Mode::Custom)
     {
@@ -354,16 +436,19 @@ void LLFloaterAeloShapeMixer::setMode(Mode mode)
         else for (const Part part : bodyParts) turnOn(part);
     }
     mBlendScroll = 0;
+    mReveal = Part::None;
     apply();
 }
 
 void LLFloaterAeloShapeMixer::toggle(Part part)
 {
     remember();
+    mBefore = false;
     mChoice.mode = Mode::Custom;
     auto& on = mChoice.on[size_t(part)];
     on = !on;
     if (on && mChoice.blend[size_t(part)] <= 0.f) mChoice.blend[size_t(part)] = 1.f;
+    mReveal = on ? part : Part::None;
     apply();
 }
 
@@ -380,9 +465,11 @@ void LLFloaterAeloShapeMixer::save()
     if (name.empty()) name = mBaseName + " + " + mDonorName;
     if (name.size() > 63) name = utf8str_truncate(name, 63);
     const auto* base = gInventory.getItem(mBaseItem);
-    if (!mixable(base) || gAgentWearables.getViewerWearable(LLWearableType::WT_SHAPE, 0) != mWearable)
+    const auto* donor = gInventory.getItem(mDonorItem);
+    if (!mixable(base) || !mixable(donor) || donor->getAssetUUID() != mDonorAsset ||
+        (givable(base) && !givable(donor)) || base->getAssetUUID() != mWearable->getAssetID())
     {
-        status("Your base shape changed. Nothing was saved.");
+        status("One of the shapes changed. Nothing was saved.");
         return;
     }
     // As the official viewer's Save As does: a copy of your base's item, with
@@ -400,12 +487,14 @@ void LLFloaterAeloShapeMixer::save()
     const LLUUID folder = base->getParentUUID();
     const auto handle = getHandle();
     const LLUUID account = mAccount;
-    LLPointer<LLInventoryCallback> done = new LLBoostFuncInventoryCallback([handle, account, name, wearable](const LLUUID& id)
+    const U32 generation = ++mGeneration;
+    LLPointer<LLInventoryCallback> done = new LLBoostFuncInventoryCallback([handle, account, generation, name, wearable](const LLUUID& id)
     {
         if (gAgent.getID() != account) return;
         // First the sliders, even when the window has been closed meanwhile.
         auto* item = gInventory.getItem(id);
-        if (item && item->isFinished())
+        const bool saved = item && item->isFinished();
+        if (saved)
         {
             wearable->setItemID(id);
             item->setAssetUUID(wearable->getAssetID());
@@ -415,19 +504,18 @@ void LLFloaterAeloShapeMixer::save()
             gInventory.notifyObservers();
         }
         auto* self = dynamic_cast<LLFloaterAeloShapeMixer*>(handle.get());
-        if (!self) return;
+        // Finish the inventory copy, but never change an outfit after a
+        // timeout, a close/reopen, or a switch to another base.
+        if (!self || self->mGeneration != generation || !self->mSaving) return;
         self->mSaving = false;
-        if (!item || !item->isFinished())
+        if (!saved)
         {
-            self->status("Saving didn't work. Your shapes are unchanged; try again.");
+            self->status("Couldn't save the mix. Your originals are unchanged.");
             return;
         }
-        // Your original keeps its own sliders; the new shape goes on in its place.
-        if (self->mWearable)
-            for (const auto& [param, weight] : self->mBase) self->mWearable->setVisualParamWeight(param, weight);
-        self->mChanged = false;
-        self->mHistory.clear();
-        self->mChoice.on.fill(false);
+        if (!self->ready()) return;
+        self->putBack(false);
+        self->clearMix();
         LLAppearanceMgr::instance().wearItemOnAvatar(id, true, true);
         self->status("Saved \xE2\x80\x9C" + name + "\xE2\x80\x9D and put it on. Your original shapes are unchanged.");
     });
@@ -435,45 +523,77 @@ void LLFloaterAeloShapeMixer::save()
     copy_inventory_item(account, base->getPermissions().getOwner(), base->getUUID(), folder, name, done);
 }
 
+void LLFloaterAeloShapeMixer::toggleFace()
+{
+    // The head stands for every face part at once.
+    const bool faceOn = std::any_of(std::begin(faceParts), std::end(faceParts), [this](Part p) { return mChoice.on[size_t(p)]; });
+    remember();
+    mBefore = false;
+    mChoice.mode = Mode::Custom;
+    for (const Part p : faceParts)
+    {
+        mChoice.on[size_t(p)] = !faceOn;
+        if (!faceOn && mChoice.blend[size_t(p)] <= 0.f) mChoice.blend[size_t(p)] = 1.f;
+    }
+    if (!faceOn) mBlendScroll = 0;
+    apply();
+}
+
+F32 LLFloaterAeloShapeMixer::heat(const std::string& key, bool on)
+{
+    if (mHeat.size() > 400) mHeat.clear();
+    auto& spring = mHeat[key];
+    AeloMotion::step(spring, on ? 1.f : 0.f);
+    return AeloMotion::clamp01(spring.value);
+}
+
+bool LLFloaterAeloShapeMixer::over(const LLRect& box) const
+{
+    return mDragging < 0 && box.pointInRect(mMouseX, mMouseY);
+}
+
+S32 LLFloaterAeloShapeMixer::scrolled(S32& target, AeloMotion::Spring& shown, S32 content, const LLRect& view)
+{
+    const S32 most = llmax(0, content - view.getHeight());
+    target = llclamp(target, 0, most);
+    AeloMotion::step(shown, F32(target), AeloMotion::gentle);
+    // A filter or a resize can take away entire pages in one frame.
+    if (shown.value > F32(most)) shown.snap(F32(most));
+    scrollBar(view, view.mRight + 6, most, target, AeloRPDraw::colors().text, &shown);
+    return llclamp(ll_round(shown.value), 0, most);
+}
+
 void LLFloaterAeloShapeMixer::button(const LLRect& box, const std::string& label, bool primary, std::function<void()> click,
-    bool enabled, bool on)
+    bool enabled, const char* icon)
 {
     const auto c = AeloRPDraw::colors();
-    const bool over = enabled && box.pointInRect(mMouseX, mMouseY);
-    LLColor4 ink = enabled ? c.text : c.muted;
-    if (primary)
+    const F32 warm = heat("button" + label, enabled && over(box));
+    const F32 radius = llmin(13.f, F32(box.getHeight()) * .5f);
+    LLColor4 ink = enabled ? c.text : c.muted % .7f;
+    if (primary && enabled)
     {
-        const LLColor4 face = enabled ? (over ? AurexaProfileDraw::mix(c.accent, LLColor4::white, .12f) : c.accent) : c.accent % .35f;
-        AurexaProfileDraw::rounded(box, 12.f, face, face);
-        ink = onAccent(c);
+        const LLColor4 face = AurexaProfileDraw::mix(c.accent, LLColor4::white, .14f * warm);
+        AurexaProfileDraw::rounded(box, radius, AurexaProfileDraw::mix(face, LLColor4::white, .1f), face);
+        ink = c.on;
     }
-    else
-    {
-        const LLColor4 edge = on ? c.accent : c.text % (over ? .3f : .16f);
-        AurexaProfileDraw::rounded(box, 12.f, edge, edge);
-        LLRect hole = box;
-        hole.stretch(-1);
-        LLColor4 inside = over ? AurexaProfileDraw::mix(c.surface, c.text, .06f) : c.surface;
-        if (on) inside = AurexaProfileDraw::mix(c.surface, c.accent, .18f);
-        AurexaProfileDraw::rounded(hole, 11.f, inside, inside);
-    }
-    AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), ink, true, box.getWidth() - 16, 1);
+    else framed(box, radius, c.text % (enabled ? .13f + .16f * warm : .08f),
+        AurexaProfileDraw::mix(c.surface, c.text, enabled ? (c.light ? .02f : .055f) + .05f * warm : .02f));
+    const S32 mark = icon ? 23 : 0, wide = llmin(AeloRPDraw::textWidth(label, true), box.getWidth() - 16 - mark);
+    const S32 x = box.getCenterX() - (mark + wide) / 2;
+    if (icon) AeloRPDraw::icon(icon, LLRect(x, box.getCenterY() + 8, x + 16, box.getCenterY() - 8), ink, 1.9f);
+    AeloRPDraw::text(label, x + mark, box.getCenterY(), ink, true, wide + 6);
     if (enabled && click) mHits.push_back({box, std::move(click)});
 }
 
 void LLFloaterAeloShapeMixer::chip(const LLRect& box, const std::string& label, bool on, std::function<void()> click)
 {
     const auto c = AeloRPDraw::colors();
-    const bool over = box.pointInRect(mMouseX, mMouseY);
+    const F32 warm = heat("chip" + label, click && over(box)), lit = heat("chosen" + label, on);
     const F32 radius = F32(box.getHeight()) * .5f;
-    const LLColor4 edge = on ? c.accent : c.text % (over ? .3f : .16f);
-    AurexaProfileDraw::rounded(box, radius, edge, edge);
-    LLRect hole = box;
-    hole.stretch(-1);
-    const LLColor4 inside = on ? AurexaProfileDraw::mix(c.surface, c.accent, .2f) :
-                                 over ? AurexaProfileDraw::mix(c.surface, c.text, .06f) : c.surface;
-    AurexaProfileDraw::rounded(hole, radius - 1.f, inside, inside);
-    AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), on ? c.text : c.muted, on, box.getWidth() - 12, 1);
+    framed(box, radius, AurexaProfileDraw::mix(c.text % (.14f + .18f * warm), c.accent, lit),
+        AurexaProfileDraw::mix(AurexaProfileDraw::mix(c.surface, c.text, .03f + .05f * warm), c.accent, lit * .3f));
+    AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), on ? c.text : click ? AurexaProfileDraw::mix(c.muted, c.text, .4f) : c.muted % .7f,
+        true, box.getWidth() - 10, 1);
     if (click) mHits.push_back({box, std::move(click)});
 }
 
@@ -493,6 +613,8 @@ void LLFloaterAeloShapeMixer::draw()
     mMouseY = my;
     mHits.clear();
     mTracks.clear();
+    clearScrollBars();
+    mTip.clear();
 
     // You changed shape (a new base, or the saved mix went on): start from it.
     if (gAgentWearables.getWearableItemID(LLWearableType::WT_SHAPE, 0) != mBaseItem ||
@@ -501,9 +623,16 @@ void LLFloaterAeloShapeMixer::draw()
         putBack(false);
         captureBase();
     }
-    if (now - mShapesAt > 10.) findShapes();
+    if (mShapesDirty && now - mShapesAt > 2.) findShapes();
+    if (mPending.notNull() && now - mPendingAt > 40.)
+    {
+        ++mGeneration;
+        mPending.setNull();
+        status("The shape took too long to load. Select it to try again.");
+    }
     if (mSaving && now - mSavingAt > 40.)
     {
+        ++mGeneration;
         mSaving = false;
         status("Second Life didn't answer. Look in your Body Parts before saving again.");
     }
@@ -513,330 +642,525 @@ void LLFloaterAeloShapeMixer::draw()
         LLColor4 face = c.surface, rim = c.rim;
         face.mV[VALPHA] = .99f;
         rim.mV[VALPHA] = 1.f;
-        AurexaProfileDraw::rounded(getLocalRect(), 16.f, rim, rim);
+        AurexaProfileDraw::rounded(getLocalRect(), 20.f, rim, rim);
         LLRect inner = getLocalRect();
         inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner, 15.f, face, face);
+        AurexaProfileDraw::rounded(inner, 19.f, AurexaProfileDraw::mix(face, c.accent, c.light ? .02f : .035f), face);
     }
-    if (auto* close = findChild<LLButton>("llfloater_close_btn"))
+    const S32 side = llclamp(W * 27 / 100, 268, 330);
+    const LLRect shapes(pad, H - header, pad + side, pad), mix(W - pad - side, H - header, W - pad, pad);
+    const LLRect figure(shapes.mRight + 12, H - header, mix.mLeft - 12, pad);
+    const LLColor4 plate = AurexaProfileDraw::mix(c.surface, c.text, c.light ? .02f : .035f);
+    framed(shapes, 18.f, c.text % .1f, plate);
+    framed(mix, 18.f, c.text % .1f, plate);
+    AurexaProfileDraw::rounded(figure, 18.f, AurexaProfileDraw::mix(c.surface, c.accent, c.light ? .24f : .22f),
+        AurexaProfileDraw::mix(c.surface, c.accent, c.light ? .06f : .05f));
+
+    auto* close = findChild<LLButton>("llfloater_close_btn");
+    if (close)
     {
-        const LLRect box(W - pad - 44, H - 14, W - pad, H - 58);
+        const LLRect box(W - 54, H - 18, W - 18, H - 54);
         if (close->getRect() != box) close->setShape(box);
     }
     auto* name = getChild<LLLineEditor>("shape_name");
-    const LLRect nameBox(rightLeft, H - 550, W - pad, H - 590);
+    const LLRect nameBox(mix.mLeft + 14, mix.mBottom + saveHeight - 34, mix.mRight - 14, mix.mBottom + saveHeight - 72);
     if (name->getRect() != nameBox) name->setShape(nameBox);
     name->setEnabled(ready());
+    auto* search = getChild<LLLineEditor>("shape_search");
+    const LLRect searchBox(shapes.mLeft + 14, shapes.mTop - 152, shapes.mRight - 14, shapes.mTop - 186);
+    if (search->getRect() != searchBox) search->setShape(searchBox);
     LLFloater::draw();
 
-    AeloRPDraw::text("Shape Mixer", pad, H - 28, c.text, true, 300, 0, false);
-    AeloRPDraw::text("Borrow parts of another shape. The mix keeps your base's creator and permissions.", pad, H - 50, c.muted, false,
-        W - 2 * pad - 80);
-
-    drawSteps(LLRect(pad, H - header - 12, pad + leftWidth, pad));
-    drawFigure(LLRect(middleLeft, H - header - 12, middleLeft + middleWidth, pad));
-    drawBlends(LLRect(rightLeft, H - header - 12, W - pad, pad));
-
-    if (!mStatus.empty() && now - mStatusAt < 6.)
+    headline("Shape Mixer", pad + 6, H - 30, c.text, 1.65f, 300);
+    const bool talking = !mStatus.empty() && now - mStatusAt < 6.;
+    AeloRPDraw::text(talking ? mStatus : "Keep your shape and borrow the parts you like from another one.",
+        pad + 6, H - 55, talking ? c.text : c.muted, false, W - 200);
+    if (close && close->getVisible())
     {
-        const F32 fade = F32(llclamp((6. - (now - mStatusAt)) / .5, 0., 1.));
-        AeloRPDraw::text(mStatus, rightLeft, pad + 6, c.muted % fade, false, W - pad - rightLeft);
+        const auto& b = close->getRect();
+        if (AeloRPDraw::hovered(this, close)) AurexaProfileDraw::ellipse(b, c.text % .12f);
+        AeloRPDraw::icon("close", square(b, 16), c.text, 2.f);
     }
-    else if (mPending.notNull())
-        AeloRPDraw::text("Reading that shape\xE2\x80\xA6", rightLeft, pad + 6, c.muted, false, W - pad - rightLeft);
+    button(LLRect(W - 158, H - 18, W - 64, H - 54), "Undo", false, [this] { undo(); }, ready() && !mHistory.empty(), undoIcon);
+    AeloRPDraw::icon("path:20,20 15.8,15.8|17.5,10.5 16.4,14.2 13,17 8,17 4.6,14.2 3.5,10.5 4.6,6.8 8,4 13,4 16.4,6.8 17.5,10.5",
+        LLRect(searchBox.mLeft + 11, searchBox.getCenterY() + 8, searchBox.mLeft + 27, searchBox.getCenterY() - 8), c.muted, 1.9f);
+    if (search->getText().empty() && !search->hasFocus())
+        AeloRPDraw::text("Search your shapes", searchBox.mLeft + 35, searchBox.getCenterY(), c.muted, false, searchBox.getWidth() - 44);
+
+    drawShapes(shapes);
+    mHoveredSlider = Part::None;
+    drawMix(mix);
+    drawFigure(figure);
+
+    if (!mTip.empty())
+    {
+        const S32 w = llmin(W - 16, AeloRPDraw::textWidth(mTip, false) + 20), x = llclamp(mMouseX - w / 2, 8, W - w - 8);
+        const LLRect box(x, mMouseY + 44, x + w, mMouseY + 18);
+        shadow(box, 9.f, .7f);
+        const LLColor4 tone = AurexaProfileDraw::mix(c.surface, c.text, c.light ? .9f : .2f);
+        AurexaProfileDraw::rounded(box, 9.f, tone, tone);
+        AeloRPDraw::text(mTip, box.getCenterX(), box.getCenterY(), c.light ? c.surface : c.text, false, w - 8, 1);
+    }
 }
 
-void LLFloaterAeloShapeMixer::drawSteps(const LLRect& area)
+// Your base, and the shapes you can borrow from.
+void LLFloaterAeloShapeMixer::drawShapes(const LLRect& area)
 {
     const auto c = AeloRPDraw::colors();
-    const S32 L = area.mLeft, R = area.mRight, top = area.mTop;
-    AeloRPDraw::text("1 \xC2\xB7 YOUR BASE", L, top - 8, c.muted, true, leftWidth);
-    const LLRect card(L, top - 20, R, top - 84);
-    const LLColor4 soft = AurexaProfileDraw::mix(c.surface, c.text, .05f);
-    AurexaProfileDraw::rounded(card, 14.f, mPickBase ? c.accent : soft, mPickBase ? c.accent : soft);
-    if (mPickBase)
-    {
-        LLRect hole = card;
-        hole.stretch(-1);
-        AurexaProfileDraw::rounded(hole, 13.f, soft, soft);
-    }
-    const S32 nameWidth = card.getWidth() - 28 - 92;
+    const S32 L = area.mLeft + 14, R = area.mRight - 14, top = area.mTop;
+    AeloRPDraw::text("Your shape", L + 2, top - 22, c.text, true, 200, 0, false);
+    const LLRect card(L, top - 38, R, top - 98);
+    framed(card, 14.f, mPickBase ? c.accent : c.good % .4f, AurexaProfileDraw::mix(c.surface, mPickBase ? c.accent : c.good, .1f));
+    const S32 nameWidth = card.getWidth() - 28 - 84;
     AeloRPDraw::text(mWearable ? mBaseName : std::string("No shape worn"), L + 14, card.getCenterY() + 10, c.text, true, nameWidth);
-    AeloRPDraw::text(!mWearable ? std::string("Wear a shape to start.")
-                     : mBaseAllowed ? std::string("The shape you wear now")
-                                    : std::string("Can't be copied or changed. Pick another base."),
-        L + 14, card.getCenterY() - 12, mBaseAllowed ? c.muted : c.warn, false, nameWidth);
-    button(LLRect(R - 92, card.getCenterY() + 18, R - 12, card.getCenterY() - 18), mPickBase ? "Cancel" : "Change", false,
-        [this] { mPickBase = !mPickBase; mListScroll = 0; }, true, mPickBase);
+    AeloRPDraw::text(!mWearable ? std::string("Wear a shape to start")
+                     : mBaseAllowed ? std::string("You're wearing it")
+                                    : std::string("Locked by its creator"),
+        L + 14, card.getCenterY() - 11, mBaseAllowed ? c.muted : c.warn, false, nameWidth);
+    button(LLRect(R - 86, card.getCenterY() + 17, R - 12, card.getCenterY() - 17), mPickBase ? "Cancel" : "Change", false,
+        [this] { mPickBase = !mPickBase; mListScroll = 0; }, !mSaving && mPending.isNull());
 
-    AeloRPDraw::text(mPickBase ? "PICK A NEW BASE" : "2 \xC2\xB7 BORROW FROM", L, top - 110, mPickBase ? c.accent : c.muted, true,
-        leftWidth);
-    const LLRect list(L, top - 122, R, area.mBottom + 36);
-    mListLeft = L;
-    const S32 visible = llmax(1, list.getHeight() / rowHeight);
-    const S32 count = S32(mShapes.size());
-    mListScroll = llclamp(mListScroll, 0, llmax(0, count - visible));
-    if (mShapes.empty())
-        AeloRPDraw::text("No shapes found in your inventory.", L + 10, list.mTop - 20, c.muted, false, leftWidth - 20);
+    AeloRPDraw::text(mPickBase ? "Choose a shape to wear" : "Borrow from", L + 2, top - 124, mPickBase ? c.accent : c.text, true, R - L, 0, false);
+    const LLRect list(area.mLeft + 8, top - 194, area.mRight - 12, area.mBottom + 34);
+    mListBox = list;
+    std::string query = getChild<LLLineEditor>("shape_search")->getText();
+    LLStringUtil::trim(query);
+    LLStringUtil::toLower(query);
+    if (mFilterDirty || query != mFilter)
     {
-        LLLocalClipRect clip(list);
-        for (S32 i = 0; i < visible + 1 && mListScroll + i < count; ++i)
+        if (query != mFilter)
         {
-            const Shape& shape = mShapes[size_t(mListScroll + i)];
-            const LLRect row(L, list.mTop - i * rowHeight, R, list.mTop - (i + 1) * rowHeight + 2);
-            const bool picked = mPickBase ? shape.item == mBaseItem : shape.item == mDonorItem || shape.item == mPending;
-            const bool over = row.pointInRect(mMouseX, mMouseY) && list.pointInRect(mMouseX, mMouseY);
-            if (picked)
+            mListScroll = 0;
+            mListShown.snap(0.f);
+        }
+        mFilter = query;
+        mFilterDirty = false;
+        mMatches.clear();
+        for (S32 i = 0; i < S32(mShapes.size()); ++i)
+        {
+            if (!query.empty())
             {
-                AurexaProfileDraw::rounded(row, 10.f, c.accent, c.accent);
-                LLRect hole = row;
-                hole.stretch(-1);
-                const auto fill = AurexaProfileDraw::mix(c.surface, c.accent, .18f);
-                AurexaProfileDraw::rounded(hole, 9.f, fill, fill);
+                std::string label = mShapes[size_t(i)].name;
+                LLStringUtil::toLower(label);
+                if (label.find(query) == std::string::npos) continue;
             }
-            else if (over) AurexaProfileDraw::rounded(row, 10.f, c.text % .06f, c.text % .06f);
-            const bool open = usable(shape);
-            const LLColor4 ink = open ? c.text : c.muted;
-            if (open)
-                AurexaProfileDraw::ellipse(LLRect(L + 13, row.getCenterY() + 4, L + 21, row.getCenterY() - 4),
-                    shape.item == mBaseItem ? c.good : c.accent);
-            else AeloRPDraw::icon(lockIcon, LLRect(L + 9, row.getCenterY() + 8, L + 25, row.getCenterY() - 8), c.muted, 1.6f);
-            std::string label = shape.name;
-            if (shape.item == mBaseItem) label += "  \xC2\xB7 wearing";
-            AeloRPDraw::text(label, L + 34, row.getCenterY(), ink, picked, leftWidth - 44);
-            if (list.pointInRect(row.getCenterX(), row.getCenterY()))
-                mHits.push_back({row, [this, shape] { choose(shape); }});
+            mMatches.push_back(i);
         }
     }
-    AeloRPDraw::text("Only shapes you can copy and change can be mixed.", L, area.mBottom + 14, c.muted, false, leftWidth);
+    const S32 offset = scrolled(mListScroll, mListShown, S32(mMatches.size()) * rowHeight, list);
+    if (mMatches.empty())
+        AeloRPDraw::text(query.empty() ? "No shapes found in your inventory." : "Nothing matches.", list.getCenterX(), list.mTop - 30, c.muted, false,
+            list.getWidth() - 20, 1);
+    {
+        LLLocalClipRect clip(list);
+        for (S32 i = offset / rowHeight; i < S32(mMatches.size()); ++i)
+        {
+            const Shape& shape = mShapes[size_t(mMatches[size_t(i)])];
+            const S32 y = list.mTop - i * rowHeight + offset;
+            const LLRect row(list.mLeft, y - 1, list.mRight, y - rowHeight + 1);
+            if (row.mTop < list.mBottom) break;
+            LLRect visible = row;
+            visible.intersectWith(list);
+            const bool mine = shape.item == mBaseItem, open = usable(shape);
+            const bool pending = shape.item == mPending;
+            const bool picked = mPickBase ? mine : mPending.notNull() ? pending : shape.item == mDonorItem;
+            const bool hot = over(visible);
+            const F32 warm = heat("shape" + shape.item.asString(), hot);
+            if (picked) framed(row, 12.f, c.accent % .7f, AurexaProfileDraw::mix(c.surface, c.accent, .22f));
+            else if (warm > .01f) AurexaProfileDraw::rounded(row, 12.f, c.text % (.07f * warm), c.text % (.07f * warm));
+            const LLRect badge(row.mLeft + 10, row.getCenterY() + 16, row.mLeft + 34, row.getCenterY() - 16);
+            if (open) AeloBody::badge(badge, picked || mine ? AeloBody::All : 0u, c.text % .3f, mine ? c.good : c.accent);
+            else AeloRPDraw::icon(lockIcon, square(badge, 17), c.muted % .8f, 1.7f);
+            const S32 x = row.mLeft + 44, w = row.mRight - x - 10;
+            const std::string note = mine ? "You're wearing it" : !shape.allowed ? "Locked by its creator" : !open ? "Can't be given away" :
+                pending ? "Loading shape..." : picked ? "Borrowing from it" : "";
+            AeloRPDraw::text(shape.name, x, row.getCenterY() + (note.empty() ? 0 : 9), open ? c.text : c.muted, picked || open, w);
+            if (!note.empty()) AeloRPDraw::text(note, x, row.getCenterY() - 9, mine ? c.good : picked ? c.accent : c.muted % .8f, false, w);
+            if (hot && AeloRPDraw::textWidth(shape.name, picked || open) > w) mTip = shape.name;
+            if (!mSaving && !pending && visible.getHeight() > 6) mHits.push_back({visible, [this, shape] { choose(shape); }});
+        }
+    }
+    AeloRPDraw::text("Copy and modify rights required", area.getCenterX(), area.mBottom + 17, c.muted, false, area.getWidth() - 20, 1);
 }
 
+// The figure: press a part to borrow it. A part fills with color as far as it is blended.
 void LLFloaterAeloShapeMixer::drawFigure(const LLRect& area)
 {
     const auto c = AeloRPDraw::colors();
-    const S32 L = area.mLeft, top = area.mTop;
-    AeloRPDraw::text("3 \xC2\xB7 WHAT TO BORROW", L, top - 8, c.muted, true, middleWidth);
-    const bool live = !mDonor.empty() && mBaseAllowed;
-    S32 x = L;
-    for (const auto& [mode, label] : std::array<std::pair<Mode, const char*>, 3>{
-             {{Mode::Head, "Head only"}, {Mode::Body, "Body only"}, {Mode::Custom, "Custom parts"}}})
+    const bool live = ready();
+    const S32 cx = area.getCenterX();
+    const auto when = [live](std::function<void()> click) { return live ? std::move(click) : std::function<void()>(); };
+
+    // Head only, Body only or Custom parts, as one switch.
+    const std::array<std::pair<Mode, const char*>, 3> modes{{{Mode::Head, "Head only"}, {Mode::Body, "Body only"}, {Mode::Custom, "Custom parts"}}};
+    const S32 wide = llmin(330, area.getWidth() - 28), each = (wide - 8) / 3;
+    const LLRect strip(cx - wide / 2, area.mTop - 14, cx - wide / 2 + wide, area.mTop - 50);
+    AurexaProfileDraw::rounded(strip, 18.f, c.surface % .6f, c.surface % .6f);
+    AeloMotion::step(mModeShown, F32(S32(mChoice.mode)));
+    if (live)
     {
-        const S32 w = AeloRPDraw::textWidth(label, true) + 28;
-        chip(LLRect(x, top - 20, x + w, top - 52), label, live && mChoice.mode == mode,
-            live ? std::function<void()>([this, mode = mode] { setMode(mode); }) : std::function<void()>());
-        x += w + 8;
+        const S32 x = strip.mLeft + 4 + ll_round(mModeShown.value * F32(each));
+        AurexaProfileDraw::rounded(LLRect(x, strip.mTop - 4, x + each, strip.mBottom + 4), 14.f, c.accent, c.accent);
     }
-    // The small face parts and proportions, as chips.
-    x = L;
-    S32 y = top - 60;
-    for (const Part part : chipParts)
+    for (S32 i = 0; i < 3; ++i)
     {
-        const S32 w = AeloRPDraw::textWidth(partName(part), false) + 26;
-        if (x + w > L + middleWidth + 10)
-        {
-            x = L;
-            y -= 34;
-        }
-        chip(LLRect(x, y, x + w, y - 28), partName(part), live && mChoice.on[size_t(part)],
-            live ? std::function<void()>([this, part] { toggle(part); }) : std::function<void()>());
-        x += w + 6;
+        const LLRect box(strip.mLeft + 4 + i * each, strip.mTop - 4, strip.mLeft + 4 + (i + 1) * each, strip.mBottom + 4);
+        const Mode mode = modes[size_t(i)].first;
+        const bool on = live && mChoice.mode == mode;
+        AeloRPDraw::text(modes[size_t(i)].second, box.getCenterX(), box.getCenterY(), on ? c.on : live ? c.text : c.muted, true, each - 6, 1);
+        if (live) mHits.push_back({box, [this, mode] { setMode(mode); }});
     }
 
-    // The figure, with the height ruler beside it.
-    const S32 figureTop = y - 44, figureBottom = area.mBottom + 22;
-    const F32 scale = llmin(F32(middleWidth - 70) / 100.f, F32(figureTop - figureBottom) / 190.f);
-    const F32 ox = F32(L) + (F32(middleWidth) - 100.f * scale) * .5f + 14.f;
-    const auto at = [&](S32 ux, S32 uy) { return LLVector2(ox + F32(ux) * scale, F32(figureTop) - F32(uy) * scale); };
-    const bool faceOn = std::any_of(std::begin(faceParts), std::end(faceParts), [&](Part p) { return mChoice.on[size_t(p)]; });
+    // Leave room for both sets of chips and the ruler, even on a tall, narrow window.
+    const S32 available = area.getHeight() - 130;
+    const S32 height = llmin(available, (area.getWidth() - 24) * 186 / 140);
+    const S32 inset = (available - height) / 2;
+    const LLRect body(area.mLeft + 10, area.mTop - 66 - inset, area.mRight - 10, area.mBottom + 64 + inset);
+    const F32 k = AeloBody::Figure::scaleFor(body);
+    const S32 cy = body.getCenterY();
+    const auto X = [&](F32 x) { return cx + ll_round((x - 50.f) * k); };
+    const auto Y = [&](F32 y) { return cy - ll_round((y - 96.f) * k); };
+    // A soft light behind, and the floor.
+    for (S32 i = 5; i >= 1; --i)
+    {
+        const S32 w = ll_round(F32(i) * 13.f * k), h = llmin(ll_round(F32(i) * 21.f * k), area.getHeight() / 2 - 12);
+        AurexaProfileDraw::ellipse(LLRect(cx - w, cy + h, cx + w, cy - h), LLColor4::white % (c.light ? .1f : .02f));
+    }
+    for (S32 i = 4; i >= 1; --i)
+        AurexaProfileDraw::ellipse(LLRect(cx - S32(F32(i) * 9.f * k), Y(187.f) + i * 3, cx + S32(F32(i) * 9.f * k), Y(187.f) - i * 3), LLColor4::black % (c.light ? .05f : .1f));
+
+    // What the pointer is on.
+    Part hot = Part::None;
+    if (live && mDragging < 0)
+        for (const Zone& zone : zones)
+            if (LLRect(X(F32(zone.x0)), Y(F32(zone.y0)), X(F32(zone.x1)), Y(F32(zone.y1))).pointInRect(mMouseX, mMouseY)) hot = zone.part;
+    AeloBody::Figure figure;
+    figure.base = AurexaProfileDraw::mix(c.surface, c.text, c.light ? .24f : .34f);
+    figure.lit = c.accent;
+    for (size_t i = 0; i < mGlow.size(); ++i)
+    {
+        F32 want = 0.f;
+        const Part part = figureParts[i];
+        if (live && part == Part::Head)
+        {
+            for (const Part p : faceParts) if (mChoice.on[size_t(p)]) want += mChoice.blend[size_t(p)] / F32(std::size(faceParts));
+        }
+        else if (live && mChoice.on[size_t(part)]) want = .25f + .75f * mChoice.blend[size_t(part)];
+        const bool pointing = part == hot || part == mHoveredSlider ||
+            (part == Part::Head && mHoveredSlider < Part::Head);
+        if (pointing) want = llmin(1.f, want + .32f);
+        AeloMotion::step(mGlow[i], want, AeloMotion::gentle);
+        figure.glow[i] = AeloMotion::clamp01(mGlow[i].value);
+    }
+    figure.draw(body);
     for (const Zone& zone : zones)
     {
-        const LLVector2 a = at(zone.x0, zone.y0), b = at(zone.x1, zone.y1);
-        const LLRect box(ll_round(a.mV[VX]), ll_round(a.mV[VY]), ll_round(b.mV[VX]), ll_round(b.mV[VY]));
-        const bool on = live && (zone.part == Part::Head ? faceOn : mChoice.on[size_t(zone.part)]);
-        const bool over = live && box.pointInRect(mMouseX, mMouseY);
-        const F32 radius = zone.round ? F32(llmin(box.getWidth(), box.getHeight())) * .45f : 6.f;
-        if (on)
-        {
-            AurexaProfileDraw::rounded(box, radius, c.accent, c.accent);
-            LLRect hole = box;
-            hole.stretch(-2);
-            const auto fill = AurexaProfileDraw::mix(c.surface, c.accent, over ? .7f : .55f);
-            AurexaProfileDraw::rounded(hole, llmax(0.f, radius - 2.f), fill, fill);
-        }
-        else
-        {
-            const LLColor4 fill = c.text % (over ? .22f : .12f);
-            AurexaProfileDraw::rounded(box, radius, fill, fill);
-        }
-        if (!live) continue;
-        if (zone.part == Part::Head)
-            mHits.push_back({box, [this, faceOn]
-            {
-                // The head stands for every face part at once.
-                remember();
-                mChoice.mode = Mode::Custom;
-                for (const Part p : faceParts)
-                {
-                    mChoice.on[size_t(p)] = !faceOn;
-                    if (!faceOn && mChoice.blend[size_t(p)] <= 0.f) mChoice.blend[size_t(p)] = 1.f;
-                }
-                apply();
-            }});
+        if (!live) break;
+        const LLRect box(X(F32(zone.x0)), Y(F32(zone.y0)), X(F32(zone.x1)), Y(F32(zone.y1)));
+        if (zone.part == Part::Head) mHits.push_back({box, [this] { toggleFace(); }});
         else mHits.push_back({box, [this, part = zone.part] { toggle(part); }});
     }
+    if (hot != Part::None)
     {
-        const LLVector2 a = at(5, 5), b = at(5, 187);
-        const S32 rx = ll_round(a.mV[VX]) - 30;
-        const bool on = live && mChoice.on[size_t(Part::Height)];
-        const LLRect ruler(rx, ll_round(a.mV[VY]), rx + 4, ll_round(b.mV[VY]));
-        const LLRect hit(rx - 14, ruler.mTop, rx + 18, ruler.mBottom);
-        const bool over = live && hit.pointInRect(mMouseX, mMouseY);
-        const LLColor4 ink = on ? c.accent : c.text % (over ? .4f : .2f);
-        AurexaProfileDraw::rounded(ruler, 2.f, ink, ink);
-        for (S32 i = 0; i <= 6; ++i)
+        const bool on = hot == Part::Head ? std::any_of(std::begin(faceParts), std::end(faceParts), [this](Part p) { return mChoice.on[size_t(p)]; }) :
+            mChoice.on[size_t(hot)];
+        mTip = (on ? "Stop borrowing: " : "Borrow: ") + std::string(hot == Part::Head ? "whole face" : partName(hot));
+    }
+
+    // Face parts beside the head, proportions by the legs, the height on a ruler.
+    const S32 reach = llmax(60, ll_round(18.f * k));
+    const S32 faceTop = llmin(Y(16.f) + 49, strip.mBottom - 8);
+    const S32 faceStep = llclamp((faceTop - Y(42.f)) / 3, 31, 35);
+    const auto beside = [&](const auto& parts, S32 way)
+    {
+        S32 y = faceTop;
+        for (const Part part : parts)
         {
-            const S32 ty = ruler.mTop - (ruler.getHeight() * i) / 6;
-            gl_rect_2d(rx - 5, ty + 1, rx, ty - 1, ink);
+            const S32 w = AeloRPDraw::textWidth(partName(part), true) + 24, x = way < 0 ? cx - reach - w : cx + reach;
+            chip(LLRect(x, y, x + w, y - faceStep + 5), partName(part), live && mChoice.on[size_t(part)], when([this, part] { toggle(part); }));
+            y -= faceStep;
         }
-        AeloRPDraw::text("HEIGHT", rx + 2, ruler.mBottom - 12, on ? c.accent : c.muted, true, 80, 1);
-        if (live) mHits.push_back({hit, [this] { toggle(Part::Height); }});
+    };
+    beside(leftFace, -1);
+    beside(rightFace, 1);
+    {
+        const S32 w = AeloRPDraw::textWidth(partName(Part::Build), true) + 24, x = llmax(area.mLeft + 8, X(27.f) - w);
+        chip(LLRect(x, Y(138.f), x + w, Y(138.f) - 29), partName(Part::Build), live && mChoice.on[size_t(Part::Build)], when([this] { toggle(Part::Build); }));
+    }
+    {
+        const S32 rx = llmin(llmax(X(96.f), cx + 118), area.mRight - 26);
+        const bool on = live && mChoice.on[size_t(Part::Height)];
+        const S32 rulerTop = llmin(Y(48.f), faceTop - (3 * faceStep + 42));
+        const LLRect hit(rx - 22, rulerTop + 8, rx + 20, Y(188.f));
+        const F32 lit = heat("height", on), warm = heat("height near", live && over(hit));
+        const LLColor4 ink = AurexaProfileDraw::mix(c.text % (.22f + .25f * warm), c.accent, lit);
+        const LLRect ruler(rx - 2, rulerTop, rx + 2, Y(187.f));
+        AurexaProfileDraw::rounded(ruler, 2.f, ink, ink);
+        for (S32 i = 0; i <= 12; ++i)
+        {
+            const S32 ty = ruler.mTop - 1 - (ruler.getHeight() - 2) * i / 12, length = i % 3 ? 5 : 10;
+            gl_rect_2d(rx - 2 - length, ty + 1, rx - 2, ty - 1, ink);
+        }
+        const S32 w = AeloRPDraw::textWidth(partName(Part::Height), true) + 24;
+        const S32 right = llmin(rx + w / 2, area.mRight - 8);
+        chip(LLRect(right - w, ruler.mTop + 37, right, ruler.mTop + 8), partName(Part::Height), on, when([this] { toggle(Part::Height); }));
+        if (live)
+        {
+            if (over(hit)) mTip = on ? "Stop borrowing: height" : "Borrow: height";
+            mHits.push_back({hit, [this] { toggle(Part::Height); }});
+        }
+    }
+
+    // See your own shape again, and the mix.
+    {
+        const LLRect box(cx - 112, area.mBottom + 50, cx + 112, area.mBottom + 14);
+        const bool can = ready();
+        AurexaProfileDraw::rounded(box, 18.f, c.surface % .6f, c.surface % .6f);
+        AeloMotion::step(mSideShown, mBefore ? 0.f : 1.f);
+        if (can)
+        {
+            const S32 x = box.mLeft + 4 + ll_round(mSideShown.value * 108.f);
+            AurexaProfileDraw::rounded(LLRect(x, box.mTop - 4, x + 108, box.mBottom + 4), 14.f, c.text % .9f, c.text % .9f);
+        }
+        for (const bool before : {true, false})
+        {
+            const S32 x = box.mLeft + 4 + (before ? 0 : 108);
+            const LLRect half(x, box.mTop - 4, x + 108, box.mBottom + 4);
+            AeloRPDraw::text(before ? "Before" : "After", half.getCenterX(), half.getCenterY(), !can ? c.muted : mBefore == before ? c.surface : c.text, true, 100, 1);
+            if (can) mHits.push_back({half, [this, before] { mBefore = before; apply(); }});
+        }
     }
     if (!live)
     {
-        const std::string hint = !mBaseAllowed ? "Choose a base you can copy and change" : "Choose a shape to borrow from";
-        const S32 w = AeloRPDraw::textWidth(hint, false) + 32;
-        const S32 cx = L + middleWidth / 2, cy = (figureTop + figureBottom) / 2;
-        const LLRect toast(cx - w / 2, cy + 18, cx + w / 2, cy - 18);
-        AurexaProfileDraw::rounded(toast, 18.f, LLColor4(0.f, 0.f, 0.f, .7f), LLColor4(0.f, 0.f, 0.f, .7f));
-        AeloRPDraw::text(hint, cx, cy, LLColor4::white, false, w - 16, 1);
+        const std::string hint = mSaving ? "Saving your mix..." : mPending.notNull() ? "Loading shape..." :
+            !mBaseAllowed ? "Change to an editable shape first" : "Pick a shape on the left to borrow from";
+        const S32 w = llmin(AeloRPDraw::textWidth(hint, true) + 36, area.getWidth() - 20);
+        const LLRect note(cx - w / 2, cy + 20, cx + w / 2, cy - 20);
+        shadow(note, 20.f, 1.f);
+        AurexaProfileDraw::rounded(note, 20.f, c.accent, c.accent);
+        AeloRPDraw::text(hint, cx, cy, c.on, true, w - 20, 1);
     }
 }
 
-void LLFloaterAeloShapeMixer::drawBlends(const LLRect& area)
+// One named slider. `track` is its part, or partCount for all parts together.
+void LLFloaterAeloShapeMixer::slider(const LLRect& row, const std::string& label, F32 value, S32 track, const LLRect& view)
 {
     const auto c = AeloRPDraw::colors();
-    const S32 L = area.mLeft, R = area.mRight, top = area.mTop;
-    AeloRPDraw::text("4 \xC2\xB7 BLEND", L, top - 8, c.muted, true, R - L);
-    const LLRect list(L, top - 22, R, top - 368);
-    mBlendLeft = L;
+    const S32 L = row.mLeft, R = row.mRight;
+    const bool held = mDragging == track;
+    const LLRect line(L, row.mTop - 32, R, row.mTop - 38);
+    LLRect reach(L, row.mTop - 25, R, line.mBottom - 12);
+    reach.intersectWith(view);
+    const bool active = ready() && reach.getHeight() > 8;
+    const F32 warm = heat("slider" + label, active && (held || over(reach)));
+    AeloRPDraw::text(label, L, row.mTop - 14, c.text, true, R - L - 90);
+    AeloRPDraw::text(std::to_string(ll_round(value * 100.f)) + "%", track < partCount ? R - 24 : R, row.mTop - 14, AurexaProfileDraw::mix(c.muted, c.accent, warm), true, 60, 2);
+    AurexaProfileDraw::rounded(line, 3.f, c.text % .15f, c.text % .15f);
+    const S32 knob = L + 9 + ll_round(value * F32(R - L - 18));
+    AurexaProfileDraw::rounded(LLRect(L, line.mTop, knob, line.mBottom), 3.f, AurexaProfileDraw::mix(c.accent, c.surface, .25f), c.accent);
+    const S32 y = line.getCenterY(), size = 8 + ll_round(2.f * warm);
+    if (warm > .01f) AurexaProfileDraw::ellipse(LLRect(knob - size - 6, y + size + 6, knob + size + 6, y - size - 6), c.accent % (.22f * warm));
+    AurexaProfileDraw::ellipse(LLRect(knob - size, y + size, knob + size, y - size), c.light ? c.accent : LLColor4::white);
+    if (c.light) AurexaProfileDraw::ellipse(LLRect(knob - size + 3, y + size - 3, knob + size - 3, y - size + 3), LLColor4::white);
+    if (active) mTracks.push_back({reach, track});
+}
+
+// The parts you borrow, how much of each, and saving.
+void LLFloaterAeloShapeMixer::drawMix(const LLRect& area)
+{
+    const auto c = AeloRPDraw::colors();
+    const S32 L = area.mLeft + 18, R = area.mRight - 18, top = area.mTop;
     std::vector<Part> picked;
     for (S32 i = 0; i < partCount; ++i)
         if (mChoice.on[size_t(i)]) picked.push_back(Part(i));
-    const S32 visible = llmax(1, list.getHeight() / blendHeight);
-    mBlendScroll = llclamp(mBlendScroll, 0, llmax(0, S32(picked.size()) - visible));
-    if (mDonor.empty() || picked.empty())
-        AeloRPDraw::text(mDonor.empty() ? "Choose a shape to borrow from." : "Pick parts on the figure to blend them.", L,
-            list.mTop - 16, c.muted, false, R - L);
+    const bool live = ready();
+    AeloRPDraw::text("Your mix", L - 2, top - 22, c.text, true, 120, 0, false);
+    if (!picked.empty() && !mDonor.empty())
+        AeloRPDraw::text(picked.size() == 1 ? std::string("1 part") : llformat("%d parts", S32(picked.size())), R, top - 22, c.accent, true, 90, 2);
+    AeloRPDraw::text(mDonor.empty() ? std::string("0% yours, 100% borrowed") : "How much of " + mDonorName, L - 2, top - 42, c.muted, false, R - L + 4);
+
+    S32 listTop = top - 58;
+    if (!mDonor.empty() && picked.size() > 1)
     {
-        LLLocalClipRect clip(list);
-        for (S32 i = 0; i < visible + 1 && mBlendScroll + i < S32(picked.size()); ++i)
+        // All parts at once.
+        F32 mean = 0.f;
+        for (const Part part : picked) mean += mChoice.blend[size_t(part)] / F32(picked.size());
+        const LLRect plate(area.mLeft + 8, listTop, area.mRight - 8, listTop - blendHeight - 6);
+        framed(plate, 13.f, c.accent % .35f, AurexaProfileDraw::mix(c.surface, c.accent, .1f));
+        slider(LLRect(L, listTop - 1, R, listTop - blendHeight), "All parts", llclamp(mean, 0.f, 1.f), partCount, plate);
+        listTop -= blendHeight + 14;
+    }
+    const LLRect list(area.mLeft + 8, listTop, area.mRight - 12, area.mBottom + saveHeight + 8);
+    mBlendBox = list;
+    if (mDonor.empty() || picked.empty())
+    {
+        AeloRPDraw::icon(mDonor.empty() ? "path:4,6 10,6|14,6 20,6|12,3.5 12,8.5|4,12 6,12|10,12 20,12|8,9.5 8,14.5|4,18 13,18|17,18 20,18|15,15.5 15,20.5" :
+            "path:6,3 18,12 12,13 9,19 6,3", LLRect(area.getCenterX() - 17, list.mTop - 34, area.getCenterX() + 17, list.mTop - 68), c.muted, 1.6f);
+        const std::string text = mDonor.empty() ? "Sliders show up here once you borrow from a shape." : "Press a part of the figure, or a button beside its head.";
+        S32 y = list.mTop - 92;
+        std::string line;
+        for (size_t at = 0; at < text.size();)
         {
-            const Part part = picked[size_t(mBlendScroll + i)];
-            const F32 value = llclamp(mChoice.blend[size_t(part)], 0.f, 1.f);
-            const S32 rowTop = list.mTop - i * blendHeight;
-            AeloRPDraw::text(partName(part), L, rowTop - 10, c.text, true, R - L - 60);
-            AeloRPDraw::text(std::to_string(ll_round(value * 100.f)) + "%", R, rowTop - 10, c.muted, false, 60, 2);
-            const LLRect track(L, rowTop - 26, R, rowTop - 32);
-            AurexaProfileDraw::rounded(track, 3.f, c.text % .16f, c.text % .16f);
-            const S32 knob = L + 10 + ll_round(value * F32(R - L - 20));
-            AurexaProfileDraw::rounded(LLRect(L, track.mTop, knob, track.mBottom), 3.f, c.accent, c.accent);
-            const bool held = mDragging == S32(part);
-            const S32 size = held ? 12 : 10;
-            AurexaProfileDraw::ellipse(LLRect(knob - size - 3, track.getCenterY() + size + 3, knob + size + 3, track.getCenterY() - size - 3),
-                c.surface);
-            AurexaProfileDraw::ellipse(LLRect(knob - size, track.getCenterY() + size, knob + size, track.getCenterY() - size), c.accent);
-            if (rowTop - 32 > list.mBottom) mTracks.push_back({LLRect(L, track.mTop + 14, R, track.mBottom - 14), S32(part)});
+            const size_t end = llmin(text.find(' ', at), text.size());
+            const std::string word = text.substr(at, end - at), next = line.empty() ? word : line + " " + word;
+            if (!line.empty() && AeloRPDraw::textWidth(next, false) > area.getWidth() - 70)
+            {
+                AeloRPDraw::text(line, area.getCenterX(), y, c.muted, false, area.getWidth() - 40, 1);
+                y -= 18;
+                line = word;
+            }
+            else line = next;
+            at = end + 1;
+        }
+        AeloRPDraw::text(line, area.getCenterX(), y, c.muted, false, area.getWidth() - 40, 1);
+    }
+    else
+    {
+        if (mReveal != Part::None)
+        {
+            const auto where = std::find(picked.begin(), picked.end(), mReveal);
+            if (where != picked.end())
+            {
+                const S32 y = S32(where - picked.begin()) * blendHeight;
+                mBlendScroll = llclamp(mBlendScroll, y + blendHeight - list.getHeight(), y);
+            }
+            mReveal = Part::None;
+        }
+        const S32 offset = scrolled(mBlendScroll, mBlendShown, S32(picked.size()) * blendHeight, list);
+        LLLocalClipRect clip(list);
+        for (S32 i = 0; i < S32(picked.size()); ++i)
+        {
+            const Part part = picked[size_t(i)];
+            const S32 y = list.mTop - i * blendHeight + offset;
+            const LLRect row(L, y, R, y - blendHeight);
+            if (row.mBottom > list.mTop || row.mTop < list.mBottom) continue;
+            if (live && (mDragging == S32(part) || (over(row) && over(list)))) mHoveredSlider = part;
+            slider(row, partName(part), llclamp(mChoice.blend[size_t(part)], 0.f, 1.f), S32(part), list);
+            LLRect drop(R - 16, y - 5, R + 4, y - 25);
+            const bool hot = live && over(drop) && over(list);
+            AeloRPDraw::icon("close", square(drop, 12), hot ? c.text : c.muted % .8f, 2.f);
+            if (hot) mTip = std::string("Stop borrowing: ") + partName(part);
+            drop.intersectWith(list);
+            if (live && drop.getHeight() > 4) mHits.push_back({drop, [this, part] { toggle(part); }});
         }
     }
 
-    // Before and after, undo, then save.
-    const S32 rowY = top - 386;
-    const S32 third = (R - L - 16) / 3;
-    const bool live = ready();
-    button(LLRect(L, rowY, L + third, rowY - 44), "Before", false, [this] { mBefore = true; apply(); }, live, live && mBefore);
-    button(LLRect(L + third + 8, rowY, L + 2 * third + 8, rowY - 44), "After", false, [this] { mBefore = false; apply(); }, live,
-        live && !mBefore);
+    gl_rect_2d(area.mLeft + 14, area.mBottom + saveHeight + 1, area.mRight - 14, area.mBottom + saveHeight, c.text % .09f);
+    AeloRPDraw::text("Save it as", L - 2, area.mBottom + saveHeight - 18, c.muted, true, 200);
+    const S32 b = area.mBottom + 14;
+    button(LLRect(area.mLeft + 14, b + 68, area.mRight - 14, b + 26), mSaving ? "Saving\xE2\x80\xA6" : "Save as new shape", true, [this] { save(); },
+        live && std::any_of(mChoice.on.begin(), mChoice.on.end(), [](bool on) { return on; }));
     {
-        const LLRect box(R - third, rowY, R, rowY - 44);
-        button(box, "   Undo", false, [this] { undo(); }, live && !mHistory.empty());
-        const S32 tx = box.getCenterX() - AeloRPDraw::textWidth("Undo", true) / 2 - 12;
-        AeloRPDraw::icon(undoIcon, LLRect(tx - 8, box.getCenterY() + 8, tx + 8, box.getCenterY() - 8),
-            live && !mHistory.empty() ? c.text : c.muted, 2.f);
+        const bool can = mChanged && live;
+        const LLRect box(area.mLeft + 14, b + 20, area.mRight - 14, b - 6);
+        const bool hot = can && over(box);
+        AeloRPDraw::text("Put my shape back", box.getCenterX(), box.getCenterY(), can ? (hot ? c.text : c.accent) : c.muted % .6f, true, box.getWidth(), 1);
+        if (can) mHits.push_back({box, [this]
+        {
+            putBack(true);
+            remember();
+            mBefore = false;
+            mChoice.mode = Mode::Custom;
+            mChoice.on.fill(false);
+        }});
     }
-    AeloRPDraw::text("5 \xC2\xB7 SAVE", L, top - 456, c.muted, true, R - L);
-    const S32 saveY = top - 518;
-    button(LLRect(L, saveY, L + (R - L) * 3 / 5 - 4, saveY - 44), mSaving ? "Saving\xE2\x80\xA6" : "Save as new shape", true,
-        [this] { save(); }, live && std::any_of(mChoice.on.begin(), mChoice.on.end(), [](bool on) { return on; }));
-    button(LLRect(L + (R - L) * 3 / 5 + 4, saveY, R, saveY - 44), "Put back", false, [this]
-    {
-        putBack(true);
-        remember();
-        mChoice.on.fill(false);
-    }, mChanged && !mSaving);
 }
 
 bool LLFloaterAeloShapeMixer::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
+    if (grabScrollBar(x, y)) return true;
+    for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
+        if (it->box.pointInRect(x, y))
+        {
+            const auto click = it->click;
+            setFocus(true);
+            click();
+            return true;
+        }
     for (const auto& [track, part] : mTracks)
         if (track.pointInRect(x, y) && ready())
         {
+            setFocus(true);
             remember();
             mDragging = part;
             gFocusMgr.setMouseCapture(this);
             handleHover(x, y, mask);
             return true;
         }
-    for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
-        if (it->box.pointInRect(x, y))
-        {
-            const auto click = it->click;
-            click();
-            return true;
-        }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloShapeMixer::handleHover(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleHover(x, y, mask);
     if (mDragging >= 0 && hasMouseCapture())
     {
         const auto found = std::find_if(mTracks.begin(), mTracks.end(), [this](const auto& t) { return t.second == mDragging; });
-        if (found != mTracks.end())
+        if (found != mTracks.end() && ready())
         {
             const LLRect& track = found->first;
-            const F32 value = llclamp(F32(x - track.mLeft - 10) / F32(llmax(1, track.getWidth() - 20)), 0.f, 1.f);
+            const F32 value = llclamp(F32(x - track.mLeft - 9) / F32(llmax(1, track.getWidth() - 18)), 0.f, 1.f);
             // Whole percents, so the label and the shape agree.
-            mChoice.blend[size_t(mDragging)] = F32(ll_round(value * 100.f)) / 100.f;
-            mBefore = false;
-            apply();
+            const F32 whole = F32(ll_round(value * 100.f)) / 100.f;
+            const auto old = mChoice.blend;
+            if (mDragging < partCount) mChoice.blend[size_t(mDragging)] = whole;
+            else
+                for (S32 i = 0; i < partCount; ++i)
+                    if (mChoice.on[size_t(i)]) mChoice.blend[size_t(i)] = whole;
+            if (mChoice.blend != old || mBefore)
+            {
+                mBefore = false;
+                apply();
+            }
         }
         return true;
     }
-    return LLFloater::handleHover(x, y, mask);
+    const bool hand = std::any_of(mHits.begin(), mHits.end(), [&](const Hit& hit) { return hit.box.pointInRect(x, y); }) ||
+        std::any_of(mTracks.begin(), mTracks.end(), [&](const auto& track) { return track.first.pointInRect(x, y); });
+    if (hand)
+    {
+        getWindow()->setCursor(UI_CURSOR_HAND);
+        return true;
+    }
+    return LLAeloScrollFloater::handleHover(x, y, mask);
 }
 
 bool LLFloaterAeloShapeMixer::handleMouseUp(S32 x, S32 y, MASK mask)
 {
     if (mDragging >= 0)
     {
+        handleHover(x, y, mask);
         mDragging = -1;
         if (hasMouseCapture()) gFocusMgr.setMouseCapture(nullptr);
         return true;
     }
-    return LLFloater::handleMouseUp(x, y, mask);
+    return LLAeloScrollFloater::handleMouseUp(x, y, mask);
+}
+
+void LLFloaterAeloShapeMixer::onMouseCaptureLost()
+{
+    mDragging = -1;
+    LLAeloScrollFloater::onMouseCaptureLost();
 }
 
 bool LLFloaterAeloShapeMixer::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
-    if (x >= mBlendLeft) mBlendScroll += clicks;
-    else if (x >= mListLeft && x < middleLeft) mListScroll += clicks;
+    if (mDragging >= 0 || isScrolling()) return true;
+    LLRect blend = mBlendBox, shapes = mListBox;
+    blend.mRight += 12;
+    shapes.mRight += 12;
+    if (blend.pointInRect(x, y)) mBlendScroll += clicks * blendHeight;
+    else if (shapes.pointInRect(x, y)) mListScroll += clicks * rowHeight;
     else return LLFloater::handleScrollWheel(x, y, clicks);
     return true;
 }
 
 bool LLFloaterAeloShapeMixer::handleKeyHere(KEY key, MASK mask)
 {
-    if (key == 'Z' && (mask & MASK_CONTROL))
+    if (isScrolling()) return LLAeloScrollFloater::handleKeyHere(key, mask);
+    if (key == 'Z' && (mask & MASK_CONTROL) && !getChild<LLLineEditor>("shape_name")->hasFocus() &&
+        !getChild<LLLineEditor>("shape_search")->hasFocus() && mDragging < 0)
     {
         undo();
         return true;

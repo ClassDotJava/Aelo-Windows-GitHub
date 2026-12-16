@@ -4,7 +4,6 @@
 #include "llaelotourscript.h"
 
 #include "llaeloappearance.h"
-#include "llaurexaonboarding.h"
 #include "llaurexaprofiledraw.h"
 #include "llfloateraurexarp.h"
 #include "llrptopbar.h"
@@ -15,6 +14,7 @@
 #include "llfontgl.h"
 #include "llframetimer.h"
 #include "llmodaldialog.h"
+#include "llnotificationsutil.h"
 #include "llpanel.h"
 #include "llprogressview.h"
 #include "llrender.h"
@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <functional>
 #include <vector>
 
@@ -576,33 +577,46 @@ void stop()
         delete view;
     }
     overlay = LLHandle<LLView>();
-    // The personal setup (themes, decorations) follows a first tour.
-    if (LLStartUp::getStartupState() == STATE_STARTED && !gAgentID.isNull() &&
-        !gSavedPerAccountSettings.getLLSD("AurexaOnboardingProgress")["seen"].asBoolean())
-        AurexaOnboarding::open();
 }
 
 bool active() { return current() != nullptr; }
 
-bool firstRun()
+void update()
 {
-    // Help > Beginner tour sets this; it is not saved.
+    static LLUUID checkedAccount;
+    static std::weak_ptr<LLNotification> pendingOffer;
+
+    // Help and the affirmative button share this one-shot request. Wait for
+    // login dialogs to close before attaching the overlay to the root view.
+    if (LLModalDialog::activeCount() > 0) return;
     if (gSavedSettings.getBOOL("AeloTourRun"))
     {
         gSavedSettings.setBOOL("AeloTourRun", false);
+        checkedAccount = gAgentID;
+        if (auto offer = pendingOffer.lock()) LLNotificationsUtil::cancel(offer);
+        pendingOffer.reset();
         start(true);
-        return true;
+        return;
     }
-    static LLUUID offered;
-    if (offered == gAgentID) return active();
-    offered = gAgentID;
-    if (!gSavedSettings.getBOOL("AeloTourOnFirstLogin")) return false;
-    const LLSD tour = gSavedPerAccountSettings.getLLSD("AeloTourProgress");
-    if (tour.isMap() && tour["seen"].asBoolean()) return false;
-    // Accounts that already went through the welcome know their way around;
-    // they can still open the tour from Help.
-    if (gSavedPerAccountSettings.getLLSD("AurexaOnboardingProgress")["seen"].asBoolean()) return false;
-    start(true);
-    return true;
+
+    if (checkedAccount == gAgentID) return;
+    checkedAccount = gAgentID;
+    if (!gSavedSettings.getBOOL("AeloTourOnFirstLogin") || !gSavedSettings.getBOOL("AurexaOnboardingEnabled")) return;
+    LLSD tour = gSavedPerAccountSettings.getLLSD("AeloTourProgress");
+    if (!tour.isMap()) tour = LLSD::emptyMap();
+    if (tour["offered"].asBoolean() || tour["seen"].asBoolean() ||
+        gSavedPerAccountSettings.getLLSD("AurexaOnboardingProgress")["seen"].asBoolean()) return;
+
+    // Remember the invitation even if it fades or is dismissed. Preserve
+    // unfinished lessons so Help can still resume them.
+    tour["offered"] = true;
+    gSavedPerAccountSettings.setLLSD("AeloTourProgress", tour);
+    pendingOffer = LLNotificationsUtil::add("AeloTourOffer", LLSD(), LLSD(),
+        [account = gAgentID, session = gAgent.getSessionID()](const LLSD&, const LLSD& response)
+        {
+            if (response["TakeTour"].asBoolean() && LLStartUp::getStartupState() == STATE_STARTED &&
+                account == gAgentID && session == gAgent.getSessionID() && !active())
+                gSavedSettings.setBOOL("AeloTourRun", true);
+        });
 }
 }

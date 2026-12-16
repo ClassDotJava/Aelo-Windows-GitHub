@@ -6,6 +6,9 @@
 namespace AurexaTheme
 {
 void apply();
+bool trustedShop(const std::string& base);
+void tickPaidTrial();
+void endPaidTrial(bool quitting = false);
 void initializeChatPreferences();
 // The accent a free theme uses: its own, or the palette chosen in Aelo Studio.
 LLColor4 accentFor(const std::string& theme);

@@ -20,17 +20,15 @@
 #include "llvoavatarself.h"
 #include "llprogressview.h"
 #include "llrender2dutils.h"
-namespace {LLUUID offered;}
 void AurexaOnboarding::open(bool replay){LLSD key;key["replay"]=replay;LLFloaterReg::showInstance("aurexa_onboarding",key);}
-void AurexaOnboarding::update(){
- // The beginner tour goes first on a new account (and starts from Help); the welcome waits for it.
- if(LLStartUp::getStartupState()==STATE_STARTED&&!gAgentID.isNull()&&isAgentAvatarValid()&&gViewerWindow&&
-    !(gViewerWindow->getProgressView()&&gViewerWindow->getProgressView()->getVisible())&&(AeloTour::firstRun()||AeloTour::active()))return;
- if(LLStartUp::getStartupState()!=STATE_STARTED||gAgentID.isNull()||!isAgentAvatarValid()||!gViewerWindow||!gSavedSettings.getBOOL("AurexaOnboardingEnabled"))return;
- if(offered==gAgentID)return;
- if(gViewerWindow->getProgressView()&&gViewerWindow->getProgressView()->getVisible())return;
- offered=gAgentID;
- if(!gSavedPerAccountSettings.getLLSD("AurexaOnboardingProgress")["seen"].asBoolean())open();
+void AurexaOnboarding::update()
+{
+    if (LLStartUp::getStartupState() != STATE_STARTED || gAgentID.isNull() || !isAgentAvatarValid() ||
+        !gViewerWindow || !gViewerWindow->getRootView() || !gViewerWindow->getUIVisibility()) return;
+    if (auto* progress = gViewerWindow->getProgressView(); progress && progress->getVisible()) return;
+
+    // Personal setup remains available on demand in Aelo Studio.
+    AeloTour::update();
 }
 void LLFloaterAurexaOnboarding::save(){
  if(mOwner!=gAgentID||mOwner.isNull())return;mState.normalize();LLSD value;value["version"]=1;value["seen"]=true;value["step"]=mState.step;value["completed"]=S32(mState.completed);value["skipped"]=S32(mState.skipped);value["finished"]=mFinished;gSavedPerAccountSettings.setLLSD("AurexaOnboardingProgress",value);

@@ -42,6 +42,9 @@ extern "C" {
  * textures, blended by the vertex colour's four channels as weights. Not with
  * blend, mask, water or PBR. */
 #define AELO_RENDERER_TERRAIN 128u
+/* Main-view wearable base colour awaiting its first pixels. Any replacement
+ * of that slot clears this hint, irrespective of the real image size. */
+#define AELO_RENDERER_BAKE_PENDING 256u
 #define AELO_RENDERER_MAX_BONES 16384u
 #define AELO_RENDERER_MAX_LIGHTS 8
 /* ABI 7 frame flag: rows come out bottom row first, ready for an OpenGL texture. */
@@ -205,7 +208,7 @@ typedef struct AeloRenderEnvironment {
     uint32_t struct_size, abi_version, enabled, options;
     float sun_direction[4], sun_color[4], ambient[4];
     float sky_color[4], horizon_color[4], fog_color_density[4], water_color[4];
-    /* time in seconds, cloud coverage [0,1], world units per metre, reserved */
+    /* time in seconds, cloud coverage [0,1], world units per metre, pending bake mode (0 off, 1 still, 2 scan) */
     float parameters[4];
     /* ABI 4: nearby local lights. Each: position xyz and radius in scene units,
      * then linear colour rgb [0,32] and falloff [0,16]. */

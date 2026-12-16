@@ -188,6 +188,23 @@ def leave_out_downloaded_art(textures,source,nsis_script=None):
         nsis_script.write_text(''.join(kept),encoding='utf-8',errors='surrogateescape')
     return saved
 
+def check_release_number(source,kit,exe):
+    """The viewer must call itself what the source says. If the number was changed
+    while the viewer was compiling, it still has the old one inside, and everyone
+    who installs it is asked to update again and again. Returns the number."""
+    def wanted(folder):
+        text=(folder/'indra/newview/llaeloupdater.h').read_text(encoding='utf-8')
+        found=re.search(r'^#define AELO_RELEASE_NUMBER "([0-9.]+)"',text,re.M)
+        if not found:raise RuntimeError('The Aelo release number is missing from llaeloupdater.h.')
+        return found.group(1)
+    inside=sorted({n.decode() for n in re.findall(rb'This is Aelo release ([0-9.]+)\.\x00',exe.read_bytes())})
+    expected=sorted({wanted(source),wanted(kit/'source')})
+    if len(expected)!=1 or inside!=expected:
+        raise RuntimeError('This viewer says it is Aelo '+(' and '.join(inside) or '(no number)')+
+                           ', but the source says '+' and '.join(expected)+'. The number was probably changed while it was building. '
+                           'No installer was made. Run the build again.')
+    return expected[0]
+
 def build_installer(kit,source,work,python,environment,run,nsis,quick=False):
     options=cache_options(source/'build-vc170-64/CMakeCache.txt')
     if options.get('VIEWER_CHANNEL')!='Aelo Viewer':raise RuntimeError('Refusing to package a non-Aelo build.')
@@ -199,6 +216,7 @@ def build_installer(kit,source,work,python,environment,run,nsis,quick=False):
                  'aelo-replay/ffmpeg.exe','aelo-replay/encoder.json','aelo-replay/GPL-3.0.txt','aelo-replay/THIRD_PARTY_NOTICES.txt',
                  'app_settings/aurexa_audio/soft-pop.wav','skins/default/textures/textures.xml','licenses.txt'):
         if not (stage/name).is_file():raise RuntimeError('Installer payload is missing '+name)
+    number=check_release_number(source,kit,stage/'AeloViewer.exe')
     validate_skin_payload(stage,source)
     saved=leave_out_downloaded_art(stage/'skins/default/textures',source,stage/'aurexa_setup.nsi')
     if saved:print('Shop art downloads when first shown: '+format(saved/(1<<20),'.0f')+' MB left out of the installer.',flush=True)
@@ -219,13 +237,15 @@ def build_installer(kit,source,work,python,environment,run,nsis,quick=False):
     for f in (installers[0],source_zip):shutil.copy2(f,release/f.name)
     sums={f.name:file_sha256(f) for f in (installers[0],source_zip)}
     (release/'SHA256SUMS.txt').write_text(''.join(h+'  '+n+'\n' for n,h in sums.items()),encoding='utf-8')
-    (release/'READ_ME.txt').write_text('Aelo Viewer alpha release\n\n'
+    (release/'READ_ME.txt').write_text('Aelo Viewer '+number+'\n\n'
+        'Publish it on the website as version '+number+'. Any newer number makes everyone update again and again.\n\n'
         'Run the Setup.exe to install. No Python, Git or Visual Studio is needed by recipients.\n'
         'The Source.zip is matching source for users/developers; keep it available beside the installer.\n'
         'This software is not provided or supported by Linden Lab, the makers of Second Life.\n'
         'This build is unsigned unless the distributor signs it separately.\n'
         'Before public release: test on a clean Windows PC and publish support/privacy disclosures.\n',encoding='utf-8')
     print('\nINSTALLER CREATED: '+str(release/installers[0].name),flush=True)
+    print('This is Aelo '+number+'. Publish it on the website as '+number+', not a newer number.',flush=True)
     print('Matching source and checksums: '+str(release),flush=True)
     print('Test installation, login and uninstall on a clean Windows PC before sharing widely.',flush=True)
     return release

@@ -32,6 +32,7 @@
 #include "llaurexaao.h"
 #include "llaurexapose.h"
 #include "llaeloposestand.h"
+#include "llrptopbar.h"
 #include "llaeloflycam.h"
 
 #include "pipeline.h"
@@ -4631,6 +4632,10 @@ void LLAgent::setTeleportState(ETeleportState state)
                           << teleportStateName(mTeleportState) << "(" << mTeleportState << ")"
                           << LL_ENDL;
     if (state != TELEPORT_NONE) AeloPoseStand::stop();
+    // Capture the old parcel before either a local hop or a simulator handoff.
+    if((mTeleportState==TELEPORT_NONE || mTeleportState==TELEPORT_PENDING) &&
+       (state==TELEPORT_LOCAL || state==TELEPORT_START || state==TELEPORT_REQUESTED || state==TELEPORT_MOVING))
+        RPTopBar::riftDeparture();
     mTeleportState = state;
     if (mTeleportState > TELEPORT_NONE && gSavedSettings.getBOOL("FreezeTime"))
     {

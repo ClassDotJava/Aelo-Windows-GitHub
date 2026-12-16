@@ -121,6 +121,38 @@ THEMES = {
         "0 driftwood 59 .33 20; 3 porcelain 71 .78 37; 12 water 59 .19 24",
         "0 porcelain 74 .68 83; 13 water 62 .29 58; 132 porcelain 81 .39 107; 145 felt 69 .28 90",
         "koto", 47, (0,7,10,14), ".29 12 .44; 1.31 19 .28; 1.68 14 .34; 3.13 10 .22; 4.49 17 .38; 5.44 14 .26; 6.84 12 .37", "garden"),
+    "rift": Theme("RIFT", "A crystalline tap and a pair of ascending glass notes over a suspended twilight chord.",
+        "0 felt 52 .56 19; 3 prism 64 .64 32; 20 prism 71 .13 25",
+        "0 prism 64 .66 105; 27 prism 71 .31 97; 132 prism 76 .36 137",
+        "prism", 40, (0,7,12,15,21), ".31 24 .34; .40 31 .14; 1.14 26 .24; 2.57 19 .27; 3.35 21 .18; 4.37 22 .21; 4.46 29 .10; 5.28 17 .23; 6.6 19 .28; 7.23 14 .16", "twilight"),
+    "wildcard": Theme("Wild Card", "Brushed playing cards and a clay chip on felt. A soft piano trio plays after dark.",
+        "0 paper 63 .53 21; 6 wood 54 .59 21; 17 ceramic 69 .20 22",
+        "0 paper 65 .26 37; 18 rhodes 65 .81 100; 115 rhodes 72 .58 126; 119 ceramic 79 .17 57",
+        "rhodes", 41, (0,7,14,16,21), ".32 24 .47; .68 21 .28; 1.33 19 .37; 2.65 16 .49; 3.31 14 .23; 4.30 21 .39; 4.66 19 .29; 5.33 16 .36; 6.66 14 .33; 7.32 12 .33", "club"),
+    "graffiti": Theme("Graffiti", "A spray cap snaps into place. A passing train keeps time with a laid-back beat.",
+        "0 cap 60 .73 14; 4 rubber 51 .62 20; 17 cap 52 .33 11; 22 pellet 66 .105 12",
+        "0 cap 59 .43 13; 3 rhodes 60 .62 89; 28 rhodes 63 .35 77; 130 rhodes 65 .55 112; 141 pellet 72 .069 26",
+        "rhodes", 41, (0,7,10,14,15), ".09 19 .25; .39 22 .16; .87 24 .31; 1.64 19 .21; 2.39 15 .18; 2.88 14 .21; 3.65 10 .19; 4.13 17 .26; 4.39 20 .19; 4.91 22 .27; 5.64 17 .22; 6.41 13 .18; 6.90 12 .19; 7.89 14 .13", "metro"),
+    "switchboard": Theme("Switchboard", "Brass plugs, sprung keys and a soft double ring over a late shift at the exchange.",
+        "0 keycap 54 .83 15; 5 socket 68 .29 17; 19 keycap 50 .31 14",
+        "0 keycap 52 .27 22; 12 ringer 64 .72 96; 77 ringer 64 .28 50; 159 ringer 69 .53 127; 164 felt 57 .31 81",
+        "rhodes", 45, (0,7,10,14), ".06 19 .36; .23 24 .21; .73 22 .27; 1.54 19 .32; 2.13 14 .24; 2.70 17 .28; 3.69 10 .21; 4.05 17 .33; 4.22 22 .19; 4.73 20 .25; 5.52 17 .31; 6.11 12 .29; 6.73 15 .20; 7.71 17 .22", "exchange"),
+    "papercraft": Theme("Papercraft", "A crisp fold and a quiet ink stamp. Silk strings answer a wind chime.",
+        "0 crease 64 .36 18; 7 stock 57 .62 16; 18 stock 68 .26 12; 22 silkstring 62 .31 20",
+        "0 crease 62 .21 26; 12 silkstring 62 .58 91; 99 silkstring 69 .42 110; 128 furin 74 .27 131",
+        "silkstring", 50, (0,7,12,15), ".27 12 .35; .58 19 .21; 1.29 17 .24; 2.36 15 .28; 2.64 12 .24; 3.29 7 .25; 4.27 7 .26; 4.56 10 .20; 5.34 14 .26; 6.41 17 .17; 6.59 14 .18; 7.32 12 .24", "washi"),
+    "ghostlight": Theme("Ghostlight", "A tiny spirit stirs the lantern glass. A velvet shutter catches a second, fading reflection.",
+        "0 iris 56 .38 13; 3 felt 55 .61 18; 7 wisp 67 .51 30",
+        "0 wisp 67 .73 114; 17 veil 55 .41 95; 115 wisp 74 .55 128; 204 glint 79 .16 99",
+        "wisp", 43, (0,7,12,15,21), ".33 19 .26; .55 26 .17; 1.27 24 .19; 2.86 15 .25; 3.37 21 .12; 4.37 14 .23; 4.59 21 .14; 5.30 19 .20; 6.59 12 .24; 7.49 14 .14", "spirit"),
+    "drift": Theme("Drift", "A cushioned tap, two clear notes for an incoming message and a suspended electric piano loop.",
+        "0 rubber 53 .64 15; 4 beacon 64 .5 21; 9 felt 71 .29 24",
+        "0 felt 57 .45 69; 8 beacon 64 .59 90; 102 rhodes 71 .55 109; 164 pearl 76 .15 75",
+        "rhodes", 45, (0,7,11,14,21), ".15 19 .33; .66 23 .28; 1.47 26 .29; 2.15 21 .31; 3.65 14 .2; 4.15 16 .34; 4.72 19 .21; 5.48 26 .18; 6.23 21 .33; 7.58 19 .19", "air"),
+    "typeset": Theme("TYPESET", "A typebar meets soft paper. A carriage bell answers a pair of felt piano notes.",
+        "0 keycap 56 .61 13; 4 stock 56 .46 17; 7 felt 52 .73 27; 25 keycap 51 .28 10",
+        "0 stock 63 .18 16; 4 felt 64 .82 97; 36 keycap 51 .16 13; 126 rhodes 71 .62 124; 130 ringer 83 .075 60",
+        "felt", 45, (0,7,12,16,23), ".23 19 .34; .62 23 .25; 1.41 28 .14; 2.11 16 .32; 2.47 19 .22; 3.43 14 .19; 4.23 18 .32; 4.62 21 .25; 5.41 26 .14; 6.11 14 .31; 6.47 18 .20; 7.42 11 .17", "press"),
     "trace": Theme("TRACE", "A soft key pulse and two glassy signals above a quiet train of low synth notes.",
         "0 felt 53 .49 20; 2 beacon 64 .60 24; 9 chip 76 .12 16",
         "0 sonar 69 .63 87; 83 beacon 76 .51 101; 121 signal 71 .22 92",
@@ -157,6 +189,7 @@ MODES = {
     "needle": ((1,1,1),(2.82,.62,.60),(4.29,.21,.34)),
     "pearl": ((1,1,1),(2.24,.31,.70),(3.80,.12,.45)),
     "glass": ((1,1,1),(2.41,.32,.82),(3.72,.16,.62),(5.08,.07,.44)),
+    "prism": ((1,1,1),(1.009,.33,.93),(2.01,.18,.68),(3.008,.08,.39)),
     "ceramic": ((1,1,1),(1.60,.49,.59),(2.81,.20,.46)),
     "porcelain": ((1,1,1),(.5,.56,.52),(2.017,.20,.61),(3.014,.11,.31)),
     "bronze": ((1,1,1),(1.47,.58,.90),(2.54,.35,.55),(3.81,.12,.41)),
@@ -181,6 +214,19 @@ MODES = {
     "sonar": ((1,1,1),(2,.14,.73)),
     "beacon": ((1,1,1),(2,.18,.75),(3,.055,.41)),
     "servo": ((1,1,1),(2,.47,.90),(3,.28,.75),(5,.11,.48)),
+    # Contact modes decay quickly while the walnut case and brass barrel ring.
+    "keycap": ((1,1,1),(1.82,.56,.71),(3.17,.32,.54),(6.2,.16,.31)),
+    "socket": ((1,.73,.77),(1.53,.81,1),(2.91,.40,.49),(4.86,.20,.28)),
+    "ringer": ((1,1,1),(1.006,.51,.93),(2.02,.22,.54),(2.69,.13,.48)),
+    "iris": ((1,.78,1),(2.37,.32,.61),(4.08,.21,.32)),
+    "wisp": ((1,1,1),(.995,.33,.88),(2.004,.13,.48),(3,.058,.36)),
+    "glint": ((1,1,1),(1.502,.22,.73),(2.407,.16,.56),(3.75,.08,.29)),
+    "cap": ((1,.77,1),(1.68,.54,.66),(3.47,.37,.39),(5.89,.27,.25)),
+    "pellet": ((1,.72,.60),(1.89,.60,1),(2.76,.51,.58),(4.85,.25,.30),(7.06,.13,.24)),
+    "kick": ((1,1,1),(2,.27,.53),(3.1,.10,.32)),
+    "stock": ((1,.65,1),(1.38,.42,.70),(2.58,.22,.57),(4.96,.17,.38)),
+    "silkstring": ((1,1,1),(2.001,.51,.69),(3.006,.32,.51),(4.01,.17,.40),(6.03,.08,.21)),
+    "furin": ((1,1,1),(1.004,.46,.91),(2.74,.15,.51),(4.21,.05,.33)),
 }
 # Smooth bandpass noise for contacts, woven materials, leaves and paper.
 FRICTION = {
@@ -189,6 +235,10 @@ FRICTION = {
     "wood": (180,1320,.16), "bamboo": (360,1900,.14), "driftwood": (150,1220,.21),
     "paper": (550,3500,.92), "silk": (280,2600,.95), "shutter": (410,2950,.86),
     "seed": (470,2400,.74), "servo": (300,1720,.22), "koto": (440,2850,.12),
+    "keycap": (260,1840,.48), "socket": (670,3230,.52), "iris": (470,2860,.89),
+    "braid": (160,1150,.88), "wisp": (280,1030,.044),
+    "cap": (360,2540,.51), "pellet": (810,3670,.44),
+    "stock": (420,2060,.69), "silkstring": (560,2400,.058),
 }
 
 
@@ -203,17 +253,43 @@ def filtered_noise(n, low, high, rng):
     return noise / max(np.std(noise), 1e-6)
 
 
+def stroke(kind, t, decay, rng):
+    # A nozzle holds pressure, while paper fibres give way in small clusters.
+    u = np.clip(t / (3.25*decay), 0, 1)
+    if kind=="aerosol":
+        stream = filtered_noise(len(t),740,3400,rng)
+        mist = filtered_noise(len(t),2250,4900,rng)
+        pressure = np.interp(u,np.linspace(0,1,12),rng.uniform(.79,1,12))
+        valve = np.minimum(1,u*19) * np.minimum(1,(1-u)*5)
+        return valve**2 * pressure * ((.66-.29*u)*stream + .19*mist)
+    count = max(7,round(decay*525))
+    grain = np.interp(u,np.linspace(0,1,count),rng.uniform(.12,1,count))
+    rub = filtered_noise(len(t),310,1560,rng)
+    crackle = filtered_noise(len(t),1320,4200,rng)
+    bend = np.interp(u,[0,.18,.38,.69,.84,1],[0,.63,.31,1,.46,0])
+    return bend * ((.35+.38*grain)*rub + .68*grain**3*crackle)
+
+
 def voice(kind, midi, decay, rng):
     # Keep the ring's natural release for five time constants, then taper to zero.
     t = np.arange(max(2, round(5 * decay * RATE))) / RATE
+    if kind in ("aerosol","crease"):
+        return stroke(kind,t,decay,rng)
     hz = 440 * 2 ** ((midi - 69) / 12)
     attack = {"flute":.039, "veil":.065, "organ":.042, "felt":.005, "rhodes":.007,
-              "sonar":.010, "signal":.012, "silk":.012, "paper":.006, "porcelain":.006, "beacon":.007}.get(kind, .0032)
+              "sonar":.010, "signal":.012, "silk":.012, "paper":.006, "porcelain":.006, "beacon":.007,
+              "keycap":.0014,"socket":.0011,"iris":.0016,"braid":.009,
+              "ringer":.006,"glint":.006,"wisp":.011,
+              "cap":.0009,"pellet":.00075,"stock":.0015,"silkstring":.002,"furin":.007}.get(kind, .0032)
     bend = {"water":.39, "servo":-.22, "rubber":.18, "deck":.12, "koto":.032,
-            "sonar":.024, "shutter":.07, "porcelain":-.03, "beacon":-.115}.get(kind, 0.)
+            "sonar":.024, "shutter":.07, "porcelain":-.03, "beacon":-.115,
+            "keycap":.12,"socket":.038,"iris":.15,"wisp":-.085,
+            "cap":.20,"pellet":.036,"stock":.27,"kick":1.1,"silkstring":.023}.get(kind, 0.)
     phase = 2 * np.pi * hz * (t + bend * .026 * (1 - np.exp(-t/.026)))
     if kind in ("rhodes", "veil", "flute", "synth"):
         phase += .0015 * hz * (1 - np.cos(2 * np.pi * 3.7 * t)) / 3.7
+    if kind=="wisp":
+        phase += .0008*hz*np.sin(2*np.pi*2.8*t)*(1-np.exp(-t/.09))
     signal = np.zeros(len(t))
     for ratio, gain, sustain in MODES.get(kind, ()):
         if ratio * hz < 6800:
@@ -223,6 +299,9 @@ def voice(kind, midi, decay, rng):
         noise = filtered_noise(len(t),low,high,rng)
         if kind in ("paper","silk","seed"):
             noise *= .54 + .46 * np.sin(2*np.pi*(17*t+45*t*t)+.7)**2
+        if kind=="braid":
+            # The uneven ribbing on a cloth cord speeds up as the cable drops.
+            noise *= .34+.66*np.sin(np.pi*(27*t+134*t*t))**4
         signal += gain * noise * np.exp(-t/(decay*.77))
     attack_curve = 1 - np.exp(-t/attack)
     tail = np.clip((t[-1]-t) / min(.025,decay/2),0,1)
@@ -254,6 +333,16 @@ def cue(score, role, rng):
     track = np.zeros(round(last*RATE))
     for at,kind,note,level,decay in events:
         place(track, voice(kind,note,decay,rng), at, level)
+    if role in GESTURE_LEVELS:
+        # Brief, progressively darker reflections on the lantern. No delayed
+        # retrigger on the fast controls, including when scrubbing a list.
+        if role in ("lantern","echo","shutter","open","close") and any(e[1]=="wisp" for e in events):
+            source = track.copy()
+            place(track,source,.042,.102)
+            place(track,np.convolve(source,np.ones(19)/19,"same"),.078,.072)
+        tail = round(min(.027,last*.19)*RATE)
+        track[-tail:] *= np.linspace(1,0,tail)**2
+        return pcm(track,*GESTURE_LEVELS[role])
     tail = round(.018*RATE)
     track[-tail:] *= np.linspace(1,0,tail)**2
     return pcm(track,.066 if role=="click" else .060,.235 if role=="click" else .245)
@@ -267,6 +356,9 @@ ROOMS = {
     "leaves": (220,1460,.075), "wind": (155,920,.10), "rail": (85,510,.092),
     "garden": (210,1230,.042),
     "coast": (120,1160,.056),
+    "twilight": (84,930,.057), "club": (190,1120,.031),
+    "exchange": (140,780,.022), "spirit": (120,950,.034),
+    "metro": (74,400,.036), "washi": (235,1030,.032), "press": (140,710,.018),
 }
 
 
@@ -281,17 +373,69 @@ def ambience(theme, rng):
     for onset, shift in ((.08,0),(4.08,-2 if 3 in theme.harmony or 10 in theme.harmony else -5)):
         for i, interval in enumerate(theme.harmony):
             harmony_voice = {"vinyl":"rhodes","hall":"organ","rail":"signal","current":"synth",
-                             "machine":"synth","deep":"sonar","leaves":"flute"}.get(theme.room,"veil")
+                             "machine":"synth","deep":"sonar","leaves":"flute","exchange":"rhodes",
+                             "metro":"rhodes"}.get(theme.room,"veil")
             sound = voice(harmony_voice,theme.root+shift+interval,.68,rng)
             place(track,sound,onset+.026*i,.20/(1+.12*i),True)
     for onset, offset, gain in (entry.split() for entry in theme.score.split(";")):
         sustain = {"flute":.49,"veil":.58,"organ":.63,"chip":.19,"pulse":.19}.get(theme.lead,.32)
         sound = voice(theme.lead,theme.root+int(offset),sustain,rng)
         place(track,sound,float(onset),float(gain),True)
-    if theme.room == "vinyl":
+    if theme.room == "metro":
+        # Half-time backbeat, swung brushes and a softer pair of rail joints.
+        for beat in range(8):
+            if beat%2:
+                place(track,voice("cap",49,.024,rng),beat+.071,.115,True)
+                place(track,voice("silk",54,.045,rng),beat+.081,.14,True)
+            else:
+                place(track,voice("kick",32,.080,rng),beat+.043,.35,True)
+                place(track,voice("felt",41 if beat<4 else 39,.26,rng),beat+.062,.17,True)
+            place(track,voice("aerosol",62,.020,rng),beat+.38,.053,True)
+        for at in (1.86,2.62,5.87,6.66):
+            place(track,voice("kick",32,.065,rng),at,.21,True)
+        # A train rolls past once. Both the rush and the axle clacks recede.
+        window = np.sin(np.pi*time/LOOP)**6
+        track += filtered_noise(len(time),93,720,rng)*window*.034
+        for n in range(12):
+            at = 1.3+n*.48
+            level = .093*window[round(at*RATE)]
+            place(track,voice("deck",47,.030,rng),at,level,True)
+            place(track,voice("pellet",60,.018,rng),at+.103,level*.62,True)
+    elif theme.room == "press":
+        # Two short lines of type and a carriage return between the piano phrases.
+        for at,pitch in ((.58,56),(.73,54),(.96,59),(1.72,57),(1.91,53),(4.56,57),(4.69,58),(5.73,53),(5.92,56)):
+            place(track,voice("keycap",pitch,.012,rng),at,.059,True)
+            place(track,voice("stock",pitch-4,.017,rng),at+.014,.031,True)
+        for at in (3.50,7.50):
+            place(track,voice("crease",55,.045,rng),at,.035,True)
+            place(track,voice("ringer",76,.122,rng),at+.13,.026,True)
+    elif theme.room == "washi":
+        for at,pitch,gain in ((.42,81,.051),(1.17,77,.040),(3.83,74,.042),(5.66,76,.050),(7.71,69,.061)):
+            place(track,voice("furin",pitch,.36,rng),at,gain,True)
+        for at in (.12,3.56,5.85):
+            place(track,voice("crease",60,.065,rng),at,.048,True)
+            place(track,voice("crease",60,.045,rng),at+.17,.032,True)
+    elif theme.room == "exchange":
+        for i, pitch in enumerate((45,52,48,45,43,50,46,43)):
+            place(track,voice("felt",pitch,.19,rng),i+.043,.22,True)
+            place(track,voice("keycap",52,.018,rng),i+.696,.034,True)
+        for at, pitch in ((.22,69),(1.56,64),(4.21,67),(5.56,62)):
+            place(track,voice("ringer",pitch,.21,rng),at,.048,True)
+    elif theme.room == "spirit":
+        # Reversed, fading glimmers inhale into the two lantern phrases.
+        for at, pitch in ((.33,62),(2.86,58),(4.37,57),(6.59,55)):
+            breath = voice("veil",pitch,.23,rng)[::-1]
+            place(track,breath,(at-len(breath)/RATE)%LOOP,.14,True)
+            place(track,voice("glint",pitch+12,.26,rng),at+.095,.043,True)
+    elif theme.room == "vinyl":
         for beat in range(8):
             place(track, voice("felt",32 if beat%2==0 else 39,.08,rng),beat+.03,.29,True)
             place(track, voice("silk",61,.043,rng),beat+.655,.17 if beat%2 else .10,True)
+    elif theme.room == "club":
+        # Plucked bass and quiet snare brushes, slightly behind the beat.
+        for beat, pitch in enumerate((41,48,45,43,36,43,40,46)):
+            place(track,voice("harp",pitch,.19,rng),beat+.05,.23,True)
+            place(track,voice("silk",62,.069,rng),beat+.68,.08 if beat%2 else .04,True)
     elif theme.room == "coast":
         # Repeat the companion's rising fourth on each chord, tucked between
         # the piano phrases. The returned notes fall gently towards the sea.
@@ -307,6 +451,8 @@ def ambience(theme, rng):
             place(track,voice(instrument,theme.root+12+(n%3)*3,.035,rng),at,.08 if n%2 else .12,True)
     # Early room returns are deliberately dull and low-level. Roll preserves the wrap.
     track = track + .13*np.roll(track,round(.089*RATE)) + .07*np.roll(track,round(.143*RATE))
+    if theme.room in ("exchange","spirit","metro","washi","press"):
+        return pcm(track,.047,.20)
     return pcm(track,.072,.255)
 
 
@@ -363,15 +509,290 @@ def trace_phrase(key, step=0):
     return np.rint(track*32767).astype("<i2")
 
 
-def generate_trace(root):
+# RIFT's opening chord follows the preview's three staggered glass partials.
+# Transpose it with the panel, with a quieter return on longer transitions.
+RIFT_PITCH = {
+    "open": 1., "close": .84, "focus": 1.12, "select": 1., "travel": .68,
+    "shift": 1.24, "back": .93, "on": 1.50, "off": .75, "shutter": 1.06,
+}
+
+
+# Starfall keeps RIFT's E/B glass sound. Each journey has a musical direction:
+# the chart opens upwards, the star falls past, the catch rings, and the
+# upward draw of the portal resolves into a low, suspended arrival chord.
+# Length, active RMS and (onset, pitch in Hz, gain, attack, decay) voices.
+STARFALL = {
+    "starmap": (.74, .0125, (
+        (0,    165, .78, .014, .17), (.026, 330, .53, .009, .12),
+        (.084, 494, .45, .007, .13), (.156, 741, .27, .007, .12),
+        (.248, 988, .14, .012, .11))),
+    "comet": (.59, .010, (
+        (.025, 988, .13, .007, .061), (.093, 741, .19, .006, .081),
+        (.175, 659, .26, .008, .075), (.248, 494, .26, .013, .099))),
+    "catch": (.47, .014, (
+        (0,    247, .48, .005, .045), (.008, 659, .42, .005, .074),
+        (.061, 988, .24, .004, .090), (.091, 1318, .074, .007, .069))),
+    "warp": (.98, .017, (
+        (0, 123.5, .67, .014, .18), (.044, 185, .27, .023, .24),
+        (.55,   82, .68, .009, .105), (.59, 165, .42, .021, .097))),
+    "arrival": (.86, .010, (
+        (0, 164.8, .82, .020, .18), (.018, 247, .54, .026, .19),
+        (.050, 370, .34, .038, .18), (.102, 494, .20, .013, .16),
+        (.220, 659, .11, .016, .14))),
+}
+
+
+def starfall_phrase(key):
+    duration, rms, voices = STARFALL[key]
+    t = np.arange(round(duration*RATE))/RATE
+    track = np.zeros_like(t)
+    for at, hz, gain, attack, decay in voices:
+        age = np.maximum(0, t-at)
+        phase = 2*np.pi*hz*age
+        # A slightly detuned second mode and two short glass overtones.
+        body = np.sin(phase) + .26*np.sin(1.004*phase)
+        edge = .19*np.sin(2.013*phase) + .076*np.sin(3.054*phase)
+        track += gain*(1-np.exp(-age/attack))**2*np.exp(-age/decay)*(
+            body + edge*np.exp(-age/(decay*.45)))
+
+    if key in ("comet", "warp"):
+        # Integrate the sweep so the pitch remains continuous on the pass.
+        passing = key == "comet"
+        u = np.clip(t/(.34 if passing else .59), 0, 1)
+        sweep = 715-390*u*u*(3-2*u) if passing else 92*4**(u*u)
+        phase = 2*np.pi*np.cumsum(sweep)/RATE
+        air = filtered_noise(len(t), 200, 1700 if passing else 720,
+                             np.random.default_rng(seed_for(key)))
+        track += np.sin(np.pi*u)**2 * (.21*np.sin(phase) + .09*np.sin(1.5*phase) + .043*air)
+
+    # A few early reflections give the glass a spacious, brief release.
+    dry = track.copy()
+    for delay, gain in ((.041,.11), (.073,.082), (.124,.066), (.183,.047)):
+        place(track,dry,delay,gain)
+    track *= np.sin(.5*np.pi*np.clip((t[-1]-t)/.094,0,1))**2
+    return pcm(track, rms, .058)
+
+
+def rift_phrase(key, step=0):
+    if key in STARFALL:
+        return starfall_phrase(key)
+    ratio = (1.,1.125,1.2,1.5,1.667,2.)[step] if key=="select" else RIFT_PITCH[key]
+    length = {"focus":.14, "select":.18, "shutter":.20, "travel":.70, "shift":.60}.get(key,.49)
+    track = np.zeros(round((length+.06)*RATE))
+    t = np.arange(round(length*RATE))/RATE
+    # Exponential pitch glide towards a slightly sharp ringing edge.
+    ramp = np.log(1.009)/.1
+    cycles = np.expm1(np.minimum(t,.1)*ramp)/ramp + np.maximum(0,t-.1)*1.009
+    attack = min(length*.1,.018)
+    for i, (hz, level) in enumerate(((331,.037),(495,.017),(996,.005))):
+        envelope = np.exp(np.interp(t,(0,attack,length),np.log((1e-5,level,1e-5))))
+        place(track,np.sin(2*np.pi*hz*ratio*cycles)*envelope,.027*i,1.)
+    if key in ("travel","shift"):
+        place(track,track.copy(),.122,.29)
+    if key == "shutter":
+        place(track,voice("shutter",57,.028,np.random.default_rng(42)),.017,.022)
+    return pcm(track,.010 if key in ("focus","select") else .021,.086)
+
+
+# First slide time in milliseconds, and the number and spacing of the cards.
+CARD_MOVES = {
+    "focus": (0,1,0), "select": (0,1,0), "open": (0,1,0), "close": (0,2,26),
+    "flick": (0,1,0), "deal": (0,5,47), "fold": (0,5,32), "shuffle": (0,9,23),
+    "chip": (0,0,0), "travel": (0,3,60), "shutter": (22,1,0),
+    "on": (22,1,0), "off": (0,0,0),
+    "meld": (0,4,37), "sleeve": (0,2,44), "reveal": (0,3,52), "pocket": (0,2,30),
+    "ink": (0,1,0), "felt": (0,4,29),
+}
+
+
+def card_slide(rng, pitch, length):
+    # A falling band-pass sweep in the paper, followed by the dry snap of
+    # bent card stock straightening. The sweep tracks the speed of the deal.
+    t = np.arange(round(length * RATE))/RATE
+    phase = np.geomspace(pitch,650,len(t))*(2*np.pi/RATE)
+    alpha = np.sin(phase)/(2*1.05)
+    cosine = np.cos(phase)
+    # Roll off the hiss above the audible paper texture before the sweep.
+    noise = filtered_noise(len(t),280,3400,rng)*.43
+    brush = np.zeros(len(t))
+    for i in range(2,len(t)):
+        brush[i] = (alpha[i]*(noise[i]-noise[i-2]) + 2*cosine[i]*brush[i-1] -
+                    (1-alpha[i])*brush[i-2]) / (1+alpha[i])
+    brush *= np.exp(np.interp(t,(0,.15*length,length),np.log((1e-5,.049,1e-5))))
+    tap = np.arange(round(.065*RATE))/RATE
+    hz = np.geomspace(370*2550/pitch,118,len(tap))
+    snap = np.sin(2*np.pi*np.cumsum(hz)/RATE)
+    snap *= np.exp(np.interp(tap,(0,.004,.065),np.log((1e-5,.028,1e-5))))
+    place(brush,snap,length*.30,1.)
+    return brush
+
+
+def card_phrase(key, step=0):
+    rng = np.random.default_rng(seed_for(f"card:{key}:{step}"))
+    start, count, delay = CARD_MOVES[key]
+    track = np.zeros(round((.235 + (start + max(0,count-1)*delay)/1000)*RATE))
+    for i in range(count):
+        index = count-i-1 if key=="fold" else i
+        pitch = 2550-95*(index+step)+rng.uniform(-55,55)
+        length = {"flick":.112, "select":.120, "focus":.11, "shuffle":.128}.get(key,.15)+.006*index
+        place(track,card_slide(rng,pitch,length),(start+i*delay)/1000,1.-.032*i)
+    # Poker chips have a low wooden stop and a shorter ceramic edge.
+    if key in ("on","off","chip","fold","travel","deal","shuffle"):
+        at = max(0,(count-1)*delay/1000+.06) if count>1 else 0.
+        note = {"on":77,"off":64,"travel":74}.get(key,70)
+        place(track,voice("wood",55,.018,rng),at,.027)
+        place(track,voice("ceramic",note,.023,rng),at+.004,.021)
+        if key=="chip":
+            place(track,voice("porcelain",74,.03,rng),at+.046,.012)
+    elif key in ("meld", "sleeve", "reveal", "pocket", "ink", "felt"):
+        # Muted edge taps and a rolled chord after the paper settles.
+        notes={"meld": (55,62,69), "sleeve": (62,67), "reveal": (55,62,66,69,74),
+               "pocket": (55,50), "ink": (60,62), "felt": (45,52)}[key]
+        for j,note in enumerate(notes):
+            at=.046+j*.039
+            place(track,voice("wood",note,.035,rng),at,.033)
+            place(track,voice("porcelain",note,.048,rng),at+.007,.013 if key!="reveal" else .022)
+    elif key=="shutter":
+        place(track,voice("shutter",58,.024,rng),0.,.032)
+        place(track,voice("deck",51,.023,rng),.039,.03)
+    tail = round(.012*RATE)
+    track[-tail:] *= np.linspace(1,0,tail)**2
+    return pcm(track,.011 if key in ("select","focus") else .023,.097)
+
+
+# Match repeated gestures by active energy. Leave more headroom for hover
+# than for deliberate actions and keep the message easily distinguishable.
+GESTURE_LEVELS = {
+    "slide":(.010,.046), "grid":(.018,.084),
+    "wake":(.0080,.037), "peek":(.0045,.022), "fan":(.0085,.040), "arrive":(.013,.058),
+    "focus":(.008,.038), "select":(.013,.061), "rewind":(.012,.059),
+    "on":(.019,.088), "off":(.017,.083), "open":(.019,.090), "close":(.018,.087),
+    "mark":(.021,.095), "patch":(.022,.099), "shutter":(.022,.096), "pin":(.019,.079),
+    "lantern":(.020,.090), "echo":(.019,.085),
+    "spray":(.017,.084), "shake":(.018,.092), "stamp":(.022,.096),
+    "fold":(.017,.081), "flight":(.019,.090), "travel":(.020,.092),
+    "material_click":(.032,.143), "material_message":(.042,.170),
+}
+
+# An operator's plug brushes the socket before the spring catches. The low
+# wooden thump arrives last. For the camera, two curtains release in sequence.
+MATERIAL_SCORES = {
+    "graffiti":{
+        "focus":"0 cap 58 .66 10; 3 felt 49 .47 13",
+        "wake":"0 aerosol 62 .20 22; 9 cap 52 .44 12; 46 rubber 50 .46 20; 78 felt 57 .42 22",
+        "arrive":"0 pellet 69 .30 12; 70 pellet 66 .30 12; 148 aerosol 62 .17 96; 172 rhodes 60 .34 120; 292 rhodes 67 .28 150",
+        "open":"0 cap 54 .58 14; 13 pellet 72 .28 13; 19 aerosol 62 .29 30; 32 rhodes 60 .36 48",
+        "close":"0 aerosol 62 .26 18; 28 cap 55 .63 15; 42 cap 49 .37 13; 46 rubber 48 .55 23",
+        "on":"0 cap 59 .63 15; 10 rubber 52 .44 14; 24 rhodes 60 .44 52; 69 rhodes 65 .33 54",
+        "off":"0 rhodes 60 .45 30; 34 cap 52 .58 12; 49 rubber 53 .67 24",
+        "spray":"0 cap 61 .46 12; 8 aerosol 62 .75 69; 13 rubber 55 .27 25; 211 cap 55 .27 12",
+        "stamp":"0 stock 61 .51 13; 6 rubber 49 .73 27; 9 kick 41 .43 31; 18 cap 55 .34 12; 36 pellet 63 .16 16",
+        "shake":"0 pellet 69 .73 15; 9 pellet 74 .28 8; 16 cap 53 .46 17; 74 pellet 65 .57 16; 81 pellet 71 .34 9; 88 cap 49 .46 17; 146 pellet 68 .41 15; 155 pellet 72 .19 10",
+    },
+    "switchboard":{
+        "focus":"0 keycap 59 .70 11; 7 felt 52 .39 13",
+        "wake":"0 wood 47 .34 22; 30 socket 61 .30 16; 58 keycap 52 .46 16",
+        "arrive":"0 keycap 56 .34 11; 62 keycap 58 .34 11; 124 keycap 55 .34 11; 186 keycap 59 .36 11; 250 wood 49 .34 24; 262 ringer 64 .20 130; 300 ringer 69 .14 150",
+        "open":"0 keycap 49 .66 21; 12 braid 50 .31 28; 45 socket 62 .37 21; 51 wood 54 .45 25",
+        "close":"0 braid 51 .34 22; 24 keycap 47 .91 25; 32 socket 58 .16 15; 48 wood 46 .27 18",
+        "on":"0 keycap 54 .82 18; 17 socket 64 .39 16; 31 ringer 64 .24 56",
+        "off":"0 socket 59 .33 16; 18 keycap 50 .80 18; 23 felt 52 .31 34",
+        "patch":"0 braid 53 .40 31; 17 socket 71 .32 14; 46 socket 64 .65 19; 50 keycap 48 .94 28; 66 wood 50 .26 27; 70 ringer 57 .18 56",
+        "rewind":"0 braid 52 .38 22; 3 socket 64 .51 11; 19 keycap 56 .62 12; 37 keycap 52 .33 14",
+        "mark":"0 keycap 54 .65 18; 13 socket 69 .31 21; 27 ringer 64 .30 61; 68 ringer 69 .18 60",
+    },
+    "papercraft":{
+        "focus":"0 stock 61 .53 11; 2 crease 60 .21 12",
+        "wake":"0 crease 59 .34 34; 40 stock 60 .34 14; 74 paper 60 .24 22",
+        "arrive":"0 crease 60 .40 60; 70 stock 58 .32 16; 120 furin 72 .26 170; 252 furin 76 .18 190",
+        "open":"0 crease 62 .50 35; 16 stock 53 .53 21; 63 crease 63 .31 21; 81 silkstring 62 .39 51",
+        "close":"0 crease 59 .58 27; 35 stock 51 .54 25; 64 stock 58 .22 12; 68 felt 50 .35 24",
+        "on":"0 stock 60 .42 15; 9 silkstring 62 .41 49; 58 silkstring 69 .29 52",
+        "off":"0 silkstring 62 .43 38; 40 crease 62 .34 19; 56 stock 55 .56 17",
+        "fold":"0 crease 64 .52 31; 23 stock 53 .46 19; 54 crease 64 .39 17; 76 stock 60 .37 11",
+        "stamp":"0 crease 60 .26 16; 9 wood 47 .62 29; 11 stock 53 .45 22; 13 rubber 44 .50 35; 74 stock 65 .15 15; 79 furin 74 .19 77",
+        "flight":"0 crease 59 .51 37; 17 stock 53 .41 21; 75 crease 61 .32 25; 132 crease 63 .38 30; 155 stock 58 .21 17; 231 crease 64 .22 24; 262 furin 69 .20 90",
+        "travel":"0 crease 59 .38 38; 23 silkstring 50 .58 95; 98 silkstring 57 .45 101; 156 silkstring 62 .39 106; 258 furin 69 .24 122; 339 furin 74 .15 115",
+    },
+    "ghostlight":{
+        "focus":"0 felt 58 .69 14; 4 wisp 67 .38 21",
+        "wake":"0 felt 52 .30 18; 14 iris 52 .24 18; 34 wisp 60 .40 80",
+        "arrive":"0 iris 50 .34 22; 34 iris 53 .22 16; 80 wisp 55 .42 150; 150 veil 62 .34 170; 236 wisp 62 .34 160; 330 wisp 67 .22 150",
+        "open":"0 iris 55 .37 16; 5 wisp 62 .66 74; 48 glint 74 .21 77",
+        "close":"0 wisp 62 .36 52; 29 iris 49 .35 14; 46 felt 55 .58 36",
+        "on":"0 iris 58 .28 13; 7 wisp 62 .65 48; 65 wisp 67 .48 62",
+        "off":"0 wisp 67 .51 42; 51 wisp 55 .55 57; 58 felt 55 .37 34",
+        "shutter":"0 iris 60 .77 13; 5 keycap 53 .50 17; 38 iris 48 .83 18; 43 felt 50 .52 28; 56 wisp 67 .17 65",
+        "lantern":"0 iris 50 .28 18; 11 wisp 55 .66 139; 77 veil 62 .56 147; 154 glint 74 .18 127; 187 wisp 67 .34 115",
+        "echo":"0 wisp 67 .67 87; 23 glint 79 .15 65; 121 wisp 62 .40 92; 242 wisp 67 .23 110; 367 veil 62 .20 103",
+    },
+}
+
+
+def material_score(theme, key, step):
+    if key!="select":
+        return MATERIAL_SCORES[theme][key]
+    if theme=="graffiti":
+        pitch=(53,56,58,60,63,65)[step]
+        return f"0 cap {55+step} .64 11; 4 rubber 50 .39 13; 8 rhodes {pitch} .34 25"
+    if theme=="papercraft":
+        pitch=(57,60,62,65,67,69)[step]
+        return f"0 stock {56+step} .54 13; 4 crease 60 .26 17; 13 silkstring {pitch} .34 29"
+    if theme=="switchboard":
+        pitch=(53,55,51,54,52,56)[step]
+        return f"0 keycap {pitch} .83 16; 5 socket {pitch+12} .27 14; {16+step} wood 50 .24 16"
+    pitch=(55,58,62,65,67,70)[step]
+    return f"0 iris 55 .26 12; 4 felt 55 .52 16; 6 wisp {pitch} .53 31"
+
+
+def world_phrase(theme, key, step=0):
+    rng = np.random.default_rng(seed_for(f"{theme}/{key}/{step}"))
+    return cue(material_score(theme,key,step),key,rng)
+
+
+PRESS_ACTIONS = {
+    "open": "0 stock 55 .43 21; 9 crease 62 .43 39; 47 paper 59 .15 17; 98 felt 64 .54 49",
+    "wake": "0 paper 59 .26 20; 26 stock 58 .40 15; 34 wood 48 .22 16",
+    "arrive": "0 wood 46 .34 24; 46 stock 56 .42 18; 92 paper 60 .26 60; 190 stock 58 .44 18; 198 porcelain 74 .18 90",
+    "close": "0 crease 55 .37 32; 66 stock 52 .54 20; 72 wood 48 .42 20; 75 felt 45 .64 37",
+    "pin": "0 stock 61 .49 13; 5 socket 66 .25 12; 8 keycap 52 .69 16; 34 porcelain 76 .27 40",
+    "fold": "0 paper 59 .25 22; 22 crease 57 .45 49; 119 stock 58 .40 22; 127 rubber 47 .45 30",
+}
+
+# Keep fast swipes quieter and shorter than the landing sounds.
+DRIFT_ACTIONS = {
+    "open": "0 silk 62 .26 28; 2 rubber 52 .35 16; 12 rhodes 64 .53 42; 59 beacon 71 .30 40",
+    "close": "0 beacon 69 .38 28; 23 felt 64 .58 39; 52 rubber 52 .39 25",
+    "slide": "0 silk 62 .42 16; 10 felt 64 .34 16; 22 rubber 52 .37 12",
+    "grid": "0 felt 57 .45 24; 19 rubber 52 .30 21; 31 beacon 64 .56 25; 64 rhodes 73 .43 40",
+    # Barely there: a fingertip on a card, the stack opening, and a place name.
+    "peek": "0 silk 66 .30 9; 3 felt 71 .42 13",
+    "fan": "0 silk 57 .22 12; 26 silk 61 .26 12; 52 silk 64 .30 13; 78 felt 69 .34 22",
+    "arrive": "0 veil 52 .26 150; 12 rhodes 64 .34 150; 128 rhodes 71 .30 170; 262 beacon 76 .16 190",
+}
+
+COMMON_GESTURES = ("open","close","on","off","focus","select")
+HUD_SCORES = {
+    **{theme: (COMMON_GESTURES + tuple(key for key in scores if key not in COMMON_GESTURES),
+               lambda key,step,name=theme: world_phrase(name,key,step))
+       for theme,scores in MATERIAL_SCORES.items()},
+    "drift": (DRIFT_ACTIONS, lambda key,step: cue(DRIFT_ACTIONS[key], key, np.random.default_rng(seed_for("drift/"+key)))),
+    "typeset": (PRESS_ACTIONS, lambda key,step: cue(PRESS_ACTIONS[key], key, np.random.default_rng(seed_for("press/"+key)))),
+    "trace": (TRACE_SCORE, trace_phrase),
+    "rift": ((*RIFT_PITCH, *STARFALL), rift_phrase),
+    "wildcard": (CARD_MOVES, card_phrase),
+}
+
+
+def generate_hud(root, theme, score, render):
     rows = ["// Generated by generate_aelo_theme_audio.py. These HUD cues stay out of the click picker."]
-    for key in TRACE_SCORE:
+    for key in score:
         for index in range(len(TRACE_STEPS) if key=="select" else 1):
-            name = "trace_"+key+(str(index) if key=="select" else "")+".wav"
-            data = wav_bytes(trace_phrase(key,index))
+            name = f"{theme}_{key}"+(str(index) if key=="select" else "")+".wav"
+            data = wav_bytes(render(key,index))
             write_changed(root/"app_settings/aurexa_audio"/name,data)
             rows.append(f'    {{"{key}", {index}, "{sound_id(name,data)}", "{name}"}},')
-    write_changed(root/"llaelotracesounds.inc", ("\n".join(rows)+"\n").encode())
+    write_changed(root/f"llaelo{theme}sounds.inc", ("\n".join(rows)+"\n").encode())
 
 
 def generate(root=ROOT, *, login_only=False, audition=None):
@@ -386,7 +807,8 @@ def generate(root=ROOT, *, login_only=False, audition=None):
         if not login_only:
             for role in ("click","message"):
                 name = f"premium_{key}_{role}.wav"
-                data = wav_bytes(cue(getattr(theme,role),role,np.random.default_rng(seed_for(name))))
+                sound_role = "material_"+role if key in MATERIAL_SCORES else role
+                data = wav_bytes(cue(getattr(theme,role),sound_role,np.random.default_rng(seed_for(name))))
                 write_changed(assets/name,data)
                 token = key if role=="click" else key+"_chat"
                 selection = LEGACY_IDS.get(token, str(uuid.uuid5(NAMESPACE, "selection:"+token)))
@@ -397,7 +819,8 @@ def generate(root=ROOT, *, login_only=False, audition=None):
         manifest["themes"][key]["login"]["audio"] = {
             "asset":"aurexa_audio/"+name,"uuid":sound_id(key,data),"gain":.30}
     if not login_only:
-        generate_trace(root)
+        for theme, (score, render) in HUD_SCORES.items():
+            generate_hud(root,theme,score,render)
         write_changed(root.parent/"llui/llaelopremiumsounds.inc", ("// Original material cues. Generated by generate_aelo_theme_audio.py.\n"+"\n".join(rows)+"\n").encode())
     write_changed(manifest_path,(json.dumps(manifest,indent=2,ensure_ascii=True)+"\n").encode())
     if audition:
@@ -416,6 +839,15 @@ def listening_room(dest, assets):
             cards.append(f'<button data-file="{path}">{kind}</button>')
             if kind=="Click":
                 cards.append(f'<button data-file="{path}" data-repeat="5">5-click demo</button>')
+        if key in HUD_SCORES:
+            cards.append("<details><summary>HUD sounds</summary>")
+            for action in HUD_SCORES[key][0]:
+                for i in range(len(TRACE_STEPS) if action=="select" else 1):
+                    suffix = str(i) if action=="select" else ""
+                    path = Path(os.path.relpath(assets/f"{key}_{action}{suffix}.wav",dest)).as_posix()
+                    label = action.title() + (f" {i+1}" if suffix else "")
+                    cards.append(f'<button data-file="{path}">{label}</button>')
+            cards.append("</details>")
         cards.append("</article>")
     html_text = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aelo · Premium sound room</title><style>*{box-sizing:border-box}body{margin:0 auto;max-width:1240px;padding:36px 22px 72px;background:#f2efe8;color:#282821;font:16px/1.5 system-ui}h1{font:42px Georgia;margin:0}header{border-bottom:1px solid #b9b8a2;padding-bottom:18px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:15px;margin-top:22px}article{background:#fffdf7;padding:18px 20px 24px;border:1px solid #d4d0c0;border-radius:12px}h2{font:24px Georgia;margin:0}p{margin:8px 0 15px}button{background:#fffdf7;color:inherit;border:1px solid #9d9d82;border-radius:6px;padding:8px 10px;margin:3px;cursor:pointer}button:hover,button:focus-visible{background:#e6e9d7}button.playing{background:#4f5c3d;color:white}label{margin:0 12px}output{display:inline-block;min-height:1em}</style>

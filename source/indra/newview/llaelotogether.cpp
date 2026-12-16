@@ -470,6 +470,7 @@ void badge(const LLRect& box, S32 icon, const std::string& title)
 
 void LLFloaterAeloTogether::draw()
 {
+    clearScrollBars();
     if (isMinimized()) { LLFloater::draw(); return; }
     if (gAgentID != s.agent) reset();
     const auto c = AeloRPDraw::colors();
@@ -742,6 +743,7 @@ void LLFloaterAeloTogether::drawChat(const LLRect& area)
     }
     const S32 visible = llmax(1, (area.getHeight() - 16) / lineHeight);
     mChatScroll = llclamp(mChatScroll, 0, llmax(0, S32(rows.size()) - visible));
+    scrollBar(area, area.mRight - 6, S32(rows.size()) - visible, mChatScroll, c.text, nullptr, lineHeight, true);
     const S32 last = S32(rows.size()) - 1 - mChatScroll;
     S32 y = area.mBottom + 8 + lineHeight / 2;
     for (S32 i = last; i >= 0 && y < area.mTop - 8; --i, y += lineHeight)
@@ -794,6 +796,7 @@ void LLFloaterAeloTogether::drawInvite(S32 W, S32 H)
             W / 2, top - 30, c.muted, false, W - 2 * pad, 1);
     const S32 rowHeight = 44, visible = llmax(1, mFriendArea.getHeight() / rowHeight);
     mFriendScroll = llclamp(mFriendScroll, 0, llmax(0, S32(friends.size()) - visible));
+    scrollBar(mFriendArea, mFriendArea.mRight - 6, S32(friends.size()) - visible, mFriendScroll, c.text, nullptr, rowHeight);
     S32 y = top;
     for (S32 i = mFriendScroll; i < S32(friends.size()) && y - rowHeight >= mFriendArea.mBottom; ++i, y -= rowHeight)
     {
@@ -835,6 +838,8 @@ void LLFloaterAeloTogether::drawInvite(S32 W, S32 H)
 
 bool LLFloaterAeloTogether::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
+    if (grabScrollBar(x, y)) return true;
     for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
         if (it->box.pointInRect(x, y))
         {
@@ -842,11 +847,12 @@ bool LLFloaterAeloTogether::handleMouseDown(S32 x, S32 y, MASK mask)
             click();
             return true;
         }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloTogether::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
     if (!mInviting && s.party.notNull() && mChatArea.pointInRect(x, y)) { mChatScroll -= clicks * 3; return true; }
     if (mInviting && mFriendArea.pointInRect(x, y)) { mFriendScroll += clicks; return true; }
     return LLFloater::handleScrollWheel(x, y, clicks);

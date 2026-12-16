@@ -21,6 +21,7 @@ using AeloChain::Vec; // x: the wearer's left, y: up, z: forward
 
 constexpr int nodes = 10;        // along one strand, the root included
 constexpr int mostGuides = 180;
+constexpr float usualRate = 90.f; // steps a second; seen from afar fewer will do
 constexpr int mostPulls = 4;     // strands that share one point of a solid piece
 
 inline Vec mix(Vec a, Vec b, float t) { return a + (b - a) * t; }
@@ -262,7 +263,7 @@ public:
     }
 
     void step(float seconds, const Moved& moved, const Air& air, const std::vector<Ball>& body,
-              const Settings& set, Kind kind, const Grab& grab = {}, float speed = 1.f)
+              const Settings& set, Kind kind, const Grab& grab = {}, float speed = 1.f, float rate = usualRate)
     {
         if (mRest.empty() || !(seconds > 0.f) || seconds > .25f || !whole(moved.kick) || !whole(air.wind)
             || !whole(moved.down)) return;
@@ -280,7 +281,7 @@ public:
         hold(grab);
         // Faster swings without wider ones: the same swing in less time.
         const float time = (std::min)(seconds, .09f) * (std::isfinite(speed) ? std::clamp(speed, .4f, 2.5f) : 1.f);
-        const int steps = std::clamp(int(std::ceil(time * 90.f)), 1, 12);
+        const int steps = std::clamp(int(std::ceil(time * std::clamp(rate, 40.f, usualRate))), 1, 12);
         const float h = time / float(steps);
         for (int i = 0; i < steps; ++i) advance(h, moved.down, air, body, set, nature(kind), grab);
         mRested = true;

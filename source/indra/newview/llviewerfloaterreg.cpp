@@ -413,6 +413,10 @@ void LLViewerFloaterReg::registerFloaters()
     {
         LLFloaterReg::showInstance("im_container", LLSD().with("aelo_tab", "nearby"));
     });
+    LLUICtrl::CommitCallbackRegistry::currentRegistrar().add("AeloBlocked.Show", [](LLUICtrl*, const LLSD&)
+    {
+        LLFloaterReg::showInstance("im_container", LLSD().with("aelo_tab", "blocked"));
+    });
     RPCreatorMode::registerUI();
     RPSpaces::registerUI();
     RPFlow::registerUI();

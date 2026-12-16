@@ -17,3 +17,8 @@ The premium_*_click.wav, premium_*_message.wav and login_*.wav recordings are
 original synthesized audio dedicated to CC0 1.0 Universal. Each collection
 includes a control click, an incoming message cue and an eight-second music loop.
 Reproduce these recordings with tools/generate_aelo_theme_audio.py.
+
+SIGNATURE HUD SOUNDS
+
+The trace_*, rift_* and wildcard_* HUD recordings are also original CC0 1.0
+syntheses. Run the same generator with --audition DIR to hear each gesture.

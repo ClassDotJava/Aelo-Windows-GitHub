@@ -11,7 +11,6 @@ namespace AeloTour
 void start(bool resume);
 void stop();
 bool active();
-// Each frame after login: starts the tour once for an account that has not
-// seen it. True when the tour took the first-run slot (the welcome waits).
-bool firstRun();
+// After login, offer a tour once per account and handle explicit requests.
+void update();
 }

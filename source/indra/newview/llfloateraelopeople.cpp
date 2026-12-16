@@ -57,6 +57,8 @@ namespace
 {
 constexpr S32 rowHeight = 52, sectionHeight = 28, requestHeight = 92, margin = 12;
 constexpr const char* plusIcon = "path:12,5 12,19|5,12 19,12";
+constexpr const char* blockedIcon = "path:c12,12,8.5|6,6 18,18";
+constexpr const char* objectIcon = "path:12,3 21,8 21,16 12,21 3,16 3,8 12,3|3,8 12,13 21,8|12,13 12,21";
 constexpr const char* peopleIcon = "path:c8.5,8.5,3.2|2.5,19 4.5,14.8 8.5,13.5 12.5,14.8 14.5,19|c16.5,9.5,2.6|16.5,14 19.7,15.2 21.5,18.6";
 constexpr const char* lookIcon = "path:c10.5,10.5,6|15,15 20,20";
 
@@ -151,6 +153,7 @@ LLPanelAeloPeople* LLPanelAeloPeople::create()
 bool LLPanelAeloPeople::postBuild()
 {
     auto* find = getChild<LLLineEditor>("find");
+    find->setLabel(LLStringExplicit("Search"));
     find->setCommitOnFocusLost(false);
     find->setKeystrokeCallback([](LLLineEditor*, void* data)
     {
@@ -179,11 +182,18 @@ std::string LLPanelAeloPeople::typed() const
 
 void LLPanelAeloPeople::showTab(const std::string& tab)
 {
+    if (tab == "blocked" && mTab != "blocked") mBeforeBlocks = mTab;
     mTab = tab == "friends" || tab == "groups" || tab == "nearby" || tab == "blocked" ? tab : "all";
+    mBlockFilter = BlockFilter::All;
+    mBlockStatusUntil = 0.;
     mScrollTarget = 0.f;
+    mScroll.snap(0.f);
     mCursor = -1;
     mNextRebuild = 0.;
     auto* find = getChild<LLLineEditor>("find");
+    find->setLabel(LLStringExplicit(mTab == "blocked" ? "Find blocked" : "Search"));
+    find->setToolTip(LLStringExplicit(mTab == "blocked" ? "Search blocked people, objects and groups" :
+        "Names of people, groups and chats. Enter opens the first one."));
     if (!find->getText().empty()) find->setText(std::string());
 }
 
@@ -226,16 +236,22 @@ void LLPanelAeloPeople::rebuild()
     {
         for (const auto& mute : LLMuteList::getInstance()->getMutes())
         {
+            const bool object = mute.mType == LLMute::OBJECT || mute.mType == LLMute::BY_NAME;
+            if ((mBlockFilter == BlockFilter::People && mute.mType != LLMute::AGENT) ||
+                (mBlockFilter == BlockFilter::Objects && !object) ||
+                (mBlockFilter == BlockFilter::Groups && mute.mType != LLMute::GROUP)) continue;
             Row row;
             row.kind = Kind::Blocked;
-            row.section = "Blocked";
+            row.section = "Block list";
             row.id = mute.mID;
-            row.name = mute.mName.empty() ? personName(mute.mID) : mute.mName;
+            row.name = mute.mName;
+            if (row.name.empty()) row.name = mute.mType == LLMute::AGENT ? personName(mute.mID) : mute.mID.asString();
             row.muteName = mute.mName;
             row.muteType = S32(mute.mType);
             row.detail = mute.mType == LLMute::OBJECT ? "Object" : mute.mType == LLMute::GROUP ? "Group" :
-                mute.mType == LLMute::BY_NAME ? "Blocked by name" : "Person";
-            if (matches(lower(row.name), words)) mRows.push_back(std::move(row));
+                mute.mType == LLMute::BY_NAME ? "Object by name" : "Person";
+            if (words.empty() || matches(lower(row.name + " " + row.detail), words))
+                mRows.push_back(std::move(row));
         }
         std::sort(mRows.begin(), mRows.end(), [](const Row& a, const Row& b) { return LLStringUtil::compareInsensitive(a.name, b.name) < 0; });
         return;
@@ -482,6 +498,36 @@ void LLPanelAeloPeople::answer(const LLUUID& notice, const char* button)
     mNextRebuild = 0.;
 }
 
+void LLPanelAeloPeople::unblock(const Row& row)
+{
+    if (row.kind != Kind::Blocked || mTab != "blocked") return;
+    auto* list = LLMuteList::getInstance();
+    // Use the current stored entry. Constructing an LLMute from a visible
+    // object can change its ID to its parent. Legacy name blocks all have
+    // a null ID and must match the original, case-sensitive name.
+    const auto same = [&row](const LLMute& mute)
+    {
+        if (mute.mID != row.id || S32(mute.mType) != row.muteType) return false;
+        return row.id.notNull() || (mute.mType == LLMute::BY_NAME && mute.mName == row.muteName);
+    };
+    const auto entries = list->getMutes();
+    const auto current = std::find_if(entries.begin(), entries.end(), same);
+    if (current == entries.end()) mBlockStatus = "Already removed from the block list.";
+    else if (!gAgent.getRegion()) mBlockStatus = "Reconnect to unblock this entry.";
+    else
+    {
+        // No flags removes all restrictions on just this entry. The viewer's
+        // remove() can return false after a successful removal, so verify it.
+        list->remove(*current);
+        const auto after = list->getMutes();
+        mBlockStatus = std::none_of(after.begin(), after.end(), same) ?
+            "Unblocked " + row.name : "Still blocked. Try again.";
+    }
+    mBlockStatusUntil = LLFrameTimer::getElapsedSeconds() + 4.;
+    mCursor = mHovered = -1;
+    mNextRebuild = 0.;
+}
+
 void LLPanelAeloPeople::popup(const std::vector<std::pair<std::string, std::function<void()>>>& items, S32 x, S32 y)
 {
     if (!LLMenuGL::sMenuContainer) return;
@@ -501,7 +547,7 @@ void LLPanelAeloPeople::popup(const std::vector<std::pair<std::string, std::func
         params.name(label);
         params.label(label);
         auto* entry = LLUICtrlFactory::create<LLMenuItemCallGL>(params);
-        entry->setCommitCallback([run = go](LLUICtrl*, const LLSD&) { run(); });
+        entry->setCommitCallback([owner = getHandle(), run = go](LLUICtrl*, const LLSD&) { if (owner.get()) run(); });
         menu->addChild(entry);
     }
     LLMenuGL::showPopup(this, menu, x, y);
@@ -515,7 +561,7 @@ void LLPanelAeloPeople::newMenu(S32 x, S32 y)
         {"Find groups", [] { LLGroupActions::search(); }},
         {"Make a group", [] { LLGroupActions::createGroup(); }},
         {"Favorite people and name colours", [] { LLFloaterReg::showInstance("aurexa_people"); }},
-        {"Blocked people", [this] { showTab("blocked"); }}}, x, y);
+        {"Blocked people and objects", [this] { showTab("blocked"); }}}, x, y);
 }
 
 void LLPanelAeloPeople::rowMenu(const Row& row, S32 x, S32 y)
@@ -526,8 +572,7 @@ void LLPanelAeloPeople::rowMenu(const Row& row, S32 x, S32 y)
     const std::string name = row.name;
     if (row.kind == Kind::Blocked)
     {
-        const LLMute mute(row.id, row.muteName, LLMute::EType(row.muteType));
-        add("Unblock", [this, mute] { LLMuteList::getInstance()->remove(mute); mNextRebuild = 0.; });
+        add("Unblock", [this, row] { unblock(row); });
         if (row.muteType == LLMute::AGENT) add("Full profile", [id] { LLAvatarActions::showProfile(id); });
     }
     else if (person.notNull())
@@ -582,6 +627,13 @@ void LLPanelAeloPeople::drawRow(const Row& row, const LLRect& box, bool chosen, 
     }
     else if (row.avatar.notNull() || (row.kind == Kind::Blocked && row.muteType == LLMute::AGENT))
         AeloAvatarPortrait::draw(row.avatar.notNull() ? row.avatar : row.id, row.name, picture);
+    else if (row.kind == Kind::Blocked && row.muteType != LLMute::GROUP)
+    {
+        AurexaProfileDraw::rounded(picture, 10.f, c.raised, c.raised);
+        LLRect mark(picture);
+        mark.stretch(-8);
+        AeloRPDraw::icon(objectIcon, mark, c.text, 1.8f);
+    }
     else groupTile(row.id, row.name, picture, 11.f);
     if (row.online)
     {
@@ -601,10 +653,20 @@ void LLPanelAeloPeople::drawRow(const Row& row, const LLRect& box, bool chosen, 
         AeloRPDraw::text(count, pill.getCenterX(), y, c.on, true, width, 1);
         right -= width + 8;
     }
-    else if (row.kind == Kind::Blocked && over)
+    else if (row.kind == Kind::Blocked)
     {
-        AeloRPDraw::text("Right-click to unblock", right, y, c.muted, false, 150, 2);
-        right -= 150;
+        const LLRect action(right - 76, y + 16, right, y - 16);
+        S32 mx = 0, my = 0;
+        LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
+        const bool hot = action.pointInRect(mx, my) && mList.pointInRect(mx, my);
+        const auto face = hot ? c.accent : c.raised;
+        AurexaProfileDraw::rounded(action, 8.f, face, face);
+        AeloRPDraw::text("Unblock", action.getCenterX(), y, hot ? c.on : c.text, true, 70, 1);
+        // Drawing is clipped to the scroll area. Hit targets must be too.
+        LLRect hit(action);
+        hit.intersectWith(mList);
+        if (hit.isValid()) mHits.push_back({hit, [this, row] { unblock(row); }, "Unblock " + row.name});
+        right = action.mLeft - 8;
     }
     S32 nameRight = right;
     if (!row.when.empty() && row.unread == 0)
@@ -619,6 +681,7 @@ void LLPanelAeloPeople::drawRow(const Row& row, const LLRect& box, bool chosen, 
 
 void LLPanelAeloPeople::draw()
 {
+    clearScrollBars();
     const auto c = AeloRPDraw::colors();
     if (LLFrameTimer::getElapsedSeconds() >= mNextRebuild) rebuild();
     const S32 width = getRect().getWidth(), height = getRect().getHeight();
@@ -630,8 +693,19 @@ void LLPanelAeloPeople::draw()
 
     S32 y = height - margin;
     auto* find = getChild<LLLineEditor>("find");
-    const LLRect field(margin, y, width - margin - 42, y - 36);
+    const bool blocks = mTab == "blocked";
+    const S32 end = width - margin - (blocks ? 0 : 42);
+    const LLRect link(end - (blocks ? 66 : 88), y, end, y - 36);
+    const LLRect field(margin, y, link.mLeft - 6, y - 36);
     if (find->getRect() != field) find->setShape(field);
+    const LLColor4 linkFace = link.pointInRect(mx, my) ? c.hover : c.raised;
+    AurexaProfileDraw::rounded(link, 8.f, linkFace, linkFace);
+    AeloRPDraw::icon(blocks ? "path:15,5 8,12 15,19" : blockedIcon,
+        LLRect(link.mLeft + 6, y - 10, link.mLeft + 22, y - 26), c.text, 1.9f);
+    AeloRPDraw::text(blocks ? "Back" : "Block list", link.mLeft + 25, link.getCenterY(), c.text, false, link.getWidth() - 29);
+    mHits.push_back({link, [this, blocks] { showTab(blocks ? mBeforeBlocks : "blocked"); },
+        blocks ? "Return to chats" : "See blocked people, objects and groups"});
+    if (!blocks)
     {
         const LLRect box(width - margin - 36, y, width - margin, y - 36);
         const LLColor4 face = box.pointInRect(mx, my) ? c.hover : c.raised;
@@ -639,19 +713,35 @@ void LLPanelAeloPeople::draw()
         LLRect mark(box);
         mark.stretch(-9);
         AeloRPDraw::icon(plusIcon, mark, c.text, 2.f);
-        mHits.push_back({box, [this, box] { newMenu(box.mLeft, box.mBottom); }, "New chat, groups and blocked people"});
+        mHits.push_back({box, [this, box] { newMenu(box.mLeft, box.mBottom); }, "New chat, groups and more"});
     }
     y -= 44;
 
-    // What to look through. Blocked people replace the filters until you go back.
-    if (mTab == "blocked")
+    // The block list uses local filters. Never send its search to people lookup.
+    if (blocks)
     {
-        const LLRect back(margin, y, margin + 70, y - 30);
-        const LLColor4 face = back.pointInRect(mx, my) ? c.hover : c.raised;
-        AurexaProfileDraw::rounded(back, 8.f, face, face);
-        AeloRPDraw::text("Back", back.getCenterX(), back.getCenterY(), c.text, false, 60, 1);
-        mHits.push_back({back, [this] { showTab("all"); }, {}});
-        AeloRPDraw::text("Blocked people", back.mRight + 12, back.getCenterY(), c.text, true, width - back.mRight - 24);
+        static constexpr std::pair<BlockFilter, const char*> filters[] = {
+            {BlockFilter::All, "All"}, {BlockFilter::People, "People"},
+            {BlockFilter::Objects, "Objects"}, {BlockFilter::Groups, "Groups"}};
+        const S32 each = (width - 2 * margin - 12) / 4;
+        S32 x = margin;
+        for (const auto& [filter, label] : filters)
+        {
+            const LLRect box(x, y, x + each, y - 30);
+            const bool on = mBlockFilter == filter;
+            if (on || box.pointInRect(mx, my))
+                AurexaProfileDraw::rounded(box, 8.f, on ? c.soft : c.hover, on ? c.soft : c.hover);
+            AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), c.text, on, each - 4, 1);
+            mHits.push_back({box, [this, next = filter]
+            {
+                mBlockFilter = next;
+                mScrollTarget = 0.f;
+                mScroll.snap(0.f);
+                mCursor = -1;
+                mNextRebuild = 0.;
+            }, {}});
+            x += each + 4;
+        }
     }
     else
     {
@@ -695,7 +785,13 @@ void LLPanelAeloPeople::draw()
         y -= requestHeight + 8;
     }
 
-    // Friends only: whether the world shows anybody else.
+    if (blocks)
+    {
+        const bool notice = LLFrameTimer::getElapsedSeconds() < mBlockStatusUntil;
+        const std::string line = notice ? mBlockStatus : countOf(mRows.size(), "entry", "entries");
+        AeloRPDraw::text(line, margin, 27, notice ? c.text : c.muted, notice, width - 2 * margin);
+    }
+    else // Friends only: whether the world shows anybody else.
     {
         const bool on = AeloFriendsOnly::on();
         AeloMotion::step(mOnlyFriends, on ? 1.f : 0.f, AeloMotion::snappy);
@@ -713,7 +809,7 @@ void LLPanelAeloPeople::draw()
         mHits.push_back({box, [] { AeloFriendsOnly::toggle(); }, on ? "Click to see everyone again" : "Hides everyone who isn't your friend. They can still see and talk to you"});
     }
 
-    mList.set(6, y, width - 6, 50);
+    mList.set(6, y, width - 14, 50);
     S32 tall = 4;
     {
         const std::string* section = nullptr;
@@ -725,12 +821,13 @@ void LLPanelAeloPeople::draw()
     }
     mScrollTarget = llclamp(mScrollTarget, 0.f, F32(llmax(0, tall - mList.getHeight())));
     AeloMotion::step(mScroll, mScrollTarget, AeloMotion::snappy);
+    scrollBar(mList, mList.mRight + 6, tall - mList.getHeight(), mScrollTarget, c.text, &mScroll);
     const LLUUID selected = window() ? window()->getSelectedSession() : LLUUID::null;
     mHovered = -1;
     bool found = false;
     {
         LLLocalClipRect clip(mList);
-        const bool inside = mList.pointInRect(mx, my);
+        const bool inside = !isScrolling() && mList.pointInRect(mx, my);
         for (S32 pass = 0; pass < 2; ++pass) // the sliding highlight first, then the rows over it
         {
             S32 top = mList.mTop + ll_round(mScroll.value);
@@ -770,7 +867,11 @@ void LLPanelAeloPeople::draw()
         if (!found) mSelectPlaced = false;
         if (mRows.empty())
         {
-            const char* nothing = mTab == "blocked" ? "You haven't blocked anyone." : mTab == "friends" ? "No friends yet. Use + to meet someone." :
+            const auto* list = LLMuteList::getInstance();
+            const char* nothing = blocks ?
+                (list->isFailed() ? "Block list unavailable." : !list->isLoaded() ? "Loading block list…" :
+                 !mQuery.empty() ? "No matching blocks." : mBlockFilter == BlockFilter::All ? "Your block list is empty." : "No entries in this category.") :
+                mTab == "friends" ? "No friends yet. Use + to meet someone." :
                 mTab == "groups" ? "You aren't in any groups yet." : "Nobody matches that.";
             AeloRPDraw::text(nothing, mList.getCenterX(), mList.mTop - 40, c.muted, false, mList.getWidth() - 20, 1);
         }
@@ -781,6 +882,7 @@ void LLPanelAeloPeople::draw()
 
 bool LLPanelAeloPeople::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (grabScrollBar(x, y)) return true;
     if (getChild<LLLineEditor>("find")->getRect().pointInRect(x, y)) return LLPanel::handleMouseDown(x, y, mask);
     for (const auto& hit : mHits)
         if (hit.box.pointInRect(x, y))
@@ -797,7 +899,7 @@ bool LLPanelAeloPeople::handleMouseDown(S32 x, S32 y, MASK mask)
     return true; // the old list underneath never takes a click
 }
 
-bool LLPanelAeloPeople::handleMouseUp(S32 x, S32 y, MASK mask) { LLPanel::handleMouseUp(x, y, mask); return true; }
+bool LLPanelAeloPeople::handleMouseUp(S32 x, S32 y, MASK mask) { LLAeloScrollPanel::handleMouseUp(x, y, mask); return true; }
 bool LLPanelAeloPeople::handleDoubleClick(S32 x, S32 y, MASK mask)
 {
     if (getChild<LLLineEditor>("find")->getRect().pointInRect(x, y)) return LLPanel::handleDoubleClick(x, y, mask);
@@ -817,6 +919,7 @@ bool LLPanelAeloPeople::handleRightMouseDown(S32 x, S32 y, MASK mask)
 
 bool LLPanelAeloPeople::handleHover(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling() || x >= mList.mRight) return LLAeloScrollPanel::handleHover(x, y, mask);
     if (getChild<LLLineEditor>("find")->getRect().pointInRect(x, y)) return LLPanel::handleHover(x, y, mask);
     bool hand = mHovered >= 0 && mList.pointInRect(x, y);
     for (const auto& hit : mHits) hand = hand || hit.box.pointInRect(x, y);
@@ -828,18 +931,26 @@ bool LLPanelAeloPeople::handleToolTip(S32 x, S32 y, MASK mask)
 {
     for (const auto& hit : mHits)
         if (!hit.tip.empty() && hit.box.pointInRect(x, y)) { LLToolTipMgr::instance().show(hit.tip); return true; }
+    if (mTab == "blocked" && mList.pointInRect(x, y) && mHovered >= 0 && mHovered < S32(mRows.size()))
+    {
+        const Row& row = mRows[size_t(mHovered)];
+        LLToolTipMgr::instance().show(row.id.notNull() ? row.name + "\n" + row.id.asString() : row.name);
+        return true;
+    }
     LLPanel::handleToolTip(x, y, mask);
     return true;
 }
 
 bool LLPanelAeloPeople::handleScrollWheel(S32, S32, S32 clicks)
 {
+    if (isScrolling()) return true;
     mScrollTarget = llmax(0.f, mScrollTarget + F32(clicks * rowHeight));
     return true;
 }
 
 bool LLPanelAeloPeople::handleKeyHere(KEY key, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollPanel::handleKeyHere(key, mask);
     if (mask == MASK_NONE && (key == KEY_DOWN || key == KEY_UP) && !mRows.empty())
     {
         mCursor = llclamp(mCursor + (key == KEY_DOWN ? 1 : -1), 0, S32(mRows.size()) - 1);
@@ -1091,6 +1202,7 @@ void LLPanelAeloAbout::drawPeople(S32 left, S32 right, S32& y, const std::string
 
 void LLPanelAeloAbout::draw()
 {
+    clearScrollBars();
     const auto c = AeloRPDraw::colors();
     const S32 width = getRect().getWidth(), height = getRect().getHeight(), left = 16, right = width - 16;
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
@@ -1176,6 +1288,7 @@ void LLPanelAeloAbout::draw()
         if (group) { button(LLRect(left, y, right, y - 34), "Leave group", Plain, [id = mSession] { LLGroupActions::leave(id); }); y -= 42; }
     }
     mTall = height + mScroll - y + 8;
+    scrollBar(getLocalRect(), width - 8, mTall - height, mScroll, c.text);
     LLPanel::draw();
     if (mNoteBox->getVisible() && !mNoteBox->hasFocus() && mNoteBox->getText().empty())
         AeloRPDraw::text(mNoteLoaded ? std::string("Only you can see this") : std::string("Getting your note\xE2\x80\xA6"), mNoteBox->getRect().mLeft + 10, mNoteBox->getRect().mTop - 14, c.muted, false,
@@ -1184,6 +1297,7 @@ void LLPanelAeloAbout::draw()
 
 bool LLPanelAeloAbout::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (grabScrollBar(x, y)) return true;
     if (mNoteBox->getVisible() && mNoteBox->getRect().pointInRect(x, y)) return LLPanel::handleMouseDown(x, y, mask);
     if (mNoteBox->hasFocus()) mNoteBox->setFocus(false); // saves it
     if (mVolume.pointInRect(x, y))
@@ -1204,14 +1318,16 @@ bool LLPanelAeloAbout::handleMouseDown(S32 x, S32 y, MASK mask)
 
 bool LLPanelAeloAbout::handleMouseUp(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollPanel::handleMouseUp(x, y, mask);
     if (hasMouseCapture()) { gFocusMgr.setMouseCapture(nullptr); return true; }
     return LLPanel::handleMouseUp(x, y, mask);
 }
 
-void LLPanelAeloAbout::onMouseCaptureLost() { mDragging = false; }
+void LLPanelAeloAbout::onMouseCaptureLost() { mDragging = false; LLAeloScrollPanel::onMouseCaptureLost(); }
 
 bool LLPanelAeloAbout::handleHover(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling() || (!mDragging && x >= getRect().getWidth() - 14)) return LLAeloScrollPanel::handleHover(x, y, mask);
     if (mDragging && hasMouseCapture())
     {
         if (mPerson.notNull() && LLVoiceClient::instanceExists())
@@ -1227,6 +1343,7 @@ bool LLPanelAeloAbout::handleHover(S32 x, S32 y, MASK mask)
 
 bool LLPanelAeloAbout::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
     if (mNoteBox->getVisible() && mNoteBox->hasFocus() && mNoteBox->getRect().pointInRect(x, y)) return LLPanel::handleScrollWheel(x, y, clicks);
     mScroll = llmax(0, mScroll + clicks * 36);
     return true;

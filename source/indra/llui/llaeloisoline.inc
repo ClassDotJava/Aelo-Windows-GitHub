@@ -9,6 +9,10 @@ struct Paper
     bool meridian = false;
     bool sidekick = false;
     bool trace = false;
+    bool rift = false, wildCard = false;
+    enum class World { None, Graffiti, Switchboard, Papercraft, Ghostlight, Typeset, Drift };
+    World world = World::None;
+    bool signatureFinish() const { return rift || wildCard || world!=World::None; }
     explicit Paper(bool dark):
         face(AeloAppearance::rgb(dark ? 0x1B1E23u : 0xFFFFFFu)),
         ink(AeloAppearance::rgb(dark ? 0xF6F8FBu : 0x15171Au)),

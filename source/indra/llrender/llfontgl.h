@@ -72,6 +72,10 @@ public:
         UNDERLINE = 0x04
     };
 
+    // Font descriptor only. Transformed labels use a separate, filtered
+    // glyph atlas so normal text keeps its pixel-aligned point sampling.
+    static constexpr U8 FILTER_GLYPHS = 0x08;
+
     enum ShadowType
     {
         NO_SHADOW,

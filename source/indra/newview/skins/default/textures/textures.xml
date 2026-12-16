@@ -1,5 +1,22 @@
 <?xml version='1.0' encoding='utf-8'?>
 <textures version="101">
+  <texture name="AeloNative_drift_Backdrop" file_name="aurexa/signature/drift-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_drift" file_name="aurexa/signature/drift-preview.png" preload="false" />
+  <texture name="AeloNative_rift_Backdrop" file_name="aurexa/signature/rift-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_rift" file_name="aurexa/signature/rift-preview.png" preload="false" />
+  <texture name="AeloNative_graffiti_Backdrop" file_name="aurexa/signature/graffiti-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_graffiti" file_name="aurexa/signature/graffiti-preview.png" preload="false" />
+  <texture name="AeloNative_switchboard_Backdrop" file_name="aurexa/signature/switchboard-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_switchboard" file_name="aurexa/signature/switchboard-preview.png" preload="false" />
+  <texture name="AeloNative_papercraft_Backdrop" file_name="aurexa/signature/papercraft-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_papercraft" file_name="aurexa/signature/papercraft-preview.png" preload="false" />
+  <texture name="AeloNative_ghostlight_Backdrop" file_name="aurexa/signature/ghostlight-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_ghostlight" file_name="aurexa/signature/ghostlight-preview.png" preload="false" />
+  <texture name="AeloNative_typeset_Backdrop" file_name="aurexa/signature/typeset-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_typeset" file_name="aurexa/signature/typeset-preview.png" preload="false" />
+  <texture name="AeloTypesetType" file_name="aurexa/signature/typeset-type.png" preload="false" />
+  <texture name="AeloNative_wildcard_Backdrop" file_name="aurexa/signature/wildcard-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_wildcard" file_name="aurexa/signature/wildcard-preview.png" preload="false" />
   <texture name="AeloNative_trace_Backdrop" file_name="aurexa/signature/trace-backdrop.png" preload="false" />
   <texture name="AurexaStudio70_trace" file_name="aurexa/signature/trace-preview.png" preload="false" />
   <texture name="AeloNative_sidekick_Backdrop" file_name="aurexa/signature/sidekick-backdrop.png" preload="false" />

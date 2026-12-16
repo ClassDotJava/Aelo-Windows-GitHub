@@ -239,4 +239,11 @@
   <!-- The amount on the pay note, and the same for long amounts. -->
   <font_size name="AeloMoney" size="38.0" />
   <font_size name="AeloMoneySmall" size="25.0" />
+  <!-- Drift's transformed text. Names give source pixels at 96 DPI. -->
+  <font_size name="AeloDrift16" size="12.0" />
+  <font_size name="AeloDrift20" size="15.0" />
+  <font_size name="AeloDrift24" size="18.0" />
+  <font_size name="AeloDrift36" size="27.0" />
+  <font_size name="AeloDrift64" size="48.0" />
+  <font_size name="AeloDrift88" size="66.0" />
 </fonts>

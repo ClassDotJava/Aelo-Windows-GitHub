@@ -33,6 +33,7 @@
 #include "llmediactrl.h"    // LLMediaCtrlObserver
 
 class AeloLoginHome;
+class AeloFluxForm;
 class LLViewerTexture;
 class LLLineEditor;
 class LLUIImage;
@@ -174,6 +175,7 @@ private:
 
     LLMediaCtrl* mWebBrowser;
     AeloLoginHome* mAeloHome = nullptr; // a child of this panel
+    AeloFluxForm* mFluxForm = nullptr;  // owned by login_card, underneath its native controls
 };
 
 class LLFloaterAurexaLoginBackground final : public LLFloater

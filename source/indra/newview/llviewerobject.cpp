@@ -28,6 +28,7 @@
 #include "llaurexarlv.h"
 
 #include "llviewerobject.h"
+#include "llaelomaterialize.h"
 #include "llscripteditorws.h"
 
 #include "llaudioengine.h"
@@ -5490,6 +5491,17 @@ void LLViewerObject::refreshBakeTexture()
         {
             const LLUUID& image_id = tex_entry->getID();
             LLViewerTexture* bakedTexture = getBakedTextureForMagicId(image_id);
+            // A cached BoM image can reach a mesh face before the avatar's
+            // loaded callback. Uncached images wait for useBakedTexture().
+            LLViewerTexture* previous = mTEImages[face_index];
+            if (previous && bakedTexture && previous != bakedTexture &&
+                previous->getID() != bakedTexture->getID() && bakedTexture->hasGLTexture() &&
+                bakedTexture->getID() != IMG_DEFAULT && !isHUDAttachment())
+            {
+                auto* avatar = getAvatar();
+                if (avatar && avatar->isSelf() && !avatar->isEditingAppearance())
+                    AeloMaterialize::appearanceChanged();
+            }
             changeTEImage(face_index, bakedTexture);
         }
     }

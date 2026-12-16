@@ -34,28 +34,13 @@ inline void strip(S32 left, S32 right, S32 y, F32 t, F32 alpha)
     dot(F32(x + w / 2), F32(y), 2, emitter() % alpha);
 }
 
-inline void title(const LLRect& box, S32 header, F32 wordsTo, F32 keys, bool front, F32 alpha)
+inline void title(const LLRect& box, S32 header, bool front, F32 alpha)
 {
     const S32 left = box.mLeft + 12, right = box.mRight - 12;
     const S32 bottom = box.mTop - header + 2;
-    const S32 end = llmin(right, ll_round(keys) - 8);
-    const S32 start = llmax(left, ll_round(wordsTo) + 12);
     const F32 t = Isoline::phase(front);
     strip(left, right, bottom, t, alpha * (front ? .9f : .50f));
-    // Fit a tiny visor in unoccupied title space, including left-handed layouts.
-    if (end - start < 42 || header < 20) return;
-    const S32 x = end - 18, y = box.mTop - header / 2;
-    const LLRect visor(x - 14, y + 7, x + 14, y - 7);
-    plate(visor, 7.f, rgb(0x94B2D4) % alpha, rgb(0x0B2039) % alpha);
-    const S32 look = ll_round(1.8f * std::sin(t));
-    const S32 half = 3 - ll_round(2.f * std::pow(llmax(0.f, std::sin(t)), 90.f));
-    const auto glow = (front ? emitter() : rgb(0xB2CADF)) % alpha;
-    for (S32 offset : {-5, 5})
-    {
-        const S32 eye = x + look + offset;
-        rounded(LLRect(eye - 2, y + half, eye + 2, y - half), 1.5f, glow, glow);
-    }
-    dot(F32(x - 19), F32(y), 4, (front ? amber() : rgb(0x94B2D4)) % alpha);
+    // The companion itself flies in llaelosignaturetitles.inc.
 }
 
 inline void shell(const LLRect& box, F32 radius, F32 alpha)

@@ -485,6 +485,10 @@ LLFontGL *LLFontRegistry::createFont(const LLFontDescriptor& desc)
     // See whether this best-match font has already been instantiated in the requested size.
     LLFontDescriptor nearest_exact_desc = *match_desc;
     nearest_exact_desc.setSize(norm_desc.getSize());
+    // normalize() strips non-typeface flags when it matches a font file.
+    // Sampling belongs to the atlas, so keep it in the cache key as well.
+    if (desc.getStyle() & LLFontGL::FILTER_GLYPHS)
+        nearest_exact_desc.setStyle(U8(nearest_exact_desc.getStyle() | LLFontGL::FILTER_GLYPHS));
     font_reg_map_t::iterator it = mFontMap.find(nearest_exact_desc);
     // If we fail to find a font in the fonts directory, it->second might be NULL.
     // We shouldn't construcnt a font with a NULL mFontFreetype.

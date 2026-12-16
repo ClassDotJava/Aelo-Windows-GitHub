@@ -1,7 +1,7 @@
 /** Aelo Settings: the redesigned preferences window. LGPL-2.1-only. */
 #pragma once
 
-#include "llfloater.h"
+#include "llaeloscrollfloater.h"
 #include "llrect.h"
 #include "llsd.h"
 #include <functional>
@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+class LLColorSwatchCtrl;
 class LLLineEditor;
 class LLPanel;
 
@@ -18,16 +19,17 @@ class LLPanel;
 // pop-ups, chat colours, upload folders and click actions. Key bindings and
 // the game controller keep their classic editors, hosted inside this window.
 // Settings save as they change; Undo puts back what this window changed.
-class LLFloaterAeloSettings final : public LLFloater
+class LLFloaterAeloSettings final : public LLAeloScrollFloater
 {
 public:
-    explicit LLFloaterAeloSettings(const LLSD& key) : LLFloater(key) {}
+    explicit LLFloaterAeloSettings(const LLSD& key) : LLAeloScrollFloater(key) {}
     bool postBuild() override;
     void onOpen(const LLSD& key) override;
     void onClose(bool quitting) override;
     void draw() override;
     bool handleMouseDown(S32 x, S32 y, MASK mask) override;
     bool handleMouseUp(S32 x, S32 y, MASK mask) override;
+    void onMouseCaptureLost() override;
     bool handleHover(S32 x, S32 y, MASK mask) override;
     bool handleScrollWheel(S32 x, S32 y, S32 clicks) override;
 
@@ -67,6 +69,7 @@ private:
     std::string mControlsTab = "keys";
     LLLineEditor* mSearch = nullptr;
     LLLineEditor* mEdit = nullptr;
+    LLColorSwatchCtrl* mColorPicker = nullptr;
     std::string mEditing;
     bool mEditingAccount = false;
     LLPanel* mKeys = nullptr;

@@ -657,7 +657,8 @@ LLDefaultChildRegistry::Register<AeloHomeWallpaper> registerHomeWallpaper("aelo_
 void LLFloaterAurexaHome::onOpen(const LLSD& key)
 {
     LLFloater::onOpen(key);
-    if ((AeloNativePremium::isTrace(AurexaGlass::premiumStyle()) && RPTopBar::openTrace()) ||
+    if (RPTopBar::openSignatureHome() ||
+        (AeloNativePremium::isTrace(AurexaGlass::premiumStyle()) && RPTopBar::openTrace()) ||
         (AeloNativePremium::isSidekick(AurexaGlass::premiumStyle()) && RPTopBar::openSidekick()))
         setVisible(false);
 }

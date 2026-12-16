@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <map>
 #include "llaelomotionrender.h"
+#include "llaelopocketdrag.h"
 
 #include "llfocusmgr.h"
 #include "llframetimer.h"
@@ -418,6 +419,62 @@ void LLFloater::updateInactiveFloaterTransparency()
     sInactiveControlTransparency = inactive_transparency;
 }
 
+// Reuse the native corner and its mouse capture. Only fixed layouts take the
+// scale path. The other corners and edges keep their layout resize at 100%.
+class AeloScaleHandle final : public LLResizeHandle
+{
+public:
+    explicit AeloScaleHandle(const Params& p) : LLResizeHandle(p) {}
+
+    bool handleMouseDown(S32 x, S32 y, MASK mask) override
+    {
+        auto* window = static_cast<LLFloater*>(getParent());
+        if (!window->mAeloScaleGrip) return LLResizeHandle::handleMouseDown(x, y, mask);
+        window->finishOriginOpening();
+        LLUI::getInstance()->getMousePositionScreen(&mStartX, &mStartY);
+        mStartPercent = window->mAeloScalePercent;
+        gFocusMgr.setMouseCapture(this);
+        return true;
+    }
+
+    bool handleHover(S32 x, S32 y, MASK mask) override
+    {
+        auto* window = static_cast<LLFloater*>(getParent());
+        if (!window->mAeloScaleGrip) return LLResizeHandle::handleHover(x, y, mask);
+        if (hasMouseCapture())
+        {
+            // Project the screen displacement onto the original diagonal.
+            // The handle's local coordinates change on every frame of a drag.
+            S32 sx, sy;
+            LLUI::getInstance()->getMousePositionScreen(&sx, &sy);
+            const F32 w = F32(window->getRect().getWidth()), h = F32(window->getRect().getHeight());
+            const F32 delta = (F32(sx - mStartX) * w + F32(mStartY - sy) * h) / llmax(1.f, w*w + h*h);
+            window->scaleFixedWindow(mStartPercent + ll_round(delta * 100.f), false);
+        }
+        getWindow()->setCursor(UI_CURSOR_SIZENWSE);
+        return true;
+    }
+
+    void onMouseCaptureLost() override
+    {
+        auto* window = static_cast<LLFloater*>(getParent());
+        if (window && mStartPercent && window->mAeloScaleGrip)
+            window->scaleFixedWindow(window->mAeloScalePercent, true);
+        mStartPercent = 0;
+    }
+
+    bool handleDoubleClick(S32 x, S32 y, MASK mask) override
+    {
+        auto* window = static_cast<LLFloater*>(getParent());
+        if (!window->mAeloScaleGrip) return LLResizeHandle::handleDoubleClick(x, y, mask);
+        window->scaleFixedWindow(100, true);
+        return true;
+    }
+
+private:
+    S32 mStartX = 0, mStartY = 0, mStartPercent = 0;
+};
+
 void LLFloater::addResizeCtrls()
 {
     // Resize bars (sides)
@@ -456,7 +513,7 @@ void LLFloater::addResizeCtrls()
     handle_p.min_width(mMinWidth);
     handle_p.min_height(mMinHeight);
     handle_p.corner(LLResizeHandle::RIGHT_BOTTOM);
-    mResizeHandle[0] = LLUICtrlFactory::create<LLResizeHandle>(handle_p);
+    mResizeHandle[0] = LLUICtrlFactory::create<AeloScaleHandle>(handle_p);
     addChild(mResizeHandle[0]);
 
     handle_p.corner(LLResizeHandle::RIGHT_TOP);
@@ -508,6 +565,7 @@ void LLFloater::layoutResizeCtrls()
 
 void LLFloater::enableResizeCtrls(bool enable, bool width, bool height)
 {
+    if (mAeloScaleGrip && mAeloScalePercent != 100) enable = false;
     mResizeBar[LLResizeBar::LEFT]->setVisible(enable && width);
     mResizeBar[LLResizeBar::LEFT]->setEnabled(enable && width);
 
@@ -522,8 +580,9 @@ void LLFloater::enableResizeCtrls(bool enable, bool width, bool height)
 
     for (S32 i = 0; i < 4; ++i)
     {
-        mResizeHandle[i]->setVisible(enable && width && height);
-        mResizeHandle[i]->setEnabled(enable && width && height);
+        const bool active = (enable && width && height) || (i == 0 && mAeloScaleGrip);
+        mResizeHandle[i]->setVisible(active);
+        mResizeHandle[i]->setEnabled(active);
     }
 }
 
@@ -781,6 +840,7 @@ void LLFloater::openFloater(const LLSD& key)
         aeloArrive(AeloWindowMotion::Kind::Arrive);
     }
     enableAurexaResize();
+    refreshScaleGrip(false);
 
     dirtyRect();
 }
@@ -1037,6 +1097,7 @@ void LLFloater::applyControlsAndPosition(LLFloater* other)
 
 bool LLFloater::applyRectControl()
 {
+    refreshScaleGrip(true);
     if (restoreAurexaView()) return true;
     bool saved_rect = false;
 
@@ -1405,6 +1466,33 @@ void LLFloater::handleReshape(const LLRect& new_rect, bool by_user)
     }
 }
 
+namespace
+{
+bool spiritWindow(const LLFloater& window)
+{
+    return AeloOriginMotion::haunt.live() && window.getParent() == gFloaterView &&
+        !window.getIsChrome() && !dynamic_cast<const LLModalDialog*>(&window) &&
+        AurexaGlass::premiumStyle() == "ghostlight" && AurexaGlass::enabled(&window);
+}
+
+// Keep the full native title-bar height clickable and both arrangements of
+// the user's close/restore controls clear. Dragging the title still works.
+LLRect spiritStrip(LLFloater& window)
+{
+    auto strip = window.getLocalRect();
+    const S32 mid = strip.getCenterX();
+    for (auto* child : *window.getChildList())
+    {
+        if (!child->getVisible() || !dynamic_cast<LLButton*>(child)) continue;
+        if (child->getName() != "llfloater_close_btn" && child->getName() != "llfloater_restore_btn") continue;
+        const auto& r = child->getRect();
+        if (r.getCenterX() < mid) strip.mLeft = llmax(strip.mLeft, r.mRight + 2);
+        else strip.mRight = llmin(strip.mRight, r.mLeft - 2);
+    }
+    return strip;
+}
+}
+
 void LLFloater::setMinimized(bool minimize)
 {
     if(minimize)updateArtworkHeader(false);
@@ -1414,12 +1502,15 @@ void LLFloater::setMinimized(bool minimize)
 
     if (minimize == mMinimized) return;
 
+    // Keep the normal minimize target available if the deck goes away.
+    // Only a pocketed instance owns a fold animation and a card to restore from.
+    const LLRect pocket = AeloPocketDrag::origin(*this);
     if (minimize && AeloOriginMotion::enabled() && gFloaterView)
     {
         if (mAeloMinimizeTarget.isEmpty()) mAeloMinimizeTarget = gFloaterView->getOriginMinimizeRect(this);
-        auto anchor = AeloOriginMotion::launcher(mInstanceName);
+        auto anchor = spiritWindow(*this) ? AeloOriginMotion::Anchor{} : AeloOriginMotion::launcher(mInstanceName);
         if (anchor.rect.isEmpty()) gFloaterView->localRectToScreen(mAeloMinimizeTarget, &anchor.rect);
-        aeloLeave(AeloWindowMotion::Kind::Launch, anchor);
+        if (pocket.isEmpty()) aeloLeave(AeloWindowMotion::Kind::Launch, anchor);
     }
 
     if (mMinimizeSignal)
@@ -1543,10 +1634,12 @@ void LLFloater::setMinimized(bool minimize)
         }
 
         mMinimized = false;
+        if (mAeloScaleGrip) enableResizeCtrls(mResizable);
         if (getVisible())
         {
-            const auto launcher = AeloOriginMotion::launcher(mInstanceName);
+            const auto launcher = spiritWindow(*this) ? AeloOriginMotion::Anchor{} : AeloOriginMotion::launcher(mInstanceName);
             mAeloOrigin = launcher.rect.isEmpty() ? AeloOriginMotion::Anchor{minimizedRect, {}} : launcher;
+            if (!pocket.isEmpty()) mAeloOrigin = {pocket, {}};
             aeloArrive(AeloWindowMotion::Kind::Launch);
         }
         setFrontmost();
@@ -1554,7 +1647,7 @@ void LLFloater::setMinimized(bool minimize)
         reshape( mExpandedRect.getWidth(), mExpandedRect.getHeight(), true );
     }
 
-    make_ui_sound("UISndWindowClose");
+    if (pocket.isEmpty()) make_ui_sound("UISndWindowClose");
     updateTitleButtons();
     applyTitle ();
 }
@@ -1685,6 +1778,7 @@ void LLFloater::setHost(LLMultiFloater* host)
         mHostHandle.markDead();
     }
 
+    refreshScaleGrip(false);
     updateTitleButtons();
 }
 
@@ -1761,14 +1855,14 @@ void LLFloater::removeDependentFloater(LLFloater* floaterp)
 
 void LLFloater::fitWithDependentsOnScreen(const LLRect& left, const LLRect& bottom, const LLRect& right, const LLRect& constraint, S32 min_overlap_pixels)
 {
-    LLRect total_rect = getRect();
+    LLRect total_rect = getSnapRect();
 
     for (const LLHandle<LLFloater>& handle : mDependents)
     {
         LLFloater* floater = handle.get();
         if (floater && floater->getSnapTarget() == getHandle())
         {
-            total_rect.unionWith(floater->getRect());
+            total_rect.unionWith(floater->getSnapRect());
         }
     }
 
@@ -1816,12 +1910,103 @@ bool LLFloater::offerClickToButton(S32 x, S32 y, MASK mask, EFloaterButton index
     return false;
 }
 
+F32 LLFloater::aeloWindowScale() const
+{
+    if (!mAeloScaleGrip || mAeloScalePercent == 100 || isMinimized() || isDocked() ||
+        getParent() != gFloaterView || mHostHandle.get()) return 1.f;
+    return F32(mAeloScalePercent) / 100.f;
+}
+
+LLRect LLFloater::getSnapRect() const
+{
+    LLRect rect = getRect();
+    const F32 scale = aeloWindowScale();
+    if (scale != 1.f)
+    {
+        rect.mRight = rect.mLeft + ll_round(rect.getWidth() * scale);
+        rect.mBottom = rect.mTop - ll_round(rect.getHeight() * scale);
+    }
+    return rect;
+}
+
+void LLFloater::refreshScaleGrip(bool restore)
+{
+    if (!mAeloFixedLayout || isMinimized()) return;
+    // Custom title bars often have no title string. Exclude transient surfaces,
+    // embedded tabs, non-window HUDs and dialogs with modal input handling.
+    const bool available = gFloaterView && getParent() == gFloaterView && !mHostHandle.get() &&
+        !isDocked() && !mAutoClose && (mCanClose || mCanMinimize) && getCanDrag() &&
+        !dynamic_cast<LLModalDialog*>(this) && !supportsAurexaView();
+    const bool changed = mAeloScaleGrip != available;
+    if (!changed && !restore) return;
+    mAeloScaleGrip = available;
+    if (available && restore && !mInstanceName.empty())
+    {
+        const LLSD views = getControlGroup()->getLLSD("AurexaWindowViews");
+        const LLSD percent = views["fixed/" + mInstanceName];
+        mAeloScalePercent = percent.isInteger() ? llclamp(percent.asInteger(), 60, 150) : 100;
+    }
+    if (available || changed)
+    {
+        mResizeHandle[0]->setToolTip(LLStringExplicit(available ? "Drag to scale this window. Double-click to reset." : ""));
+        enableResizeCtrls(mResizable);
+    }
+}
+
+// Always leave reset available. Oversized authored layouts can still be
+// reduced below 100% with a key or the wheel even if the corner is offscreen.
+static S32 fixedWindowLimit(const LLRect& layout, const LLRect& area)
+{
+    const S32 across = 100 * area.getWidth() / llmax(1, layout.getWidth());
+    const S32 down = 100 * area.getHeight() / llmax(1, layout.getHeight());
+    return llclamp(llmin(across, down), 100, 150);
+}
+
+void LLFloater::scaleFixedWindow(S32 percent, bool commit)
+{
+    if (!mAeloScaleGrip || !gFloaterView || isMinimized() || isDocked() || getParent() != gFloaterView) return;
+    finishOriginOpening();
+    percent = llclamp(percent, 60, fixedWindowLimit(getRect(), gFloaterView->getSnapRect()));
+    if (mAeloScalePercent != percent)
+    {
+        dirtyRect();
+        const bool toggle = mAeloScalePercent == 100 || percent == 100;
+        mAeloScalePercent = percent;
+        if (toggle) enableResizeCtrls(mResizable);
+        dirtyRect();
+    }
+    if (!commit) return;
+    gFloaterView->adjustToFitScreen(this, false, true);
+    mAeloUserPlaced = true;
+    mPositioning = LLFloaterEnums::POSITIONING_RELATIVE;
+    const LLRect frame = calcScreenRect();
+    mPosition = LLCoordGL(frame.getCenterX(), frame.getCenterY()).convert();
+    storeRectControl();
+    // Keep normal save_rect semantics, including windows which opt out. Only
+    // save the factor by registered window name, never a document or avatar ID.
+    if (!mInstanceName.empty())
+    {
+        auto* group = getControlGroup();
+        LLSD views = group->getLLSD("AurexaWindowViews");
+        views["fixed/" + mInstanceName] = mAeloScalePercent;
+        group->setLLSD("AurexaWindowViews", views);
+    }
+}
+
+bool LLFloater::aeloSetViewPercent(S32 percent)
+{
+    if (mAeloScaleGrip) scaleFixedWindow(percent, true);
+    else if (supportsAurexaView()) setAurexaViewPercent(percent);
+    else return false;
+    return true;
+}
+
 bool LLFloater::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
-    if (clicks && gKeyboard && gKeyboard->currentMask(true) == MASK_CONTROL &&
-        !mAurexaViewKey.empty() && supportsAurexaView())
+    if (clicks && !isMinimized() && gKeyboard && gKeyboard->currentMask(true) == MASK_CONTROL &&
+        (mAeloScaleGrip || (!mAurexaViewKey.empty() && supportsAurexaView())))
     {
-        setAurexaViewPercent(mAurexaViewPercent - 5 * llclamp(clicks, -4, 4));
+        aeloSetViewPercent(aeloViewPercent() - 5 * llclamp(clicks, -4, 4));
         return true;
     }
     LLPanel::handleScrollWheel(x,y,clicks);
@@ -1968,11 +2153,11 @@ void LLFloater::setAurexaViewPercent(S32 value)
 
 bool LLFloater::handleAurexaViewKey(KEY key, MASK mask)
 {
-    if (mask != MASK_CONTROL || isMinimized() || !supportsAurexaView()) return false;
-    if (mAurexaViewKey.empty()) restoreAurexaView();
-    if (key == '0') setAurexaViewPercent(100);
-    else if (key == KEY_ADD || key == KEY_EQUALS || key == '+' || key == '=') setAurexaViewPercent(mAurexaViewPercent + 5);
-    else if (key == KEY_SUBTRACT || key == KEY_HYPHEN || key == '-') setAurexaViewPercent(mAurexaViewPercent - 5);
+    if (mask != MASK_CONTROL || isMinimized() || (!mAeloScaleGrip && !supportsAurexaView())) return false;
+    if (!mAeloScaleGrip && mAurexaViewKey.empty()) restoreAurexaView();
+    if (key == '0') aeloSetViewPercent(100);
+    else if (key == KEY_ADD || key == KEY_EQUALS || key == '+' || key == '=') aeloSetViewPercent(aeloViewPercent() + 5);
+    else if (key == KEY_SUBTRACT || key == KEY_HYPHEN || key == '-') aeloSetViewPercent(aeloViewPercent() - 5);
     else return false;
     return true;
 }
@@ -2001,8 +2186,13 @@ void LLFloater::showAurexaViewMenu(S32 x, S32 y)
     };
     const auto handle = getHandle();
     for (S32 percent : {60, 75, 100, 125, 150})
-        add("Window " + std::to_string(percent) + "%" + (percent == mAurexaViewPercent ? " (current)" : ""),
-            [handle, percent](LLUICtrl*, const LLSD&) { if (auto* window = handle.get()) window->setAurexaViewPercent(percent); });
+        add("Window " + std::to_string(percent) + "%" + (percent == aeloViewPercent() ? " (current)" : ""),
+            [handle, percent](LLUICtrl*, const LLSD&) { if (auto* window = handle.get()) window->aeloSetViewPercent(percent); });
+    if (mAeloScaleGrip)
+    {
+        LLMenuGL::showPopup(this, menu, x, y);
+        return;
+    }
     for (S32 percent : {85, 100, 115})
         add("All panels " + std::to_string(percent) + "%", [percent](LLUICtrl*, const LLSD&)
         {
@@ -2050,6 +2240,15 @@ bool LLFloater::handleMouseDown(S32 x, S32 y, MASK mask)
         if(offerClickToButton(x, y, mask, BUTTON_TEAR_OFF)) return true;
         if(offerClickToButton(x, y, mask, BUTTON_DOCK)) return true;
 
+        if (spiritWindow(*this))
+        {
+            const auto strip = spiritStrip(*this);
+            if (strip.getWidth() >= 36 && strip.pointInRect(x,y) && x < strip.mLeft + 36)
+            {
+                setMinimized(false);
+                return true;
+            }
+        }
         setFrontmost(true, false);
         // Otherwise pass to drag handle for movement
         return mDragHandle->handleMouseDown(x, y, mask);
@@ -2067,7 +2266,9 @@ bool LLFloater::handleMouseDown(S32 x, S32 y, MASK mask)
 
 bool LLFloater::mapOriginPointer(S32& x, S32& y) const
 {
-    if (isMinimized() && !AeloOriginMotion::launcher(mInstanceName).rect.isEmpty()) return false;
+    if (isMinimized() && !AeloPocketDrag::origin(*this).isEmpty()) return false;
+    if (!AeloOriginMotion::enabled()) return true;
+    if (isMinimized() && !spiritWindow(*this) && !AeloOriginMotion::launcher(mInstanceName).rect.isEmpty()) return false;
     if (!mAeloArrival.active) return true;
     const auto& pose = mAeloArrival.pose;
     const F32 logicalY = (F32(y) - pose.y) / pose.scaleY;
@@ -2103,6 +2304,16 @@ void LLFloater::aeloArrive(AeloWindowMotion::Kind kind)
         return;
     }
     auto feel = AeloOriginMotion::configuredFeel(AeloAppearance::tokens.reduceMotion);
+    if (kind != AeloWindowMotion::Kind::Morph && !feel.still &&
+        AeloOriginMotion::haunt.animated() && spiritWindow(*this))
+    {
+        // Wisp pulls the title rail up. The native pose drives all hit testing.
+        feel.open = llclamp(feel.open * .66f, 10.f, 28.f);
+        feel.depth = llmax(feel.depth, .13f);
+        feel.travel = llmax(feel.travel, 48.f);
+        AeloOriginMotion::haunt.pulling = LLView::getHandle();
+        AeloOriginMotion::haunt.flight = AeloWindowMotion::clock.frame;
+    }
     // The Genie style pours every window out of its button, not only restored ones.
     if (kind == AeloWindowMotion::Kind::Arrive && feel.bend > 0.f) kind = AeloWindowMotion::Kind::Launch;
     AeloWindowMotion::Drive drive;
@@ -2117,6 +2328,8 @@ bool LLFloater::aeloLeave(AeloWindowMotion::Kind kind, const AeloOriginMotion::A
 {
     if (!getVisible() || isMinimized() || !dynamic_cast<LLFloaterView*>(getParent())) return false;
     const auto& arrival = mAeloArrival;
+    const bool dissolve = kind == AeloWindowMotion::Kind::Arrive &&
+        AeloOriginMotion::haunt.animated() && spiritWindow(*this);
     auto origin = anchor;
     if (kind == AeloWindowMotion::Kind::Arrive)
     {
@@ -2127,7 +2340,8 @@ bool LLFloater::aeloLeave(AeloWindowMotion::Kind kind, const AeloOriginMotion::A
     }
     LLRect picture = calcScreenRect();
     picture.stretch(llmax(16, S32(AeloNativePremium::windowOutset(AurexaGlass::premiumStyle()))));
-    return AeloMotionRender::leave(*this, mInstanceName, picture, origin, kind, arrival.active ? &arrival.drive : nullptr);
+    return AeloMotionRender::leave(*this, mInstanceName, picture, origin, kind,
+        arrival.active ? &arrival.drive : nullptr, dissolve, aeloWindowScale());
 }
 
 // virtual
@@ -2135,7 +2349,7 @@ bool LLFloater::handleRightMouseDown(S32 x, S32 y, MASK mask)
 {
     bool was_minimized = mMinimized;
     bringToFront( x, y );
-    if (!was_minimized && !mAurexaViewKey.empty() && supportsAurexaView() &&
+    if (!was_minimized && (mAeloScaleGrip || (!mAurexaViewKey.empty() && supportsAurexaView())) &&
         y >= getRect().getHeight() - llmax(24, mHeaderHeight))
     {
         showAurexaViewMenu(x, y);
@@ -2269,6 +2483,7 @@ void LLFloater::setDocked(bool docked, bool pop_on_undock)
             mPositioning = LLFloaterEnums::POSITIONING_RELATIVE;
         }
 
+        refreshScaleGrip(false);
         updateTitleButtons();
 
         storeDockStateControl();
@@ -3497,6 +3712,16 @@ LLRect LLFloaterView::getOriginMinimizeRect(LLFloater* window)
     const auto* owner = AeloOriginMotion::bottomDock.view.get();
     LLRect dock = mToolbarBottomRect;
     if (owner && owner->isInVisibleChain()) screenRectToLocal(AeloOriginMotion::bottomDock.rect, &dock);
+    LLRect pinned;
+    if (window && spiritWindow(*window))
+    {
+        // Reserve the spirit camera and the pinned print. The remainder of
+        // the bottom edge stays available for native minimized windows.
+        const S32 cx = usable.getCenterX();
+        dock = LLRect(cx - 223, usable.mBottom + 155, cx + 223, usable.mBottom);
+        if (usable.getWidth() > 690 && usable.getHeight() > 530)
+            pinned = LLRect(usable.mRight - 128, usable.mBottom + 140, usable.mRight, usable.mBottom);
+    }
     const S32 baseline = dock.isEmpty() ? usable.mBottom + 8 : llmax(usable.mBottom + 4, dock.getCenterY() - height / 2);
 
     const auto vacant = [&](const LLRect& candidate)
@@ -3512,7 +3737,8 @@ LLRect LLFloaterView::getOriginMinimizeRect(LLFloater* window)
         for (S32 x = usable.mRight - width - 6; x >= usable.mLeft; x -= width + 6)
         {
             const auto candidate = slot(x, y);
-            if ((dock.isEmpty() || !dock.overlaps(candidate)) && vacant(candidate)) return candidate;
+            if ((dock.isEmpty() || !dock.overlaps(candidate)) &&
+                (pinned.isEmpty() || !pinned.overlaps(candidate)) && vacant(candidate)) return candidate;
         }
     S32 left, bottom;
     getMinimizePosition(&left, &bottom);
@@ -3665,11 +3891,26 @@ void LLFloaterView::adjustToFitScreen(LLFloater* floater, bool allow_partial_out
         return;
     }
 
-    LLRect::tCoordType screen_width = getSnapRect().getWidth();
-    LLRect::tCoordType screen_height = getSnapRect().getHeight();
+    const LLRect area = getSnapRect();
+    LLRect::tCoordType screen_width = area.getWidth();
+    LLRect::tCoordType screen_height = area.getHeight();
+
+    // A saved enlargement can exceed the new work area after a monitor or
+    // UI-scale change. Fit this opening without overwriting the preference.
+    if (floater->aeloWindowScale() > 1.f && area.notEmpty())
+    {
+        const S32 limit = fixedWindowLimit(floater->getRect(), area);
+        if (floater->mAeloScalePercent > limit)
+        {
+            floater->dirtyRect();
+            floater->mAeloScalePercent = limit;
+            floater->enableResizeCtrls(floater->isResizable());
+            allow_partial_outside = false;
+        }
+    }
 
     // only automatically resize non-minimized, resizable floaters
-    if( floater->isResizable() && !floater->isMinimized() )
+    if( floater->isResizable() && !floater->isMinimized() && floater->aeloWindowScale() == 1.f )
     {
         LLRect view_rect = floater->getRect();
         S32 old_width = view_rect.getWidth();
@@ -3760,7 +4001,7 @@ std::string minimizedTitle(LLFloater& window)
     return name;
 }
 
-void drawMinimizedPill(LLFloater& window)
+void drawMinimizedPill(LLFloater& window, bool spirit)
 {
     const auto c = AeloAppearance::tokens;
     LLRect box = window.getLocalRect();
@@ -3770,8 +4011,19 @@ void drawMinimizedPill(LLFloater& window)
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     AurexaProfileDraw::rounded(box, F32(box.getHeight()) * .5f, edge, face);
     const LLFontGL* font = LLFontGL::getFontSansSerifSmallBold();
-    font->renderUTF8(minimizedTitle(window), 0, 14.f, F32(box.getCenterY()), c.ink, LLFontGL::LEFT, LLFontGL::VCENTER,
-        LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, box.getWidth() - 64, nullptr, true);
+    const auto strip = spirit ? spiritStrip(window) : box;
+    const bool showSpirit = spirit && strip.getWidth() >= 36;
+    if (showSpirit && !AeloUIBlend::capturing)
+    {
+        auto badge = strip;
+        badge.mRight = badge.mLeft + 36;
+        AeloOriginMotion::haunt.draw(AeloOriginMotion::HauntedWindows::Phase::Spirit, badge, 1.f);
+    }
+    const S32 left = spirit ? strip.mLeft + (showSpirit ? 36 : 4) : 14;
+    const S32 width = spirit ? strip.mRight - left - 3 : box.getWidth() - 64;
+    if (width > 0)
+        font->renderUTF8(minimizedTitle(window), 0, F32(left), F32(box.getCenterY()), c.ink, LLFontGL::LEFT, LLFontGL::VCENTER,
+            LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, width, nullptr, true);
     // Restore and close keep their own buttons; draw them on the pill.
     for (auto* child : *window.getChildList())
         if (auto* button = dynamic_cast<LLButton*>(child); button && button->getVisible() &&
@@ -3785,33 +4037,65 @@ void drawMinimizedPill(LLFloater& window)
 }
 }
 
+// Dropdowns and top controls are redrawn in a separate screen-space pass.
+// Their origin has already been mapped, so scale around that point.
+void LLFloater::drawPopup(LLView& popup)
+{
+    S32 x, y;
+    popup.localPointToScreen(0, 0, &x, &y);
+    F32 zoom = 1.f;
+    for (auto* view = &popup; view; view = view->getParent())
+    {
+        if (view->getParent() != gFloaterView) continue;
+        if (const auto* window = dynamic_cast<LLFloater*>(view)) zoom = window->aeloWindowScale();
+        break;
+    }
+    LLUI::pushMatrix();
+    LLUI::translate(F32(x), F32(y));
+    AeloMotionRender::scaled(zoom, F32(x), F32(y), [&popup] { popup.draw(); });
+    LLUI::popMatrix();
+}
+
 void LLFloaterView::drawWindow(LLView* child)
 {
     if(!AeloUIBlend::capturing&&AeloOriginMotion::overviewOwns&&AeloOriginMotion::overviewOwns(child))return;
     auto* window = dynamic_cast<LLFloater*>(child);
-    if (window && AeloOriginMotion::enabled() && window->isMinimized() &&
+    if (window && window->isMinimized() && !AeloPocketDrag::origin(*window).isEmpty()) return;
+    const bool spirit = window && window->isMinimized() && spiritWindow(*window);
+    if (window && !spirit && AeloOriginMotion::enabled() && window->isMinimized() &&
         !AeloOriginMotion::launcher(window->mInstanceName).rect.isEmpty()) return;
-    if (window && window->isMinimized() && !window->isBackgroundVisible())
+    if (window && window->isMinimized() && (spirit || !window->isBackgroundVisible()))
     {
-        drawMinimizedPill(*window);
+        drawMinimizedPill(*window, spirit);
         return;
     }
+    if (window) window->refreshScaleGrip(false);
+    const auto paint = [child, window](F32 reveal = 1.f)
+    {
+        const F32 zoom = window ? window->aeloWindowScale() : 1.f;
+        const LLRect rect = zoom == 1.f ? LLRect::null : child->calcScreenRect();
+        AeloMotionRender::scaled(zoom, F32(rect.mLeft), F32(rect.mTop), [child, reveal]
+        {
+            child->draw();
+            if (reveal < 1.f) AeloNativePremium::TraceStyle::assembly(child->getLocalRect(), reveal, .93f);
+        });
+    };
     if (!window || !window->mAeloArrival.active)
     {
-        child->draw();
+        paint();
         return;
     }
     auto& arrival = window->mAeloArrival;
     if (!AeloOriginMotion::available() || mFocusCycleMode || window->getHost() || window->isMinimized())
     {
         arrival = {};
-        child->draw();
+        paint();
         return;
     }
     // Drawn inside another picture, such as an Overview card: show it finished.
     if (AeloUIBlend::capturing)
     {
-        child->draw();
+        paint();
         return;
     }
     const auto& clock = AeloWindowMotion::clock;
@@ -3823,8 +4107,9 @@ void LLFloaterView::drawWindow(LLView* child)
     const LLRect bounds = window->calcScreenRect();
     if (AeloWindowMotion::arrived(arrival.pose, AeloOriginMotion::box(bounds), arrival.drive))
     {
+        if (AeloOriginMotion::haunt.pulling.get() == window) AeloOriginMotion::haunt.flight = 0;
         arrival = {};
-        child->draw();
+        paint();
         return;
     }
     // Shadows and premium rims sit outside the window and belong to the picture.
@@ -3837,11 +4122,18 @@ void LLFloaterView::drawWindow(LLView* child)
         AeloNativePremium::TraceStyle::moving && !AeloAppearance::tokens.reduceMotion &&
         !window->getIsChrome() && AurexaGlass::enabled(window);
     const F32 reveal = trace ? llclamp(arrival.drive.value * 1.12f, 0.f, 1.f) : 1.f;
-    AeloMotionRender::layer(*window, picture, arrival.pose, [child, reveal]
+    AeloMotionRender::layer(*window, picture, arrival.pose, [&paint, reveal] { paint(reveal); });
+    auto& companion = AeloOriginMotion::haunt;
+    if (companion.pulling.get() == window && companion.animated() && spiritWindow(*window) &&
+        arrival.active && !arrival.feel.still && arrival.kind != AeloWindowMotion::Kind::Morph)
     {
-        child->draw();
-        if (reveal < 1.f) AeloNativePremium::TraceStyle::assembly(child->getLocalRect(), reveal, .93f);
-    });
+        companion.flight = clock.frame;
+        const auto& pose = arrival.pose;
+        const S32 x = ll_round(pose.xAt(F32(bounds.getCenterX()), F32(bounds.getCenterX()), 1.f));
+        const S32 y = ll_round(F32(bounds.mTop) * pose.scaleY + pose.y);
+        companion.draw(AeloOriginMotion::HauntedWindows::Phase::Pull,
+                       LLRect(x - 1, y + 1, x + 1, y - 1), arrival.drive.value);
+    }
     window->dirtyRect();
 }
 
@@ -4343,6 +4635,7 @@ bool LLFloater::initFloaterXML(LLXMLNodePtr node, LLView *parent, const std::str
         LL_ERRS() << "Failed to construct floater " << getName() << LL_ENDL;
     }
 
+    mAeloFixedLayout = !mResizable;
     enableAurexaResize();
     applyRectControl(); // If we have a saved rect control, apply it
     gFloaterView->adjustToFitScreen(this, false); // Floaters loaded from XML should all fit on screen
@@ -4516,8 +4809,9 @@ LLCoordCommon LL_COORD_FLOATER::convertToCommon() const
     snap_rect.translate(floater_view_screen_rect.mLeft, floater_view_screen_rect.mBottom);
 
     LLFloater* floaterp = mFloater.get();
-    S32 floater_width = floaterp ? floaterp->getRect().getWidth() : 0;
-    S32 floater_height = floaterp ? floaterp->getRect().getHeight() : 0;
+    const LLRect frame = floaterp ? floaterp->getSnapRect() : LLRect::null;
+    S32 floater_width = frame.getWidth();
+    S32 floater_height = frame.getHeight();
     LLCoordCommon out;
     if (self.mX < -0.5f)
     {
@@ -4561,8 +4855,9 @@ void LL_COORD_FLOATER::convertFromCommon(const LLCoordCommon& from)
 
 
     LLFloater* floaterp = mFloater.get();
-    S32 floater_width = floaterp ? floaterp->getRect().getWidth() : 0;
-    S32 floater_height = floaterp ? floaterp->getRect().getHeight() : 0;
+    const LLRect frame = floaterp ? floaterp->getSnapRect() : LLRect::null;
+    S32 floater_width = frame.getWidth();
+    S32 floater_height = frame.getHeight();
 
     S32 from_x = from.mX - floater_width / 2;
     S32 from_y = from.mY - floater_height / 2;

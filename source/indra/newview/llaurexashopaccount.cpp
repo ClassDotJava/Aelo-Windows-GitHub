@@ -5,6 +5,7 @@
 #include "llaurexashopcredentials.h"
 #include "llaurexashopservice.h"
 #include "llaurexashop.h"
+#include "llaurexatheme.h"
 #include "llagent.h"
 #include "llagentui.h"
 #include "llvoavatarself.h"
@@ -64,8 +65,13 @@ void draw() override{getChild<LLTextBox>("status")->setText(AurexaShopAccount::s
 }
 bool AurexaShopAccount::owns(const std::string& item){ensure();return ownedIDs.count(item)!=0;}
 std::string AurexaShopAccount::token(){ensure();return sessionToken;}bool AurexaShopAccount::linked(){ensure();return !sessionToken.empty()&&me["avatar"].asString()==avatar.asString();}std::string AurexaShopAccount::status(){ensure();return message;}LLSD AurexaShopAccount::account(){ensure();return me;}LLSD AurexaShopAccount::capabilities(){ensure();return caps;}
-bool AurexaShopAccount::adopt(const std::string& value){ensure();if(value.size()<32||value.size()>256||value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=std::string::npos)return false;sessionToken=value;const bool saved=AurexaShopCredentials::put(key(),value);message=saved?"Shop account connected.":"Connected for this session. The OS vault could not save the token.";next=0;return true;}
-void AurexaShopAccount::disconnect(){ensure();clearQuote();const auto old=sessionToken;const auto base=origin;if(!old.empty())AurexaShopAPI::request(base,"/v1/auth/revoke",old,LLSD::emptyMap(),[](LLSD){});AurexaShopCredentials::erase(key());if(gSecAPIHandler){try{auto value=gSecAPIHandler->getProtectedData("aurexa_shop",key());value.erase("token");gSecAPIHandler->setProtectedData("aurexa_shop",key(),value);gSecAPIHandler->syncProtectedMap();}catch(const LLProtectedDataException&) {}}++generation;orders.clear();confirming.clear();ownedIDs.clear();sessionToken.clear();me=caps=LLSD();busy=capsBusy=proofBusy=false;capAt=next=0;message="Disconnected. Browsing remains available.";gSavedSettings.setBOOL("AurexaShopConnected",false);}
+bool AurexaShopAccount::adopt(const std::string& value){ensure();if(value.size()<32||value.size()>256||value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=std::string::npos)return false;
+ if(value!=sessionToken){
+  AurexaTheme::endPaidTrial();
+  me=LLSD();ownedIDs.clear();gSavedSettings.setBOOL("AurexaShopConnected",false);
+ }
+ sessionToken=value;const bool saved=AurexaShopCredentials::put(key(),value);message=saved?"Shop account connected.":"Connected for this session. The OS vault could not save the token.";next=0;return true;}
+void AurexaShopAccount::disconnect(){ensure();AurexaTheme::endPaidTrial();clearQuote();const auto old=sessionToken;const auto base=origin;if(!old.empty())AurexaShopAPI::request(base,"/v1/auth/revoke",old,LLSD::emptyMap(),[](LLSD){});AurexaShopCredentials::erase(key());if(gSecAPIHandler){try{auto value=gSecAPIHandler->getProtectedData("aurexa_shop",key());value.erase("token");gSecAPIHandler->setProtectedData("aurexa_shop",key(),value);gSecAPIHandler->syncProtectedMap();}catch(const LLProtectedDataException&) {}}++generation;orders.clear();confirming.clear();ownedIDs.clear();sessionToken.clear();me=caps=LLSD();busy=capsBusy=proofBusy=false;capAt=next=0;message="Disconnected. Browsing remains available.";gSavedSettings.setBOOL("AurexaShopConnected",false);}
 void AurexaShopAccount::connect(bool create){
  ensure();
  if(avatar.isNull()||!gAgent.getRegion()){message="Sign in and wait for your region to finish loading, then connect your shop account.";LLFloaterReg::showInstance("aurexa_shop_connect");return;}
@@ -94,7 +100,7 @@ void AurexaShopAccount::refresh(){
  });
 }
 void AurexaShopAccount::update(){
- ensure();const auto now=LLFrameTimer::getElapsedSeconds();expireQuote(now);if(!gSavedSettings.getBOOL("AurexaShopWebEnabled")||avatar.isNull()||!gAgent.getRegion())return;
+ ensure();AurexaTheme::tickPaidTrial();const auto now=LLFrameTimer::getElapsedSeconds();expireQuote(now);if(!gSavedSettings.getBOOL("AurexaShopWebEnabled")||avatar.isNull()||!gAgent.getRegion())return;
  if(!capsBusy&&now>=capAt){capsBusy=true;capAt=now+60.;const auto serial=generation;AurexaShopAPI::request(origin,"/v1/capabilities","",LLSD(),[serial](LLSD value){if(!identity(serial))return;capsBusy=false;if(!value.has("error")&&value["version"].asInteger()==1)caps=value;else{caps["payments_available"]=false;caps["linking_available"]=false;}});}
  if(sessionToken.empty()&&isAgentAvatarValid()&&gAgentAvatarp->isFullyLoaded()&&welcomed.insert(key()).second)LLFloaterReg::showInstance("aurexa_shop_connect");
  for(auto& watched:orders)if(!watched.pending&&now>=watched.next){watched.pending=true;watched.next=now+3.;const auto id=watched.id;const auto serial=generation;AurexaShopAPI::request(origin,"/v1/orders/"+id,sessionToken,LLSD(),[serial,id](LLSD value){if(!identity(serial))return;auto found=std::find_if(orders.begin(),orders.end(),[&](const Watched& row){return row.id==id;});if(found==orders.end())return;found->pending=false;if(value.has("error")){message=value["error"].asString();found->next=LLFrameTimer::getElapsedSeconds()+15.;return;}const auto state=value["status"].asString();if(state=="fulfilled"){const auto confirmed=value["entitlements"];if(AurexaShopAPI::validAccount(confirmed,avatar.asString())){me=confirmed;ownedIDs.clear();for(const auto& id:llsd::inArray(confirmed["owned"]))ownedIDs.insert(id.asString());AurexaShop::acceptThemeAccount(me);}message="Purchase verified. Owned status updated.";LLFloaterReg::showInstance("aurexa_shop_receipt",value);AurexaShopCredentials::erase(key()+"/payment/"+id);auto callback=found->done;orders.erase(found);if(callback)callback(value);}else if(state=="expired"||state=="failed"||state=="refunded"){message="Payment requires review. Do not send a second payment for this order.";auto callback=found->done;orders.erase(found);if(callback)callback(value);}});break;}
@@ -163,7 +169,7 @@ void AurexaShopAccount::payOrder(const LLSD& order,bool confirm,std::function<vo
   });
  }else send();
 }
-void AurexaShopAccount::shutdown(){clearQuote();++generation;sessionToken.clear();me=caps=LLSD();loaded=false;busy=capsBusy=proofBusy=false;orders.clear();confirming.clear();ownedIDs.clear();gSavedSettings.setBOOL("AurexaShopConnected",false);}
+void AurexaShopAccount::shutdown(){AurexaTheme::endPaidTrial(true);clearQuote();++generation;sessionToken.clear();me=caps=LLSD();loaded=false;busy=capsBusy=proofBusy=false;orders.clear();confirming.clear();ownedIDs.clear();gSavedSettings.setBOOL("AurexaShopConnected",false);}
 void AurexaShopAccount::registerUI(){LLFloaterReg::add("aurexa_shop_receipt","floater_aurexa_shop_receipt.xml",(LLFloaterBuildFunc)&LLFloaterReg::build<Receipt>);LLFloaterReg::add("aurexa_shop_connect","floater_aurexa_shop_connect.xml",(LLFloaterBuildFunc)&LLFloaterReg::build<Welcome>);auto& callbacks=LLUICtrl::CommitCallbackRegistry::currentRegistrar();callbacks.add("AurexaShop.Connect",[](LLUICtrl*,const LLSD&){connect(false);});callbacks.add("AurexaShop.Create",[](LLUICtrl*,const LLSD&){connect(true);});callbacks.add("AurexaShop.Disconnect",[](LLUICtrl*,const LLSD&){disconnect();});callbacks.add("AurexaShop.Switch",[](LLUICtrl*,const LLSD&){disconnect();connect(false);});callbacks.add("AurexaShop.ServiceStatus",[](LLUICtrl*,const LLSD&){LLSD args;args["MESSAGE"]=AurexaShopService::status();LLNotificationsUtil::add("GenericAlert",args);});callbacks.add("AurexaShop.ServiceSave",[](LLUICtrl* control,const LLSD&){if(auto* parent=control->getParent()){auto* field=parent->findChild<LLLineEditor>("service_token");if(field){AurexaShopService::setCredential(field->getText());field->clear();}}});}
 
 void AurexaShopAccount::sendProof(const std::string& service,const std::string& proof,std::function<void(LLSD)> done){

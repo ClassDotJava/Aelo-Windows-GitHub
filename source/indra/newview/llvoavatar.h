@@ -1145,6 +1145,7 @@ public:
 private:
     F32         mSpeedAccum; // measures speed (for diagnostics mostly).
     bool        mTurning; // controls hysteresis on avatar rotation
+    bool        mLocalWalkTurn = false; // includes turning back when backward travel ends
     F32         mSpeed; // misc. animation repeated state
 
     //--------------------------------------------------------------------

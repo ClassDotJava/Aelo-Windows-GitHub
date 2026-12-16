@@ -203,28 +203,38 @@ void LLFloaterAeloChatSwitcher::choose(size_t index)
 
 bool LLFloaterAeloChatSwitcher::handleKeyHere(KEY key, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleKeyHere(key, mask);
     if (key == KEY_ESCAPE) { closeFloater(); return true; }
-    if (key == KEY_DOWN && !mResults.empty()) { mSelected = std::min(mSelected + 1, mResults.size() - 1); return true; }
-    if (key == KEY_UP && !mResults.empty()) { mSelected = mSelected ? mSelected - 1 : 0; return true; }
+    if ((key == KEY_DOWN || key == KEY_UP) && !mResults.empty())
+    {
+        if (key == KEY_DOWN) mSelected = std::min(mSelected + 1, mResults.size() - 1);
+        else if (mSelected) --mSelected;
+        mRevealSelection = true;
+        return true;
+    }
     if (key == KEY_RETURN) { choose(mSelected); return true; }
     return LLFloater::handleKeyHere(key, mask);
 }
 
 bool LLFloaterAeloChatSwitcher::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
+    if (grabScrollBar(x, y)) return true;
     for (const auto& [box, index] : mHits)
         if (box.pointInRect(x, y)) { choose(index); return true; }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloChatSwitcher::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
     mScroll = std::max(0, mScroll + clicks * rowHeight);
     return true;
 }
 
 void LLFloaterAeloChatSwitcher::draw()
 {
+    clearScrollBars();
     if (isMinimized()) { LLFloater::draw(); return; }
     auto* field = getChild<LLLineEditor>("jump_query");
     {
@@ -254,13 +264,18 @@ void LLFloaterAeloChatSwitcher::draw()
     mHits.clear();
     S32 mx = 0, my = 0;
     LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
-    const LLRect area(8, H - 64, W - 8, 50);
+    const LLRect area(8, H - 64, W - 14, 50);
     const S32 content = S32(mResults.size()) * rowHeight;
     // Keep the chosen row in view as Up and Down move it.
-    const S32 selTop = S32(mSelected) * rowHeight;
-    if (selTop < mScroll) mScroll = selTop;
-    if (selTop + rowHeight > mScroll + area.getHeight()) mScroll = selTop + rowHeight - area.getHeight();
+    if (mRevealSelection)
+    {
+        const S32 selTop = S32(mSelected) * rowHeight;
+        if (selTop < mScroll) mScroll = selTop;
+        if (selTop + rowHeight > mScroll + area.getHeight()) mScroll = selTop + rowHeight - area.getHeight();
+        mRevealSelection = false;
+    }
     mScroll = llclamp(mScroll, 0, std::max(0, content - area.getHeight()));
+    scrollBar(area, area.mRight + 6, content - area.getHeight(), mScroll, c.text);
     {
         LLLocalClipRect clip(area);
         S32 y = area.mTop + mScroll;
@@ -272,7 +287,7 @@ void LLFloaterAeloChatSwitcher::draw()
             const Result& r = mResults[i];
             LLRect visible = row;
             visible.intersectWith(area);
-            if (visible.pointInRect(mx, my) && (mx != mLastMouseX || my != mLastMouseY)) mSelected = i; // pointing chooses too
+            if (!isScrolling() && visible.pointInRect(mx, my) && (mx != mLastMouseX || my != mLastMouseY)) mSelected = i;
             if (i == mSelected) AurexaProfileDraw::rounded(row, 12.f, c.accent % .18f, c.accent % .18f);
             mHits.emplace_back(visible, i);
             const S32 cy = row.getCenterY();

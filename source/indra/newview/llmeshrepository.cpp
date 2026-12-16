@@ -26,6 +26,8 @@
 
 #include "llviewerprecompiledheaders.h"
 
+#include <algorithm>
+
 #include "llapr.h"
 #include "apr_portable.h"
 #include "apr_pools.h"
@@ -253,7 +255,7 @@
 //     sMaxConcurrentRequests   mMutex        wo.main.none, ro.repo.none, ro.main.mMutex
 //     mMeshHeader              mHeaderMutex  rw.repo.mHeaderMutex, ro.main.mHeaderMutex, ro.main.none [0]
 //     mSkinRequests            mMutex        rw.repo.mMutex, ro.repo.none [5]
-//     mSkinInfoQ               mMutex        rw.repo.mMutex, rw.main.mMutex [5] (was:  [0])
+//     mSkinInfoQ               mLoadedMutex  rw.repo.mLoadedMutex, rw.main.mLoadedMutex [5]
 //     mDecompositionRequests   mMutex        rw.repo.mMutex, ro.repo.none [5]
 //     mPhysicsShapeRequests    mMutex        rw.repo.mMutex, ro.repo.none [5]
 //     mDecompositionQ          mMutex        rw.repo.mLoadedMutex, rw.main.mLoadedMutex [5] (was:  [0])
@@ -4589,32 +4591,23 @@ void LLMeshRepository::notifyLoadedMeshes()
 
     if (mSkinInfoCullTimer.checkExpirationAndReset(10.f))
     {
-        //// Clean up dead skin info
-        //U64Bytes skinbytes(0);
-        for (auto iter = mSkinMap.begin(), ender = mSkinMap.end(); iter != ender;)
+        // Keep the worker's copy for subsequent LODs of a mesh still in use.
+        for (auto iter = mSkinMap.begin(); iter != mSkinMap.end();)
         {
-            auto copy_iter = iter++;
-            LLUUID id = copy_iter->first;
-
-            //skinbytes += U64Bytes(sizeof(LLMeshSkinInfo));
-            //skinbytes += U64Bytes(copy_iter->second->mJointNames.size() * sizeof(std::string));
-            //skinbytes += U64Bytes(copy_iter->second->mJointNums.size() * sizeof(S32));
-            //skinbytes += U64Bytes(copy_iter->second->mJointNames.size() * sizeof(LLMatrix4a));
-            //skinbytes += U64Bytes(copy_iter->second->mJointNames.size() * sizeof(LLMatrix4));
-
-            if (copy_iter->second->getNumRefs() == 1)
+            if (iter->second->getNumRefs() != 1)
             {
-                mSkinMap.erase(copy_iter);
+                ++iter;
+                continue;
             }
 
-            // erase from background thread
-            mThread->mWorkQueue.post([=, this]()
+            const LLUUID id = iter->first;
+            iter = mSkinMap.erase(iter);
+            mThread->mWorkQueue.post([this, id]()
                 {
                     LLMutexLock skin_lock(mThread->mSkinMapMutex);
                     mThread->mSkinMap.erase(id);
                 });
         }
-        //LL_INFOS() << "Skin info cache elements:" << mSkinMap.size() << " Memory: " << U64Kilobytes(skinbytes) << LL_ENDL;
     }
 
     // For major operations, attempt to get the required locks
@@ -4674,16 +4667,38 @@ void LLMeshRepository::notifyLoadedMeshes()
             mUploadErrorQ.pop();
         }
 
-        // mPendingRequests go into queues, queues go into active http requests.
-        // Checking sRequestHighWater to keep queues at least somewhat populated
-        // for faster transition into http
+        // Only queued requests and live transfers consume dispatch slots. Skin
+        // retries can be waiting on the very mesh headers we need to dispatch.
         S32 active_count = LLMeshRepoThread::sActiveHeaderRequests + LLMeshRepoThread::sActiveLODRequests + LLMeshRepoThread::sActiveSkinRequests;
-        active_count += (S32)(mThread->mLODReqQ.size() + mThread->mHeaderReqQ.size() + mThread->mSkinInfoQ.size());
-        if (active_count < LLMeshRepoThread::sRequestHighWater)
+        active_count += S32(mThread->mLODReqQ.size() + mThread->mHeaderReqQ.size());
+        if (!mPendingRequests.empty() && active_count < LLMeshRepoThread::sRequestHighWater)
         {
-            S32 push_count = LLMeshRepoThread::sRequestHighWater - active_count;
+            for (const auto& skin : mThread->mSkinRequests)
+            {
+                if (skin.isDelayed()) continue;
+                ++active_count;
+                if (active_count >= LLMeshRepoThread::sRequestHighWater) break;
+            }
+        }
+        if (!mPendingRequests.empty() && active_count < LLMeshRepoThread::sRequestHighWater)
+        {
+            // MeshLoadData untracks the old request when its last owner leaves.
+            // A new owner of the same mesh may already have a separate request.
+            const auto stale = std::remove_if(mPendingRequests.begin(), mPendingRequests.end(),
+                [](const std::shared_ptr<PendingRequestBase>& request)
+                {
+                    if (request->hasTrackedData()) return false;
+                    if (request->getRequestType() == MESH_REQUEST_LOD)
+                    {
+                        --LLMeshRepository::sLODPending;
+                    }
+                    return true;
+                });
+            mPendingRequests.erase(stale, mPendingRequests.end());
 
-            if (mPendingRequests.size() > push_count)
+            const auto capacity = std::size_t(LLMeshRepoThread::sRequestHighWater - active_count);
+            const auto batch_end = mPendingRequests.begin() + llmin(capacity, mPendingRequests.size());
+            if (batch_end != mPendingRequests.end())
             {
                 LL_PROFILE_ZONE_NAMED("Mesh score update");
                 // More requests than the high-water limit allows so
@@ -4696,27 +4711,26 @@ void LLMeshRepository::notifyLoadedMeshes()
                 }
 
                 //sort by "score"
-                std::partial_sort(mPendingRequests.begin(), mPendingRequests.begin() + push_count,
+                std::partial_sort(mPendingRequests.begin(), batch_end,
                                   mPendingRequests.end(), PendingRequestBase::CompareScoreGreater());
             }
-            while (!mPendingRequests.empty() && push_count > 0)
+            // Both load methods append to the worker queues. Move the pending
+            // vector's tail once per batch instead of once per request.
+            for (auto iter = mPendingRequests.begin(); iter != batch_end; ++iter)
             {
-                std::shared_ptr<PendingRequestBase>& req_p = mPendingRequests.front();
-                // todo: check hasTrackedData here and erase request if none
-                // since this is supposed to mean that request was removed
+                const auto& req_p = *iter;
                 switch (req_p->getRequestType())
                 {
                 case MESH_REQUEST_LOD:
                     {
-                        PendingRequestLOD* lod = (PendingRequestLOD*)req_p.get();
+                        const auto* lod = static_cast<const PendingRequestLOD*>(req_p.get());
                         mThread->loadMeshLOD(lod->mMeshParams, lod->mLOD);
                         LLMeshRepository::sLODPending--;
                         break;
                     }
                 case MESH_REQUEST_SKIN:
                     {
-                        PendingRequestUUID* skin = (PendingRequestUUID*)req_p.get();
-                        mThread->loadMeshSkinInfo(skin->getId());
+                        mThread->loadMeshSkinInfo(req_p->getId());
                         break;
                     }
 
@@ -4724,9 +4738,8 @@ void LLMeshRepository::notifyLoadedMeshes()
                     LL_ERRS() << "Unknown request type in LLMeshRepository::notifyLoadedMeshes" << LL_ENDL;
                     break;
                 }
-                mPendingRequests.erase(mPendingRequests.begin());
-                push_count--;
             }
+            mPendingRequests.erase(mPendingRequests.begin(), batch_end);
         }
 
         //send decomposition requests

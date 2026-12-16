@@ -62,6 +62,13 @@ public:
 
     LL_FORCE_INLINE void setClipRegion(const LLRectf& region)
     {
+        // A deferred atlas may have had no pixels when this wrapper was made.
+        // Keep its underlying dimensions independent of the selected frame.
+        if ((mCachedW <= 0 || mCachedH <= 0) && mImage.notNull())
+        {
+            mCachedW = mImage->getWidth(0);
+            mCachedH = mImage->getHeight(0);
+        }
         mClipRegion = region;
         // This happens when image becomes loaded
         invalidateDisplayLists();

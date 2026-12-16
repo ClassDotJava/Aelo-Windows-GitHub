@@ -201,7 +201,9 @@ void LLTexUnit::bindFast(LLTexture* texture)
         //if deleted, will re-generate it immediately
         texture->forceImmediateUpdate();
         gl_tex->forceUpdateBindStats();
-        texture->bindDefaultImage(mIndex);
+        // The substitute has its own sampler state. Applying the unloaded
+        // image's settings to it breaks filtering across subsequent batches.
+        if (texture->bindDefaultImage(mIndex)) return;
     }
     glBindTexture(sGLTextureType[gl_tex->getTarget()], mCurrTexture);
     mHasMipMaps = gl_tex->mHasMipMaps;

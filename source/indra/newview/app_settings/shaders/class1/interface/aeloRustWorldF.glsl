@@ -16,7 +16,9 @@ void main()
 {
     ivec2 size = textureSize(diffuseMap, 0);
     ivec2 texel = clamp(ivec2(vary_texcoord0 * vec2(size)), ivec2(0), size - ivec2(1));
-    frag_color = vec4(texelFetch(diffuseMap, texel, 0).rgb, 1.0);
+    vec3 world = texelFetch(diffuseMap, texel, 0).rgb;
+    // Only the live display carries Spirit Sight. Photo files keep their color.
+    frag_color = vec4(mix(world, vec3(dot(world, vec3(.2126, .7152, .0722))), aeloRustProjection.w), 1.0);
     float depth = 1.0;
     if (aeloRustProjection.z > 0.5)
     {

@@ -449,7 +449,7 @@
    height="24"
    name="floater_opacity"
 
-   width="475" top="397">
+   width="475" top="377">
     Floater Opacity:
   </text>
  <slider
@@ -469,7 +469,7 @@
    name="active"
    show_text="true"
 
-   width="430" top="430"/>
+   width="430" top="401"/>
   <slider
    can_edit_text="false"
    control_name="InactiveFloaterTransparency"
@@ -487,5 +487,24 @@
    name="inactive"
    show_text="true"
 
-   width="430" top="460"/>
+   width="430" top="425"/>
+  <text name="drift_controls" follows="left|top" layout="topleft"
+        left="18" top="452" height="22" width="104">Drift</text>
+  <check_box name="drift_motion" control_name="AeloDriftMotion" label="Animate Drift"
+             tool_tip="Animate cards and previews when interface motion is allowed"
+             follows="left|top" layout="topleft" left="133" top="450" height="22" width="128"/>
+  <check_box name="drift_sounds" control_name="AeloDriftSounds" label="Drift sounds"
+             tool_tip="Play Drift interface sounds when viewer sound is enabled"
+             follows="left|top" layout="topleft" left="263" top="450" height="22" width="104"/>
+  <check_box name="drift_tuck" control_name="AeloDriftTuck" label="Tuck away when idle"
+             tool_tip="Keep the Drift HUD small until your pointer comes near"
+             follows="left|top" layout="topleft" left="369" top="450" height="22" width="150"/>
+  <slider name="drift_tilt" control_name="AeloDriftTilt" label="Card tilt" label_width="68"
+          tool_tip="Angle of the cards in the stack, in degrees" min_val="0" max_val="30" increment="1"
+          decimal_digits="0" can_edit_text="false" show_text="true" follows="left|top"
+          layout="topleft" left="18" top="475" height="24" width="207"/>
+  <slider name="drift_pace" control_name="AeloDriftPace" label="Motion speed" label_width="104"
+          tool_tip="Playback speed as a percentage" min_val="60" max_val="160" increment="5"
+          decimal_digits="0" can_edit_text="false" show_text="true" follows="left|top"
+          layout="topleft" left="239" top="475" height="24" width="263"/>
 </panel>

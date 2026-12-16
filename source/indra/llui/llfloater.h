@@ -127,6 +127,7 @@ class LLFloater : public LLPanel, public LLInstanceTracker<LLFloater>
     friend class LLFloaterView;
     friend class LLFloaterReg;
     friend class LLMultiFloater;
+    friend class AeloScaleHandle;
 
 public:
 
@@ -304,10 +305,13 @@ public:
     void            aeloAnimateFrom(const LLRect& screenRect);
     void            aeloHideToLauncher();
     bool            aeloWorkspaceHidden() const { return mAeloWorkspaceHidden; }
-    S32             aeloViewPercent() const { return mAurexaViewPercent; }
+    S32             aeloViewPercent() const { return mAeloScaleGrip ? mAeloScalePercent : mAurexaViewPercent; }
+    F32             aeloWindowScale() const;
+    LLRect          getSnapRect() const override;
+    static void     drawPopup(LLView& popup);
     const LLRect&   aeloLayoutRect() const { return isMinimized()?mExpandedRect:getRect(); }
     void            aeloSetLayoutRect(const LLRect& rect) { if(isMinimized())mExpandedRect=rect;else setShape(rect); }
-    bool            aeloSetViewPercent(S32 percent) { if(!supportsAurexaView())return false;setAurexaViewPercent(llclamp(percent,60,150));return true; }
+    bool            aeloSetViewPercent(S32 percent);
     S32             getMinWidth() const{ return mMinWidth; }
     S32             getMinHeight() const{ return mMinHeight; }
     S32             getHeaderHeight() const { return mHeaderHeight; }
@@ -527,6 +531,11 @@ private:
     bool            mAutoClose;
     bool            mHasAuthoredMinWidth = false;
     bool            mHasAuthoredMinHeight = false;
+    bool            mAeloFixedLayout = false;
+    bool            mAeloScaleGrip = false;
+    S32             mAeloScalePercent = 100;
+    void            refreshScaleGrip(bool restore);
+    void            scaleFixedWindow(S32 percent, bool commit);
     bool            supportsAurexaView() const;
     bool            restoreAurexaView();
     void            updateAurexaViewScale(bool resize);

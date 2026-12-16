@@ -53,6 +53,7 @@
 #include "llviewerstats.h"
 #include "llviewerregion.h"
 #include "llviewertexlayer.h"
+#include "llviewertexturelist.h"
 #include "llviewerwearable.h"
 #include "llappearancemgr.h"
 #include "llmeshrepository.h"
@@ -2520,6 +2521,7 @@ void LLVOAvatarSelf::addLocalTextureStats( ETextureIndex type, LLViewerFetchedTe
                 imagep->setMaxVirtualSizeResetInterval(MAX_TEXTURE_VIRTUAL_SIZE_RESET_INTERVAL);
                 imagep->addTextureStats( desired_pixels / texel_area_ratio );
                 imagep->forceUpdateBindStats() ;
+                gTextureList.noteVisibleTexture(imagep, desired_pixels, true);
                 if (imagep->getDiscardLevel() < 0)
                 {
                     mHasGrey = true; // for statistics gathering

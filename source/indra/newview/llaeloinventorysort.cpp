@@ -619,6 +619,7 @@ void LLFloaterAeloInventorySort::draw()
     }
     LLFloater::draw();
     mHits.clear();
+    clearScrollBars();
 
     S32 mx = 0, my = 0;
     LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
@@ -768,14 +769,8 @@ void LLFloaterAeloInventorySort::draw()
             AeloRPDraw::text(detail, tx, cy - 10, c.muted, false, textRight - tx);
             hit(visible, [this, i]() { mTicked[i] = !mTicked[i]; });
         }
-        if (contentH > inner.getHeight())
-        {
-            const S32 track = inner.getHeight() - 8;
-            const S32 thumb = std::max(24, track * inner.getHeight() / contentH);
-            const S32 travel = contentH - inner.getHeight();
-            const S32 y = inner.mTop - 4 - (track - thumb) * mScroll / std::max(1, travel);
-            AurexaProfileDraw::rounded(LLRect(inner.mRight - 6, y, inner.mRight - 2, y - thumb), 2.f, c.text % .25f, c.text % .25f);
-        }
+        const LLRect track(inner.mLeft, inner.mTop - 4, inner.mRight, inner.mBottom + 4);
+        scrollBar(track, inner.mRight - 4, contentH - inner.getHeight(), mScroll, c.text);
     }
 
     // Your rules.
@@ -842,8 +837,12 @@ void LLFloaterAeloInventorySort::draw()
             });
         }
         if (mRules.size() > 3)
+        {
+            const LLRect track(card.mLeft, rowsTop, card.mRight, rowsTop - 3 * ruleRow);
+            scrollBar(track, card.mRight - 8, S32(mRules.size()) - 3, mRuleScroll, c.text, nullptr, ruleRow);
             AeloRPDraw::text(std::to_string(mRuleScroll + 1) + "\xE2\x80\x93" + std::to_string(std::min<S32>(mRuleScroll + 3, S32(mRules.size()))) +
                 " of " + std::to_string(mRules.size()) + " \xC2\xB7 scroll for more", card.mRight - 14, card.mBottom + 10, c.muted, false, 200, 2);
+        }
     }
 
     // Footer.
@@ -859,6 +858,8 @@ void LLFloaterAeloInventorySort::draw()
 
 bool LLFloaterAeloInventorySort::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
+    if (grabScrollBar(x, y)) return true;
     for (const auto& hit : mHits)
         if (hit.box.pointInRect(x, y))
         {
@@ -866,11 +867,12 @@ bool LLFloaterAeloInventorySort::handleMouseDown(S32 x, S32 y, MASK mask)
             fn();
             return true;
         }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloInventorySort::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
     if (mList.pointInRect(x, y)) { mScroll += clicks * rowHeight; return true; }
     if (mRulesCard.pointInRect(x, y) && mRules.size() > 3) { mRuleScroll += clicks; return true; }
     return LLFloater::handleScrollWheel(x, y, clicks);

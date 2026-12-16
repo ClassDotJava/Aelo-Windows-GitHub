@@ -22,7 +22,7 @@ namespace
 {
 // Aelo's own application at discord.com/developers. Its name and icon are what
 // Discord shows. This number is public; it is not a password.
-constexpr const char* APPLICATION = "";
+constexpr const char* APPLICATION = "1581373106176401471";
 
 std::unique_ptr<AeloDiscord::Presence> presence;
 F64 nextLook = 0.;

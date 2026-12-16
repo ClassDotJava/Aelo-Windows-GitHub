@@ -29,6 +29,9 @@ uniform sampler2D diffuseMap;
 // Aelo: Rig Preview and the outfit recorder mask skin by its alpha layer, so
 // what your alpha hides in-world is hidden in the preview. 0 keeps it off.
 uniform float aelo_alpha_cutoff;
+// Zero keeps the ordinary Rig Preview output. A local double supplies
+// opacity and whether the destination is the linear scene target.
+uniform vec2 aelo_echo;
 
 in vec4 vertex_color;
 in vec2 vary_texcoord0;
@@ -37,6 +40,17 @@ void main()
 {
     vec4 color = texture(diffuseMap,vary_texcoord0.xy) * vertex_color;
     if (color.a < aelo_alpha_cutoff) discard;
-    // Solid once it passes the cutoff: pictures read the alpha as coverage.
-    frag_color = vec4(max(color.rgb, vec3(0)), 1.0);
+    vec3 rgb = max(color.rgb, vec3(0));
+    if (aelo_echo.x > 0.0)
+    {
+        float ghost = 1.0 - aelo_echo.x;
+        rgb = mix(rgb, vec3(0.48, 0.96, 0.90), 0.55 * ghost);
+        if (aelo_echo.y > 0.5) rgb = pow(rgb, vec3(2.2));
+        frag_color = vec4(rgb, aelo_echo.x);
+    }
+    else
+    {
+        // Solid once it passes the cutoff: pictures read the alpha as coverage.
+        frag_color = vec4(rgb, 1.0);
+    }
 }

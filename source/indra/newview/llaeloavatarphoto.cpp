@@ -12,6 +12,7 @@
 #include "llframetimer.h"
 #include "llinventorymodel.h"
 #include "llviewercontrol.h"
+#include "llviewercamera.h"
 #include "llviewerjointattachment.h"
 #include "llviewertexture.h"
 #include "llvoavatarself.h"
@@ -38,6 +39,8 @@ struct Self
     std::size_t signature = 0;   // the outfit it was built for
     std::size_t building = 0;    // the outfit being built now, or 0
     U64 revision = 0;
+    U64 beforeStudio = 0;
+    std::string echoIssue;
     bool built = false;
     int retries = 0;
     F64 retryAt = 0.;
@@ -73,7 +76,7 @@ LLUUID previewOutfit()
 
 // Builds your body and outfit for the renderer: the same choices Rig Preview
 // makes, read from what you picked there (or recognised the same way).
-void build()
+void build(bool refresh = false)
 {
     auto& s = self();
     if (!isAgentAvatarValid()) return;
@@ -92,7 +95,7 @@ void build()
     const auto signature = outfitSignature();
     const F64 now = LLFrameTimer::getElapsedSeconds();
     if (signature == s.building) return;
-    if (signature == s.signature && (s.retries == 0 || now < s.retryAt)) return;
+    if (!refresh && signature == s.signature && (s.retries == 0 || now < s.retryAt)) return;
     if (s.standard.joints().empty() && !s.standard.loadStandard()) return;
     if (!s.rig.captureSelf(s.standard, true)) s.rig = s.standard;
     if (signature != s.signature) s.retries = 0;
@@ -144,12 +147,20 @@ void build()
         if (!mesh.error.empty()) { incomplete = true; continue; }
         if ((!mesh.surfaces.empty() || !mesh.hidden.empty()) && append(custom, mesh)) bodyItems.insert(item);
     }
+    std::string echoIssue;
     for (const auto& piece : listSelfMeshes(true))
     {
         if (bodyItems.contains(piece.item)) continue;
         auto mesh = captureSelfMesh(s.rig, piece.item, true);
-        if (mesh.error.empty()) append(worn, mesh);
-        else incomplete = true;
+        if (mesh.error.empty())
+        {
+            if (!append(worn, mesh)) echoIssue = "This outfit has too many surfaces for an echo.";
+        }
+        else
+        {
+            incomplete = true;
+            echoIssue = mesh.error;
+        }
     }
     // Something was still loading: read it again shortly, a few times.
     s.retries = incomplete && s.retries < 6 ? s.retries + 1 : 0;
@@ -179,16 +190,23 @@ void build()
             result.body = std::move(system);
             result.worn = std::move(worn);
             return result;
-        }, [revision, session, signature](Result result)
+        }, [revision, session, signature, echoIssue](Result result)
         {
             auto& s = self();
             if (s.revision != revision || session != gAgent.getSessionID()) return;
             s.building = 0;
             s.signature = signature;
-            s.renderer.setBody(result.body);
+            s.echoIssue = echoIssue;
+            const bool bodyReady = s.renderer.setBody(result.body);
             s.renderer.clearWorn();
-            if (!result.worn.surfaces.empty()) s.renderer.setWorn(result.worn);
-            s.built = true;
+            const bool wornReady = result.worn.surfaces.empty() || s.renderer.setWorn(result.worn);
+            s.built = bodyReady && wornReady;
+            if (!s.built)
+            {
+                // Never pair an old body buffer with a new rig after an allocation failure.
+                s.retries = 1;
+                s.retryAt = LLFrameTimer::getElapsedSeconds() + 2.;
+            }
         }))
         s.building = 0;
 }
@@ -287,6 +305,7 @@ bool available(std::string* why)
 Studio::Studio()
 {
     if (!available()) return;
+    self().beforeStudio = self().revision;
     startLoading();
     mOpen = true;
 }
@@ -299,6 +318,61 @@ Studio::~Studio()
 void Studio::reframe()
 {
     if (mOpen) build();
+}
+
+class Echo
+{
+public:
+    LLUUID session;
+    LLVector3d origin;
+    std::shared_ptr<const RPRigPreview::FrozenRig> pose;
+};
+
+std::shared_ptr<Echo> freezeEcho(std::string& why)
+{
+    why.clear();
+    if (!available(&why)) return {};
+    auto& s = self();
+    // A HUD can hide faces or resize a piece without replacing the attachment.
+    // Refresh once if the Studio would reuse geometry from an earlier opening.
+    if (!s.building) build(s.revision == s.beforeStudio);
+    if (s.session != gAgent.getSessionID() || s.building || !s.built ||
+        s.signature != outfitSignature() || s.revision == s.beforeStudio)
+    {
+        why = "Wisp is gathering your outfit.";
+        return {};
+    }
+    if (!s.echoIssue.empty())
+    {
+        why = s.echoIssue;
+        return {};
+    }
+    auto* pelvis = gAgentAvatarp->getJoint("mPelvis");
+    if (!pelvis || !pelvis->getWorldPosition().isFinite())
+    {
+        why = "Waiting for your pose.";
+        return {};
+    }
+    const LLVector3 anchor = pelvis->getWorldPosition();
+    auto frozen = s.renderer.freezeSelf(s.rig, anchor, why);
+    if (!frozen) return {};
+    auto echo = std::make_shared<Echo>();
+    echo->session = s.session;
+    echo->origin = gAgent.getPosGlobalFromAgent(anchor);
+    echo->pose = std::move(frozen);
+    return echo;
+}
+
+LLVector3d echoPosition(const Echo& echo) { return echo.origin; }
+
+void drawEcho(const Echo& echo, F32 opacity)
+{
+    if (!echo.pose || !gAgent.getRegion() || echo.session != gAgent.getSessionID() ||
+        !std::isfinite(opacity) || opacity <= 0.f) return;
+    const auto anchor = gAgent.getPosAgentFromGlobal(echo.origin);
+    const auto* camera = LLViewerCamera::getInstance();
+    if (!camera || !anchor.isFinite() || !camera->sphereInFrustum(anchor, 5.f)) return;
+    RPRigPreview::drawFrozenRig(*echo.pose, anchor, llmin(1.f, opacity));
 }
 
 LLPointer<LLImageRaw> shoot(const View& view)

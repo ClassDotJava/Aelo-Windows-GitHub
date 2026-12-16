@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
 #include "llaelotraceview.h"
+#include "llrptopbar.h"
 #include "llaelolook.h"
 #include "llaeloweather.h"
 #include "llaelosurfaceplacement.h"
@@ -4313,7 +4314,19 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
                             break;
                         }
 
-                        if ( !p->getSkipRenderFlag() ) { p->renderDeferred(i); }
+                        if (p->getSkipRenderFlag()) continue;
+                        // An unloaded avatar's first pass only draws the legacy
+                        // debug ellipsoid when particles are unavailable. The
+                        // custom loading pass owns that avatar until it rezzes.
+                        if (i == 0 && cur_type == LLDrawPool::POOL_AVATAR && !sImpostorRender &&
+                            !AeloMaterialize::classicCloud())
+                        {
+                            const auto& faces = static_cast<LLFacePool*>(p)->mDrawFace;
+                            auto* object = !faces.empty() && faces.front() ? faces.front()->getViewerObject() : nullptr;
+                            auto* avatar = object ? object->asAvatar() : nullptr;
+                            if (avatar && !avatar->isFullyLoaded()) continue;
+                        }
+                        p->renderDeferred(i);
                     }
                     poolp->endDeferredPass(i);
                     LLVertexBuffer::unbind();
@@ -7558,8 +7571,11 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
         static LLStaticHashedString aurexa_grade("aurexa_grade");
         const bool cutout_grade=AeloPhoto::gradingCutout();
         static LLStaticHashedString rp_saturation("aurexa_rp_desaturation");
+        const F32 sight=!gSnapshot && !gCubeSnapshot && mRT==&mMainRT &&
+            !sImpostorRender && !sRenderingHUDs && !mHeroProbeManager.isMirrorPass() &&
+            LLViewerCamera::sCurCameraID==LLViewerCamera::CAMERA_WORLD ? RPTopBar::spiritSight():0.f;
         shader->uniform1f(rp_saturation,!gSnapshotNoPost&&!AeloPhoto::cameraMode()&&!sReflectionRender&&!sShadowRender
-            ? AurexaRP::sanityDesaturation():0.f);
+            ? llmax(AurexaRP::sanityDesaturation(),sight):0.f);
         shader->uniform1i(LLStaticHashedString("aurexa_cutout"),cutout_grade?1:0);
         shader->uniform1i(LLStaticHashedString("aurexa_black_background"),
             AeloPhoto::isolatingSubjects()&&!cutout_grade&&!sReflectionRender&&!sShadowRender?1:0);
@@ -9521,10 +9537,20 @@ void LLPipeline::renderDeferredLighting()
         popRenderTypeMask();
     }
 
+    if (hasRenderType(RENDER_TYPE_VOLUME))
+    {
+        AeloMaterialize::drawWorld();
+    }
+
     if (hasRenderType(RENDER_TYPE_AVATAR))
     {
         gGL.setColorMask(true, false); // Preserve the scene's glow mask.
         AeloMaterialize::draw();
+        if(mRT==&mMainRT && !gCubeSnapshot && !sShadowRender && !sReflectionRender &&
+           !sRenderingHUDs && !sImpostorRender && !mHeroProbeManager.isMirrorPass() &&
+           LLViewerCamera::sCurCameraID==LLViewerCamera::CAMERA_WORLD &&
+           !AeloPhoto::isolatingSubjects() && !AeloPhoto::mattePass() && !AeloPhoto::gradingCutout())
+            RPTopBar::drawSpiritDoubles();
     }
     screen_target->flush();
 

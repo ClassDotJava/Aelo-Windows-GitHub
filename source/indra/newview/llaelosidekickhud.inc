@@ -352,7 +352,8 @@ void Orbit::toggleSidekick()
 
 bool Orbit::handleScrollWheel(S32 x,S32 y,S32 clicks)
 {
-    if(mTraceActive)return LLPanel::handleScrollWheel(x,y,clicks);
+    if(signatureHUD() && mPage==Page::Tools)return true;
+    if(signatureHUD())return LLPanel::handleScrollWheel(x,y,clicks);
     if (!mSidekick || !mBuddy->getVisible() || !mBuddy->getRect().pointInRect(x,y))
         return LLPanel::handleScrollWheel(x,y,clicks);
     const F32 current = gSavedSettings.getF32("AeloSidekickSize");
@@ -433,7 +434,8 @@ void Orbit::layoutSidekick()
     sRoleplayInBar = false; // the roleplay HUD retains its own Label and Pause
 
     const bool header = mBarSetting && w>=400;
-    const S32 span = llclamp(w-226,120,306);
+    const bool toolsInHeader = !mBotOpen || mBotProjected;
+    const S32 span = llclamp(w-(toolsInHeader?246:226),120,306);
     mCompass = LLRect(16,h-12,span,h-42);
     mBarRect = LLRect(12,h-12,span,h-66);
     mHaloWhere = mBarRect;
@@ -490,11 +492,18 @@ void Orbit::layoutSidekick()
         "\nPet the top of the shell with your pointer");
     for (S32 i=0; i<S32(mSatellites.size()); ++i)
     {
+        // Keep a direct launcher even when the tool satellite is folded away.
+        if (toolsInHeader && mSatellites[i]==mOverflow)
+        {
+            const S32 offset=w>=340?214:w>=270?170:126;
+            place(mOverflow,centered(w-offset,h-34,36,36),mPage==Page::None && w>=180);
+            continue;
+        }
         const F32 angle = SidekickHUD::keyAngle(F32(i));
         const S32 d = i==SidekickHUD::ToolsKey ? ll_round(diameter*.76f) : diameter;
         const auto box = centered(cx+ll_round(mBotRadiusX*std::cos(angle)),
             cy+ll_round(mBotRadiusY*std::sin(angle)),d,d);
-        const bool visible = available && mBotOpen && !(mBotProjected && mSatellites[i]==mOverflow);
+        const bool visible = available && mBotOpen;
         place(mSatellites[i],box,visible);
         if (visible) mBotBounds.unionWith(box);
     }
@@ -542,6 +551,7 @@ void Orbit::drawSidekick(F64 now, bool still)
         SidekickHUD::label(mClockCaption.wide,tx,mGauges[1]->getRect().getCenterY(),span,false,hot(mGauges[1]));
     }
     tag(mBarSearch,Icon::Search);
+    if(!mBotOpen || mBotProjected)tag(mOverflow,Icon::Apps);
     tag(mGauges[4],Icon::Activity);
     tag(mPortrait,Icon::Profile);
     if (mImage && mImage->hasGLTexture())
@@ -651,7 +661,7 @@ void Orbit::drawSidekick(F64 now, bool still)
         for (S32 i=0;i<S32(mSatellites.size());++i)
         {
             auto* key = mSatellites[i];
-            if (mBotOpen ? !key->getVisible() : mBotProjected && key==mOverflow) continue;
+            if ((mBotOpen && !key->getVisible()) || ((!mBotOpen || mBotProjected) && key==mOverflow)) continue;
             const F32 target = mBotOpen && (mBotSelecting ? i==choice : hot(key))?1.f:0.f;
             auto& warmth = mSatelliteHover[i];
             warmth += (target-warmth)*(still || mBotSelecting?1.f:1.f-std::exp(-dt*19.f));

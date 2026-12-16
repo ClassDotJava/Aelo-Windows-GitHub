@@ -78,11 +78,16 @@ LLScriptFloater::LLScriptFloater(const LLSD& key)
 
 bool LLScriptFloater::toggle(const LLUUID& notification_id)
 {
+    const auto notification = LLNotificationsUtil::find(notification_id);
+    if (!notification || !notification->isActive()) return false;
+
     LLScriptFloater* floater = LLFloaterReg::findTypedInstance<LLScriptFloater>("script_floater", notification_id);
 
     // show existing floater
     if(floater)
     {
+        // The registry can still contain a closing window during its exit animation.
+        if (floater->getNotificationId() != notification_id || floater->isDead()) return false;
         if(floater->getVisible())
         {
             floater->setVisible(false);
@@ -95,11 +100,9 @@ bool LLScriptFloater::toggle(const LLUUID& notification_id)
         }
     }
     // create and show new floater
-    else
-    {
-        show(notification_id);
-    }
+    else if (!show(notification_id)) return false;
 
+    if (!notification->isActive()) return false;
     LLChicletPanel * chiclet_panelp = LLChicletBar::getInstance()->getChicletPanel();
     if (NULL != chiclet_panelp)
     {
@@ -116,6 +119,7 @@ LLScriptFloater* LLScriptFloater::show(const LLUUID& notification_id)
     {
         floater->setNotificationId(notification_id);
         floater->createForm(notification_id);
+        if (!floater->mScriptForm || floater->getNotificationId() != notification_id) return nullptr;
 
         //LLDialog(LLGiveInventory and LLLoadURL) should no longer steal focus (see EXT-5445)
         floater->setAutoFocus(false);
@@ -154,7 +158,7 @@ void LLScriptFloater::setNotificationId(const LLUUID& id)
 {
     mNotificationId = id;
     // Lets save object id now while notification exists
-    mObjectId = notification_id_to_object_id(id);
+    mObjectId = id.isNull() ? LLUUID::null : notification_id_to_object_id(id);
 }
 
 void LLScriptFloater::createForm(const LLUUID& notification_id)
@@ -164,10 +168,11 @@ void LLScriptFloater::createForm(const LLUUID& notification_id)
     {
         removeChild(mScriptForm);
         mScriptForm->die();
+        mScriptForm = nullptr;
     }
 
     LLNotificationPtr notification = LLNotifications::getInstance()->find(notification_id);
-    if(NULL == notification)
+    if (!notification || !notification->isActive())
     {
         return;
     }
@@ -201,16 +206,20 @@ void LLScriptFloater::onClose(bool app_quitting)
 {
     savePosition();
 
-    if(getNotificationId().notNull())
+    // Cancel can synchronously call the manager again. The public accessor
+    // returns a reference into this floater, so take a copy before disarming.
+    const LLUUID id = getNotificationId();
+    if (id.notNull())
     {
+        setNotificationId(LLUUID::null);
         // we shouldn't kill notification on exit since it may be used as persistent.
         if (app_quitting)
         {
-            LLScriptFloaterManager::getInstance()->onRemoveNotification(getNotificationId());
+            LLScriptFloaterManager::getInstance()->onRemoveNotification(id);
         }
         else
         {
-            LLScriptFloaterManager::getInstance()->removeNotification(getNotificationId());
+            LLScriptFloaterManager::getInstance()->removeNotification(id);
         }
     }
 }
@@ -246,18 +255,13 @@ void LLScriptFloater::setVisible(bool visible)
 
 void LLScriptFloater::onMouseDown()
 {
-    if(getNotificationId().notNull())
+    if (getNotificationId().notNull() && LLChicletBar::instanceExists())
     {
         LLChicletPanel * chiclet_panelp = LLChicletBar::getInstance()->getChicletPanel();
         if (NULL != chiclet_panelp)
         {
-            LLIMChiclet * chicletp = chiclet_panelp->findChiclet<LLIMChiclet>(getNotificationId());
-            // Remove new message icon
-            if (NULL == chicletp)
-            {
-                LL_ERRS() << "Dock chiclet for LLScriptFloater doesn't exist" << LL_ENDL;
-            }
-            else
+            // A pending mouse event can outlive the notification's chiclet.
+            if (auto* chicletp = chiclet_panelp->findChiclet<LLIMChiclet>(getNotificationId()))
             {
                 chicletp->setShowNewMessagesIcon(false);
             }
@@ -433,8 +437,9 @@ void LLScriptFloaterManager::onAddNotification(const LLUUID& notification_id)
         }
     }
 
-    // get scripted Object's ID
-    LLUUID object_id = notification_id_to_object_id(notification_id);
+    const auto notification = LLNotificationsUtil::find(notification_id);
+    if (!notification || !notification->isActive()) return;
+    const LLUUID object_id = notification->getPayload()["object_id"].asUUID();
 
     // Need to indicate of "new message" for object chiclets according to requirements
     // specified in the Message Bar design specification. See EXT-3142.
@@ -452,11 +457,7 @@ void LLScriptFloaterManager::onAddNotification(const LLUUID& notification_id)
             {
                 // If an Object spawns more-than-one floater per channel, only the newest one is shown.
                 // The previous is automatically closed.
-                LLNotificationPtr notification = LLNotifications::instance().find(notification_id);
-                if (notification)
-                {
-                    it = findUsingObjectIdAndChannel(object_id, notification->getPayload()["chat_channel"].asInteger());
-                }
+                it = findUsingObjectIdAndChannel(object_id, notification->getPayload()["chat_channel"].asInteger());
                 break;
             }
             case SCRIPT_ATTACHMENT_PER_CHANNEL:
@@ -464,11 +465,7 @@ void LLScriptFloaterManager::onAddNotification(const LLUUID& notification_id)
                 LLViewerObject* objectp = gObjectList.findObject(object_id);
                 if (objectp && objectp->getAttachmentItemID().notNull()) //in user inventory
                 {
-                    LLNotificationPtr notification = LLNotifications::instance().find(notification_id);
-                    if (notification)
-                    {
-                        it = findUsingObjectIdAndChannel(object_id, notification->getPayload()["chat_channel"].asInteger());
-                    }
+                    it = findUsingObjectIdAndChannel(object_id, notification->getPayload()["chat_channel"].asInteger());
                 }
                 else
                 {
@@ -481,11 +478,7 @@ void LLScriptFloaterManager::onAddNotification(const LLUUID& notification_id)
                 LLViewerObject* objectp = gObjectList.findObject(object_id);
                 if (objectp && objectp->isHUDAttachment())
                 {
-                    LLNotificationPtr notification = LLNotifications::instance().find(notification_id);
-                    if (notification)
-                    {
-                        it = findUsingObjectIdAndChannel(object_id, notification->getPayload()["chat_channel"].asInteger());
-                    }
+                    it = findUsingObjectIdAndChannel(object_id, notification->getPayload()["chat_channel"].asInteger());
                 }
                 else
                 {
@@ -540,6 +533,7 @@ void LLScriptFloaterManager::onAddNotification(const LLUUID& notification_id)
             }
 
             removeNotification(old_id);
+            if (!notification->isActive()) return;
         }
     }
 
@@ -570,8 +564,9 @@ void LLScriptFloaterManager::onAddNotification(const LLUUID& notification_id)
     toggleScriptFloater(notification_id, set_new_message);
 }
 
-void LLScriptFloaterManager::removeNotification(const LLUUID& notification_id)
+void LLScriptFloaterManager::removeNotification(const LLUUID& requested_id)
 {
+    const LLUUID notification_id = requested_id;
     LLNotificationPtr notification = LLNotifications::instance().find(notification_id);
     if (notification != NULL && !notification->isCancelled())
     {
@@ -581,12 +576,34 @@ void LLScriptFloaterManager::removeNotification(const LLUUID& notification_id)
     onRemoveNotification(notification_id);
 }
 
-void LLScriptFloaterManager::onRemoveNotification(const LLUUID& notification_id)
+void LLScriptFloaterManager::onRemoveNotification(const LLUUID& requested_id)
 {
+    const LLUUID notification_id = requested_id;
     if(notification_id.isNull())
     {
         LL_WARNS() << "Invalid notification ID" << LL_ENDL;
         return;
+    }
+
+    // A reply, the close button and the cancellation signal can all reach
+    // here for one dialog. Claim the removal before invoking UI callbacks.
+    if (!mNotifications.erase(notification_id)) return;
+
+    // A closing window can be drawn once more to capture its exit animation.
+    // Release the dock while its anchor still belongs to the chiclet panel.
+    if (auto* floater = LLFloaterReg::findTypedInstance<LLScriptFloater>("script_floater", notification_id))
+    {
+        if (auto* dock = floater->getDockControl())
+        {
+            dock->off();
+            dock->setDock(nullptr);
+        }
+        if (floater->getNotificationId() == notification_id)
+        {
+            floater->savePosition();
+            floater->setNotificationId(LLUUID::null);
+            floater->closeFloater();
+        }
     }
 
     // remove related chiclet
@@ -605,27 +622,23 @@ void LLScriptFloaterManager::onRemoveNotification(const LLUUID& notification_id)
         im_well_window->removeObjectRow(notification_id);
     }
 
-    mNotifications.erase(notification_id);
-
-    // close floater
-    LLScriptFloater* floater = LLFloaterReg::findTypedInstance<LLScriptFloater>("script_floater", notification_id);
-    if(floater)
-    {
-        floater->savePosition();
-        floater->setNotificationId(LLUUID::null);
-        floater->closeFloater();
-    }
 }
 
-void LLScriptFloaterManager::toggleScriptFloater(const LLUUID& notification_id, bool set_new_message)
+void LLScriptFloaterManager::toggleScriptFloater(const LLUUID& requested_id, bool set_new_message)
 {
+    // The caller's ID can belong to a chiclet removed by a signal listener.
+    const LLUUID notification_id = requested_id;
+    if (mNotifications.find(notification_id) == mNotifications.end()) return;
+
     LLSD data;
     data["notification_id"] = notification_id;
     data["new_message"] = set_new_message;
     mToggleFloaterSignal(data);
 
-    // toggle floater
-    LLScriptFloater::toggle(notification_id);
+    if (mNotifications.find(notification_id) != mNotifications.end())
+    {
+        LLScriptFloater::toggle(notification_id);
+    }
 }
 
 LLUUID LLScriptFloaterManager::findObjectId(const LLUUID& notification_id)
@@ -663,6 +676,7 @@ LLScriptFloaterManager::EObjectType LLScriptFloaterManager::getObjectType(const 
     static const object_type_map TYPE_MAP = initObjectTypeMap();
 
     LLNotificationPtr notification = LLNotificationsUtil::find(notification_id);
+    if (!notification || !notification->isActive()) return OBJ_UNKNOWN;
     object_type_map::const_iterator it = TYPE_MAP.find(notification->getName());
     if(it != TYPE_MAP.end())
     {

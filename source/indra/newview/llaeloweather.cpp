@@ -376,15 +376,16 @@ void Floater::toggle(const std::string& label,const std::string& detail,const ch
 
 void Floater::draw()
 {
-    // Minimized, only the title bar shows; the custom painting would spill out of it.
-    if (isMinimized()) { mHits.clear(); LLFloater::draw(); return; }
+    clearScrollBars();
     mHits.clear();
+    if(isMinimized()){LLAeloScrollFloater::draw();return;}
     const auto c=AeloRPDraw::colors();
     const S32 W=getRect().getWidth(),H=getRect().getHeight();
     AeloRPDraw::card(getLocalRect(),false,16.f);
     // The window's own close button is replaced by the drawn one below.
     if(auto* close=findChild<LLButton>("llfloater_close_btn"))close->setVisible(false);
-    const S32 left=20,right=W-20;
+    // Keep the full slider knob and its hit box clear of the scrollbar.
+    const S32 left=20,right=W-28;
     {
         const LLRect exit(W-42,H-14,W-14,H-42);
         if(over(exit))Draw::ellipse(exit,c.text%.12f);
@@ -414,7 +415,8 @@ void Floater::draw()
         hit(track,[]{gSavedSettings.setBOOL("AeloWeatherEnabled",!on());});
     }
 
-    LLRect body(0,H-56,W,0);
+    const size_t firstBodyHit=mHits.size();
+    const LLRect body(0,H-56,W,0);
     // Clips the scrolling body only; ended before the window draws its own parts.
     auto clip=std::make_unique<LLLocalClipRect>(body);
     S32 y=H-62+mScroll;
@@ -546,16 +548,21 @@ void Floater::draw()
     }
     write(font("Small",false),"Weather is drawn for your view only. Others keep their own sky.",left,y,c.muted,LLFontGL::LEFT,right-left);
     y-=20;
-    mMaxScroll=llmax(0,(body.mBottom+12)-y);
+    // Measure the unscrolled content. Otherwise the range shrinks as we
+    // scroll and the save controls at the bottom become unreachable.
+    mMaxScroll=llmax(0,mScroll+body.mBottom+12-y);
     mScroll=llclamp(mScroll,0,mMaxScroll);
+    for(size_t i=firstBodyHit;i<mHits.size();++i)mHits[i].rect.intersectWith(body);
+    const LLRect track(body.mLeft,body.mTop-4,body.mRight,body.mBottom+18);
+    scrollBar(track,W-10,mMaxScroll,mScroll,c.text);
     clip.reset();
-    LLFloater::draw();
+    LLAeloScrollFloater::draw();
 }
 
 bool Floater::handleMouseDown(S32 x,S32 y,MASK mask)
 {
-    // Our own buttons and sliders come first: the window drag handle lies under the
-    // whole card and would otherwise take the click (and drag the window).
+    if(isMinimized())return LLAeloScrollFloater::handleMouseDown(x,y,mask);
+    if(grabScrollBar(x,y))return true;
     for(auto it=mHits.rbegin();it!=mHits.rend();++it)
     {
         if(!it->rect.pointInRect(x,y))continue;
@@ -564,22 +571,30 @@ bool Floater::handleMouseDown(S32 x,S32 y,MASK mask)
         if(it->click){const auto click=it->click;click();}
         return true;
     }
-    return LLFloater::handleMouseDown(x,y,mask);
+    return LLAeloScrollFloater::handleMouseDown(x,y,mask);
 }
 bool Floater::handleMouseUp(S32 x,S32 y,MASK mask)
 {
-    if(hasMouseCapture()){gFocusMgr.setMouseCapture(nullptr);mDrag={};return true;}
-    return LLFloater::handleMouseUp(x,y,mask);
+    if(isScrolling())return LLAeloScrollFloater::handleMouseUp(x,y,mask);
+    if(hasMouseCapture()&&mDrag){gFocusMgr.setMouseCapture(nullptr);return true;}
+    return LLAeloScrollFloater::handleMouseUp(x,y,mask);
+}
+void Floater::onMouseCaptureLost()
+{
+    mDrag={};
+    LLAeloScrollFloater::onMouseCaptureLost();
 }
 bool Floater::handleHover(S32 x,S32 y,MASK mask)
 {
     mMouseX=x;mMouseY=y;
+    if(isScrolling())return LLAeloScrollFloater::handleHover(x,y,mask);
     if(hasMouseCapture()&&mDrag){mDrag(x,y);return true;}
     for(const auto& h:mHits)if(h.rect.pointInRect(x,y)){getWindow()->setCursor(UI_CURSOR_HAND);return true;}
-    return LLFloater::handleHover(x,y,mask);
+    return LLAeloScrollFloater::handleHover(x,y,mask);
 }
 bool Floater::handleScrollWheel(S32 x,S32 y,S32 clicks)
 {
+    if(isScrolling()||hasMouseCapture())return true;
     mScroll=llclamp(mScroll+clicks*40,0,mMaxScroll);
     return true;
 }

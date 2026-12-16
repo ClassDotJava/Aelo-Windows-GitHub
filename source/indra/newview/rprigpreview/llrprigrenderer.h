@@ -6,9 +6,13 @@
 #include "llvertexbuffer.h"
 #include "llgltexture.h"
 #include "llviewertexture.h"
+#include "v3math.h"
+#include <memory>
 
 namespace RPRigPreview
 {
+class FrozenRig;
+void drawFrozenRig(const FrozenRig& frozen, const LLVector3& origin, F32 opacity);
 enum class Background { Grid, Solid, Gradient, Transparent };
 enum class Lighting { Studio, Daylight, Flat, HighContrast };
 enum class View { Front, Back, Left, Right, Top, Bottom, Hands, LeftHand, RightHand, Feet };
@@ -44,6 +48,10 @@ public:
     bool pixelsPending() const { return mFence != nullptr; }
     // Surfaces whose texture has not arrived yet (checks again and asks for them).
     int texturesPending();
+
+    // Keep immutable buffers and palette values only. The regular Studio
+    // can immediately replace its own outfit and release its render target.
+    std::shared_ptr<const FrozenRig> freezeSelf(const Rig& rig, const LLVector3& origin, std::string& why);
 
     Background background = Background::Grid;
     Lighting lighting = Lighting::Studio;

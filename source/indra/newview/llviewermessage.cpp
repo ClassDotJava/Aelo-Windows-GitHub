@@ -57,6 +57,7 @@
 #include "mean_collision_data.h"
 
 #include "llagent.h"
+#include "llrptopbar.h"
 #include "llagentbenefits.h"
 #include "llagentcamera.h"
 #include "llcallingcard.h"
@@ -6212,6 +6213,11 @@ void process_teleport_local(LLMessageSystem *msg,void**)
                                  << ", setting state to TELEPORT_NONE" << LL_ENDL;
             gAgent.setTeleportState( LLAgent::TELEPORT_NONE );
         }
+    }
+    else
+    {
+        // Simulator-initiated local hops can skip the agent's teleport-start state.
+        RPTopBar::riftDeparture();
     }
 
     // Sim tells us whether the new position is off the ground

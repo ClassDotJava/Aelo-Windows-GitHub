@@ -101,20 +101,7 @@ inline void title(const LLRect& r,S32 header,F32 wordsTo,F32 keys,bool front,F32
     gl_rect_2d(left+2,band.mTop-2,end,band.mBottom+1,(front?p.raised:p.face)%alpha);
     gl_rect_2d(end,band.mTop-2,end+1,band.mBottom+1,p.rule%alpha);
     if(front)gl_rect_2d(left+5,band.mTop,end,band.mTop-2,accent()%alpha);
-    if(!front || header<19 || limit-end<94 || ll_round(wordsTo)>end)return;
-    // Three short lines of syntax highlighting in the unused title space.
-    // Only the caret moves, keeping text and window controls stationary.
-    const S32 x=limit-79,y=band.getCenterY();
-    const auto mark=[&](S32 offset,S32 row,S32 width,const LLColor4& color)
-    {
-        gl_rect_2d(x+offset,y+row+1,x+offset+width,y+row-1,color%(alpha*.76f));
-    };
-    mark(0,4,13,rgb(0xc5a4ff));mark(16,4,22,rgb(0x83ccff));
-    mark(8,0,17,accent());mark(28,0,12,rgb(0xffb889));mark(43,0,20,p.muted);
-    mark(0,-4,8,rgb(0xc5a4ff));
-    const F32 phase=moving?Isoline::phase(true):0.f;
-    const S32 caret=moving?ll_round(9.f+7.f*std::sin(phase*2.f)):11;
-    mark(11,-4,caret,accent());
+    // The code beside the tab is drawn in llaelosignaturetitles.inc.
 }
 inline void button(const LLRect& r,bool solid,bool focus,F32 down,F32 heat,F32 alpha,bool rim)
 {

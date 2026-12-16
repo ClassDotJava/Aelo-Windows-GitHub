@@ -296,6 +296,7 @@ S32 LLFontGL::render(const LLWString &wstr, S32 begin_offset, F32 x, F32 y, cons
     // for the chat console)... HB
     LLColor4U emoji_color(255, 255, 255, text_color.mV[VALPHA]);
 
+    const bool filtered = (mFontDescriptor.getStyle() & FILTER_GLYPHS) != 0;
     std::pair<EFontGlyphType, S32> bitmap_entry = std::make_pair(EFontGlyphType::Grayscale, -1);
     S32 glyph_count = 0;
     llwchar last_char = wstr[begin_offset];
@@ -333,6 +334,8 @@ S32 LLFontGL::render(const LLWString &wstr, S32 begin_offset, F32 x, F32 y, cons
             bitmap_entry = next_bitmap_entry;
             LLImageGL* font_image = font_bitmap_cache->getImageGL(bitmap_entry.first, bitmap_entry.second);
             gGL.getTexUnit(0)->bind(font_image);
+            if (filtered && font_image && font_image->getFilteringOption() != LLTexUnit::TFO_BILINEAR)
+                font_image->setFilteringOption(LLTexUnit::TFO_BILINEAR);
 
             // For some reason it's not enough to compare by bitmap_entry.
             // Issue hits emojis, japenese and chinese glyphs, only on first run.
@@ -366,6 +369,14 @@ S32 LLFontGL::render(const LLWString &wstr, S32 begin_offset, F32 x, F32 y, cons
                     (F32)ll_round(cur_render_y + (F32)fgi->mYBearing),
                     (F32)ll_round(cur_render_x + (F32)fgi->mXBearing + x_offset) + (F32)fgi->mWidth,
                     (F32)ll_round(cur_render_y + (F32)fgi->mYBearing) - (F32)fgi->mHeight);
+        if (filtered)
+        {
+            // Include half the transparent gutter on all four sides. The
+            // vertical UVs already include it. Match the geometry to the
+            // UVs to preserve coverage along rotated edges and thin stems.
+            uv_rect.stretch(PAD_UVY * inv_width, 0.f);
+            screen_rect.stretch(PAD_UVY);
+        }
 
         if (glyph_count + AurexaTextFX::MaxQuadsPerGlyph + 5 > GLYPH_BATCH_SIZE)
         {
@@ -616,6 +627,10 @@ F32 LLFontGL::getWidthF32(const llwchar* wchars, S32 begin_offset, S32 max_chars
 void LLFontGL::generateASCIIglyphs()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
+    // Large transformed headings only use a few letters. At high DPI a
+    // full ASCII set would allocate many 512px pages on the first frame.
+    if ((mFontDescriptor.getStyle() & FILTER_GLYPHS) && getLineHeight() * sScaleY > 48.f)
+        return;
     for (U32 i = 32; (i < 127); i++)
     {
         mFontFreetype->getGlyphInfo(i, EFontGlyphType::Grayscale);

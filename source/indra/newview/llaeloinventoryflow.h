@@ -10,7 +10,7 @@
 #pragma once
 #include "llaeloinventorylist.h"
 #include "llaelomotionmath.h"
-#include "llfloater.h"
+#include "llaeloscrollfloater.h"
 #include "llinventorymodel.h"
 #include "llinventoryobserver.h"
 #include <array>
@@ -30,7 +30,7 @@ class LLLineEditor;
 class LLView;
 namespace AeloNativePremium::Isoline { struct Paper; }
 
-class LLFloaterAeloInventoryFlow final : public LLFloater
+class LLFloaterAeloInventoryFlow final : public LLAeloScrollFloater
 {
 public:
     // A counter lets Home respond to navigation without sharing folder IDs.
@@ -205,12 +205,11 @@ private:
     F64 mHoverSince = 0., mDropSince = 0.;
     AeloMotion::Spring mScroll, mBarHeight, mHoverFade, mMenuFade;
     F32 mScrollTarget = 0.f;
-    LLRect mList, mThumb;
+    LLRect mList;
     const AeloNativePremium::Isoline::Paper* mIsoline = nullptr;
     S32 mMouseX = -1, mMouseY = -1;
     LLUUID mPressed;
-    S32 mPressX = 0, mPressY = 0, mThumbGrab = 0;
-    bool mThumbHeld = false;
+    S32 mPressX = 0, mPressY = 0;
 
     std::vector<Choice> mMenu;
     LLRect mMenuBox;

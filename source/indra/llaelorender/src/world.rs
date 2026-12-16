@@ -42,6 +42,7 @@ pub struct Environment {
     pub horizon_color: [f32; 4],
     pub fog_color_density: [f32; 4],
     pub water_color: [f32; 4],
+    /// Time, cloud cover, units per metre, pending bake display (off/still/scan).
     pub parameters: [f32; 4],
     /// Local lights in use, at most [`MAX_LIGHTS`].
     pub light_count: u32,
@@ -196,6 +197,7 @@ pub fn validate_environment(value: &Environment) -> Result<()> {
         || value.parameters[0].abs() > 1e9
         || !(0.0..=1.0).contains(&value.parameters[1])
         || !(0.00001..=1000.0).contains(&value.parameters[2])
+        || ![0.0, 1.0, 2.0].contains(&value.parameters[3])
     {
         return Err(invalid("Invalid environment lighting, fog or time"));
     }

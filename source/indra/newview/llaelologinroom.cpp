@@ -149,14 +149,8 @@ void AeloLoginHome::enterWorld()
     logIn(mFeatured);
 }
 
-void AeloLoginHome::drawRoom(F32 alpha)
+void AeloLoginHome::loginFeedback()
 {
-    const LLRect area = getLocalRect();
-    const F64 now = secondsNow();
-    mRoomDefault = [this] { enterWorld(); };
-    mPanelHits = 0;
-    if (mRegion && mNook != Nook::Lift) mRegion->setVisible(false);
-
     // Back from a sign-in that did not work: say so once, with nothing lost.
     if (sLeftToSignIn && LLStartUp::getStartupState() == STATE_LOGIN_WAIT)
     {
@@ -166,9 +160,30 @@ void AeloLoginHome::drawRoom(F32 alpha)
         if (reason != "mfa_challenge" && reason != "tos")
         {
             mWrongPassword = reason == "key";
-            go(Nook::Wrong);
+            if (mScreen==Screen::Room) go(Nook::Wrong);
+            else if (mWrongPassword)
+            {
+                show(Screen::SignIn);
+                LLPanelLogin::aeloFocusPassword();
+                mNotice="Check your password and try again.";
+                mNoticeUntil=secondsNow()+5.;
+            }
+            else
+            {
+                mNotice="Couldn't enter the world. Try again in a moment.";
+                mNoticeUntil=secondsNow()+5.;
+            }
         }
     }
+}
+
+void AeloLoginHome::drawRoom(F32 alpha)
+{
+    const LLRect area = getLocalRect();
+    const F64 now = secondsNow();
+    mRoomDefault = [this] { enterWorld(); };
+    mPanelHits = 0;
+    if (mRegion && mNook != Nook::Lift) mRegion->setVisible(false);
 
     const LLColor4 dark = fade(LLColor4(.090f, .071f, .059f, 1.f), alpha);
     Draw::rounded(area, 0.f, dark, dark);
@@ -223,7 +238,7 @@ void AeloLoginHome::drawProps(F32 alpha)
 {
     struct Prop { Nook nook; F32 l, t, w, h; const char* label; bool low; };
     static const std::array<Prop, 6> props{{
-        {Nook::Look, 4, 430, 284, 400, "Your look", false},
+        {Nook::Look, 4, 430, 284, 400, "Account details", false},
         {Nook::Music, 330, 584, 345, 92, "Music", false},
         {Nook::Window, 392, 268, 800, 300, "Window", true},
         {Nook::Lift, 1342, 334, 250, 440, "Where to?", false},
@@ -283,7 +298,8 @@ void AeloLoginHome::drawRoomTop(F32 alpha)
         hit(box, click);
         x = box.mLeft - t.px(8);
     }
-    if (x - side > 90) text(t.title, "Aelo", area.mLeft + side, y, fade(cream, alpha));
+    const S32 sy=x-side>=140?y:y-h-6;
+    drawStyle(LLRect(side,sy+h/2,side+136,sy+h/2-h));
 }
 
 // Always there: the account, where to start, and Enter world.
@@ -364,7 +380,7 @@ void AeloLoginHome::drawRoomPanel(F32 alpha)
     S32 w = t.px(520), h = 2 * pad + head;
     F32 fromLeft = -1.f, fromRight = -1.f, fromTop = -1.f; // no top: just above the bar
     std::vector<std::string> news;
-    S32 rows = 0, shownRows = 0, art = 0;
+    S32 rows = 0, shownRows = 0;
     switch (mNook)
     {
     case Nook::Account:
@@ -392,10 +408,7 @@ void AeloLoginHome::drawRoomPanel(F32 alpha)
     case Nook::Look:
         fromLeft = 330.f;
         fromTop = 200.f;
-        h += one + gap + foot;
-        art = llclamp(tallest - h - t.px(14), 0, t.px(340));
-        if (art < 120) art = 0;
-        h += art + (art ? t.px(14) : 0);
+        h += two + gap + foot;
         break;
     case Nook::Desk: fromRight = 250.f; fromTop = 420.f; h += 2 * (one + gap) + foot; break;
     case Nook::Wrong: fromLeft = 700.f; h += foot; break;
@@ -471,6 +484,8 @@ void AeloLoginHome::drawRoomPanel(F32 alpha)
     {
         title("Who\xE2\x80\x99s signing in?", "Saved on this computer only");
         const S32 size = t.px(46), inset = size + t.px(14);
+        scrollBar(LLRect(x, y, right, y - shownRows * (two + gap) + gap), right + 7,
+                  rows - shownRows, mRoomScroll, fade(cream, alpha), nullptr, two + gap);
         for (S32 i = mRoomScroll; i < mRoomScroll + shownRows && i < rows; ++i)
         {
             const LLRect mark(x + t.px(16), y - (two - size) / 2, x + t.px(16) + size, y - (two - size) / 2 - size);
@@ -571,21 +586,15 @@ void AeloLoginHome::drawRoomPanel(F32 alpha)
     case Nook::Look:
     {
         const bool picture = !mFeatured.empty() && !AeloLoginPortrait::pictureFile(mFeatured).empty();
-        title("Your look", "From last time. Kept only on this computer");
-        if (art)
-        {
-            const S32 aw = art * 3 / 4;
-            const LLRect mirror(box.getCenterX() - aw / 2, y, box.getCenterX() - aw / 2 + aw, y - art);
-            Draw::rounded(mirror, 18.f * t.u, fade(raised, alpha), fade(raised, alpha));
-            drawAvatar(mFeatured, mirror, 18.f * t.u, alpha, true);
-            if (!picture) text(t.small, "Your picture appears after you log in", mirror.getCenterX(), mirror.mBottom + t.px(22), fade(cream, alpha), LLFontGL::HCENTER, room);
-            y = mirror.mBottom - t.px(14);
-        }
-        setting("Keep a picture of my look", "AeloLoginPortraits");
+        const auto local = std::find_if(mAccounts.begin(), mAccounts.end(),
+            [this](const Account& account) { return account.key == mFeatured; });
+        title("Account details", "Saved on this computer");
+        if (local != mAccounts.end())
+            row(local->name, local->user, true, [this] { go(Nook::Account); });
         if (picture)
         {
             const bool asking = secondsNow() < mClearUntil;
-            press(asking ? "Clear it for good?" : "Clear picture", false, [this, asking]
+            press(asking ? "Clear it for good?" : "Clear old picture", false, [this, asking]
             {
                 if (asking) { AeloLoginPortrait::clearPicture(mFeatured); mClearUntil = 0.; }
                 else mClearUntil = secondsNow() + 4.;

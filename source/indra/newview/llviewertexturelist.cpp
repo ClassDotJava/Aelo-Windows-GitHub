@@ -26,12 +26,15 @@
 
 #include "llviewerprecompiledheaders.h"
 
+#include <algorithm>
 #include <sys/stat.h>
 
 #include "llviewertexturelist.h"
 #include "rpflow/llrpflow.h"
 
 #include "llagent.h"
+#include "llstartup.h"
+#include "llslurl.h"
 #include "llgl.h" // fot gathering stats from GL
 #include "llimagegl.h"
 #include "llimagebmp.h"
@@ -50,6 +53,7 @@
 #include "lldrawpoolbump.h" // to init bumpmap images
 #include "lltexturecache.h"
 #include "lltexturefetch.h"
+#include "llthread.h"
 #include "llviewercontrol.h"
 #include "llviewertexture.h"
 #include "llviewermedia.h"
@@ -212,6 +216,8 @@ static std::string get_texture_list_name()
 
 void LLViewerTextureList::doPrefetchImages()
 {
+    mArrivalTimer.reset();
+    mLogoutTextures.clear();
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
 
     // todo: do not load without getViewerAssetUrl()
@@ -242,6 +248,12 @@ void LLViewerTextureList::doPrefetchImages()
         return;
     }
 
+    // The saved scene is from logout, not necessarily the home or SLURL
+    // chosen this time. Never compete with that destination for downloads.
+    if (LLStartUp::getStartSLURL().getType() != LLSLURL::LAST_LOCATION) return;
+    auto* cache = LLAppViewer::getTextureCache();
+    if (!cache) return;
+
     // Pre-fetch textures from last logout
     LLSD imagelist;
     std::string filename = get_texture_list_name();
@@ -268,17 +280,20 @@ void LLViewerTextureList::doPrefetchImages()
         S32 pixel_area = imagesd["area"];
         S32 texture_type = imagesd["type"];
 
+        if (texture_count >= 1000) break;
+        if (uuid.isNull() || pixel_area <= 0 || !cache->isInCache(uuid)) continue;
         if((LLViewerTexture::FETCHED_TEXTURE == texture_type || LLViewerTexture::LOD_TEXTURE == texture_type))
         {
             LLViewerFetchedTexture* image = LLViewerTextureManager::getFetchedTexture(uuid, FTT_DEFAULT, MIPMAP_TRUE, LLGLTexture::BOOST_NONE, texture_type);
             if (image)
             {
                 texture_count += 1;
-                image->addTextureStats((F32)pixel_area);
+                // Warm a preview only. Real visibility determines final detail.
+                image->addTextureStats(F32(llmin(pixel_area, 64 * 64)));
             }
         }
     }
-    LL_DEBUGS() << "fetched " << texture_count << " images from " << filename << LL_ENDL;
+    LL_INFOS("Texture") << "Last-location cached previews requested: " << texture_count << LL_ENDL;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -287,20 +302,19 @@ LLViewerTextureList::~LLViewerTextureList()
 {
 }
 
-void LLViewerTextureList::shutdown()
+void LLViewerTextureList::captureLogoutTextures()
 {
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    // clear out preloads
-    mImagePreloads.clear();
+    if (!mInitialized || mLogoutTextures.size() || gAgent.getID().isNull() ||
+        gDirUtilp->getUserName().empty() || LLAppViewer::instance()->getPurgeCache()) return;
 
-    // Write out list of currently loaded textures for precaching on startup
+    // Capture only the same cacheable, recently drawn images as before.
     typedef std::set<std::pair<S32,LLViewerFetchedTexture*> > image_area_list_t;
     image_area_list_t image_area_list;
     for (image_list_t::iterator iter = mImageList.begin();
          iter != mImageList.end(); ++iter)
     {
         LLViewerFetchedTexture* image = *iter;
-        if (!image->hasGLTexture() ||
+        if (image->getFTType() != FTT_DEFAULT || !image->hasGLTexture() ||
             !image->getUseDiscard() ||
             image->needsAux() ||
             !image->getTargetHost().isInvalid() ||
@@ -321,7 +335,7 @@ void LLViewerTextureList::shutdown()
         }
     }
 
-    LLSD imagelist;
+    LLSD& imagelist = mLogoutTextures;
     const S32 max_count = 1000;
     S32 count = 0;
     S32 image_type ;
@@ -336,15 +350,30 @@ void LLViewerTextureList::shutdown()
         if (++count >= max_count)
             break;
     }
+}
 
-    if (count > 0 && !gDirUtilp->getExpandedFilename(LL_PATH_CACHE, "").empty())
+void LLViewerTextureList::shutdown()
+{
+    LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
+    mVisibleTextures.clear();
+    mVisibleBatch.clear();
+    mPreviewStats = {};
+    mImagePreloads.clear();
+    // Also handle disconnects that did not send a logout request.
+    captureLogoutTextures();
+    if (mLogoutTextures.size() > 0 && !LLAppViewer::instance()->getPurgeCache() &&
+        !gDirUtilp->getExpandedFilename(LL_PATH_CACHE, "").empty())
     {
         std::string filename = get_texture_list_name();
         llofstream file;
         file.open(filename.c_str());
-        LL_DEBUGS() << "saving " << imagelist.size() << " image list entries" << LL_ENDL;
-        LLSDSerialize::toPrettyXML(imagelist, file);
+        LLSDSerialize::toPrettyXML(mLogoutTextures, file);
+        if (file.good())
+        {
+            LL_INFOS("Texture") << "Saved " << mLogoutTextures.size() << " texture previews for login" << LL_ENDL;
+        }
     }
+    mLogoutTextures.clear();
 
     //
     // Clean up "loaded" callbacks.
@@ -806,6 +835,159 @@ void LLViewerTextureList::deleteImage(LLViewerFetchedTexture *image)
 ///////////////////////////////////////////////////////////////////////////////
 
 
+void LLViewerTextureList::noteVisibleTexture(LLViewerTexture* texture, F32 area, bool self)
+{
+    if (!texture || (!self && area < 4096.f) || !on_main_thread() || !mInitialized) return;
+    auto* image = LLViewerTextureManager::staticCastToFetchedTexture(texture);
+    if (!image || !image->isInImageList() || !image->getGLTexture() || image->isMissingAsset() ||
+        image->getTextureListType() != TEX_LIST_STANDARD) return;
+    const S32 mip = image->getDiscardLevel();
+    const S32 desired = image->getDesiredDiscardLevel();
+    // A cache hit may precede the first stats pass. Max + 1 is an unset target.
+    if (mip == 0 || (mip > 0 && mip <= desired && desired <= image->getMaxDiscardLevel() &&
+                     !image->isFetching())) return;
+
+    const LLTextureKey key(image->getID(), TEX_LIST_STANDARD);
+    // Leave space for local clothing and bakes even on a densely furnished landing.
+    auto it = mVisibleTextures.find(key);
+    if (it == mVisibleTextures.end())
+    {
+        if (mVisibleTextures.size() >= (self ? 320u : 256u)) return;
+        it = mVisibleTextures.emplace(key, VisibleTexture{gFrameCount, gFrameCount - 8u, 0u}).first;
+    }
+    auto& hint = it->second;
+    const U32 weight = self ? 10u : (area >= 65536.f ? 5u : 1u);
+    hint.weight = hint.seen == gFrameCount ? llmax(hint.weight, weight) : weight;
+    hint.seen = gFrameCount;
+    hint.settled = false;
+    if (mip < 0 && hint.waitingSince < 0. && image->getFTType() != FTT_LOCAL_FILE)
+    {
+        hint.waitingSince = LLFrameTimer::getElapsedSeconds();
+        if (mPreviewStats.reportAt == 0.) mPreviewStats.reportAt = hint.waitingSince + 10.;
+    }
+}
+
+void LLViewerTextureList::recordFirstColour(LLViewerFetchedTexture& image)
+{
+    // Called on the main thread after both synchronous and worker GL uploads.
+    if (mVisibleTextures.empty() || image.getTextureListType() != TEX_LIST_STANDARD ||
+        !image.hasGLTexture() || image.getDiscardLevel() < 0) return;
+    auto it = mVisibleTextures.find(LLTextureKey(image.getID(), TEX_LIST_STANDARD));
+    if (it == mVisibleTextures.end() || it->second.waitingSince < 0.) return;
+    const F64 seconds = LLFrameTimer::getElapsedSeconds().value() - it->second.waitingSince;
+    it->second.waitingSince = -1.;
+    ++mPreviewStats.completed;
+    mPreviewStats.total += seconds;
+    mPreviewStats.longest = llmax(mPreviewStats.longest, seconds);
+}
+
+F32 LLViewerTextureList::firstViewPriority(LLViewerFetchedTexture& image) const
+{
+    if (!on_main_thread() || mVisibleTextures.empty() || !image.getGLTexture() ||
+        image.getTextureListType() != TEX_LIST_STANDARD || image.isMissingAsset()) return 0.f;
+    const auto kind = image.getFTType();
+    if (kind != FTT_DEFAULT && kind != FTT_SERVER_BAKE && kind != FTT_HOST_BAKE) return 0.f;
+
+    const S32 mip = image.getDiscardLevel();
+    // A warm cache supplies a tiny colour sample. Let the first usable detail
+    // pass follow it, then let normal screen area and Flow handle refinement.
+    if (mip == 0 || (mip > 0 && llmax(image.getWidth(mip), image.getHeight(mip)) >= 64))
+        return 0.f;
+    const auto it = mVisibleTextures.find(LLTextureKey(image.getID(), TEX_LIST_STANDARD));
+    if (it == mVisibleTextures.end() || it->second.settled || gFrameCount - it->second.seen > 36u)
+        return 0.f;
+
+    // A 512 px resolution cap otherwise gives the wall in front of the camera
+    // the same worker priority as a refinement in the background.
+    const U32 weight = it->second.weight;
+    const F32 side = weight >= 10u ? 2048.f : (weight >= 5u ? 1536.f : 768.f);
+    return side * side * (mip < 0 ? 1.f : .5f);
+}
+
+void LLViewerTextureList::selectVisibleTextures()
+{
+    mVisibleBatch.clear();
+    // Aggregate only. No image, account, or region identifiers in the log.
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    if (mPreviewStats.reportAt > 0. && now >= mPreviewStats.reportAt)
+    {
+        U32 waiting = 0;
+        for (const auto& pair : mVisibleTextures)
+            if (pair.second.waitingSince >= 0. && gFrameCount - pair.second.seen <= 36u) ++waiting;
+        const auto& stats = mPreviewStats;
+        LL_INFOS("Texture") << "Visible texture first colour: completed=" << stats.completed
+            << " mean_ms=" << (stats.completed ? 1000. * stats.total / stats.completed : 0.)
+            << " max_ms=" << 1000. * stats.longest << " still_waiting=" << waiting
+            << " cache_queue=" << mFastCacheList.size() << " upload_queue=" << mCreateTextureList.size() << LL_ENDL;
+        mPreviewStats = {};
+        if (waiting) mPreviewStats.reportAt = now + 10.;
+    }
+    if (mVisibleTextures.empty()) return;
+    // Flow may allow just one aged task. Never claim it on consecutive frames.
+    if (RPFlow::enabled() && (gFrameCount & 1u)) return;
+    const bool arriving = mArrivalTimer.getElapsedTimeF32() < 3.f;
+    const std::size_t limit = arriving ? 48 : 24;
+    for (auto it = mVisibleTextures.begin(); it != mVisibleTextures.end(); )
+    {
+        const auto& hint = it->second;
+        if (gFrameCount - hint.seen > 36u || hint.settled)
+        {
+            it = mVisibleTextures.erase(it);
+            continue;
+        }
+        // Age outranks size eventually. Don't poll an outstanding request every frame.
+        const U32 age = gFrameCount - hint.serviced;
+        if (age >= 3u) mVisibleBatch.emplace_back(it->first, age + hint.weight);
+        ++it;
+    }
+    if (mVisibleBatch.empty()) return;
+    const auto count = llmin(limit, mVisibleBatch.size());
+    std::partial_sort(mVisibleBatch.begin(), mVisibleBatch.begin() + count, mVisibleBatch.end(),
+        [](const auto& a, const auto& b) { return a.second > b.second; });
+    mVisibleBatch.resize(count);
+}
+
+void LLViewerTextureList::fetchVisibleTextures(F32 seconds)
+{
+    if (seconds <= 0.f || mVisibleBatch.empty()) return;
+    LLTimer timer;
+    for (const auto& entry : mVisibleBatch)
+    {
+        if (timer.getElapsedTimeF32() >= seconds) break;
+        LLPointer<LLViewerFetchedTexture> image = findImage(entry.first);
+        if (!image || !image->getGLTexture() || image->isMissingAsset() ||
+            image->getNumRefs() <= 3 || image->getDiscardLevel() == 0)
+        {
+            mVisibleTextures.erase(entry.first);
+            continue;
+        }
+        auto it = mVisibleTextures.find(entry.first);
+        if (it == mVisibleTextures.end()) continue;
+        if (image->isInFastCacheList() || image->mCreatePending)
+        {
+            // Don't let a busy disk or GL queue monopolize the shortlist.
+            it->second.serviced = gFrameCount - 1u;
+            continue;
+        }
+        const auto urgency = RPFlow::demand(*image);
+        if (!RPFlow::admit(RPFlow::Task::TextureFetch, urgency)) break;
+        RPFlow::Scope work(RPFlow::Task::TextureFetch);
+        it->second.serviced = gFrameCount;
+        updateImageDecodePriority(image);
+        if (!image->isInImageList()) continue;
+        image->updateFetch();
+        const S32 mip = image->getDiscardLevel();
+        if (!image->isFetching() && !image->mCreatePending && mip >= 0 &&
+            mip <= image->getDesiredDiscardLevel() &&
+            image->getDesiredDiscardLevel() <= image->getMaxDiscardLevel())
+        {
+            // Keep this frame's marker until the ordinary queue has passed.
+            auto current = mVisibleTextures.find(entry.first);
+            if (current != mVisibleTextures.end()) current->second.settled = true;
+        }
+    }
+}
+
 void LLViewerTextureList::updateImages(F32 max_time)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
@@ -825,6 +1007,7 @@ void LLViewerTextureList::updateImages(F32 max_time)
         {
             return;
         }
+        mArrivalTimer.reset();
     }
     else
     {
@@ -842,14 +1025,19 @@ void LLViewerTextureList::updateImages(F32 max_time)
 
     // make sure each call below gets at least its "fair share" of time
     F32 min_time = RPFlow::enabled() ? 0.f : max_time * 0.33f;
-    F32 remaining_time = max_time;
+    LLTimer selection;
+    selectVisibleTextures();
+    F32 remaining_time = llmax(min_time, max_time - selection.getElapsedTimeF32().value());
 
-    //loading from fast cache
-    remaining_time -= updateImagesLoadingFastCache(remaining_time);
+    // Don't spend the whole frame reading more cache previews while the GPU
+    // is waiting to turn the last batch into visible pixels.
+    const bool first_uploads = mCreateTextureList.hasFirst();
+    remaining_time -= updateImagesLoadingFastCache(first_uploads ? remaining_time * .25f : remaining_time);
     remaining_time = llmax(remaining_time, min_time);
 
     //dispatch to texture fetch threads
-    remaining_time -= updateImagesFetchTextures(remaining_time);
+    const F32 upload_reserve = mCreateTextureList.hasFirst() ? remaining_time * .45f : 0.f;
+    remaining_time -= updateImagesFetchTextures(remaining_time - upload_reserve);
     remaining_time = llmax(remaining_time, min_time);
 
     //handle results from decode threads
@@ -879,6 +1067,9 @@ void LLViewerTextureList::updateImages(F32 max_time)
 void LLViewerTextureList::clearFetchingRequests()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
+    mVisibleTextures.clear();
+    mVisibleBatch.clear();
+    mPreviewStats = {};
     if (LLAppViewer::getTextureFetch()->getNumRequests() == 0)
     {
         return;
@@ -1209,7 +1400,7 @@ F32 LLViewerTextureList::updateImagesLoadingFastCache(F32 max_time)
     //
 
     LLTimer timer;
-    image_list_t::iterator enditer = mFastCacheList.begin();
+    image_list_t::iterator enditer;
     {
         // Prelock fast cache mutex to avoid waiting multiple times.
         LLMutexTrylock fast_cache_lock(LLAppViewer::getTextureCache()->getFastCacheMutex());
@@ -1223,6 +1414,21 @@ F32 LLViewerTextureList::updateImagesLoadingFastCache(F32 max_time)
             // But some variant of a timed try lock for 0.1ms or less might be optimal.
             return 0.0f;
         }
+        // Give the first small mip of a visible object a head start. Keep the
+        // same nonblocking lock and most of the slice for the normal cache pass.
+        for (const auto& entry : mVisibleBatch)
+        {
+            if (timer.getElapsedTimeF32() >= max_time * .25f) break;
+            LLPointer<LLViewerFetchedTexture> image = findImage(entry.first);
+            if (!image || !image->isInFastCacheList()) continue;
+            const auto cached = mFastCacheList.find(image);
+            if (cached == mFastCacheList.end()) continue;
+            if (!RPFlow::admit(RPFlow::Task::Disk)) break;
+            RPFlow::Scope cacheWork(RPFlow::Task::Disk);
+            mFastCacheList.erase(cached);
+            image->loadFromFastCache();
+        }
+        enditer = mFastCacheList.begin();
         for (image_list_t::iterator iter = mFastCacheList.begin();
             iter != mFastCacheList.end();)
         {
@@ -1256,6 +1462,12 @@ void LLViewerTextureList::forceImmediateUpdate(LLViewerFetchedTexture* imagep)
 F32 LLViewerTextureList::updateImagesFetchTextures(F32 max_time)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
+
+    LLTimer timer;
+    // Borrow time from this stage only. Keep the normal cursor and its
+    // mandatory memory relief moving, even during a busy teleport.
+    const bool pressure = LLViewerTexture::sDesiredDiscardBias > 1.f;
+    fetchVisibleTextures(max_time * (pressure ? .15f : .30f));
 
     typedef std::vector<LLPointer<LLViewerFetchedTexture> > entries_list_t;
     entries_list_t entries;
@@ -1304,17 +1516,25 @@ F32 LLViewerTextureList::updateImagesFetchTextures(F32 max_time)
         }
     }
 
-    LLTimer timer;
-
     for (auto& imagep : entries)
     {
+        const LLTextureKey key(imagep->getID(), (ETexListType)imagep->getTextureListType());
+        if (!mVisibleBatch.empty())
+        {
+            auto hint = mVisibleTextures.find(key);
+            if (hint != mVisibleTextures.end() && hint->second.serviced == gFrameCount)
+            {
+                mLastUpdateKey = key;
+                continue;
+            }
+        }
         // Keep native memory relief mandatory. Other requests resume at the
         // existing UUID cursor, so an expired allowance cannot discard work.
         const auto urgency = LLViewerTexture::sDesiredDiscardBias > 1.f ? RPFlow::Priority::Mandatory :
             RPFlow::demand(*imagep);
         if (!RPFlow::admit(RPFlow::Task::TextureFetch, urgency)) break;
         RPFlow::Scope fetchWork(RPFlow::Task::TextureFetch);
-        mLastUpdateKey = LLTextureKey(imagep->getID(), (ETexListType)imagep->getTextureListType());
+        mLastUpdateKey = key;
 
         if (imagep->getNumRefs() > 1) // make sure this image hasn't been deleted before attempting to update (may happen as a side effect of some other image updating)
         {
@@ -1629,6 +1849,7 @@ void LLViewerTextureList::processImageNotInDatabase(LLMessageSystem *msg,void **
 void LLUIImageList::cleanUp()
 {
     LLUIImage::cleanupClass();
+    mDeferredImages.clear();
     mUIImages.clear();
     mUITextureList.clear() ;
 }
@@ -1662,6 +1883,15 @@ LLUIImagePtr LLUIImageList::getUIImage(const std::string& image_name, S32 priori
         return found_it->second;
     }
 
+    const auto deferred = mDeferredImages.find(image_name);
+    if (deferred != mDeferredImages.end())
+    {
+        // Declared artwork must use the same BOOST_UI and loaded callback as
+        // startup preloads, even when a caller requests a thumbnail priority.
+        const auto& art = deferred->second;
+        return preloadUIImage(image_name, art.filename, art.useMipmaps, art.scale, art.clip, art.style);
+    }
+
     const bool use_mips = false;
     const LLRect scale_rect = LLRect::null;
     const LLRect clip_rect = LLRect::null;
@@ -1678,6 +1908,8 @@ LLUIImagePtr LLUIImageList::loadUIImageByName(const std::string& name, const std
         boost_priority = LLGLTexture::BOOST_UI;
     }
     LLViewerFetchedTexture* imagep = LLViewerTextureManager::getFetchedTextureFromFile(filename, FTT_LOCAL_FILE, MIPMAP_NO, boost_priority);
+    if (mDeferredImages.find(name) != mDeferredImages.end())
+        gTextureList.noteVisibleTexture(imagep, 65536.f, false);
     return loadUIImage(imagep, name, use_mips, scale_rect, clip_rect, scale_style);
 }
 
@@ -1752,7 +1984,7 @@ LLUIImagePtr LLUIImageList::preloadUIImage(const std::string& name, const std::s
 void LLUIImageList::onUIImageLoaded( bool success, LLViewerFetchedTexture *src_vi, LLImageRaw* src, LLImageRaw* src_aux, S32 discard_level, bool final, void* user_data )
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    if(!success || !user_data)
+    if (!user_data)
     {
         return;
     }
@@ -1765,6 +1997,8 @@ void LLUIImageList::onUIImageLoaded( bool success, LLViewerFetchedTexture *src_v
     {
         delete image_datap;
     }
+    // Cancellation and failed fetches also send a final callback.
+    if (!success) return;
 
     LLUIImageList* instance = getInstance();
 
@@ -1775,10 +2009,12 @@ void LLUIImageList::onUIImageLoaded( bool success, LLViewerFetchedTexture *src_v
 
         // for images grabbed from local files, apply clipping rectangle to restore original dimensions
         // from power-of-2 gl image
-        if (success && imagep.notNull() && src_vi && (src_vi->getUrl().compare(0, 7, "file://")==0))
+        if (imagep.notNull() && src_vi && imagep->getImage().get() == src_vi &&
+            src_vi->getUrl().compare(0, 7, "file://") == 0)
         {
             F32 full_width = (F32)src_vi->getFullWidth();
             F32 full_height = (F32)src_vi->getFullHeight();
+            if (full_width <= 0.f || full_height <= 0.f) return;
             F32 clip_x = (F32)src_vi->getOriginalWidth() / full_width;
             F32 clip_y = (F32)src_vi->getOriginalHeight() / full_height;
             if (clip_rect != LLRect::null)
@@ -1792,7 +2028,7 @@ void LLUIImageList::onUIImageLoaded( bool success, LLViewerFetchedTexture *src_v
             {
                 imagep->setClipRegion(LLRectf(0.f, clip_y, clip_x, 0.f));
             }
-            if (scale_rect != LLRect::null)
+            if (scale_rect != LLRect::null && imagep->getWidth() > 0 && imagep->getHeight() > 0)
             {
                 imagep->setScaleRegion(
                     LLRectf(llclamp((F32)scale_rect.mLeft / (F32)imagep->getWidth(), 0.f, 1.f),
@@ -1910,6 +2146,22 @@ bool LLUIImageList::initFromFile()
         NUM_PASSES
     };
 
+    // Keep the saved theme ready for the login screen and first HUD frame.
+    // Some backdrops use a theme directory, others a named alias or a
+    // signature-theme filename. Only explicit opt-outs in our own skin are
+    // deferred; the ordinary two-pass policy stays intact for other resources.
+    auto theme = gSavedSettings.getString("AurexaActivePremiumTheme");
+    if (theme.empty()) theme = gSavedSettings.getString("AurexaDecorativeTheme");
+    const auto theme_alias = "_" + theme + "_";
+    const auto theme_dir = "/" + theme + "/";
+    const auto theme_file = "/" + theme + "-";
+    const auto active_art = [&](const std::string& name, const std::string& file)
+    {
+        return !theme.empty() && (name.find(theme_alias) != std::string::npos ||
+                                  file.find(theme_dir) != std::string::npos ||
+                                  file.find(theme_file) != std::string::npos);
+    };
+
     for (S32 cur_pass = PASS_DECODE_NOW; cur_pass < NUM_PASSES; cur_pass++)
     {
         for (std::map<std::string, UIImageDeclaration>::const_iterator image_it = merged_declarations.begin();
@@ -1923,6 +2175,13 @@ bool LLUIImageList::initFromFile()
             enum e_decode_pass decode_pass = image.preload ? PASS_DECODE_NOW : PASS_DECODE_LATER;
             if (decode_pass != cur_pass)
             {
+                continue;
+            }
+            if (cur_pass == PASS_DECODE_LATER && image.preload.isProvided() &&
+                file_name.starts_with("aurexa/") && !active_art(image.name(), file_name))
+            {
+                mDeferredImages.emplace(image.name(), DeferredImage{
+                    file_name, image.use_mips(), image.scale(), image.clip(), image.scale_type()});
                 continue;
             }
             preloadUIImage(image.name, file_name, image.use_mips, image.scale, image.clip, image.scale_type);
@@ -1942,6 +2201,8 @@ bool LLUIImageList::initFromFile()
             }
         }
     }
+    LL_INFOS("Texture") << "Optional UI artwork registered for on-demand loading: "
+                        << mDeferredImages.size() << " names" << LL_ENDL;
     return true;
 }
 

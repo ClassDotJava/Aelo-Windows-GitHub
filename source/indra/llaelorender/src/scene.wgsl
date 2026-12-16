@@ -3,7 +3,7 @@ struct Camera {
     view_projection: mat4x4<f32>, inverse_view_projection: mat4x4<f32>,
     light: vec4<f32>, sun:vec4<f32>, ambient:vec4<f32>, eye:vec4<f32>,
     sky:vec4<f32>, horizon:vec4<f32>, fog:vec4<f32>, options:vec4<f32>, water:vec4<f32>,
-    // x: surface exposure, y: sky exposure, z: local light count.
+    // x: surface exposure, y: sky exposure, z: local light count, w: bake mode.
     grade:vec4<f32>,
     // Per light: position and radius, then colour and falloff.
     lights:array<vec4<f32>,16>,
@@ -460,6 +460,25 @@ fn projected(i: u32, out: vec3<f32>, spot: vec4<f32>, footprint: f32) -> vec3<f3
     return decode(colour.rgb) * inside;
 }
 
+// Match paintWeave at OpenGL texel centres. Broad, periodic highlights
+// stay smooth on close portraits, without drawing edges across the face.
+fn bake_weave(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
+    let tau = 6.2831853;
+    let fine = 1.0 - smoothstep(0.125, 0.5, max(length(dx),length(dy)));
+    let tint = 0.5 + 0.5 * cos(tau * (uv.x - uv.y)) * fine;
+    var pearl = 0.18;
+    if camera.grade.w > 1.5 {
+        let phase = fract(camera.post.w / 3.0);
+        let sweep = tau * (uv.x + uv.y - phase) + 0.72 * sin(tau * uv.x);
+        let wave = 0.5 + 0.5 * cos(sweep);
+        let crest = wave * wave;
+        pearl = mix(0.3459375, 0.32 * wave + 0.68 * crest * crest, fine);
+    }
+    let srgb = vec3<f32>(101.0, 117.0, 139.0) + tint * vec3<f32>(19.0, 10.0, 14.0)
+        + pearl * vec3<f32>(38.0, 42.0, 44.0);
+    return decode(srgb / 255.0);
+}
+
 @fragment fn fragment_main(input: VertexOutput, @builtin(front_facing) front: bool) -> Shaded {
     use_slot(input.slot);
     // Slopes and samples first, while every pixel of the quad is still running.
@@ -490,6 +509,11 @@ fn projected(i: u32, out: vec3<f32>, spot: vec4<f32>, footprint: f32) -> vec3<f3
     let cutoff = select(0.5, material.surface.w, material.surface.w > 0.0);
     if alpha < 0.001 || ((flags & 4u) != 0u && alpha < cutoff) { discard; }
     var base = decode(input.color.rgb) * decode(texel.rgb);
+    // Replace only the unavailable colour. Keep normal lighting, shading,
+    // fog, motion vectors and the original cutout for the face or garment.
+    if (flags & 256u) != 0u && camera.grade.w > 0.5 && camera.probe.w < 0.5 {
+        base = bake_weave(input.uv, duv_x, duv_y);
+    }
     if terrain {
         let w = input.color / max(dot(input.color, vec4<f32>(1.0)), 0.0001);
         base = w.x * decode(texel.rgb) + w.y * decode(bump.rgb) + w.z * decode(shine.rgb) + w.w * decode(glow.rgb);

@@ -92,6 +92,8 @@
 #include "llglheaders.h"
 #include "llpanelloginlistener.h"
 #include "llaelologinhome.h"
+#include "llaelologindraw.h"
+#include "llaelofluxlayout.h"
 #include "stringize.h"
 
 #if LL_WINDOWS
@@ -500,8 +502,11 @@ void LLPanelLogin::addFavoritesToStartLocation()
     }
 }
 
+namespace { void releaseFluxWallpaper(); }
+
 LLPanelLogin::~LLPanelLogin()
 {
+    releaseFluxWallpaper();
     LLPanelLogin::sInstance = NULL;
 
     // Controls having keyboard focus by default
@@ -1498,6 +1503,8 @@ void LLPanelLogin::collapseGridPanel(bool collapse)
     updateLoginLayout();
 }
 
+#include "llaelofluxform.inc"
+
 // Center the card; small windows scroll the form instead of clipping controls.
 void LLPanelLogin::reshape(S32 width, S32 height, bool called_from_parent)
 {
@@ -1517,6 +1524,25 @@ void LLPanelLogin::updateLoginLayout()
 
     const bool expanded = options->getToggleState();
     const bool show_grid = gSavedSettings.getBOOL("ForceShowGrid");
+    if (mAeloHome && mAeloHome->compactSignIn())
+    {
+        if (!mFluxForm)
+        {
+            LLView::Params p;
+            p.name("flux_sign_in_surface");
+            p.mouse_opaque(false);
+            mFluxForm = new AeloFluxForm(p, *card);
+            card->addChildInBack(mFluxForm);
+        }
+        mFluxForm->arrange(getLocalRect(), *scroll, *canvas, expanded, show_grid, mAeloHome->fluxForm());
+        return;
+    }
+    if (mFluxForm && mFluxForm->getVisible())
+    {
+        mFluxForm->restore();
+        scroll->setOrigin(0, 0);
+        scroll->goToTop();
+    }
     const auto layout=AurexaLoginBackground::layout(getRect().getWidth(),getRect().getHeight(),expanded,show_grid);
     const S32 card_height=layout.cardHeight;
     canvas->reshape(layout.canvasWidth,layout.canvasHeight);
@@ -1563,7 +1589,7 @@ struct WallpaperFrames
     F32 aspect = 1.f;
 };
 
-WallpaperFrames readWallpaper(const std::string& path)
+WallpaperFrames readWallpaper(const std::string& path, std::string* problem = nullptr)
 {
     WallpaperFrames result;
     std::string ext = gDirUtilp->getExtension(path);
@@ -1587,8 +1613,13 @@ WallpaperFrames readWallpaper(const std::string& path)
     if (std::memcmp(bytes.data(), "GIF87a", 6) && std::memcmp(bytes.data(), "GIF89a", 6)) return result;
     const auto word = [&](size_t at) { return U32(bytes[at]) + 256u * bytes[at + 1]; };
     const U32 width = word(6), height = word(8);
-    if (!width || !height || width > 2048 || height > 2048) return result;
+    if (!width || !height || width > 2048 || height > 2048)
+    {
+        if (problem) *problem = "Choose a GIF up to 2048 pixels per side.";
+        return result;
+    }
     const size_t stride = size_t(width) * height * 4;
+    const size_t frameLimit = llmin(size_t(256), size_t(80 * 1024 * 1024) / stride);
     const auto table = [](U8 flags) { return flags & 128 ? size_t(3) << ((flags & 7) + 1) : 0; };
     size_t offset = 13 + table(bytes[10]), frames = 0;
     bool trailer = false;
@@ -1598,14 +1629,32 @@ WallpaperFrames readWallpaper(const std::string& path)
         if (block == 0x3b) { trailer = true; break; }
         if (block == 0x2c)
         {
-            if (bytes.size() - offset < 9 || ++frames > 256 || stride * frames > 80 * 1024 * 1024)
+            if (bytes.size() - offset < 9) return result;
+            if (++frames > frameLimit)
+            {
+                if (problem) *problem = llformat("At this size, use a GIF with up to %d frames or lower its resolution.", S32(frameLimit));
                 return result;
+            }
             const U32 imageWidth = word(offset + 4), imageHeight = word(offset + 6);
             if (!imageWidth || !imageHeight || word(offset) + imageWidth > width ||
                 word(offset + 2) + imageHeight > height) return result;
             offset += 10 + table(bytes[offset + 8]);
         }
-        else if (block == 0x21) ++offset;
+        else if (block == 0x21)
+        {
+            if (offset >= bytes.size()) return {};
+            if (bytes[offset++] == 0xf9)
+            {
+                // Same restriction as the chat GIF decoder. This version of
+                // stb_image cannot safely decode restore-previous disposal.
+                if (bytes.size() - offset < 6 || bytes[offset] != 4 || bytes[offset + 5] != 0) return {};
+                if (((bytes[offset + 1] >> 2) & 7) == 3)
+                {
+                    if (problem) *problem = "This GIF uses restore-previous frames. Export it with full frames.";
+                    return {};
+                }
+            }
+        }
         else return result;
 
         while (offset < bytes.size() && bytes[offset])
@@ -1624,8 +1673,9 @@ WallpaperFrames readWallpaper(const std::string& path)
     const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
         stbi_load_gif_from_memory(bytes.data(), static_cast<int>(bytes.size()), &delays, &w, &h, &count, &channels, 4),
         stbi_image_free);
+    if (!pixels) return result; // stb releases the delay buffer on allocation failure.
     const std::unique_ptr<int, decltype(&stbi_image_free)> durations(delays, stbi_image_free);
-    if (!pixels || !durations || w != S32(width) || h != S32(height) || count != S32(frames)) return result;
+    if (!durations || w != S32(width) || h != S32(height) || count != S32(frames)) return result;
     result.aspect = F32(w) / h;
     F64 end = 0.;
     for (int i = 0; i < count; ++i)
@@ -1649,14 +1699,21 @@ struct WallpaperPlayer
     std::string path;
     WallpaperFrames frames;
     LLPointer<LLViewerTexture> texture;
-    F64 started = 0.;
+    F64 elapsed = 0., last = 0.;
     size_t frame = 0;
+    bool failed = false;
 };
 
-WallpaperPlayer& wallpaperPlayer()
+WallpaperPlayer& wallpaperPlayer(bool flux)
 {
-    static WallpaperPlayer player;
-    return player;
+    static WallpaperPlayer standard, custom;
+    return flux ? custom : standard;
+}
+
+void releaseFluxWallpaper()
+{
+    // Free the decoded GIF frames as soon as the sign-in panel closes.
+    wallpaperPlayer(true) = {};
 }
 
 void removeManagedLoginBackground(const std::string& path)
@@ -1667,52 +1724,71 @@ void removeManagedLoginBackground(const std::string& path)
        (gDirUtilp->getExtension(path)=="png" || gDirUtilp->getExtension(path)=="gif") && path==gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS,base)) LLFile::remove(path);
 }
 
+using Artwork = AurexaLoginBackground::Artwork;
+Artwork drawWallpaper(S32 width, S32 height, bool home, bool flux, bool moving)
+{
+    if (width <= 0 || height <= 0) return Artwork::Unavailable;
+    auto& player = wallpaperPlayer(flux);
+    const auto path = gSavedSettings.getString(flux ? "AeloFluxBackgroundFile" : "AurexaLoginBackgroundFile");
+    if (path != player.path)
+    {
+        player = {};
+        if (path.empty()) return Artwork::Unavailable;
+        auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
+        if (!main || !worker || !main->postTo(worker, [path] { return readWallpaper(path); },
+            [path, flux](WallpaperFrames frames)
+            {
+                auto& current = wallpaperPlayer(flux);
+                if (current.path != path) return;
+                if (frames.images.empty()) { current.failed = true; return; }
+                current.texture = LLViewerTextureManager::getLocalTexture(frames.images.front().get(), false);
+                if (!current.texture) { current.failed = true; return; }
+                current.frames = std::move(frames);
+                current.last = AeloLoginDraw::secondsNow();
+            })) return Artwork::Unavailable;
+        player.path = path;
+    }
+    if (path.empty() || player.failed) return Artwork::Unavailable;
+    if (!player.texture) return Artwork::Loading;
+
+    // Advance by active time. Pause keeps the actual frame on screen, and
+    // returning from another application never skips through a long loop.
+    const F64 now = AeloLoginDraw::secondsNow();
+    const bool animated = player.frames.ends.size() > 1;
+    if (animated && moving && gFocusMgr.getAppHasFocus() && !AeloLobby::still() &&
+        gSavedSettings.getBOOL("AurexaLoginAnimate") && !gSavedSettings.getBOOL("AurexaLoginLowPower"))
+    {
+        const auto& ends = player.frames.ends;
+        player.elapsed = std::fmod(player.elapsed + llclamp(now - player.last, 0., .25), ends.back());
+        const size_t next = size_t(std::upper_bound(ends.begin(), ends.end(), player.elapsed) - ends.begin());
+        if (next != player.frame && next < player.frames.images.size())
+        {
+            const auto* image = player.frames.images[next].get();
+            if (player.texture->setSubImage(image, 0, 0, image->getWidth(), image->getHeight()))
+                player.frame = next;
+        }
+    }
+    player.last = now;
+    const LLRect bounds(0, height, width, 0);
+    const LLLocalClipRect clip(bounds);
+    const bool fit = gSavedSettings.getBOOL(flux ? "AeloFluxFit" : "AurexaLoginBackgroundFit");
+    const auto rect = AurexaLoginBackground::frame(F32(width), F32(height), player.frames.aspect, fit);
+    gl_draw_scaled_image(rect.x, rect.y, rect.width, rect.height, player.texture, LLColor4::white);
+    const F32 dim = llclamp(gSavedSettings.getF32(flux ? "AeloFluxDim" : "AurexaLoginBackgroundDim"), 0.f, .8f);
+    gl_rect_2d(bounds, LLColor4(0.f, 0.f, 0.f, home ? llmax(.42f, dim) : dim), true);
+    return animated ? Artwork::Animated : Artwork::Photo;
+}
 }
 
 bool AurexaLoginBackground::draw(int width, int height, bool home)
 {
-    if (width <= 0 || height <= 0) return false;
-    auto& player = wallpaperPlayer();
-    const std::string path = gSavedSettings.getString("AurexaLoginBackgroundFile");
-    if (path != player.path)
-    {
-        if (path.empty()) player = {};
-        else if (auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
-            main && worker && main->postTo(worker, [path]{ return readWallpaper(path); }, [path](WallpaperFrames frames)
-            {
-                auto& current = wallpaperPlayer();
-                if (current.path != path || frames.images.empty()) return;
-                current.frames = std::move(frames);
-                current.texture = LLViewerTextureManager::getLocalTexture(current.frames.images.front().get(), false);
-                current.started = LLFrameTimer::getElapsedSeconds();
-            }))
-        {
-            player = {};
-            player.path = path;
-        }
-    }
-    if (!player.texture) return false;
+    const auto state = drawWallpaper(width, height, home, false, true);
+    return state == Artwork::Photo || state == Artwork::Animated;
+}
 
-    size_t next = 0;
-    if (player.frames.ends.size() > 1 && !gSavedSettings.getBOOL("AurexaReducedMotion") &&
-        !gSavedSettings.getBOOL("AurexaLoginLowPower"))
-    {
-        const F64 elapsed = std::fmod(LLFrameTimer::getElapsedSeconds() - player.started, player.frames.ends.back());
-        next = size_t(std::upper_bound(player.frames.ends.begin(), player.frames.ends.end(), elapsed) - player.frames.ends.begin());
-    }
-    if (next != player.frame && next < player.frames.images.size())
-    {
-        const auto* image = player.frames.images[next].get();
-        if (player.texture->setSubImage(image, 0, 0, image->getWidth(), image->getHeight()))
-            player.frame = next;
-    }
-    const LLRect bounds(0, height, width, 0);
-    const LLLocalClipRect clip(bounds);
-    const auto rect = frame(F32(width), F32(height), player.frames.aspect, gSavedSettings.getBOOL("AurexaLoginBackgroundFit"));
-    gl_draw_scaled_image(rect.x, rect.y, rect.width, rect.height, player.texture, LLColor4::white);
-    const F32 dim = llclamp(gSavedSettings.getF32("AurexaLoginBackgroundDim"), 0.f, .8f);
-    gl_rect_2d(bounds, LLColor4(0.f, 0.f, 0.f, home ? llmax(.42f, dim) : dim), true);
-    return true;
+AurexaLoginBackground::Artwork AurexaLoginBackground::drawFlux(int width, int height, bool moving)
+{
+    return drawWallpaper(width, height, false, true, moving);
 }
 
 void LLPanelLogin::draw()
@@ -1720,6 +1796,19 @@ void LLPanelLogin::draw()
     AurexaAlpha::poll();
     AeloHudPack::revision();
     AurexaThemePalette::updateEnvironment();
+    // A style switch keeps the live editors, selection and saved credentials.
+    const bool compact = mAeloHome && mAeloHome->compactSignIn();
+    if (compact != (mFluxForm && mFluxForm->getVisible()) ||
+        (compact && mFluxForm->splitLayout() != mAeloHome->fluxForm()))
+        updateLoginLayout();
+    if (mFluxForm && mFluxForm->getVisible()) mFluxForm->revealFocus();
+    if (mAeloHome && mAeloHome->fluxActive())
+    {
+        AurexaLoginAnimation::update();
+        mAeloHome->drawFluxBase();
+        LLPanel::draw();
+        return;
+    }
     if (mAeloHome && mAeloHome->covers())
     {
         // No old backdrop, card or logo under the Lobby, not even for a frame.
@@ -1736,7 +1825,7 @@ void LLPanelLogin::draw()
     // per-frame asset allocation. A 120-second period has no loop seam.
     const std::string style = AurexaGlass::presentation();
     const bool usesFormArtwork = nativeTheme || style == "glasshouse" ||
-        AeloPremiumScenes::style(style) != AeloPremiumScenes::Style::None;
+        AeloPremiumScenes::style(style) != AeloPremiumScenes::Style::None || compact;
     if (mLoginTheme != style) { mLoginTheme = style; updateLoginLayout(); }
     for (const auto& entry : {std::make_pair("login_card_surface", "LoginCard"),
                              std::make_pair("username_combo_surface", "LoginField"),
@@ -1862,7 +1951,7 @@ void LLPanelLogin::draw()
     }
     auto* animatedLogo=findChild<LLIconCtrl>("login_person");
     const LLRect logoRect=animatedLogo?animatedLogo->getRect():LLRect();
-    if (!modern && animatedLogo) animatedLogo->setRect(AurexaLoginAnimation::logo(logoRect));
+    if (!compact && !modern && animatedLogo) animatedLogo->setRect(AurexaLoginAnimation::logo(logoRect));
     // These surfaces are drawn outside LLPanel::draw(). Respect their
     // parents' visibility and the sign-in form's scrolling viewport.
     const auto drawVisibleSurface = [this](const auto& draw)
@@ -1886,7 +1975,16 @@ void LLPanelLogin::draw()
         drawPanel("login_news");
     };
     const F32 alpha = getDrawContext().mAlpha;
-    if (modern || themedChrome)
+    if (compact)
+    {
+        drawVisibleSurface([&](LLRect bounds)
+        {
+            bounds.stretch(30);
+            AeloLoginDraw::panel(bounds, 24.f, LLColor4(.067f, .075f, .094f, .985f * alpha),
+                                 LLColor4(.91f, .92f, .965f, .22f * alpha));
+        });
+    }
+    else if (modern || themedChrome)
         drawVisibleSurface([&](const LLRect& bounds)
         {
             if(nativeTheme&&AurexaGlass::nativeSurface(AeloNativePremium::Surface::Panel,bounds,alpha*.88f))return;
@@ -1895,8 +1993,8 @@ void LLPanelLogin::draw()
         });
     LLPanel::draw();
     if(animatedLogo)animatedLogo->setRect(logoRect);
-    // The first child draws these scenes' complete card behind the form.
-    // Their Frame renderer includes a fill, so it cannot be used as trim.
+    // The compact form and themed cards draw a complete surface behind
+    // the editors. An extra frame here would cover the native controls.
     if (!themedChrome && !usesFormArtwork && !AurexaGlass::artStyle().empty())
         drawVisibleSurface([&](const LLRect& bounds)
         {
@@ -1918,49 +2016,117 @@ void LLPanelLogin::draw()
 }
 
 
+namespace
+{
+// Verify the copy that will actually be played. The selected original is
+// never edited or removed. Only managed files are eligible for cleanup.
+std::string importWallpaper(const std::string& input, const std::string& target, bool gif)
+{
+    if (gif)
+    {
+        llstat info;
+        if (LLFile::stat(input, &info) || info.st_size < 14 || info.st_size > 16 * 1024 * 1024)
+            return "Choose a GIF up to 16 MB.";
+        if (!LLFile::copy(input, target)) return "Could not save the GIF.";
+        std::string problem = "Could not open this GIF. Try another file.";
+        if (readWallpaper(target, &problem).images.empty()) return problem;
+        return {};
+    }
+    auto raw = readLoginBackground(input);
+    if (!raw) return "Choose a PNG or JPG up to 32 MB and 16 megapixels, or an animated GIF.";
+    const F32 scale = llmin(1.f, 2048.f / F32(llmax(raw->getWidth(), raw->getHeight())));
+    if (scale < 1.f && !raw->scale(llmax(1, ll_round(raw->getWidth() * scale)),
+                                  llmax(1, ll_round(raw->getHeight() * scale))))
+        return "Could not resize the image.";
+    LLPointer<LLImagePNG> png = new LLImagePNG;
+    if (!png->encode(raw, 0.f) || !png->save(target)) return "Could not save the picture. Check available disk space.";
+    return {};
+}
+
+void pickLocalWallpaper(bool flux, std::function<bool()> current, std::function<void(const std::string&)> report)
+{
+    // FFLOAD_IMAGE excludes GIF on some platforms. Validate the selected
+    // type and contents on the worker before replacing a saved background.
+    LLFilePickerReplyThread::startPicker([flux, current, report](const std::vector<std::string>& files,
+        LLFilePicker::ELoadFilter, LLFilePicker::ESaveFilter)
+    {
+        if (files.empty() || !current()) return;
+        auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
+        if (!main || !worker) { report("Image worker is unavailable. Please try again."); return; }
+        const auto input = files.front();
+        auto ext = gDirUtilp->getExtension(input);
+        LLStringUtil::toLower(ext);
+        const bool gif = ext == "gif";
+        if (!gif && ext != "jpg" && ext != "jpeg" && ext != "png")
+        {
+            report("Choose a JPG, PNG or GIF.");
+            return;
+        }
+        report("Preparing your background…");
+        const auto target = gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS,
+            "aurexa-login-" + LLUUID::generateNewID().asString() + (gif ? ".gif" : ".png"));
+        if (!main->postTo(worker, [input, target, gif] {
+            const auto error = importWallpaper(input, target, gif);
+            if (!error.empty()) removeManagedLoginBackground(target);
+            return error;
+        }, [flux, current, report, target](const std::string& error) {
+            auto queue = LL::WorkQueue::getInstance("General");
+            if (!current())
+            {
+                if (queue && error.empty()) queue->post([target] { removeManagedLoginBackground(target); });
+                return;
+            }
+            if (!error.empty()) { report(error); return; }
+            const auto* key = flux ? "AeloFluxBackgroundFile" : "AurexaLoginBackgroundFile";
+            const auto old = gSavedSettings.getString(key);
+            gSavedSettings.setString(key, target);
+            if (flux) gSavedSettings.setBOOL("AeloFluxCustom", true);
+            if (!old.empty() && queue) queue->post([old] { removeManagedLoginBackground(old); });
+            report("Background saved on this computer.");
+        })) report("Image worker is busy. Please try again.");
+    }, LLFilePicker::FFLOAD_ALL, false);
+}
+}
+
+void AeloLoginHome::chooseFluxBackground()
+{
+    const auto handle = getHandle();
+    const U32 generation = ++mFluxPickerGeneration;
+    pickLocalWallpaper(true, [handle, generation] {
+        auto* self = dynamic_cast<AeloLoginHome*>(handle.get());
+        return self && self->mFluxPickerGeneration == generation && self->fluxActive();
+    }, [handle](const std::string& message) {
+        if (auto* self = dynamic_cast<AeloLoginHome*>(handle.get()))
+        {
+            self->mNotice = message;
+            self->mNoticeUntil = AeloLoginDraw::secondsNow() + 4.;
+        }
+    });
+}
+
+void AeloLoginHome::removeFluxBackground()
+{
+    ++mFluxPickerGeneration;
+    const auto old = gSavedSettings.getString("AeloFluxBackgroundFile");
+    gSavedSettings.setBOOL("AeloFluxCustom", false);
+    gSavedSettings.setString("AeloFluxBackgroundFile", "");
+    releaseFluxWallpaper();
+    if (auto worker = LL::WorkQueue::getInstance("General"))
+        worker->post([old] { removeManagedLoginBackground(old); });
+}
+
 bool LLFloaterAurexaLoginBackground::postBuild()
 {
-    getChild<LLButton>("choose")->setClickedCallback([this](LLUICtrl*,const LLSD&) {
-        const auto handle=getHandle(); const U32 generation=++mPickerGeneration;
-        LLFilePickerReplyThread::startPicker([handle,generation](const std::vector<std::string>& files, LLFilePicker::ELoadFilter, LLFilePicker::ESaveFilter) {
-            auto* self=dynamic_cast<LLFloaterAurexaLoginBackground*>(handle.get());
-            if(!self || generation!=self->mPickerGeneration || files.empty()) return;
-            auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");
-            if(!main||!worker){self->getChild<LLTextBox>("status")->setText(std::string("Image worker is unavailable. Please try again."));return;}
-            self->getChild<LLTextBox>("status")->setText(std::string("Preparing your background…"));
-            const auto input=files.front();
-            std::string ext = gDirUtilp->getExtension(input);
-            LLStringUtil::toLower(ext);
-            const bool gif = ext == "gif";
-            const auto target=gDirUtilp->getExpandedFilename(LL_PATH_USER_SETTINGS,
-                "aurexa-login-"+LLUUID::generateNewID().asString()+(gif ? ".gif" : ".png"));
-            const auto old=gSavedSettings.getString("AurexaLoginBackgroundFile");
-            if(!main->postTo(worker,[input,target,gif](){
-                if (gif)
-                {
-                    if (readWallpaper(input).images.empty())
-                        return std::string("Choose a GIF up to 16 MB, 2048 pixels per side, and 256 frames within the decoded memory limit.");
-                    if (LLFile::copy(input, target)) return std::string();
-                    LLFile::remove(target);
-                    return std::string("Could not save the GIF.");
-                }
-                auto raw=readLoginBackground(input);
-                if(!raw)return std::string("Choose PNG, JPG or GIF. PNG and JPG can be up to 32 MB and 16 megapixels (maximum side 8192 px).");
-                const F32 scale=llmin(1.f,2048.f/F32(llmax(raw->getWidth(),raw->getHeight())));
-                if(scale<1.f&&!raw->scale(llmax(1,ll_round(raw->getWidth()*scale)),llmax(1,ll_round(raw->getHeight()*scale))))return std::string("Could not resize the image.");
-                LLPointer<LLImagePNG> png=new LLImagePNG;
-                if(!png->encode(raw,0.f)||!png->save(target)){LLFile::remove(target);return std::string("Could not save the background. Check available disk space.");}
-                return std::string();
-            },[handle,generation,target,old](const std::string& error){
-                auto* current=dynamic_cast<LLFloaterAurexaLoginBackground*>(handle.get());
-                auto worker=LL::WorkQueue::getInstance("General");
-                if(!current||generation!=current->mPickerGeneration){if(worker)worker->post([target](){removeManagedLoginBackground(target);});return;}
-                if(!error.empty()){current->getChild<LLTextBox>("status")->setText(error+" Your previous background is unchanged.");return;}
-                gSavedSettings.setString("AurexaLoginBackgroundFile",target);
-                if(worker)worker->post([old](){removeManagedLoginBackground(old);});
-                current->getChild<LLTextBox>("status")->setText(std::string("Background applied. The local copy is never uploaded to Second Life."));
-            }))self->getChild<LLTextBox>("status")->setText(std::string("Image worker is busy. Please try again."));
-        },LLFilePicker::FFLOAD_ALL,false);
+    getChild<LLButton>("choose")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
+        const auto handle = getHandle();
+        const U32 generation = ++mPickerGeneration;
+        pickLocalWallpaper(false, [handle, generation] {
+            auto* self = dynamic_cast<LLFloaterAurexaLoginBackground*>(handle.get());
+            return self && self->mPickerGeneration == generation;
+        }, [handle](const std::string& message) {
+            if (auto* self = dynamic_cast<LLFloaterAurexaLoginBackground*>(handle.get()))
+                self->getChild<LLTextBox>("status")->setText(message);
+        });
     });
     getChild<LLButton>("restore")->setClickedCallback([this](LLUICtrl*,const LLSD&) {
         ++mPickerGeneration;

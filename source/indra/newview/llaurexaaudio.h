@@ -11,6 +11,9 @@ bool prepareClick(const LLUUID& id);
 void reserveTraceClick();
 // The six positions in the slide menu have distinct notes (index 0..5).
 void playTrace(std::string_view cue, int index = 0);
+// RIFT and Wild Card use a release cue for a gesture reserved on pointer down.
+void reserveSignatureClick();
+void playSignature(std::string_view cue, int index = 0);
 // Called by the application idle loop, including before world initialization.
 void updateLogin();
 }

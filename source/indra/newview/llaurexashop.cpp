@@ -467,7 +467,7 @@ void AurexaShop::updateExperience(){
  }
  std::string theme=gSavedPerAccountSettings.getBOOL("AurexaUsePremiumTheme")?collection(equipped["theme"].asString()):"";
  const auto local=gSavedPerAccountSettings.getString("AeloNativeThemeSelection");
- if(AeloNativePremium::isSignature(theme)){
+ if(AeloNativePremium::find(theme)){
   if(!ownsTheme(theme))theme.clear();
   else if(theme=="isoline" && gSavedPerAccountSettings.getBOOL("AeloIsolineDark"))theme="isoline_dark";
  }
@@ -599,8 +599,8 @@ bool AurexaShop::playMessageCue()
  // theme; themes without a cue of their own use the default premium one.
  const bool pack = !activeChat.empty() && gSavedPerAccountSettings.getBOOL("AurexaUseChatPack");
  const auto selection = pack ? activeChat : AurexaGlass::presentation();
- if (selection == "koi_garden" && !gSavedSettings.getBOOL("AeloKoiGardenSounds")) return false;
- if (selection == "trace" && !gSavedSettings.getBOOL("AeloTraceSounds")) return false;
+ const auto* setting = AurexaThemeClicks::soundSwitch(selection);
+ if (setting && !gSavedSettings.getBOOL(setting)) return false;
  const auto* sound = AurexaThemeClicks::messageFor(selection);
  const auto callback = LLUI::getInstance()->mAudioCallback;
  if (!sound || !callback) return false;
@@ -886,7 +886,7 @@ void billboard(LLTexture* texture,const LLRectf& uv,const LLRect& rect,
  gGL.end();gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.color4f(1.f,1.f,1.f,1.f);
 }
 // Name tag artwork at its own shape: no rounded clip (its transparency is its
-// shape) and never squashed. A longer name stretches only the middle, so the
+// shape) and never squashed. A narrower image extends only in the middle so the
 // ornaments at both ends keep their proportions.
 void nameTagArt(LLTexture* texture,const LLRectf& uv,const LLRect& rect,
                 const LLVector3& origin,const LLVector3& xAxis,const LLVector3& yAxis,F32 alpha,F32 aspect) {
@@ -894,14 +894,15 @@ void nameTagArt(LLTexture* texture,const LLRectf& uv,const LLRect& rect,
  const F32 width=F32(rect.getWidth()),height=F32(rect.getHeight());
  // How wide each end is on screen, and how much of the artwork it holds.
  constexpr F32 capShare=.3f;
- const F32 natural=aspect>0.f?height*aspect:width;
+ const F32 fittedHeight=aspect>0.f?llmin(height,width/aspect):height;
+ const F32 natural=aspect>0.f?fittedHeight*aspect:width;
  const F32 cap=width>natural+.5f?natural*capShare:width*.5f;
  const F32 capUV=width>natural+.5f?capShare:.5f;
  gGL.getTexUnit(0)->bind(texture);
  gGL.color4f(1.f,1.f,1.f,alpha);
  gGL.begin(LLRender::TRIANGLES);
  const auto quad=[&](F32 x0,F32 x1,F32 u0,F32 u1){
-  const F32 y0=F32(rect.mBottom),y1=F32(rect.mTop);
+  const F32 y0=F32(rect.mBottom)+(height-fittedHeight)*.5f,y1=y0+fittedHeight;
   const F32 tu0=uv.mLeft+u0*uv.getWidth(),tu1=uv.mLeft+u1*uv.getWidth();
   const auto at=[&](F32 x,F32 y,F32 u,F32 v){gGL.texCoord2f(u,v);const LLVector3 p=origin+xAxis*x+yAxis*y;gGL.vertex3fv(p.mV);};
   at(x0,y0,tu0,uv.mBottom);at(x1,y0,tu1,uv.mBottom);at(x1,y1,tu1,uv.mTop);
@@ -920,40 +921,20 @@ bool AurexaShop::nameTagsEnabled() {
 bool AurexaShop::nameTagPortraitEnabled() {
  return nameTagsEnabled() && gSavedSettings.getBOOL("AurexaNameTagPortrait");
 }
-F32 AurexaShop::nameTagArtAspect(const LLUUID& avatar) {
- if(!nameTagsEnabled() || avatar.isNull())return 0.f;
- const auto tag=profileItems(avatar)["nametag"].asString();
- if(tag.empty() || AeloDecorationArt::known(tag))return 0.f;
- const auto image=artwork(tag);
- if(!image || image->getWidth()<=0 || image->getHeight()<=0)return 0.f;
- return llclamp(F32(image->getWidth())/F32(image->getHeight()),1.f,8.f);
-}
-bool AurexaShop::nameTagPlate(const LLUUID& avatar,F32& width,F32& height) {
- if(!nameTagsEnabled() || avatar.isNull())return false;
- std::array<S32,4> padding;std::array<S32,2> plate;
- if(!AeloDecorationArt::nameTagLayout(profileItems(avatar)["nametag"].asString(),padding,plate))return false;
- width=F32(plate[0]);height=F32(plate[1]);
- return true;
-}
 std::array<S32,4> AurexaShop::nameTagInsets(const LLUUID& avatar) {
- if(!nameTagsEnabled() || avatar.isNull())return {12,8,12,8};
- const auto equipped=profileItems(avatar);const auto tag=equipped["nametag"].asString();
- if(!AeloDecorationArt::known(tag)){
-  // Uploaded artwork: keep the name off the ornaments at each end.
-  const F32 aspect=nameTagArtAspect(avatar);
-  if(aspect<=0.f)return {12,8,12,8};
-  const S32 side=llclamp(ll_round(10.f*aspect),12,44);
-  return {side,8,side,8};
- }
- // Built-in artwork: the name sits inside the artwork's own opening.
- std::array<S32,4> padding;std::array<S32,2> plate;
- if(AeloDecorationArt::nameTagLayout(tag,padding,plate))
-  return {llmax(12,padding[0]),llmax(8,padding[1]),llmax(12,padding[2]),llmax(8,padding[3])};
- // Read the same optical margins used by the renderer. Four pixels keep text
- // clear of the rim; normal tag padding is a floor, not a second added layer.
- const LLRect box(0,256,512,0);const auto well=AeloDecorationArt::readingRect(tag,box);
- return {llmax(12,well.mLeft+4),llmax(8,box.mTop-well.mTop+4),
-         llmax(12,box.mRight-well.mRight+4),llmax(8,well.mBottom+4)};
+ if(!nameTagsEnabled() || avatar.isNull())return AurexaChat::namePlainInsets;
+ const auto tag=profileItems(avatar)["nametag"].asString();
+ if(tag.empty())return AurexaChat::namePlainInsets;
+ // Uploaded textures are normalized to 4:1. Never wait for the texture to
+ // measure the tag or move its text when an animation frame arrives.
+ if(!AeloDecorationArt::known(tag))return {16,3,16,3};
+ // Native frames contain a six-pixel transparent gutter on each edge.
+ // Measure the same opening and uniform ornament scale we actually draw.
+ constexpr S32 w=AurexaChat::namePlateWidth,h=AurexaChat::namePlateHeight,g=AurexaChat::nameArtGutter;
+ const LLRect box(-g,h+g,w+g,-g);
+ const auto well=AeloDecorationArt::readingRect(tag,box);
+ return {llmax(12,well.mLeft+2),llmax(3,h-well.mTop+2),
+         llmax(12,w-well.mRight+2),llmax(3,well.mBottom+2)};
 }
 bool AurexaShop::nameTagLightSurface(const LLUUID& avatar){
  return nameTagsEnabled() && avatar.notNull() && profileItems(avatar)["nametag"].asString()=="white_leopard_nametag";
@@ -969,9 +950,11 @@ bool AurexaShop::drawNameTag(const LLUUID& avatar,const LLVector3& origin,const 
  const bool native=AeloDecorationArt::known(tag);
  auto image=native?LLUIImagePtr{}:artwork(tag);
  if(native){
-  const auto well=AeloDecorationArt::readingRect(tag,rect);
+  LLRect outer=rect;
+  outer.stretch(AurexaChat::nameArtGutter);
+  const auto well=AeloDecorationArt::readingRect(tag,outer);
   // The inside scene stays within the rim of the artwork.
-  AeloDecorationArt::worldInterior(tag,AeloDecorationArt::nameTagInterior(tag,rect),origin,xAxis,yAxis,alpha);
+  AeloDecorationArt::worldInterior(tag,AeloDecorationArt::nameTagInterior(tag,outer),origin,xAxis,yAxis,alpha);
   // A soft reading wash follows the actual text well; the scene remains fully
   // visible around it and the names do not move with the animation.
   gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
@@ -982,13 +965,13 @@ bool AurexaShop::drawNameTag(const LLUUID& avatar,const LLVector3& origin,const 
       {well.mLeft,well.mBottom},{well.mRight,well.mTop},{well.mLeft,well.mTop}}}){
    const auto p=origin+xAxis*F32(xy[0])+yAxis*F32(xy[1]);gGL.vertex3fv(p.mV);
   }gGL.end();gGL.color4f(1.f,1.f,1.f,1.f);
-  AeloDecorationArt::world(tag,rect,origin,xAxis,yAxis,alpha);
+  AeloDecorationArt::world(tag,outer,origin,xAxis,yAxis,alpha);
  }else if(image)nameTagArt(image->getImage(),image->getClipRegion(),rect,origin,xAxis,yAxis,alpha,
    image->getHeight()>0?F32(image->getWidth())/F32(image->getHeight()):0.f);
  if(nameTagPortraitEnabled()) {
   const auto content=AurexaChat::nameTagContent(F32(rect.mLeft),F32(rect.mBottom),F32(rect.getWidth()),F32(rect.getHeight()),nameTagInsets(avatar),true);
   const S32 left=ll_round(content.portrait_left),bottom=ll_round(content.portrait_bottom);
-  constexpr S32 side=AurexaChat::namePortraitPixels;
+  const S32 side=content.portrait_side;
   const LLRect portrait(left,bottom+side,left+side,bottom);
   static PortraitObserver observer;
   LLUUID* id=LLAvatarIconIDCache::getInstance()->get(avatar);
@@ -1052,6 +1035,12 @@ void AurexaShop::acceptThemeAccount(const LLSD& account) {
 bool AurexaShop::ownsTheme(const std::string& style) {
  resetStudioIdentity();
  // The server grants a single product. Its second finish is a local choice.
+ if(const auto* native=AeloNativePremium::find(style)){
+  if(!AurexaTheme::trustedShop(studioEndpoint))return false;
+  // A stale Studio cache must not unlock a native theme after a credential change.
+  if(gSavedSettings.getBOOL("AurexaShopWebEnabled") &&
+     (!AurexaShopAccount::linked() || !AurexaShopAccount::owns(native->purchase)))return false;
+ }
  return studioThemes.count(style=="isoline_dark" ? "isoline" : style)!=0;
 }
 std::string AurexaShop::themeStatus() {resetStudioIdentity();return studioStatus;}
@@ -1078,6 +1067,7 @@ void AurexaShop::syncThemes() {
 void AurexaShop::applyTheme(const std::string& style) {
  resetStudioIdentity();
  if(studioBusy || !ownsTheme(style))return;
+ AurexaTheme::endPaidTrial();
  if(AeloNativePremium::localSelection(style)){
   AeloHudPack::select("");
   if(AeloNativePremium::isIsoline(style))gSavedPerAccountSettings.setBOOL("AeloIsolineDark",style=="isoline_dark");
@@ -1412,6 +1402,7 @@ void LLFloaterAurexaShop::request(const std::string& path,const LLSD& data,bool 
     gSavedPerAccountSettings.setBOOL("AeloNativeThemeMigrated",true);
    }
    if(AurexaExperiencePolicy::activateSlot("theme",data["kind"].asString(),data["item"].asString(),answer["equipped"]["theme"].asString())){
+    AurexaTheme::endPaidTrial();
     if(AeloHudPack::canRemove())AeloHudPack::select("");
     gSavedPerAccountSettings.setBOOL("AurexaUsePremiumTheme",true);
    }

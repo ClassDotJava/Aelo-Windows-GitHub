@@ -146,7 +146,7 @@ void remember(){history.remember(draft);}
 void chooseOnly(S32 index){chosen.clear();selected=index;if(index>=0&&index<draft.size())chosen.insert(draft[index]["id"].asUUID());}
 void recent(const std::string& item){LLSD list=LLSD::emptyArray();list.append(item);for(const auto& id:llsd::inArray(gSavedPerAccountSettings.getLLSD("AurexaStickerRecent")))if(id.asString()!=item&&list.size()<16)list.append(id);gSavedPerAccountSettings.setLLSD("AurexaStickerRecent",list);}
 bool contains(const LLSD& values,const std::string& id){for(const auto& value:llsd::inArray(values))if(value.asString()==id)return true;return false;}
-struct Loaded {LLUIImagePtr image;LLRectf clip;F64 touched=0,stats=0;};std::map<std::string,Loaded> cache;
+struct Loaded {LLUIImagePtr image,source;F64 touched=0,stats=0;};std::map<std::string,Loaded> cache;
 bool safe(const std::string& id){return !id.empty()&&id.size()<=96&&id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_")==std::string::npos;}
 bool mine(const std::string& item){for(const auto& v:llsd::inArray(owned))if(v["id"].asString()==item)return true;return false;}
 void endDrag(){if(dragging&&gFocusMgr.getMouseCapture()==dragView.get())gFocusMgr.setMouseCapture(nullptr);dragging=false;dragView=LLHandle<LLView>();}
@@ -231,17 +231,34 @@ LLUIImagePtr AurexaStickers::image(const std::string& id,bool animate,int varian
  auto found=metadata.find(id);if(found==metadata.end())return LLUIImagePtr();const auto& item=found->second;const bool native=local.count(id)!=0;const auto key=native?id:AurexaShop::stickerAssetURL(item["asset"].asString());if(key.empty())return LLUIImagePtr();
  auto loaded=cache.find(key);if(loaded==cache.end()){
   if(cache.size()>=64){auto oldest=std::min_element(cache.begin(),cache.end(),[](const auto& a,const auto& b){return a.second.touched<b.second.touched;});cache.erase(oldest);}
-  Loaded v;if(native){auto source=LLUI::getUIImage("AurexaSticker_"+id);if(!source)return LLUIImagePtr();v.image=new LLUIImage(id,source->getImage());v.clip=source->getClipRegion();}else{auto* texture=LLViewerTextureManager::getFetchedTextureFromUrl(key,FTT_DEFAULT,false,LLGLTexture::BOOST_UI);if(!texture)return LLUIImagePtr();v.image=new LLUIImage(key,LLPointer<LLTexture>(texture));v.clip=LLRectf(0,1,1,0);}loaded=cache.emplace(key,v).first;
+  Loaded v;
+  if(native){
+   v.source=LLUI::getUIImage("AurexaSticker_"+id);
+   if(!v.source)return LLUIImagePtr();
+   v.image=new LLUIImage(id,v.source->getImage());
+  }else{
+   auto* texture=LLViewerTextureManager::getFetchedTextureFromUrl(key,FTT_DEFAULT,false,LLGLTexture::BOOST_UI);
+   if(!texture)return LLUIImagePtr();
+   v.image=new LLUIImage(key,LLPointer<LLTexture>(texture));
+  }
+  loaded=cache.emplace(key,v).first;
  }
  auto& v=loaded->second;const F64 now=LLFrameTimer::getElapsedSeconds();v.touched=now;const int frames=llclamp(item["frames"].asInteger(),1,16);const int variants=native?llclamp(item["variants"].asInteger(),1,3):1;const int cols=native?item["atlas_cols"].asInteger():(frames==1?1:4),rows=native?item["atlas_rows"].asInteger():(frames==1?1:4);if(cols<1||rows<1)return LLUIImagePtr();
  const bool motion=animate&&gFocusMgr.getAppHasFocus()&&!gSavedSettings.getBOOL("AurexaReducedMotion")&&
   (!item["premium"].asBoolean()||gSavedSettings.getBOOL("AurexaPremiumMotion"));
  const int frame=motion?int(std::fmod(now*llclamp(item["fps"].asReal(),1.,12.),F64(frames))):0;
- const int cell=llclamp(variant,0,variants-1)*frames+frame;const F32 w=v.clip.getWidth()/cols,h=v.clip.getHeight()/rows;
- const F32 dx=llmin(w*.125f,.5f/llmax(1,v.image->getTextureWidth()));
- const F32 dy=llmin(h*.125f,.5f/llmax(1,v.image->getTextureHeight()));
- v.image->setClipRegion(LLRectf(v.clip.mLeft+(cell%cols)*w+dx,v.clip.mTop-(cell/cols)*h-dy,v.clip.mLeft+(cell%cols+1)*w-dx,v.clip.mTop-(cell/cols+1)*h+dy));
- if(now>=v.stats){v.stats=now+.5;if(auto* texture=dynamic_cast<LLViewerFetchedTexture*>(static_cast<LLTexture*>(v.image->getImage())))texture->addTextureStats(F32(cols*rows)*256.f*256.f);}
+ // The atlas crop is finalized asynchronously when the local texture loads.
+ // Keep that live rectangle separate from the changing cell on the draw image.
+ const LLRectf clip=v.source?v.source->getClipRegion():LLRectf(0,1,1,0);
+ const int cell=llclamp(variant,0,variants-1)*frames+frame;
+ if(cell/cols>=rows || clip.getWidth()<=0.f || clip.getHeight()<=0.f)return LLUIImagePtr();
+ const F32 w=clip.getWidth()/cols,h=clip.getHeight()/rows;
+ // LLUIImage may have cached zero dimensions before the first decode.
+ const auto atlas=v.image->getImage();
+ const F32 dx=llmin(w*.125f,.5f/llmax(1,atlas->getWidth(0)));
+ const F32 dy=llmin(h*.125f,.5f/llmax(1,atlas->getHeight(0)));
+ v.image->setClipRegion(LLRectf(clip.mLeft+(cell%cols)*w+dx,clip.mTop-(cell/cols)*h-dy,clip.mLeft+(cell%cols+1)*w-dx,clip.mTop-(cell/cols+1)*h+dy));
+ if(now>=v.stats){v.stats=now+.5;if(auto* texture=dynamic_cast<LLViewerFetchedTexture*>(atlas.get()))texture->addTextureStats(F32(cols)*F32(rows)*256.f*256.f);}
  return v.image;
 }
 LLSD AurexaStickers::items(){return current()?owned:LLSD();}LLSD AurexaStickers::placements(){return current()?draft:LLSD();}LLSD AurexaStickers::selection(){return current()&&selected>=0&&selected<draft.size()?draft[selected]:LLSD();}std::string AurexaStickers::status(){return message;}bool AurexaStickers::editing(){return current();}

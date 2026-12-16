@@ -5,12 +5,14 @@
 #include "llaeloappearance.h"
 #include "llaelochainmodel.h"
 #include "llaelohairstrands.h"
+#include "llaelojewelry.h"
 #include "llaelomotionshare.h"
 #include "llaeloweather.h"
 #include "llagent.h"
 #include "lldrawable.h"
 #include "llface.h"
 #include "llframetimer.h"
+#include "llglslshader.h"
 #include "llinventorymodel.h"
 #include "lljoint.h"
 #include "llmodel.h"
@@ -25,6 +27,8 @@
 #include "llvovolume.h"
 #include "pipeline.h"
 #include "workqueue.h"
+
+#include "llaelobendcard.h"
 
 #include <algorithm>
 #include <atomic>
@@ -43,10 +47,15 @@ using AeloChain::Vec;
 using AeloHang::Strand;
 constexpr char setting[] = "AeloAccessoryMotionProfiles";
 constexpr F32 reach = 25.f;              // metres from the camera
-constexpr S32 mostPoints = 250000;       // in one item
-constexpr S32 mostHairPoints = 400000;
+constexpr F32 simpler = 9.f;             // from here on hair gets by with fewer steps
+// Allow denser chains on the local avatar without raising the cost of a crowd.
+constexpr S32 selfJewelryPoints = 500000, selfCardJewelryPoints = 3000000;
+constexpr S32 mostPoints = 250000, mostCardPoints = 1000000;
+constexpr S32 mostHairPoints = 400000, mostCardHairPoints = 1500000;
+constexpr char tooDetailed[] = "This item is too detailed to swing smoothly.";
 constexpr F32 othersReach = 16.f;        // other people, closer than you
-constexpr S32 othersPoints = 300000;     // moved for all of them together
+constexpr S32 othersPoints = 300000, othersCardPoints = 2000000; // moved for all of them together
+constexpr S32 sentAtOnce = 120000;       // points handed to the card in one frame
 constexpr S32 othersJobs = 2;            // hairs looked at at a time
 const LLUUID& sampleID()
 {
@@ -70,14 +79,6 @@ struct Track
     std::array<S32, mostFollowed> joint{};
     std::array<F32, mostFollowed> weight{};
 };
-// One point of a worn piece as it was fitted, in its vertex buffer's space.
-struct Point
-{
-    Vec place, normal;
-    F32 along = 0.f;                     // between this node and the next
-    F32 front = 1.f;
-    S32 node = 0;
-};
 // One face of one part. Its points in the vertex buffer are moved to the
 // pose, and put back by an ordinary rebuild when motion ends.
 struct Slot
@@ -86,18 +87,30 @@ struct Slot
     S32 face = 0;
     const LLVector4a* source = nullptr;
     S32 count = 0;
+    S32 space = 0;                       // whose steps its points follow
+    std::vector<AeloBend::Point> points; // let go of once the card has them
+    AeloBend::Span span;                 // the ones that move
+    AeloBend::Card::Mesh mesh;
+    // Four of them tell whose points are in the buffer.
     std::array<S32, 4> probe{};
+    std::array<AeloBend::Point, 4> probed{};
     std::array<Vec, 4> fitted{}, written{};
+    U32 buffer = 0;                      // where the card last wrote them
     U32 serial = 0;
     F64 asked = 0.;
 };
-struct Piece : Slot
+// One part of an item. All its faces lie in the same space and share steps,
+// so neighbours stay together where one face ends and the next one begins.
+struct Space
 {
-    std::vector<Point> points;
-    S32 skin = -1;                       // of a fitted mesh, into Worn::skins
-    std::array<Track, AeloHang::nodes + 1> tracks;
-    // A metre along each body axis, at each step.
-    std::array<Vec, AeloHang::nodes + 1> left, up, forward;
+    LLUUID object;
+    S32 skin = -1;                       // of a fitted mesh
+    AeloHair::Frame to, back;            // buffer to body axes and back, if it is not fitted
+    std::vector<S32> lines;              // the strands of hair it uses
+    // What each step follows, of a fitted mesh: every step of every strand it
+    // uses, or of every line of an item and then each charm.
+    std::vector<Track> tracks;
+    U32 pass = 0, row = 0;               // where its steps are in the table of this pass
 };
 // Whoever wears it, and the air around them.
 struct Wearer
@@ -108,70 +121,76 @@ struct Wearer
     LLVector3 windHair, windJewelry;
     F32 wet = 0.f;
 };
-struct Worn
+struct Job;                              // looking at an item, off the main thread
+struct Loading
+{
+    std::shared_ptr<Job> job;
+    Loading() = default;
+    Loading(const Loading&) = delete;
+    Loading& operator=(const Loading&) = delete;
+    ~Loading() { drop(); }
+    void drop();
+};
+// One hanging line of an item.
+struct Chain
+{
+    AeloJewelry::Line fit;
+    S32 space = 0;                       // the part that has most of it
+    AeloHang::Lies lies, held;           // its front now, and in that part's own space
+    std::array<F32, AeloHang::nodes + 1> depth{}; // how far forward it hangs at each step
+    Strand strand;
+    AeloHang::Shape shape, next;
+    AeloHang::Body body;                 // this frame, as fitted
+    AeloHang::Layer layer;
+};
+// A pendant or a charm on one of them.
+struct Charm
+{
+    AeloJewelry::Charm fit;
+    S32 space = 0;
+    Vec held, pivot;                     // in that part's own space, and now
+    AeloJewelry::Swing swing;
+    Vec at, next;                        // how far it has swung
+};
+struct Worn : Loading
 {
     LLUUID wearer;
     LLUUID object;
     std::string bone;                    // of a fitted mesh
     std::size_t signature = 0;
-    std::vector<Piece> pieces;
-    AeloHang::Bounds bounds;
-    LLVector3 top, bottom;               // of the hanging part, in body axes
-    LLMatrix4 frame;                     // from the object to body axes, if it is not fitted
+    std::vector<Slot> pieces;
+    std::vector<Space> spaces;
     std::vector<Skin> skins;
-    AeloHang::Lies fitted, lies, held;   // its front when read, now, and in the space of the first piece
-    Strand strand;
-    AeloHang::Shape shape, next;
-    std::array<F32, AeloHang::nodes + 1> depth{}, deep{}; // how far forward it hangs at each step, now and when read
-    F32 half = 0.f;                      // and how far to each side
-    AeloHang::Body body;                 // this frame, as fitted
-    AeloHang::Layer layer;
+    std::vector<Chain> lines;
+    std::vector<Charm> charms;
+    LLMatrix4 frame;                     // from the object to body axes, if it is not fitted
     U32 serial = 1;
     F64 last = 0.;
     bool rigged = false;
     bool seen = false;
     bool moved = false;                  // next holds a new pose
+    bool rests() const
+    {
+        return std::all_of(lines.begin(), lines.end(), [](const Chain& line) { return line.shape.most == 0.f; })
+            && std::all_of(charms.begin(), charms.end(), [](const Charm& charm) { return charm.at.x == 0.f && charm.at.z == 0.f; });
+    }
 };
-
-// Hair: every point follows the strand it belongs to.
-struct HairPoint
-{
-    F32 place[4], normal[4];
-    S32 bone = -1;                       // the step of its strand, -1 stays still
-    F32 along = 0.f;                     // between this step and the next
-    S32 shared = -1;
-};
-struct HairPiece : Slot
-{
-    std::vector<HairPoint> points;
-    std::size_t first = 0;               // in the mesh that was looked at
-    AeloHair::Frame to, back;            // buffer to body axes and back, if it is not fitted
-    std::vector<S32> lines;              // the strands it uses
-    S32 skin = -1;                       // of a fitted mesh, into Locks::skins
-    std::vector<LLVector4> weights;      // only until its strands are known
-    std::vector<Track> tracks;           // every step of every strand it uses
-};
-struct Job                               // finding the strands, off the main thread
-{
-    AeloHair::Mesh mesh;
-    AeloHair::Rig rig;
-    std::atomic<bool> stop{false}, done{false};
-};
-struct Locks
+// The step of a fitted hair that tells where a strand is.
+struct Holds { S32 space = -1, slot = 0; };
+struct Locks : Loading
 {
     LLUUID wearer;
     LLUUID object;
     std::string bone;
     std::size_t signature = 0;
-    std::shared_ptr<Job> job;
-    std::vector<HairPiece> pieces, waiting;
+    std::vector<Slot> pieces;
+    std::vector<Space> spaces;
+    std::vector<Skin> skins;
     AeloHair::Rig rig;                   // without its hooks, which the pieces hold
     AeloHair::Sim sim;
     std::vector<AeloHair::Frame> bones;  // of the guides
-    std::vector<Skin> skins, skinsWaiting;
     // Every step of every strand: where it is this frame when nothing pulls,
     // and for a fitted mesh what it follows.
-    struct Holds { S32 piece = -1, slot = 0; };
     std::vector<Vec> rest, bind, hang, guideRest, guideHang;
     std::vector<Holds> holds;            // one for each strand
     std::string problem;
@@ -184,12 +203,43 @@ struct Locks
     F64 last = 0.;
     U32 serial = 1;
     bool started = false, atRest = true, ready = false, seen = false;
-
-    Locks() = default;
-    Locks(const Locks&) = delete;
-    Locks& operator=(const Locks&) = delete;
-    ~Locks() { if (job) job->stop = true; }
+    bool rests() const { return atRest; }
 };
+// An item as it was read, and what was found in it.
+struct Job
+{
+    struct Face
+    {
+        Slot slot;
+        std::vector<F32> places, normals, weights; // four numbers each, as the mesh has them
+        std::vector<U16> triangles;
+    };
+    struct Made { AeloHair::Frame place; Vec nx, ny, nz; }; // from the mesh to its buffer, and for normals
+    bool hair = false, chest = true;
+    F32 hold = 15.f;
+    std::string name;
+    AeloHair::Ball head;
+    std::vector<Face> faces;
+    std::vector<Made> made;              // one for each space
+
+    std::vector<Slot> pieces;
+    std::vector<Space> spaces;
+    std::vector<Skin> skins;
+    AeloHair::Rig rig;
+    std::vector<Holds> holds;
+    std::vector<Vec> rest, bind;
+    std::vector<Chain> lines;
+    std::vector<Charm> charms;
+    const char* problem = nullptr;
+    std::size_t sent = 0;                // pieces the card already has
+    bool known = false;                  // compared with what was worn before
+    std::atomic<bool> stop{false}, done{false};
+};
+void Loading::drop()
+{
+    if (job) job->stop = true;
+    job.reset();
+}
 struct State
 {
     LLUUID account;
@@ -205,6 +255,10 @@ struct State
     Play moves;                          // what the window does to the wearer
     int gem = -1;
     bool drawing = false, nudged = false;
+    F32 way = 1.f;                       // of the next nudge
+    S32 sendable = 0;                    // points the card may still get this frame
+    std::weak_ptr<Job> largeChain;       // one high-detail necklace fitting at a time
+    enum { Unasked, Able, Unable } card = Unasked;
     struct Grabbed
     {
         LLUUID id;
@@ -223,6 +277,43 @@ struct State
     }
 };
 State state;
+
+// The card that bends the points, and the viewer's drawing put aside for it.
+AeloBend::Card& card()
+{
+    static auto* one = new AeloBend::Card; // Never freed: the drawing ends before this would.
+    return *one;
+}
+struct Aside
+{
+    LLGLSLShader* shader = nullptr;
+    Aside()
+    {
+        gGL.flush();
+        shader = LLGLSLShader::sCurBoundShaderPtr;
+        LLGLSLShader::unbind();
+        LLVertexBuffer::unbind();
+    }
+    ~Aside() { if (shader) shader->bind(); }
+    static U32 unit() { return gGL.getCurrentTexUnitIndex(); }
+};
+void askCard()
+{
+    if (state.card != State::Unasked) return;
+    state.card = State::Unable;
+    if (!gSavedSettings.getBOOL("AeloMotionOnCard")) return;
+    const Aside aside;
+    if (card().ready(gGLManager.mGLVersion, Aside::unit())) state.card = State::Able;
+    LL_INFOS("AeloMotion") << "Hair and jewelry are moved by the " << (state.card == State::Able ? "graphics card" : "processor") << LL_ENDL;
+}
+S32 mostOf(bool hair, bool self)
+{
+    const bool able = state.card == State::Able
+        || (state.card == State::Unasked && gSavedSettings.getBOOL("AeloMotionOnCard"));
+    if (hair) return able ? mostCardHairPoints : mostHairPoints;
+    if (self) return able ? selfCardJewelryPoints : selfJewelryPoints;
+    return able ? mostCardPoints : mostPoints;
+}
 
 Profile sanitize(Profile value)
 {
@@ -487,13 +578,13 @@ std::vector<Track> tracksOf(const std::vector<F32>& tally, S32 joints, S32 steps
     return result;
 }
 // Only the bones that are followed are worth asking for every frame.
-template<class Pieces> void keepUsed(std::vector<Skin>& skins, const Pieces& pieces)
+void keepUsed(std::vector<Skin>& skins, const std::vector<Space>& spaces)
 {
     for (auto& skin : skins) skin.used.assign(skin.used.size(), false);
-    for (const auto& piece : pieces)
-        if (piece.skin >= 0)
-            for (const auto& track : piece.tracks)
-                for (S32 k = 0; k < mostFollowed; ++k) if (track.weight[k] > 0.f) skins[piece.skin].used[track.joint[k]] = true;
+    for (const auto& space : spaces)
+        if (space.skin >= 0)
+            for (const auto& track : space.tracks)
+                for (S32 k = 0; k < mostFollowed; ++k) if (track.weight[k] > 0.f) skins[space.skin].used[track.joint[k]] = true;
 }
 bool followAll(std::vector<Skin>& skins, LLVOAvatar& avatar, const Carrier& carrier)
 {
@@ -512,6 +603,11 @@ bool visibleFace(const LLVOVolume& part, S32 face)
     return entry && entry->getColor().mV[3] > .01f && entry->getID() != clear;
 }
 
+bool readableFace(const LLVolumeFace& face, bool rigged)
+{
+    return face.mPositions && face.mNumVertices > 0 && (!rigged || face.mWeights);
+}
+
 // What an item is made of and what it hangs from.
 struct Look
 {
@@ -519,14 +615,15 @@ struct Look
     LLJoint* joint = nullptr;
     std::string bone;
     bool rigged = false;
+    S32 points = 0;
     std::vector<LLVOVolume*> parts;
 };
-Look look(LLVOAvatar& avatar, LLViewerObject& root, LLViewerJointAttachment& point, const std::string& known = {}, S32 most = mostPoints)
+Look look(LLVOAvatar& avatar, LLViewerObject& root, LLViewerJointAttachment& point, const std::string& known, S32 most)
 {
     Look result;
     auto& parts = result.parts;
     bool loading = false;
-    S32 points = 0;
+    std::size_t fittedPoints = 0, rigidPoints = 0;
     const auto visit = [&](LLViewerObject* object)
     {
         auto* part = dynamic_cast<LLVOVolume*>(object);
@@ -535,12 +632,23 @@ Look look(LLVOAvatar& avatar, LLViewerObject& root, LLViewerJointAttachment& poi
         if (part->isFlexible()) return;
         const auto* volume = part->getVolume();
         if (!volume || !part->mDrawable || (part->isMesh() && !volume->isMeshAssetLoaded())) { loading = true; return; }
+        const bool rigged = part->isRiggedMesh();
+        const S32 drawableFaces = part->mDrawable->getNumFaces();
+        std::size_t count = 0;
         bool shown = false;
         for (S32 f = 0; f < volume->getNumVolumeFaces(); ++f)
-            if (visibleFace(*part, f)) { shown = true; points += volume->getVolumeFace(f).mNumVertices; }
+        {
+            if (!visibleFace(*part, f)) continue;
+            shown = true;
+            const auto& face = volume->getVolumeFace(f);
+            if (f < drawableFaces && readableFace(face, rigged)) count += face.mNumVertices;
+        }
         if (!shown) return;
+        result.rigged |= rigged;
+        if (!count || (rigged && !fits(*part))) { loading = true; return; }
+        if (rigged) fittedPoints += count;
+        else rigidPoints += count;
         parts.push_back(part);
-        result.rigged |= part->isRiggedMesh();
     };
     visit(&root);
     for (const auto& child : root.getChildren()) visit(child.get());
@@ -550,13 +658,13 @@ Look look(LLVOAvatar& avatar, LLViewerObject& root, LLViewerJointAttachment& poi
         result.problem = loading ? "Still loading. Try again in a moment." : "Nothing in this item can swing.";
         return result;
     }
-    if (points > most) { result.problem = "This item is too detailed to swing smoothly."; return result; }
-    const auto drop = [&parts](auto&& unfit) { parts.erase(std::remove_if(parts.begin(), parts.end(), unfit), parts.end()); };
+    // An unrigged prim beside a fitted mesh is only its handle.
+    const auto points = result.rigged ? fittedPoints : rigidPoints;
+    if (points > std::size_t(most)) { result.problem = tooDetailed; return result; }
+    result.points = S32(points);
     if (result.rigged)
     {
-        // An unrigged prim beside a fitted mesh is only its handle.
-        drop([](LLVOVolume* part) { return !part->isRiggedMesh(); });
-        drop([](LLVOVolume* part) { return !fits(*part); });
+        parts.erase(std::remove_if(parts.begin(), parts.end(), [](LLVOVolume* part) { return !part->isRiggedMesh(); }), parts.end());
         result.bone = known.empty() && !parts.empty() ? mainBone(*parts.front()) : known;
         result.joint = result.bone.empty() ? nullptr : avatar.getJoint(result.bone);
     }
@@ -610,198 +718,545 @@ std::size_t signature(const Look& item, const LLMatrix4& frame, F32 hold)
     {
         mix(std::size_t(part->getLocalID()));
         const auto* volume = part->getVolume();
-        for (S32 f = 0; f < volume->getNumVolumeFaces(); ++f)
+        const S32 faces = llmin(part->mDrawable->getNumFaces(), volume->getNumVolumeFaces());
+        mix(std::size_t(faces));
+        for (S32 f = 0; f < faces; ++f)
         {
             const auto& face = volume->getVolumeFace(f);
             mix(reinterpret_cast<std::size_t>(face.mPositions));
-            mix(std::size_t(face.mNumVertices) * 2 + (visibleFace(*part, f) ? 1 : 0));
+            mix(std::size_t(face.mNumVertices) * 2 + (readableFace(face, item.rigged) && visibleFace(*part, f) ? 1 : 0));
         }
         if (!item.rigged) matrix(part->getRelativeXform());
     }
     return hash;
 }
 
-// Where the front of a necklace is this frame, and how far a metre along each
-// axis is at every step in the space of its own points.
+// How far a line has carried something that holds on to it, in body axes.
+Vec carried(const Worn& worn, const AeloJewelry::Grip& on, bool next)
+{
+    Vec moved;
+    for (const auto* grip = &on; grip->line >= 0; grip = &worn.lines[grip->line].fit.on)
+    {
+        const auto& line = worn.lines[grip->line];
+        moved = moved + AeloHang::offsetAt((next ? line.next : line.shape).offset, grip->hold);
+    }
+    return moved;
+}
+// Where the front of a necklace is this frame, and where each charm hangs.
 void settle(Worn& worn)
 {
     constexpr S32 steps = AeloHang::nodes + 1;
-    for (auto& piece : worn.pieces)
+    for (std::size_t l = 0; l < worn.lines.size(); ++l)
     {
-        if (piece.skin < 0) continue;
+        auto& line = worn.lines[l];
+        const auto& space = worn.spaces[line.space];
+        if (space.skin < 0) continue;
+        const auto& fitted = line.fit.lies;
         for (S32 i = 0; i < steps; ++i)
         {
-            AeloHair::Frame back;
-            if (!posed(worn.skins[piece.skin], piece.tracks[i]).inverse(back)) continue;
-            piece.left[i] = back.x;
-            piece.up[i] = back.y;
-            piece.forward[i] = back.z;
+            const auto frame = posed(worn.skins[space.skin], space.tracks[l * steps + i]);
+            line.lies.left[i] = frame.at(line.held.left[i]);
+            line.lies.right[i] = frame.at(line.held.right[i]);
+            line.depth[i] = line.fit.depth[i] + (line.lies.left[i].z + line.lies.right[i].z - fitted.left[i].z - fitted.right[i].z) * .5f;
         }
     }
-    if (worn.pieces.empty() || worn.pieces.front().skin < 0) return;
-    const auto& first = worn.pieces.front();
-    for (S32 i = 0; i < steps; ++i)
+    for (std::size_t c = 0; c < worn.charms.size(); ++c)
     {
-        const auto frame = posed(worn.skins[first.skin], first.tracks[i]);
-        worn.lies.left[i] = frame.at(worn.held.left[i]);
-        worn.lies.right[i] = frame.at(worn.held.right[i]);
-        worn.depth[i] = worn.deep[i] + (worn.lies.left[i].z + worn.lies.right[i].z - worn.fitted.left[i].z - worn.fitted.right[i].z) * .5f;
+        auto& charm = worn.charms[c];
+        const auto& space = worn.spaces[charm.space];
+        if (space.skin >= 0) charm.pivot = posed(worn.skins[space.skin], space.tracks[worn.lines.size() * steps + c]).at(charm.held);
+    }
+}
+// The table of steps that the points of one part follow: every step of every
+// line, then each charm, in that part's own space.
+std::size_t rowsOf(const Worn& worn, const Space&) { return worn.lines.size() * (AeloHang::nodes + 1) + worn.charms.size(); }
+void put(AeloBend::Row& row, S32 k, Vec v)
+{
+    row.at[k][0] = v.x;
+    row.at[k][1] = v.y;
+    row.at[k][2] = v.z;
+    row.at[k][3] = 0.f;
+}
+void tabulate(const Worn& worn, const Space& space, AeloBend::Row* rows)
+{
+    constexpr S32 steps = AeloHang::nodes + 1;
+    for (std::size_t l = 0; l < worn.lines.size(); ++l)
+        for (S32 i = 0; i < steps; ++i, ++rows)
+        {
+            // A metre along each body axis.
+            AeloHair::Frame back = space.back;
+            if (space.skin >= 0 && !posed(worn.skins[space.skin], space.tracks[l * steps + i]).inverse(back)) back = {};
+            const auto& shape = worn.lines[l].shape;
+            const F32 size = 1.f / llmax(1.e-6f, AeloHang::length(back.x));
+            const Vec at = shape.offset[i], slope = shape.slope[i];
+            put(*rows, 0, back.x * at.x + back.y * at.y);
+            put(*rows, 1, back.z * at.z);
+            put(*rows, 2, back.z * (size * slope.x));
+            put(*rows, 3, back.x * (size * -slope.z));
+            put(*rows, 4, {});
+        }
+    for (std::size_t c = 0; c < worn.charms.size(); ++c, ++rows)
+    {
+        const auto& charm = worn.charms[c];
+        auto to = space.to, back = space.back;
+        if (space.skin >= 0)
+        {
+            to = posed(worn.skins[space.skin], space.tracks[worn.lines.size() * steps + c]);
+            if (!to.inverse(back)) to = back = {};
+        }
+        const auto frame = back.after(AeloJewelry::swung(charm.fit, charm.at, charm.pivot, carried(worn, charm.fit.on, false))).after(to);
+        put(*rows, 0, frame.x);
+        put(*rows, 1, frame.y);
+        put(*rows, 2, frame.z);
+        put(*rows, 3, frame.o);
+        put(*rows, 4, {});
     }
 }
 
-// Reads the item as fitted and works out how every point hangs.
-bool build(Worn& worn, LLVOAvatar& avatar, const Look& item, const Carrier& carrier, const LLQuaternion& fitted, F32 hold)
+// Reads the item as fitted. Only copies it: the rest is a worker's job.
+std::shared_ptr<Job> read(LLVOAvatar& avatar, const Look& item, const Carrier& carrier, const LLMatrix4& placed, bool hair)
 {
-    auto& pieces = worn.pieces;
-    worn.skins.clear();
-    LLVector3 low(F32_MAX, F32_MAX, F32_MAX), high(-F32_MAX, -F32_MAX, -F32_MAX);
-    const LLMatrix4 frame(fitted);
+    auto job = std::make_shared<Job>();
+    job->hair = hair;
     const auto trunk = [](const std::string& bone) { return bone == "mChest" || bone == "mNeck" || bone == "mTorso"; };
-    std::vector<std::vector<Vec>> bodies;    // every point in body axes
-    std::vector<const LLVector4a*> weights;
     for (auto* part : item.parts)
     {
         LLMatrix4 place = part->getRelativeXform();
-        Piece piece;
-        piece.object = part->getID();
+        Space space;
+        space.object = part->getID();
         if (item.rigged)
         {
             // A bracelet in the same set stays on its arm.
-            const std::string bone = mainBone(*part);
-            if (bone != item.bone && !(trunk(bone) && trunk(item.bone))) continue;
+            const std::string bone = hair ? std::string() : mainBone(*part);
+            if (!hair && bone != item.bone && !(trunk(bone) && trunk(item.bone))) continue;
             std::copy_n(part->getSkinInfo()->mBindShapeMatrix.getF32ptr(), 16, &place.mMatrix[0][0]);
             Skin skin;
             skin.object = part->getID();
             if (!follow(avatar, *part, carrier, skin)) continue;
-            piece.skin = S32(worn.skins.size());
-            worn.skins.push_back(std::move(skin));
+            space.skin = S32(job->skins.size());
+            job->skins.push_back(std::move(skin));
         }
-        Vec nx, ny, nz, forward, left, up; // the inverse, for normals
-        if (!axes(place, nx, ny, nz) || !axes(frame, forward, left, up)) continue;
-        piece.forward.fill(forward);
-        piece.left.fill(left);
-        piece.up.fill(up);
+        else space.to = hairFrame(placed);
+        Job::Made made;
+        made.place = {vec(place.mMatrix[0]), vec(place.mMatrix[1]), vec(place.mMatrix[2]), vec(place.mMatrix[3])};
+        if (!axes(place, made.nx, made.ny, made.nz) || !space.to.inverse(space.back)) continue;
         const auto* volume = part->getVolume();
         const S32 faces = llmin(part->mDrawable->getNumFaces(), volume->getNumVolumeFaces());
         for (S32 f = 0; f < faces; ++f)
         {
             const auto& face = volume->getVolumeFace(f);
-            if (!visibleFace(*part, f) || !face.mPositions || face.mNumVertices <= 0 || (piece.skin >= 0 && !face.mWeights)) continue;
-            piece.face = f;
-            piece.source = face.mPositions;
-            piece.count = face.mNumVertices;
-            piece.points.assign(face.mNumVertices, {});
-            std::vector<Vec> body(face.mNumVertices);
-            for (S32 i = 0; i < face.mNumVertices; ++i)
+            if (!visibleFace(*part, f) || !readableFace(face, item.rigged)) continue;
+            auto& raw = job->faces.emplace_back();
+            raw.slot.object = part->getID();
+            raw.slot.face = f;
+            raw.slot.source = face.mPositions;
+            raw.slot.count = face.mNumVertices;
+            raw.slot.space = S32(job->spaces.size());
+            const auto copy = [&face](std::vector<F32>& to, const LLVector4a* from)
             {
-                auto& at = piece.points[i];
-                const LLVector3 local = LLVector3(face.mPositions[i].getF32ptr()) * place;
-                at.place = vec(local);
-                if (face.mNormals)
+                if (!from) return;
+                to.resize(std::size_t(face.mNumVertices) * 4);
+                std::memcpy(to.data(), from, to.size() * sizeof(F32));
+            };
+            copy(raw.places, face.mPositions);
+            copy(raw.normals, face.mNormals);
+            if (space.skin >= 0) copy(raw.weights, face.mWeights);
+            if (face.mIndices && face.mNumIndices > 0) raw.triangles.assign(face.mIndices, face.mIndices + face.mNumIndices);
+        }
+        job->spaces.push_back(std::move(space));
+        job->made.push_back(made);
+    }
+    return job;
+}
+
+// ---- On a worker -----------------------------------------------------------
+
+// What a step follows, counted over all the points near it.
+struct Tally
+{
+    S32 joints = 0;
+    std::vector<F32> sum;                // for each step, every joint
+    void add(std::size_t step, const F32* packed, F32 share)
+    {
+        if (!joints || !(share > 0.f)) return;
+        if (sum.size() < (step + 1) * joints) sum.resize((step + 1) * joints);
+        eachWeight(packed, joints, [&](S32 joint, F32 much) { sum[step * joints + joint] += much * share; });
+    }
+    F32 of(std::size_t from, std::size_t steps) const
+    {
+        const std::size_t a = llmin(from * joints, sum.size()), b = llmin((from + steps) * joints, sum.size());
+        return std::accumulate(sum.begin() + a, sum.begin() + b, 0.f);
+    }
+};
+// Keeps a face whose points move, and remembers four of them.
+void keep(Job& job, Slot& slot, S32 lowest)
+{
+    slot.span = AeloBend::moving(slot.points);
+    if (!slot.span.count) return;
+    slot.probe = {lowest, 0, slot.count / 2, slot.count - 1};
+    job.pieces.push_back(std::move(slot));
+}
+
+// Every point of the hair holds on to its own strand.
+void hookHair(Job& job, const std::vector<std::size_t>& first)
+{
+    const auto& rig = job.rig;
+    const std::size_t lines = rig.lines.size();
+    job.holds.assign(lines, {});
+    if (rig.hooks.empty()) return;
+    std::vector<F32> heaviest(lines, 0.f);
+    for (std::size_t s = 0; s < job.spaces.size(); ++s)
+    {
+        auto& space = job.spaces[s];
+        Tally tally;
+        if (space.skin >= 0) tally.joints = S32(job.skins[space.skin].now.size());
+        std::vector<S32> slots(lines, -1);
+        std::vector<F32> much;           // of each strand it uses
+        for (std::size_t f = 0; f < job.faces.size(); ++f)
+        {
+            auto& raw = job.faces[f];
+            if (raw.slot.space != S32(s)) continue;
+            S32 lowest = -1;
+            F32 most = -1.f;
+            for (S32 i = 0; i < raw.slot.count; ++i)
+            {
+                const auto& hook = rig.hooks[first[f] + i];
+                if (hook.line < 0) continue;
+                auto& at = raw.slot.points[i];
+                const S32 step = llclamp(S32(hook.along), 0, AeloHair::nodes - 2);
+                at.along = hook.along - F32(step);
+                const auto holds = [&](S32 line, F32 share)
                 {
-                    const Vec n = vec(face.mNormals[i].getF32ptr());
-                    at.normal = {AeloHang::dot(nx, n), AeloHang::dot(ny, n), AeloHang::dot(nz, n)};
-                }
-                body[i] = piece.skin >= 0 ? posed(worn.skins[piece.skin], face.mWeights[i].getF32ptr()).at(at.place) : toHair(local * frame);
-                if (!local.isFinite() || !AeloHang::whole(body[i])) { pieces.clear(); return false; }
-                const LLVector3 on = fromHair(body[i]);
-                for (S32 k = 0; k < 3; ++k)
+                    if (slots[line] < 0)
+                    {
+                        slots[line] = S32(space.lines.size());
+                        space.lines.push_back(line);
+                        much.push_back(0.f);
+                    }
+                    const S32 row = slots[line] * AeloHair::nodes + step;
+                    much[slots[line]] += share;
+                    if (tally.joints)
+                    {
+                        tally.add(row, &raw.weights[std::size_t(i) * 4], share * (1.f - at.along));
+                        tally.add(row + 1, &raw.weights[std::size_t(i) * 4], share * at.along);
+                    }
+                    return U16(row);
+                };
+                if (hook.shared < 0)
                 {
-                    low.mV[k] = llmin(low.mV[k], on.mV[k]);
-                    high.mV[k] = llmax(high.mV[k], on.mV[k]);
+                    at.kind = AeloBend::Rope;
+                    at.step[0] = holds(hook.line, 1.f);
                 }
+                else
+                {
+                    // A solid piece only shifts: its points are far from any one strand.
+                    at.kind = AeloBend::Shift;
+                    const auto& shared = rig.shared[hook.shared];
+                    for (S32 k = 0; k < AeloHair::mostPulls; ++k)
+                    {
+                        if (!(shared.weight[k] > 0.f)) continue;
+                        at.step[k] = holds(shared.line[k], shared.weight[k]);
+                        at.share[k] = AeloBend::part(shared.weight[k]);
+                    }
+                }
+                if (hook.along > most) { most = hook.along; lowest = i; }
             }
-            pieces.push_back(piece);
-            bodies.push_back(std::move(body));
-            weights.push_back(face.mWeights);
+            if (lowest >= 0) keep(job, raw.slot, lowest); // Otherwise all of it lies on the head.
+        }
+        if (!tally.joints || space.lines.empty()) continue;
+        tally.sum.resize(space.lines.size() * AeloHair::nodes * tally.joints);
+        space.tracks = tracksOf(tally.sum, tally.joints, AeloHair::nodes);
+        // A strand is measured on the part that has most of it.
+        for (std::size_t k = 0; k < space.lines.size(); ++k)
+        {
+            F32& best = heaviest[space.lines[k]];
+            if (much[k] <= best) continue;
+            best = much[k];
+            job.holds[space.lines[k]] = {S32(s), S32(k)};
         }
     }
-    if (pieces.empty() || (high - low).length() > .8f || high.mV[2] - low.mV[2] < .004f)
-    {
-        pieces.clear();
-        return false;
-    }
-    auto& bounds = worn.bounds;
-    bounds.back = low.mV[0];
-    bounds.front = high.mV[0];
-    bounds.bottom = low.mV[2];
-    bounds.top = high.mV[2];
-    bounds.pinned = hold * .01f;
-    // People also wear necklaces on spare points such as an ear. Anything as
-    // wide as a collar lies on the body.
-    bounds.chest = onChest(item.joint->getName())
-                || (high.mV[1] - low.mV[1] > .1f && high.mV[2] - low.mV[2] > .08f);
-    const F32 x = (low.mV[0] + high.mV[0]) * .5f, y = (low.mV[1] + high.mV[1]) * .5f;
-    worn.half = (high.mV[1] - low.mV[1]) * .5f;
+    for (std::size_t line = 0; line < lines; ++line)
+        for (S32 i = 0; i < AeloHair::nodes; ++i)
+        {
+            const Vec at = rig.lines[line].rest[i];
+            const auto& holds = job.holds[line];
+            AeloHair::Frame back;
+            const bool fitted = holds.space >= 0
+                && posed(job.skins[job.spaces[holds.space].skin], job.spaces[holds.space].tracks[holds.slot * AeloHair::nodes + i]).inverse(back);
+            job.rest.push_back(at);
+            job.bind.push_back(fitted ? back.at(at) : at);
+        }
+}
+
+// Every point of a necklace hangs on its line, or on a charm of that line.
+void hookJewelry(Job& job, const AeloJewelry::Rig& rig, const std::vector<std::size_t>& first)
+{
     constexpr S32 steps = AeloHang::nodes + 1;
-    std::array<std::array<Vec, steps>, 2> sides{};
-    std::array<std::array<F32, steps>, 2> found{};
-    for (std::size_t p = 0; p < pieces.size(); ++p)
+    const std::size_t lines = rig.lines.size(), charms = rig.charms.size();
+    for (const auto& line : rig.lines) job.lines.emplace_back().fit = line;
+    for (const auto& charm : rig.charms) job.charms.emplace_back().fit = charm;
+    std::vector<F32> heaviest(lines + charms, 0.f);
+    const auto step = [](AeloHang::Hold hold, F32& along)
     {
-        auto& piece = pieces[p];
-        const S32 joints = piece.skin >= 0 ? S32(worn.skins[piece.skin].now.size()) : 0;
-        std::vector<F32> tally(std::size_t(steps) * joints);
-        S32 lowest = 0;
-        F32 most = -1.f;
-        const S32 last = S32(piece.points.size()) - 1;
-        for (S32 i = 0; i <= last; ++i)
+        const S32 node = llmin(S32(hold.at), AeloHang::nodes - 1);
+        along = hold.at - F32(node);
+        return node;
+    };
+    for (std::size_t s = 0; s < job.spaces.size(); ++s)
+    {
+        auto& space = job.spaces[s];
+        Tally hang, swing;
+        if (space.skin >= 0) hang.joints = swing.joints = S32(job.skins[space.skin].now.size());
+        std::vector<F32> much(lines + charms, 0.f);
+        for (std::size_t f = 0; f < job.faces.size(); ++f)
         {
-            auto& at = piece.points[i];
-            const Vec& body = bodies[p][i];
-            const auto hung = bounds.hold(body.y, body.z);
-            at.node = llmin(S32(hung.at), AeloHang::nodes - 1);
-            at.along = hung.at - F32(at.node);
-            at.front = hung.front;
-            const S32 step = S32(hung.at + .5f);
-            if (hung.front > .5f)
+            auto& raw = job.faces[f];
+            if (raw.slot.space != S32(s)) continue;
+            S32 lowest = 0;
+            F32 most = -1.f;
+            for (S32 i = 0; i < raw.slot.count; ++i)
             {
-                const std::size_t side = body.x < y ? 1 : 0;
-                sides[side][step] = sides[side][step] + body;
-                found[side][step] += 1.f;
-            }
-            if (joints)
-                eachWeight(weights[p][i].getF32ptr(), joints, [&](S32 joint, F32 share)
+                const auto& hook = rig.hooks[first[f] + i];
+                auto& at = raw.slot.points[i];
+                const F32* packed = hang.joints ? &raw.weights[std::size_t(i) * 4] : nullptr;
+                F32 low = hook.hold.at;
+                if (hook.charm >= 0)
                 {
-                    tally[std::size_t(step) * joints + joint] += share * (hung.front + .02f);
-                });
-            if (hung.at > most) { most = hung.at; lowest = i; }
+                    at.kind = AeloBend::Swing;
+                    at.step[0] = U16(lines * steps + hook.charm);
+                    much[lines + hook.charm] += 1.f;
+                    swing.add(hook.charm, packed, 1.f);
+                    low = F32(steps);
+                }
+                else
+                {
+                    const auto& on = rig.lines[hook.line].on;
+                    much[hook.line] += 1.f;
+                    hang.add(hook.line * steps + S32(hook.hold.at + .5f), packed, hook.hold.front + .02f);
+                    if (hook.hold.at > 0.f || on.line >= 0)
+                    {
+                        at.kind = AeloBend::Chain;
+                        at.step[0] = U16(hook.line * steps + step(hook.hold, at.along));
+                        at.share[0] = AeloBend::part(hook.hold.front);
+                    }
+                    if (on.line >= 0)
+                    {
+                        F32 along = 0.f;
+                        at.step[1] = U16(on.line * steps + step(on.hold, along));
+                        at.share[1] = AeloBend::part(along);
+                        at.share[2] = AeloBend::part(on.hold.front);
+                        at.share[3] = 65535;
+                    }
+                }
+                if (low > most) { most = low; lowest = i; }
+            }
+            keep(job, raw.slot, lowest);
         }
-        if (joints)
+        if (hang.joints)
         {
-            const auto tracks = tracksOf(tally, joints, steps);
-            std::copy_n(tracks.begin(), steps, piece.tracks.begin());
+            hang.sum.resize(lines * steps * hang.joints);
+            swing.sum.resize(charms * swing.joints);
+            space.tracks = tracksOf(hang.sum, hang.joints, steps);
+            const auto more = tracksOf(swing.sum, swing.joints, 1);
+            space.tracks.insert(space.tracks.end(), more.begin(), more.end());
         }
-        piece.probe = {lowest, 0, last / 2, last};
-        for (S32 i = 0; i < 4; ++i) piece.fitted[i] = piece.written[i] = piece.points[piece.probe[i]].place;
+        // Each is measured on the part that has most of it.
+        for (std::size_t k = 0; k < much.size(); ++k)
+        {
+            if (much[k] <= heaviest[k]) continue;
+            heaviest[k] = much[k];
+            (k < lines ? job.lines[k].space : job.charms[k - lines].space) = S32(s);
+        }
     }
-    keepUsed(worn.skins, pieces);
-    // Where its front hangs, for the body under it and what is worn over it.
-    std::array<Vec, 2> before{{{y + worn.half, bounds.start(), high.mV[0]}, {y - worn.half, bounds.start(), high.mV[0]}}};
-    for (S32 i = 0; i < steps; ++i)
+    for (std::size_t l = 0; l < lines; ++l)
     {
-        for (std::size_t side = 0; side < 2; ++side)
-        {
-            const std::size_t other = found[side][i] > 0.f ? side : 1 - side;
-            if (found[other][i] > 0.f) before[side] = sides[other][i] * (1.f / found[other][i]);
-        }
-        worn.fitted.left[i] = before[0];
-        worn.fitted.right[i] = before[1];
-        worn.depth[i] = worn.deep[i] = (before[0].z + before[1].z) * .5f;
-    }
-    worn.lies = worn.held = worn.fitted;
-    if (const auto& first = pieces.front(); first.skin >= 0)
+        auto& line = job.lines[l];
+        line.lies = line.held = line.fit.lies;
+        line.depth = line.fit.depth;
+        const auto& space = job.spaces[line.space];
+        if (space.skin < 0) continue;
         for (S32 i = 0; i < steps; ++i)
         {
             AeloHair::Frame back;
-            if (!posed(worn.skins[first.skin], first.tracks[i]).inverse(back)) { pieces.clear(); return false; }
-            worn.held.left[i] = back.at(worn.fitted.left[i]);
-            worn.held.right[i] = back.at(worn.fitted.right[i]);
+            if (!posed(job.skins[space.skin], space.tracks[l * steps + i]).inverse(back)) { job.pieces.clear(); return; }
+            line.held.left[i] = back.at(line.fit.lies.left[i]);
+            line.held.right[i] = back.at(line.fit.lies.right[i]);
         }
-    worn.top.set(x, y, bounds.start());
-    worn.bottom.set(x, y, bounds.bottom);
-    worn.frame = frame;
-    worn.strand.setFit({bounds.hanging(), bounds.chest});
+    }
+    for (std::size_t c = 0; c < charms; ++c)
+    {
+        auto& charm = job.charms[c];
+        charm.held = charm.pivot = charm.fit.pivot;
+        const auto& space = job.spaces[charm.space];
+        if (space.skin < 0) continue;
+        AeloHair::Frame back;
+        if (!posed(job.skins[space.skin], space.tracks[lines * steps + c]).inverse(back)) { job.pieces.clear(); return; }
+        charm.held = back.at(charm.fit.pivot);
+    }
+}
+
+template<class T> void letGo(std::vector<T>& what) { std::vector<T>().swap(what); }
+// Works out what an item is made of and what each of its points follows.
+void work(Job& job)
+{
+    std::vector<Vec> points, normals;
+    std::vector<std::uint32_t> triangles;
+    std::vector<std::size_t> first;
+    // Avoid growing and copying multi-million-element vectors during fitting.
+    std::size_t vertices = 0, indices = 0;
+    for (const auto& raw : job.faces)
+    {
+        vertices += raw.slot.count;
+        indices += raw.triangles.size();
+    }
+    if (job.stop) return;
+    points.reserve(vertices);
+    if (job.hair) normals.reserve(vertices);
+    triangles.reserve(indices);
+    first.reserve(job.faces.size());
+    Vec low{F32_MAX, F32_MAX, F32_MAX}, high = low * -1.f;
+    for (auto& raw : job.faces)
+    {
+        if (job.stop) return;
+        const auto& space = job.spaces[raw.slot.space];
+        const auto& made = job.made[raw.slot.space];
+        first.push_back(points.size());
+        for (const U16 i : raw.triangles) triangles.push_back(std::uint32_t(first.back()) + i);
+        raw.slot.points.resize(raw.slot.count);
+        for (S32 i = 0; i < raw.slot.count; ++i)
+        {
+            const std::size_t at = std::size_t(i) * 4;
+            const Vec local = made.place.at(vec(&raw.places[at]));
+            Vec normal;
+            if (!raw.normals.empty())
+            {
+                const Vec n = vec(&raw.normals[at]);
+                normal = {AeloHang::dot(made.nx, n), AeloHang::dot(made.ny, n), AeloHang::dot(made.nz, n)};
+            }
+            auto& point = raw.slot.points[i];
+            point.place[0] = local.x;
+            point.place[1] = local.y;
+            point.place[2] = local.z;
+            AeloBend::setNormal(point, normal.x, normal.y, normal.z);
+            const auto to = space.skin >= 0 ? posed(job.skins[space.skin], &raw.weights[at]) : space.to;
+            const Vec body = to.at(local);
+            if (!AeloHang::whole(local) || !AeloHang::whole(body)) return;
+            points.push_back(body);
+            if (job.hair) normals.push_back(to.turn(normal));
+            low = {llmin(low.x, body.x), llmin(low.y, body.y), llmin(low.z, body.z)};
+            high = {llmax(high.x, body.x), llmax(high.y, body.y), llmax(high.z, body.z)};
+        }
+        letGo(raw.places);
+        letGo(raw.normals);
+        letGo(raw.triangles);
+    }
+    if (points.empty()) { job.problem = "Still being fitted. Try again in a moment."; return; }
+    const F32 size = AeloHang::length(high - low);
+    if (job.hair)
+    {
+        if (size > 2.2f) { job.problem = "This is too large to move as hair."; return; }
+        AeloHair::Mesh mesh;
+        mesh.points = std::move(points);
+        mesh.normals = std::move(normals);
+        mesh.triangles = std::move(triangles);
+        mesh.head = job.head;
+        mesh.name = job.name;
+        job.rig = AeloHair::findStrands(mesh, &job.stop);
+        if (!job.stop) hookHair(job, first);
+        letGo(job.rig.hooks);
+        letGo(job.rig.shared);
+        if (job.pieces.empty()) job.problem = "This lies flat on the head, so there is nothing to move.";
+    }
+    else
+    {
+        if (size > .8f || high.y - low.y < .004f) return;
+        AeloJewelry::Mesh mesh;
+        mesh.points = std::move(points);
+        mesh.triangles = std::move(triangles);
+        mesh.pinned = job.hold * .01f;
+        mesh.chest = job.chest;
+        const auto rig = AeloJewelry::find(mesh, &job.stop);
+        if (!job.stop && !rig.lines.empty()) hookJewelry(job, rig, first);
+    }
+    keepUsed(job.skins, job.spaces);
+}
+void start(Loading& worn, std::shared_ptr<Job> job)
+{
+    worn.drop();
+    worn.job = job;
+    const auto run = [job]
+    {
+        if (!job->stop) work(*job);
+        letGo(job->faces);
+        job->done = true;
+    };
+    const auto worker = LL::WorkQueue::getInstance("General");
+    if (!worker || !worker->post(run)) run();
+}
+
+// ---- Back on the main thread ------------------------------------------------
+
+// True once it is all there: the card takes a large mesh over a few frames.
+bool arrived(Loading& worn, const std::vector<Slot>& before)
+{
+    if (!worn.job || !worn.job->done) return false;
+    auto& job = *worn.job;
+    if (!job.known)
+    {
+        job.known = true;
+        for (auto& piece : job.pieces)
+        {
+            // Remember which points told how the same face was left.
+            for (const auto& old : before)
+                if (old.object == piece.object && old.source == piece.source && old.count == piece.count && old.face == piece.face) piece.probe = old.probe;
+            for (S32 i = 0; i < 4; ++i)
+            {
+                piece.probed[i] = piece.points[piece.probe[i]];
+                piece.fitted[i] = piece.written[i] = vec(piece.probed[i].place);
+            }
+        }
+    }
+    if (state.card != State::Able) return true;
+    while (job.sent < job.pieces.size())
+    {
+        auto& piece = job.pieces[job.sent];
+        // A face must be uploaded whole. Defer it if it would exceed the
+        // remaining budget, but always let the first face make progress.
+        if (piece.count > state.sendable && state.sendable != sentAtOnce) return false;
+        ++job.sent;
+        state.sendable -= piece.count;
+        const Aside aside;
+        piece.mesh = card().load(piece.points);
+        if (piece.mesh) letGo(piece.points);
+    }
     return true;
+}
+
+// The viewer's own rebuild puts every point back exactly as fitted.
+template<class Pieces> void retire(Pieces& pieces)
+{
+    LLUUID done;
+    for (const auto& piece : pieces)
+    {
+        if (piece.object == done) continue;
+        done = piece.object;
+        auto* part = gObjectList.findObject(piece.object);
+        if (!part || part->isDead() || !part->mDrawable || part->mDrawable->isDead()) continue;
+        gPipeline.markRebuild(part->mDrawable, LLDrawable::REBUILD_ALL);
+        part->dirtySpatialGroup();
+    }
+    pieces.clear();
+}
+// The new points take the place of the old ones. A point that moved before
+// and stays still now has to go home, so the faces start afresh.
+void replace(std::vector<Slot>& pieces, std::vector<Slot>& with)
+{
+    for (auto& piece : with)
+        for (const auto& old : pieces)
+            if (old.object == piece.object && old.source == piece.source && old.count == piece.count && old.face == piece.face
+                && old.probe == piece.probe) piece.written = old.written;
+    retire(pieces);
+    pieces = std::move(with);
 }
 
 // Finds one face in its vertex buffer. Only lets points be written over that
@@ -809,9 +1264,12 @@ bool build(Worn& worn, LLVOAvatar& avatar, const Look& item, const Carrier& carr
 // the viewer is rebuilding or has handed to something else is never touched.
 struct Place
 {
-    U8* places = nullptr;
+    U8* places = nullptr;                // where the processor writes
     U8* normals = nullptr;
-    const U8* now = nullptr;
+    U8* now = nullptr;
+    U32 buffer = 0;                      // and the card
+    std::size_t placesAt = 0, normalsAt = 0;
+    bool lit = false;
     Vec read(S32 index) const
     {
         F32 at[3];
@@ -819,6 +1277,15 @@ struct Place
         return vec(at);
     }
 };
+// The name of a vertex buffer, which the viewer keeps to itself.
+struct NameOf
+{
+    typedef U32 LLVertexBuffer::* Member;
+    friend Member member(NameOf);
+};
+template<class Tag, typename Tag::Member M> struct Reveal { friend typename Tag::Member member(Tag) { return M; } };
+template struct Reveal<NameOf, &LLVertexBuffer::mGLBuffer>;
+
 bool locate(Slot& piece, U32 serial, bool resting, Place& out)
 {
     auto* part = gObjectList.findObject(piece.object);
@@ -834,7 +1301,11 @@ bool locate(Slot& piece, U32 serial, bool resting, Place& out)
     if (!buffer || !buffer->getMappedData() || S32(face->getGeomCount()) < count
         || U32(face->getGeomIndex()) + U32(count) > buffer->getNumVerts()) return false;
 
-    out.now = buffer->getMappedData() + buffer->getOffset(LLVertexBuffer::TYPE_VERTEX) + sizeof(LLVector4a) * face->getGeomIndex();
+    out.placesAt = buffer->getOffset(LLVertexBuffer::TYPE_VERTEX) + sizeof(LLVector4a) * face->getGeomIndex();
+    out.now = buffer->getMappedData() + out.placesAt;
+    out.buffer = buffer->*member(NameOf());
+    out.lit = buffer->hasDataType(LLVertexBuffer::TYPE_NORMAL);
+    if (out.lit) out.normalsAt = buffer->getOffset(LLVertexBuffer::TYPE_NORMAL) + sizeof(LLVector4a) * face->getGeomIndex();
     bool ours = true, fitted = true;
     for (S32 i = 0; i < 4; ++i)
     {
@@ -856,155 +1327,109 @@ bool locate(Slot& piece, U32 serial, bool resting, Place& out)
         return false;
     }
     piece.asked = 0.;
-    if (ours && piece.serial == serial) return false;
+    // A Mac sends a whole new buffer whenever any part of it changed, without
+    // what the card wrote in the old one.
+    if (ours && piece.serial == serial && (!piece.mesh || piece.buffer == out.buffer)) return false;
     piece.serial = serial;
+    piece.buffer = out.buffer;
     if (fitted && resting)
     {
         piece.written = piece.fitted;
         return false;
     }
+    if (piece.mesh) return true;
     out.places = buffer->mapVertexBuffer(LLVertexBuffer::TYPE_VERTEX, face->getGeomIndex(), count);
-    out.normals = buffer->hasDataType(LLVertexBuffer::TYPE_NORMAL)
+    out.normals = out.lit
         ? buffer->mapVertexBuffer(LLVertexBuffer::TYPE_NORMAL, face->getGeomIndex(), count) : nullptr;
     return out.places != nullptr;
 }
 
-// Moves one face to the pose.
-bool place(Piece& piece, const Worn& worn)
+// The steps of hair: every one of every strand a part uses, in its own space.
+std::size_t rowsOf(const Locks&, const Space& space) { return space.lines.size() * AeloHair::nodes; }
+void tabulate(const Locks& worn, const Space& space, AeloBend::Row* rows)
 {
-    Place out;
-    if (!locate(piece, worn.serial, worn.shape.most == 0.f, out)) return false;
-    constexpr U32 stride = sizeof(LLVector4a);
-
-    // The pose in this buffer's own space: what every point does, and what
-    // only the points on the front do.
-    constexpr S32 line = AeloHang::nodes + 1;
-    std::array<Vec, line> all, front, turn, lift;
-    for (S32 i = 0; i < line; ++i)
-    {
-        const F32 size = llmax(1.e-6f, AeloHang::length(piece.left[i]));
-        const Vec left = piece.left[i] * (1.f / size), forward = piece.forward[i] * (1.f / size);
-        const Vec at = worn.shape.offset[i], slope = worn.shape.slope[i];
-        all[i] = piece.left[i] * at.x + piece.up[i] * at.y;
-        front[i] = piece.forward[i] * at.z;
-        turn[i] = forward * slope.x;
-        lift[i] = left * -slope.z;
-    }
-    U8* places = out.places;
-    U8* normals = out.normals;
-    for (const auto& point : piece.points)
-    {
-        // The fourth number of a place is the point's texture: leave it.
-        const S32 i = point.node;
-        const Vec to = point.place + AeloHang::mix(all[i], all[i+1], point.along)
-                     + AeloHang::mix(front[i], front[i+1], point.along) * point.front;
-        const F32 at[3] = {to.x, to.y, to.z};
-        std::memcpy(places, at, sizeof(at));
-        places += stride;
-        if (!normals) continue;
-        const Vec bend = AeloHang::mix(turn[i], turn[i+1], point.along)
-                       + AeloHang::mix(lift[i], lift[i+1], point.along) * point.front;
-        const Vec normal = point.normal + cross(bend, point.normal);
-        const F32 n[3] = {normal.x, normal.y, normal.z};
-        std::memcpy(normals, n, sizeof(n));
-        normals += stride;
-    }
-    for (S32 i = 0; i < 4; ++i) piece.written[i] = out.read(piece.probe[i]);
-    return true;
-}
-
-// The same for hair. A rope keeps its thickness: its points turn with it.
-bool place(HairPiece& piece, const Locks& worn)
-{
-    Place out;
-    if (worn.bones.empty() || !locate(piece, worn.serial, worn.atRest, out)) return false;
-    constexpr U32 stride = sizeof(LLVector4a);
-    // Every step of the strands it uses, in this buffer's own space.
-    struct Bone { F32 m[4][4]; };
-    static std::vector<Bone> bones;
-    static std::vector<Vec> shifts;
-    bones.resize(worn.rest.size());
-    shifts.resize(worn.rest.size());
-    for (std::size_t slot = 0; slot < piece.lines.size(); ++slot)
-        for (S32 n = 0; n < AeloHair::nodes; ++n)
+    for (std::size_t slot = 0; slot < space.lines.size(); ++slot)
+        for (S32 n = 0; n < AeloHair::nodes; ++n, ++rows)
         {
-            const S32 line = piece.lines[slot], i = line * AeloHair::nodes + n;
+            const S32 line = space.lines[slot], i = line * AeloHair::nodes + n;
             // A strand bends like its guide, round its own place. A fitted
             // mesh is bent before the bones move it, so undo those first.
-            auto to = piece.to, back = piece.back;
-            if (piece.skin >= 0)
+            auto to = space.to, back = space.back;
+            if (space.skin >= 0)
             {
-                to = posed(worn.skins[piece.skin], piece.tracks[slot * AeloHair::nodes + n]);
+                to = posed(worn.skins[space.skin], space.tracks[slot * AeloHair::nodes + n]);
                 if (!to.inverse(back)) to = back = {};
             }
             const Vec shift = AeloHair::shift(worn.rig.lines[line], worn.sim, n);
             const auto frame = back.after(AeloHair::ride(AeloHair::turned(worn.rig.lines[line], worn.bones, n), shift, worn.rest[i]).after(to));
-            const Vec columns[4] = {frame.x, frame.y, frame.z, frame.o};
-            for (S32 k = 0; k < 4; ++k)
-            {
-                auto* at = bones[i].m[k];
-                at[0] = columns[k].x;
-                at[1] = columns[k].y;
-                at[2] = columns[k].z;
-                at[3] = 0.f;
-            }
-            shifts[i] = back.turn(shift);
+            put(*rows, 0, frame.x);
+            put(*rows, 1, frame.y);
+            put(*rows, 2, frame.z);
+            put(*rows, 3, frame.o);
+            put(*rows, 4, back.turn(shift));
         }
-    for (std::size_t p = 0; p < piece.points.size(); ++p)
-    {
-        const auto& point = piece.points[p];
-        if (point.bone < 0) continue;
-        // The fourth number of a place is the point's texture: leave it.
-        U8* at = out.places + stride * p;
-        if (point.shared >= 0)
-        {
-            // A solid piece only shifts: its points are far from any one strand.
-            const auto& shared = worn.rig.shared[point.shared];
-            const S32 step = point.bone % AeloHair::nodes;
-            Vec to{point.place[0], point.place[1], point.place[2]};
-            for (S32 k = 0; k < AeloHair::mostPulls; ++k)
-            {
-                const S32 bone = S32(shared.line[k]) * AeloHair::nodes + step;
-                to = to + AeloHair::mix(shifts[bone], shifts[bone + 1], point.along) * shared.weight[k];
-            }
-            const F32 result[3] = {to.x, to.y, to.z};
-            std::memcpy(at, result, sizeof(result));
-            continue;
-        }
-        LLVector4a axis[4], part;
-        for (S32 k = 0; k < 4; ++k)
-        {
-            LLVector4a from, to;
-            from.loadua(bones[point.bone].m[k]);
-            to.loadua(bones[point.bone + 1].m[k]);
-            axis[k].setLerp(from, to, point.along);
-        }
-        LLVector4a result = axis[3];
-        for (S32 k = 0; k < 3; ++k) { part = axis[k]; part.mul(point.place[k]); result.add(part); }
-        std::memcpy(at, result.getF32ptr(), sizeof(F32) * 3);
-        if (!out.normals) continue;
-        result.clear();
-        for (S32 k = 0; k < 3; ++k) { part = axis[k]; part.mul(point.normal[k]); result.add(part); }
-        std::memcpy(out.normals + stride * p, result.getF32ptr(), sizeof(F32) * 3);
-    }
-    for (S32 i = 0; i < 4; ++i) piece.written[i] = out.read(piece.probe[i]);
-    return true;
 }
 
-// The viewer's own rebuild puts every point back exactly as fitted.
-template<class Pieces> void retire(Pieces& pieces)
+// Everything that moves in one pass: the steps, and what the card has to do.
+struct Batch
 {
-    LLUUID done;
-    for (const auto& piece : pieces)
+    std::vector<AeloBend::Row> rows;
+    std::vector<AeloBend::Card::Job> jobs;
+    U32 pass = 1;
+    bool wrote = false;                  // by the processor
+
+    void submit()
     {
-        if (piece.object == done) continue;
-        done = piece.object;
-        auto* part = gObjectList.findObject(piece.object);
-        if (!part || part->isDead() || !part->mDrawable || part->mDrawable->isDead()) continue;
-        gPipeline.markRebuild(part->mDrawable, LLDrawable::REBUILD_ALL);
-        part->dirtySpatialGroup();
+        if (wrote || !jobs.empty()) LLVertexBuffer::flushBuffers();
+        if (!jobs.empty())
+        {
+            const Aside aside;
+            card().run(rows, jobs, Aside::unit());
+        }
+        rows.clear();
+        jobs.clear();
+        wrote = false;
+        ++pass;
     }
-    pieces.clear();
+};
+Batch batch;
+
+// Moves one face to the pose.
+template<class Owner> void place(Slot& piece, Owner& worn)
+{
+    Place out;
+    if (!locate(piece, worn.serial, worn.rests(), out)) return;
+    auto& space = worn.spaces[piece.space];
+    if (space.pass != batch.pass)
+    {
+        const std::size_t more = rowsOf(worn, space);
+        if (state.card == State::Able && batch.rows.size() + more > card().mostRows()) batch.submit();
+        space.pass = batch.pass;
+        space.row = U32(batch.rows.size());
+        batch.rows.resize(batch.rows.size() + more);
+        tabulate(worn, space, &batch.rows[space.row]);
+    }
+    const auto* rows = &batch.rows[space.row];
+    if (piece.mesh)
+    {
+        batch.jobs.push_back({&piece.mesh, piece.span, space.row, out.buffer, out.placesAt, out.normalsAt, out.lit});
+        // The viewer's own copy only gets the four that are looked at.
+        for (S32 i = 0; i < 4; ++i)
+        {
+            const auto& point = piece.probed[i];
+            if (point.kind == AeloBend::Still) continue;
+            F32 at[3];
+            AeloBend::bend(point, rows, at, nullptr);
+            std::memcpy(out.now + sizeof(LLVector4a) * piece.probe[i], at, sizeof(at));
+        }
+    }
+    else
+    {
+        const std::size_t from = sizeof(LLVector4a) * piece.span.first;
+        AeloBend::bend(&piece.points[piece.span.first], piece.span.count, rows, out.places + from, out.normals ? out.normals + from : nullptr);
+        batch.wrote = true;
+    }
+    for (S32 i = 0; i < 4; ++i) piece.written[i] = out.read(piece.probe[i]);
 }
 
 bool still() { return AeloAppearance::tokens.reduceMotion; }
@@ -1013,11 +1438,21 @@ bool chosen(const char* name) { return gSavedSettings.getBOOL(name); }
 
 // One frame of a hanging line. The window can shake the wearer's shoulders,
 // pull on the lowest point and nudge it.
-void swing(Strand& strand, F64& last, const LLUUID& id, const Profile& p, AeloHang::Body body, F32 length, const LLVector3& breeze)
+F32 since(F64& last)
 {
     const F64 now = LLFrameTimer::getTotalSeconds();
     const F32 seconds = F32(llclamp(now - last, 0., 10.));
     last = now;
+    return seconds;
+}
+Vec airOn(const LLVector3& breeze, const AeloHang::Body& body, const Profile& p)
+{
+    if (breeze.isExactlyZero()) return {};
+    const Vec wind = vec(breeze);
+    return AeloHang::blown({AeloHang::dot(wind, body.left), 0.f, AeloHang::dot(wind, body.forward)}, p.settings.grams);
+}
+void swing(Strand& strand, F32 seconds, const LLUUID& id, const Profile& p, AeloHang::Body body, F32 length, const LLVector3& breeze)
+{
     Vec target;
     const bool shown = state.drafts.count(id) != 0, held = shown && state.grab.id == id && !state.grab.hair;
     if (held)
@@ -1035,19 +1470,8 @@ void swing(Strand& strand, F64& last, const LLUUID& id, const Profile& p, AeloHa
         body.top = body.top + shift;
         body.bottom = body.bottom + shift + body.left * (moves.lean * length);
     }
-    Vec air;
-    if (!breeze.isExactlyZero())
-    {
-        const Vec wind = vec(breeze);
-        air = AeloHang::blown({AeloHang::dot(wind, body.left), 0.f, AeloHang::dot(wind, body.forward)}, p.settings.grams);
-    }
-    strand.step(seconds, body, p.settings, held ? &target : nullptr, air, p.speed * .01f);
-    if (shown && state.nudged)
-    {
-        static F32 way = 1.f;
-        strand.nudge(way * .7f);
-        way = -way;
-    }
+    strand.step(seconds, body, p.settings, held ? &target : nullptr, airOn(breeze, body, p), p.speed * .01f);
+    if (shown && state.nudged) strand.nudge(state.way * .7f);
 }
 
 bool changed(const AeloHang::Shape& a, const AeloHang::Shape& b)
@@ -1079,22 +1503,40 @@ std::vector<AeloHair::Ball> body(LLVOAvatar& avatar, const Carrier& carrier, boo
     return result;
 }
 
+// What is being looked at for everybody now.
+S32 busy()
+{
+    const auto looking = [](const auto& entry) { return entry.second.job && !entry.second.job->done; };
+    return S32(std::count_if(state.hair.begin(), state.hair.end(), looking) + std::count_if(state.worn.begin(), state.worn.end(), looking));
+}
+
+// Check before read() copies the mesh on the render thread. Large chains
+// wait for the previous worker, never for an off-screen item's GPU upload.
+bool canFitChain(bool large)
+{
+    if (!large) return true;
+    const auto pending = state.largeChain.lock();
+    return !pending || pending->done;
+}
+
 void hang(const Wearer& who, LLViewerObject& root, const LLUUID& id, LLViewerJointAttachment& point, const Profile& p, bool snapshot)
 {
     if (!root.mDrawable || root.mDrawable->isDead()) return;
     auto& worn = state.worn[id];
     worn.wearer = who.id;
     const bool known = worn.object == root.getID();
-    const auto item = look(who.avatar, root, point, known ? worn.bone : std::string());
+    const auto item = look(who.avatar, root, point, known ? worn.bone : std::string(), mostOf(false, who.self));
     worn.seen = !item.problem || known; // Keep what there is while detail loads.
     if (item.problem) return;
     const LLQuaternion fitted = fittedTurn(root, point);
     if (!known)
     {
+        worn.drop();
         worn.pieces.clear();
+        worn.lines.clear();
+        worn.charms.clear();
         worn.object = root.getID();
         worn.signature = 0;
-        worn.strand.reset({});
     }
     worn.bone = item.bone;
     worn.rigged = item.rigged;
@@ -1103,85 +1545,160 @@ void hang(const Wearer& who, LLViewerObject& root, const LLUUID& id, LLViewerJoi
     const Carrier carrier = item.rigged ? Carrier{item.joint->getWorldPosition(), item.joint->getWorldRotation()}
                                         : Carrier{root.mDrawable->getWorldPosition(), ~fitted * root.mDrawable->getWorldRotation()};
     if (!carrier.at.isFinite() || !carrier.turn.isFinite()) return;
-    const auto mark = signature(item, markFrame(item, LLMatrix4(fitted)), p.hold);
-    if (mark != worn.signature)
+    const LLMatrix4 frame(fitted);
+    const auto mark = signature(item, markFrame(item, frame), p.hold);
+    const bool large = who.self && item.points > mostOf(false, false);
+    if (mark != worn.signature && !worn.job && (who.self || busy() < othersJobs) && canFitChain(large))
     {
         worn.signature = mark;
-        std::vector<Piece> before;
-        before.swap(worn.pieces);
-        build(worn, who.avatar, item, carrier, fitted, p.hold);
+        auto job = read(who.avatar, item, carrier, frame, false);
+        job->hold = p.hold;
+        job->chest = onChest(item.joint->getName());
+        if (large) state.largeChain = job;
+        start(worn, job);
+    }
+    if (arrived(worn, worn.pieces))
+    {
+        const auto job = worn.job;
+        worn.drop();
+        // Another level of detail, or held a little higher: keep swinging.
+        const bool same = worn.lines.size() == job->lines.size() && worn.charms.size() == job->charms.size();
+        for (std::size_t i = 0; i < job->lines.size(); ++i)
+        {
+            auto& line = job->lines[i];
+            const AeloHang::Fit fit{line.fit.bounds.hanging(), line.fit.bounds.chest};
+            if (same)
+            {
+                line.strand = worn.lines[i].strand;
+                line.strand.setFit(fit);
+            }
+            else line.strand.reset(fit);
+        }
+        for (std::size_t i = 0; same && i < job->charms.size(); ++i) job->charms[i].swing = worn.charms[i].swing;
+        replace(worn.pieces, job->pieces);
+        worn.spaces = std::move(job->spaces);
+        worn.skins = std::move(job->skins);
+        worn.lines = std::move(job->lines);
+        worn.charms = std::move(job->charms);
+        worn.frame = frame;
         ++worn.serial;
-        // Remember how the same points were left, to recognise them.
-        for (auto& piece : worn.pieces)
-            for (const auto& old : before)
-                if (old.object == piece.object && old.source == piece.source && old.points.size() == piece.points.size())
-                {
-                    piece.probe = old.probe;
-                    piece.written = old.written;
-                    break;
-                }
     }
     if (worn.pieces.empty()) return;
 
     if (!followAll(worn.skins, who.avatar, carrier)) return;
     settle(worn);
-    // A fitted mesh moves with every breath: its two ends go along.
-    const auto gone = [&worn](S32 i)
-    {
-        return fromHair((worn.lies.left[i] + worn.lies.right[i] - worn.fitted.left[i] - worn.fitted.right[i]) * .5f);
-    };
     const LLQuaternion& turn = carrier.turn;
-    const LLVector3 top = (worn.top + gone(0)) * turn + carrier.at, bottom = (worn.bottom + gone(AeloHang::nodes)) * turn + carrier.at;
-    if (!top.isFinite() || !bottom.isFinite()) return;
-    if (dist_vec(top, LLViewerCamera::getInstance()->getOrigin()) > reach) return;
-    const F32 length = worn.bounds.hanging();
-    worn.body = {vec(top), vec(bottom), vec(LLVector3::y_axis * turn), vec(LLVector3::z_axis * turn), vec(LLVector3::x_axis * turn)};
-    if (still())
+    const auto world = [&](Vec v) { return fromHair(v) * turn + carrier.at; };
+    const LLVector3 camera = LLViewerCamera::getInstance()->getOrigin();
+    if (dist_vec(carrier.at, camera) > reach) return;
+    const bool resting = still(), shown = state.drafts.count(id) != 0;
+    const F32 seconds = resting || snapshot ? 0.f : since(worn.last);
+    if (resting) worn.last = 0.;
+    const auto parts = body(who.avatar, carrier, false);
+    auto* chest = who.avatar.getJoint("mChest");
+    AeloHang::Body axes0;
+    axes0.left = vec(LLVector3::y_axis * turn);
+    axes0.up = vec(LLVector3::z_axis * turn);
+    axes0.forward = vec(LLVector3::x_axis * turn);
+    for (auto& line : worn.lines)
     {
-        worn.strand.reset({length, worn.bounds.chest});
-        worn.last = 0.;
-    }
-    else if (!snapshot) swing(worn.strand, worn.last, id, p, worn.body, length, who.windJewelry);
-    worn.next = worn.strand.shape(p.clearance * .01f);
-    if (worn.next.most > 0.f)
-    {
-        auto lies = worn.lies;
+        // A fitted mesh moves with every breath: its two ends go along. So
+        // does a line with the one that carries it.
+        const auto gone = [&line](S32 i)
+        {
+            return (line.lies.left[i] + line.lies.right[i] - line.fit.lies.left[i] - line.fit.lies.right[i]) * .5f;
+        };
+        const auto& bounds = line.fit.bounds;
+        const Vec with = carried(worn, line.fit.on, true);
+        const Vec top{line.fit.middle, bounds.start(), line.fit.forward}, bottom{line.fit.middle, bounds.bottom, line.fit.forward};
+        const LLVector3 from = world(top + gone(0) + with), to = world(bottom + gone(AeloHang::nodes) + with);
+        if (!from.isFinite() || !to.isFinite()) return;
+        const F32 length = bounds.hanging();
+        line.body = axes0;
+        line.body.top = vec(from);
+        line.body.bottom = vec(to);
+        if (resting) line.strand.reset({length, bounds.chest});
+        else if (!snapshot) swing(line.strand, seconds, id, p, line.body, length, who.windJewelry);
+        line.next = line.strand.shape(p.clearance * .01f);
+        if (line.next.most > 0.f)
+        {
+            auto lies = line.lies;
+            for (S32 i = 0; i <= AeloHang::nodes; ++i)
+            {
+                // Set closer to the body by hand, it may go closer.
+                const F32 closer = llmin(0.f, p.clearance * .01f) * F32(i) / F32(AeloHang::nodes);
+                lies.left[i].z += closer;
+                lies.right[i].z += closer;
+            }
+            AeloHang::cushion(line.next, lies, parts);
+        }
+        // Its front line, measured on the chest like everything else worn there.
+        if (!chest) continue;
+        const LLQuaternion upright = ~chest->getWorldRotation();
         for (S32 i = 0; i <= AeloHang::nodes; ++i)
         {
-            // Set closer to the body by hand, it may go closer.
-            const F32 closer = llmin(0.f, p.clearance * .01f) * F32(i) / F32(AeloHang::nodes);
-            lies.left[i].z += closer;
-            lies.right[i].z += closer;
+            const LLVector3 at(line.depth[i], line.fit.middle, bounds.start() - length * F32(i) / F32(AeloHang::nodes));
+            const LLVector3 on = (at * turn + carrier.at - chest->getWorldPosition()) * upright;
+            line.layer.depth[i] = on.mV[0];
+            line.layer.height[i] = on.mV[2];
+            if (i) continue;
+            line.layer.right = on.mV[1] - line.fit.half;
+            line.layer.left = on.mV[1] + line.fit.half;
         }
-        AeloHang::cushion(worn.next, lies, body(who.avatar, carrier, false));
+    }
+    for (auto& charm : worn.charms)
+    {
+        if (resting) charm.swing.reset();
+        else if (!snapshot)
+        {
+            const Vec moved = carried(worn, charm.fit.on, true);
+            auto axes1 = axes0;
+            if (shown)
+            {
+                // The window shakes it like the line it hangs on.
+                const Vec shake = axes0.left * (state.moves.side + state.moves.turn * .09f) + axes0.up * state.moves.up;
+                axes1.top = vec(world(charm.pivot + moved)) + shake;
+            }
+            else axes1.top = vec(world(charm.pivot + moved));
+            // It slides over the body too.
+            F32 floor = 0.f;
+            const Vec low = charm.pivot - Vec{0.f, charm.fit.reach, 0.f};
+            if (charm.fit.chest)
+                for (const auto& ball : parts)
+                {
+                    Vec out;
+                    const F32 deep = llmin(.003f, ball.distance(low, out)) - ball.distance(low + moved, out);
+                    if (deep > 1.e-4f && out.z > .2f) floor = llmax(floor, deep * charm.fit.length / charm.fit.reach);
+                }
+            charm.swing.step(seconds, axes1.top, axes1, p.settings, charm.fit, floor, airOn(who.windJewelry, axes0, p), p.speed * .01f);
+            if (shown && state.nudged) charm.swing.nudge(state.way * .5f);
+        }
+        charm.next = charm.swing.at();
     }
     worn.moved = true;
-    // Its front line, measured on the chest like everything else worn there.
-    auto* chest = who.avatar.getJoint("mChest");
-    if (!chest) return;
-    const LLQuaternion upright = ~chest->getWorldRotation();
-    for (S32 i = 0; i <= AeloHang::nodes; ++i)
-    {
-        const LLVector3 at(worn.depth[i], worn.top.mV[1], worn.bounds.start() - length * F32(i) / F32(AeloHang::nodes));
-        const LLVector3 on = (at * turn + carrier.at - chest->getWorldPosition()) * upright;
-        worn.layer.depth[i] = on.mV[0];
-        worn.layer.height[i] = on.mV[2];
-    }
 }
 
-// Necklaces worn together rest on each other. The gap is in millimetres.
+// Necklaces worn together rest on each other, and so do the chains of one
+// item. The gap is in millimetres.
 void layer(const LLUUID& wearer, F32 gap)
 {
     static std::vector<AeloHang::Layer> layers;
     layers.clear();
     if (!still() && gap >= 0.f)
     {
+        S32 group = 0;
         for (auto& entry : state.worn)
         {
             auto& worn = entry.second;
-            if (worn.wearer != wearer || !worn.moved || !worn.bounds.chest || worn.pieces.empty()) continue;
-            layers.push_back(worn.layer);
-            layers.back().shape = &worn.next;
+            if (worn.wearer != wearer || !worn.moved || worn.pieces.empty()) continue;
+            ++group;
+            for (auto& line : worn.lines)
+            {
+                if (!line.fit.bounds.chest) continue;
+                layers.push_back(line.layer);
+                layers.back().shape = &line.next;
+                layers.back().group = group;
+            }
         }
         AeloHang::apart(layers, std::isfinite(gap) ? llmin(gap, 6.f) * .001f : .002f);
     }
@@ -1189,220 +1706,43 @@ void layer(const LLUUID& wearer, F32 gap)
     {
         auto& worn = entry.second;
         if (worn.wearer != wearer || !worn.moved) continue;
+        bool moves = false;
+        for (const auto& line : worn.lines) moves = moves || changed(line.next, line.shape);
+        for (const auto& charm : worn.charms)
+            moves = moves || AeloHang::length(charm.next - charm.at) > 8.e-5f
+                 || (AeloHang::length(charm.next) == 0.f) != (AeloHang::length(charm.at) == 0.f);
         // Bent on a body that moves, it is bent anew every frame.
-        if (!changed(worn.next, worn.shape) && (worn.skins.empty() || worn.shape.most == 0.f)) continue;
-        worn.shape = worn.next;
+        if (!moves && (worn.skins.empty() || worn.rests())) continue;
+        for (auto& line : worn.lines) line.shape = line.next;
+        for (auto& charm : worn.charms) charm.at = charm.next;
         ++worn.serial;
     }
 }
 
 // ---- Hair -----------------------------------------------------------------
 
-// Reads hair as fitted and sends it off to find its strands.
-void study(LLVOAvatar& avatar, Locks& worn, const Look& item, const Carrier& carrier, const LLMatrix4& placed, const std::string& name)
-{
-    if (worn.job) worn.job->stop = true;
-    auto job = std::make_shared<Job>();
-    worn.job.reset();
-    worn.waiting.clear();
-    worn.skinsWaiting.clear();
-    worn.problem.clear();
-    auto& mesh = job->mesh;
-    const auto parts = body(avatar, carrier, false);
-    if (!parts.empty()) mesh.head = parts.front();
-    mesh.name = name;
-    LLVector3 low(F32_MAX, F32_MAX, F32_MAX), high(-F32_MAX, -F32_MAX, -F32_MAX);
-    for (auto* part : item.parts)
-    {
-        LLMatrix4 place = part->getRelativeXform();
-        if (item.rigged) std::copy_n(part->getSkinInfo()->mBindShapeMatrix.getF32ptr(), 16, &place.mMatrix[0][0]);
-        Vec nx, ny, nz; // the inverse, for normals
-        HairPiece piece;
-        piece.object = part->getID();
-        if (item.rigged)
-        {
-            Skin skin;
-            skin.object = part->getID();
-            if (!follow(avatar, *part, carrier, skin)) continue;
-            piece.skin = S32(worn.skinsWaiting.size());
-            worn.skinsWaiting.push_back(std::move(skin));
-        }
-        else piece.to = hairFrame(placed);
-        if (!axes(place, nx, ny, nz) || !piece.to.inverse(piece.back)) continue;
-        const auto* volume = part->getVolume();
-        const S32 faces = llmin(part->mDrawable->getNumFaces(), volume->getNumVolumeFaces());
-        for (S32 f = 0; f < faces; ++f)
-        {
-            const auto& face = volume->getVolumeFace(f);
-            if (!visibleFace(*part, f) || !face.mPositions || face.mNumVertices <= 0 || (piece.skin >= 0 && !face.mWeights)) continue;
-            piece.weights.clear();
-            piece.face = f;
-            piece.source = face.mPositions;
-            piece.count = face.mNumVertices;
-            piece.first = mesh.points.size();
-            piece.points.assign(face.mNumVertices, {});
-            for (S32 i = 0; i < face.mNumVertices; ++i)
-            {
-                auto& at = piece.points[i];
-                const LLVector3 local = LLVector3(face.mPositions[i].getF32ptr()) * place;
-                if (!local.isFinite()) { worn.waiting.clear(); return; }
-                Vec normal;
-                if (face.mNormals)
-                {
-                    const Vec n = vec(face.mNormals[i].getF32ptr());
-                    normal = {AeloHang::dot(nx, n), AeloHang::dot(ny, n), AeloHang::dot(nz, n)};
-                }
-                for (S32 k = 0; k < 3; ++k) at.place[k] = local.mV[k];
-                at.normal[0] = normal.x;
-                at.normal[1] = normal.y;
-                at.normal[2] = normal.z;
-                auto to = piece.to;
-                if (piece.skin >= 0)
-                {
-                    const F32* packed = face.mWeights[i].getF32ptr();
-                    to = posed(worn.skinsWaiting[piece.skin], packed);
-                    piece.weights.emplace_back(packed[0], packed[1], packed[2], packed[3]);
-                }
-                mesh.points.push_back(to.at(vec(local)));
-                mesh.normals.push_back(to.turn(normal));
-                if (!AeloHair::whole(mesh.points.back())) { worn.waiting.clear(); return; }
-                const LLVector3 body = fromHair(mesh.points.back());
-                for (S32 k = 0; k < 3; ++k)
-                {
-                    low.mV[k] = llmin(low.mV[k], body.mV[k]);
-                    high.mV[k] = llmax(high.mV[k], body.mV[k]);
-                }
-            }
-            if (face.mIndices)
-                for (S32 i = 0; i < face.mNumIndices; ++i) mesh.triangles.push_back(U32(piece.first) + face.mIndices[i]);
-            worn.waiting.push_back(piece);
-        }
-    }
-    if (worn.waiting.empty() || (high - low).length() > 2.2f)
-    {
-        worn.problem = worn.waiting.empty() ? "Still being fitted. Try again in a moment." : "This is too large to move as hair.";
-        worn.waiting.clear();
-        return;
-    }
-    worn.job = job;
-    const auto find = [job]
-    {
-        if (!job->stop) job->rig = AeloHair::findStrands(job->mesh, &job->stop);
-        job->mesh = {};
-        job->done = true;
-    };
-    const auto worker = LL::WorkQueue::getInstance("General");
-    if (!worker || !worker->post(find)) find();
-}
-
-// The strands are known: hook every point onto its own.
+// The strands are known: the new points take over.
 void hook(Locks& worn)
 {
-    if (!worn.job || !worn.job->done) return;
+    if (!arrived(worn, worn.pieces)) return;
     const auto job = worn.job;
-    worn.job.reset();
-    const auto& rig = job->rig;
-    const std::vector<HairPiece> before = std::move(worn.pieces);
-    worn.pieces.clear();
-    if (rig.hooks.empty()) worn.waiting.clear();
-    worn.holds.assign(rig.lines.size(), {});
-    std::vector<F32> heaviest(rig.lines.size(), 0.f);
-    for (auto& piece : worn.waiting)
-    {
-        std::vector<S32> slot(rig.lines.size(), -1);
-        const S32 joints = piece.skin >= 0 ? S32(worn.skinsWaiting[piece.skin].now.size()) : 0;
-        std::vector<F32> tally;              // for each step of each strand, every joint
-        const auto holds = [&](S32 line, S32 step, F32 along, S32 i, F32 share)
-        {
-            if (slot[line] < 0)
-            {
-                slot[line] = S32(piece.lines.size());
-                piece.lines.push_back(line);
-                tally.resize(piece.lines.size() * AeloHair::nodes * joints);
-            }
-            if (!joints) return;
-            const std::size_t at = std::size_t(slot[line] * AeloHair::nodes + step) * joints;
-            eachWeight(piece.weights[i].mV, joints, [&](S32 joint, F32 much)
-            {
-                tally[at + joint] += much * share * (1.f - along);
-                tally[at + joints + joint] += much * share * along;
-            });
-        };
-        S32 lowest = -1;
-        F32 most = -1.f;
-        for (S32 i = 0; i < piece.count; ++i)
-        {
-            const auto& hook = rig.hooks[piece.first + i];
-            auto& at = piece.points[i];
-            if (hook.line < 0) continue;
-            const S32 step = llclamp(S32(hook.along), 0, AeloHair::nodes - 2);
-            at.bone = hook.line * AeloHair::nodes + step;
-            at.along = hook.along - F32(step);
-            at.shared = hook.shared;
-            if (hook.shared < 0) holds(hook.line, step, at.along, i, 1.f);
-            else
-                for (S32 k = 0; k < AeloHair::mostPulls; ++k)
-                    holds(rig.shared[hook.shared].line[k], step, at.along, i, rig.shared[hook.shared].weight[k]);
-            if (hook.along > most) { most = hook.along; lowest = i; }
-        }
-        if (lowest < 0) continue; // All of it lies on the head.
-        if (joints)
-        {
-            piece.tracks = tracksOf(tally, joints, AeloHair::nodes);
-            // A strand is measured on the part that has most of it.
-            for (std::size_t s = 0; s < piece.lines.size(); ++s)
-            {
-                const auto from = tally.begin() + s * AeloHair::nodes * joints;
-                const F32 much = std::accumulate(from, from + AeloHair::nodes * joints, 0.f);
-                F32& best = heaviest[piece.lines[s]];
-                if (much <= best) continue;
-                best = much;
-                worn.holds[piece.lines[s]] = {S32(worn.pieces.size()), S32(s)};
-            }
-        }
-        piece.weights = {};
-        piece.probe = {lowest, 0, piece.count / 2, piece.count - 1};
-        // Remember how the same points were left, to recognise them.
-        const HairPiece* same = nullptr;
-        for (const auto& old : before)
-            if (old.object == piece.object && old.source == piece.source && old.count == piece.count) same = &old;
-        if (same) piece.probe = same->probe;
-        for (S32 i = 0; i < 4; ++i)
-        {
-            const auto& at = piece.points[piece.probe[i]].place;
-            piece.fitted[i] = {at[0], at[1], at[2]};
-        }
-        piece.written = same ? same->written : piece.fitted;
-        worn.pieces.push_back(std::move(piece));
-    }
-    worn.waiting.clear();
-    worn.skins = std::move(worn.skinsWaiting);
-    worn.skinsWaiting.clear();
-    worn.rest.clear();
-    worn.bind.clear();
-    for (std::size_t line = 0; line < rig.lines.size(); ++line)
-        for (S32 i = 0; i < AeloHair::nodes; ++i)
-        {
-            const Vec at = rig.lines[line].rest[i];
-            const auto& holds = worn.holds[line];
-            AeloHair::Frame back;
-            const bool fitted = holds.piece >= 0
-                && posed(worn.skins[worn.pieces[holds.piece].skin], worn.pieces[holds.piece].tracks[holds.slot * AeloHair::nodes + i]).inverse(back);
-            worn.rest.push_back(at);
-            worn.bind.push_back(fitted ? back.at(at) : at);
-        }
+    worn.drop();
+    replace(worn.pieces, job->pieces);
+    worn.spaces = std::move(job->spaces);
+    worn.skins = std::move(job->skins);
+    worn.holds = std::move(job->holds);
+    worn.rest = std::move(job->rest);
+    worn.bind = std::move(job->bind);
     worn.hang.assign(worn.rest.size(), {0.f, -1.f, 0.f});
-    keepUsed(worn.skins, worn.pieces);
+    worn.rig = std::move(job->rig);
     const AeloHair::Sim old = std::move(worn.sim);
     worn.sim = {};
-    worn.sim.reset(rig.guides);
+    worn.sim.reset(worn.rig.guides);
     if (worn.ready) worn.sim.follow(old); // Another level of detail: keep swinging.
-    worn.rig = rig;
-    worn.rig.hooks.clear();
     worn.bones.clear();
     worn.atRest = true;
     worn.ready = !worn.pieces.empty();
-    worn.problem = worn.ready ? "" : "This lies flat on the head, so there is nothing to move.";
+    worn.problem = job->problem ? job->problem : "";
     ++worn.serial;
 }
 
@@ -1415,12 +1755,12 @@ bool bendAlong(Locks& worn, LLVOAvatar& avatar, const Carrier& carrier)
     for (std::size_t line = 0; line < worn.holds.size(); ++line)
     {
         const auto& holds = worn.holds[line];
-        if (holds.piece < 0) continue;
-        const auto& piece = worn.pieces[holds.piece];
-        const auto& skin = worn.skins[piece.skin];
+        if (holds.space < 0) continue;
+        const auto& space = worn.spaces[holds.space];
+        const auto& skin = worn.skins[space.skin];
         for (S32 i = 0; i < AeloHair::nodes; ++i)
         {
-            const auto& track = piece.tracks[holds.slot * AeloHair::nodes + i];
+            const auto& track = space.tracks[holds.slot * AeloHair::nodes + i];
             const std::size_t at = line * AeloHair::nodes + i;
             worn.rest[at] = posed(skin, track).at(worn.bind[at]);
             Vec down{};
@@ -1448,7 +1788,7 @@ void comb(const Wearer& who, LLViewerObject& root, const LLUUID& id, LLViewerJoi
     worn.seen = true;
     if (!root.mDrawable || root.mDrawable->isDead()) return;
     const bool known = worn.object == root.getID();
-    const auto item = look(who.avatar, root, point, known && !worn.bone.empty() ? worn.bone : std::string("mHead"), mostHairPoints);
+    const auto item = look(who.avatar, root, point, known && !worn.bone.empty() ? worn.bone : std::string("mHead"), mostOf(true, who.self));
     if (item.problem)
     {
         if (!worn.ready) worn.problem = item.problem;
@@ -1456,8 +1796,7 @@ void comb(const Wearer& who, LLViewerObject& root, const LLUUID& id, LLViewerJoi
     }
     if (!known)
     {
-        if (worn.job) worn.job->stop = true;
-        worn.job.reset();
+        worn.drop();
         worn.pieces.clear();
         worn.object = root.getID();
         worn.signature = 0;
@@ -1472,22 +1811,28 @@ void comb(const Wearer& who, LLViewerObject& root, const LLUUID& id, LLViewerJoi
     LLMatrix4 fitted(fittedTurn(root, point));
     fitted.setTranslation(root.mDrawable->getPosition() + point.getPosition());
     const auto mark = signature(item, markFrame(item, fitted), 0.f);
-    const auto busy = []
-    {
-        return std::count_if(state.hair.begin(), state.hair.end(),
-            [](const auto& entry) { return entry.second.job && !entry.second.job->done; });
-    };
     if (mark != worn.signature && (who.self || worn.job || busy() < othersJobs))
     {
         worn.signature = mark;
         const auto* entry = who.self ? gInventory.getItem(id) : nullptr;
         LLMatrix4 placed(root.mDrawable->getWorldRotation() * ~turn);
         placed.setTranslation((root.mDrawable->getWorldPosition() - at) * ~turn);
-        study(who.avatar, worn, item, {at, turn}, placed, entry ? entry->getName() : std::string());
+        worn.problem.clear();
+        auto job = read(who.avatar, item, {at, turn}, placed, true);
+        const auto parts = body(who.avatar, {at, turn}, false);
+        if (!parts.empty()) job->head = parts.front();
+        if (entry) job->name = entry->getName();
+        if (!job->faces.empty()) start(worn, job);
+        else
+        {
+            worn.signature = 0; // Not all there yet.
+            if (!worn.ready) worn.problem = "Still being fitted. Try again in a moment.";
+        }
     }
     hook(worn);
     if (worn.pieces.empty()) return;
-    if (dist_vec(at, LLViewerCamera::getInstance()->getOrigin()) > reach) return;
+    const F32 away = dist_vec(at, LLViewerCamera::getInstance()->getOrigin());
+    if (away > reach) return;
     if (!bendAlong(worn, who.avatar, {at, turn})) return;
 
     worn.headAt = at;
@@ -1541,9 +1886,7 @@ void comb(const Wearer& who, LLViewerObject& root, const LLUUID& id, LLViewerJoi
             moved.down = toHair(LLVector3::z_axis * back) * -1.f;
             if (shown && state.nudged)
             {
-                static F32 way = 1.f;
-                moved.kick = moved.kick + Vec{way * 1.1f, 0.f, .35f};
-                way = -way;
+                moved.kick = moved.kick + Vec{state.way * 1.1f, 0.f, .35f};
             }
             // Walking into still air is a little wind of its own.
             AeloHair::Air air;
@@ -1561,7 +1904,7 @@ void comb(const Wearer& who, LLViewerObject& root, const LLUUID& id, LLViewerJoi
             const bool found = p.strands.kind < 0; // Not changed by hand: what Aelo found.
             const auto kind = found ? worn.rig.kind : AeloHair::Kind(p.strands.kind);
             worn.sim.step(seconds, moved, air, body(who.avatar, {at, turn}, true),
-                found ? AeloHair::nature(kind).usual : p.strands, kind, grab, p.speed * .01f);
+                found ? AeloHair::nature(kind).usual : p.strands, kind, grab, p.speed * .01f, away > simpler ? 48.f : AeloHair::usualRate);
         }
         worn.at = worn.shownAt;
         worn.turn = worn.shownTurn;
@@ -1604,7 +1947,7 @@ void fitSample(const Profile& p, const LLVector3& neck, const LLVector3& forward
     else if (!snapshot)
     {
         state.sample.setFit({length, true});
-        swing(state.sample, state.sampled, sampleID(), p,
+        swing(state.sample, since(state.sampled), sampleID(), p,
               {vec(collar), vec(collar - up * length), vec(side), vec(up), vec(forward)}, length, breeze);
     }
     const auto shape = state.sample.shape();
@@ -1639,7 +1982,7 @@ const Worn* swinging(const LLViewerObject& part)
     if (state.worn.empty()) return nullptr;
     const auto* root = part.getRootEdit();
     const auto found = root ? state.worn.find(root->getAttachmentItemID()) : state.worn.end();
-    return found == state.worn.end() || found->second.rigged || found->second.pieces.empty() ? nullptr : &found->second;
+    return found == state.worn.end() || found->second.rigged || found->second.lines.empty() ? nullptr : &found->second;
 }
 } // namespace
 
@@ -1649,19 +1992,22 @@ const Frames& sampleFrames() { return state.frames; }
 
 std::vector<Item> worn()
 {
-    std::vector<Item> list = {{sampleID(), "Serpent's Eye (local sample)",
-        "A necklace only you see.", true, false}};
+    std::vector<Item> list = {{sampleID(), "Serpent's Eye (local sample)", false, nullptr, nullptr}};
+    const S32 jewelryLimit = mostOf(false, true), hairLimit = mostOf(true, true);
     eachAttachment([&](LLViewerObject& root, const LLUUID& id, LLViewerJointAttachment& point)
     {
         const auto* item = gInventory.getItem(id);
         const bool hair = item && looksLikeHair(item->getName());
-        const auto seen = look(*gAgentAvatarp, root, point, hair ? "mHead" : "", hair ? mostHairPoints : mostPoints);
+        // The name only suggests a tab. Apply the limit of the tab the user
+        // chooses, even for a chain named "braid" or "fringe".
+        const auto seen = look(*gAgentAvatarp, root, point, hair ? "mHead" : "", llmax(jewelryLimit, hairLimit));
         list.push_back({id, item ? item->getName() : point.getName(),
-            seen.problem ? seen.problem : "", !seen.problem, hair});
+            hair, seen.points > jewelryLimit ? tooDetailed : seen.problem,
+            seen.points > hairLimit ? tooDetailed : seen.problem});
     });
     const auto priority = [](const Item& item)
     {
-        if (!item.movable) return 2;
+        if (item.problem(item.hair)) return 2;
         std::string name = item.name;
         LLStringUtil::toLower(name);
         for (const auto* term : {"necklace", "pendant", "chain", "choker", "collar", "cuban", "tennis"})
@@ -1741,20 +2087,23 @@ bool grab(const LLVector3& from, const LLVector3& way, bool hairToo)
     {
         const auto& worn = entry.second;
         if (worn.pieces.empty() || !state.drafts.count(entry.first)) continue;
-        const LLVector3 forward = vector3(worn.body.forward), left = vector3(worn.body.left), up = vector3(worn.body.up);
-        const LLVector3 top = vector3(worn.body.top), middle = (top + vector3(worn.body.bottom)) * .5f;
-        const F32 length = worn.bounds.hanging(), lies = worn.depth[AeloHang::nodes / 2] - worn.top.mV[0];
-        const F32 facing = way * forward;
-        if (std::abs(facing) < .05f) continue;
-        const F32 t = ((middle + forward * lies - from) * forward) / facing;
-        if (t < .05f || t > best) continue;
-        const LLVector3 at = from + way * t;
-        const F32 down = (top - at) * up, aside = std::abs((at - middle) * left);
-        if (down < -.02f || down > length + .03f || aside > worn.half + .02f) continue;
-        best = t;
-        held.id = entry.first;
-        held.hair = false;
-        held.depth = t;
+        for (const auto& line : worn.lines)
+        {
+            const LLVector3 forward = vector3(line.body.forward), left = vector3(line.body.left), up = vector3(line.body.up);
+            const LLVector3 top = vector3(line.body.top), middle = (top + vector3(line.body.bottom)) * .5f;
+            const F32 length = line.fit.bounds.hanging(), lies = line.depth[AeloHang::nodes / 2] - line.fit.forward;
+            const F32 facing = way * forward;
+            if (std::abs(facing) < .05f) continue;
+            const F32 t = ((middle + forward * lies - from) * forward) / facing;
+            if (t < .05f || t > best) continue;
+            const LLVector3 at = from + way * t;
+            const F32 down = (top - at) * up, aside = std::abs((at - middle) * left);
+            if (down < -.02f || down > length + .05f || aside > line.fit.half + .02f) continue;
+            best = t;
+            held.id = entry.first;
+            held.hair = false;
+            held.depth = t;
+        }
     }
     if (hairToo && held.id.isNull())
         for (const auto& entry : state.hair)
@@ -1917,7 +2266,7 @@ bool save(const LLUUID& id, const Profile& profile)
         bool valid = false;
         eachAttachment([&](LLViewerObject& root, const LLUUID& item, LLViewerJointAttachment& point)
         {
-            if (id == item && (!p.settings.enabled || !look(*gAgentAvatarp, root, point, p.hair ? "mHead" : "", p.hair ? mostHairPoints : mostPoints).problem)) valid = true;
+            if (id == item && (!p.settings.enabled || !look(*gAgentAvatarp, root, point, p.hair ? "mHead" : "", mostOf(p.hair, true)).problem)) valid = true;
         });
         if (!valid) return false;
     }
@@ -1948,7 +2297,7 @@ Sway swayOf(const LLViewerObject& part, const LLVector3& point)
     const auto* volume = dynamic_cast<const LLVOVolume*>(&part);
     if (!worn || !volume) return result;
     const LLVector3 body = point * volume->getRelativeXform() * worn->frame;
-    const auto hung = worn->bounds.hold(body.mV[2], body.mV[0]);
+    const auto hung = worn->lines.front().fit.bounds.hold(body.mV[2], body.mV[0]);
     constexpr U32 line = AeloHang::nodes + 1;
     const U32 node = U32(llclamp(S32(hung.at), 0, AeloHang::nodes - 1));
     const F32 along = hung.at - F32(node);
@@ -1969,7 +2318,7 @@ std::array<LLVector3, swayBones> swayPose(const LLViewerObject& part)
     constexpr S32 line = AeloHang::nodes + 1;
     for (S32 i = 0; i < line; ++i)
     {
-        const Vec at = worn->shape.offset[i], flat = left * at.x + up * at.y;
+        const Vec at = worn->lines.front().shape.offset[i], flat = left * at.x + up * at.y;
         result[i] = vector3(flat + forward * at.z) * turn;
         result[line + i] = vector3(flat) * turn;
     }
@@ -1987,14 +2336,11 @@ unsigned int motionKey()
 void pose()
 {
     if (state.worn.empty() && state.hair.empty()) return;
-    bool wrote = false;
     for (auto& entry : state.worn)
-        for (auto& piece : entry.second.pieces)
-            if (place(piece, entry.second)) wrote = true;
+        for (auto& piece : entry.second.pieces) place(piece, entry.second);
     for (auto& entry : state.hair)
-        for (auto& piece : entry.second.pieces)
-            if (place(piece, entry.second)) wrote = true;
-    if (wrote) LLVertexBuffer::flushBuffers();
+        if (!entry.second.bones.empty()) for (auto& piece : entry.second.pieces) place(piece, entry.second);
+    batch.submit();
 }
 
 namespace
@@ -2058,7 +2404,7 @@ void dressOthers(bool snapshot)
     S32 count = 0, points = 0;
     for (const auto& one : people)
     {
-        if (count >= most || points > othersPoints) break;
+        if (count >= most || points > (state.card == State::Able ? othersCardPoints : othersPoints)) break;
         ++count;
         auto& avatar = *one.avatar;
         const LLUUID id = avatar.getID();
@@ -2066,11 +2412,12 @@ void dressOthers(bool snapshot)
         auto& held = state.others[id];
         held.moving = true;
         // Out of sight, or between two steps of a body that the viewer moves
-        // less often: wait. Further away every other frame is enough.
+        // less often: wait. Further away fewer steps are enough.
         const LLVector3 at = head->getWorldPosition();
         const LLQuaternion turn = head->getWorldRotation();
         const bool same = avatar.getUpdatePeriod() > 1 && held.at == at && held.turn == turn;
-        const bool rests = one.away > 7.f && ((LLFrameTimer::getFrameCount() ^ id.mData[0]) & 1);
+        const U32 every = one.away > 11.f ? 3 : one.away > 7.f ? 2 : 1;
+        const bool rests = (LLFrameTimer::getFrameCount() + id.mData[0]) % every != 0;
         if (!avatar.isVisible() || same || rests) hold(id);
         else
         {
@@ -2096,9 +2443,12 @@ RenderScope::RenderScope(bool snapshot)
     mOwner = state.drawing = true;
     state.gem = -1;
     syncAccount();
+    if (state.card == State::Able) AeloBend::Card::tidy();
     if (!isAgentAvatarValid() || !gAgent.getRegion() || gAgent.getTeleportState() != LLAgent::TELEPORT_NONE) return;
     if (state.saved.empty() && state.drafts.empty() && state.worn.empty() && state.hair.empty()
         && AeloMotionShare::people().empty()) return;
+    askCard();
+    state.sendable = sentAtOnce;
     for (auto& entry : state.worn) entry.second.seen = entry.second.moved = false;
     for (auto& entry : state.hair) entry.second.seen = false;
     auto* chest = gAgentAvatarp->getJoint("mChest");
@@ -2137,6 +2487,7 @@ RenderScope::RenderScope(bool snapshot)
 RenderScope::~RenderScope()
 {
     if (!mOwner) return;
+    if (state.nudged) state.way = -state.way;
     state.nudged = false;
     state.drawing = false;
 }

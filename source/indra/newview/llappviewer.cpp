@@ -42,7 +42,6 @@
 #include "llaurexasplash.h"
 
 #include "llappviewer.h"
-#include "llaelologinportrait.h"
 #include "llaeloupdater.h"
 #include "llaurexaao.h"
 #include "llaeloposestand.h"
@@ -4657,8 +4656,6 @@ void LLAppViewer::requestQuit()
         return;
     }
 
-    // Aelo: your login picture is taken while you play, so quitting never waits for it.
-    AeloLoginPortrait::stop();
     // Aelo: a downloaded and checked update installs as you leave, if you chose that.
     AeloUpdater::launchOnQuit();
 
@@ -5933,6 +5930,10 @@ void LLAppViewer::idleShutdown()
     if (!saved_snapshot)
     {
         saved_snapshot = true;
+        // Capture recent bindings on the viewer thread, before the upload
+        // wait and disconnect. The watchdog can also call sendLogoutRequest.
+        if (!mSecondInstance && gAgent.getRegion() && !getPurgeCache() && !mPurgeCacheOnExit)
+            gTextureList.captureLogoutTextures();
         saveFinalSnapshot();
         return;
     }

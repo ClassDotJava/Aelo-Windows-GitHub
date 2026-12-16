@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llrprigrenderer.h"
+#include "llrprigsnapshotpolicy.h"
 #include "llagentwearables.h"
 #include "lllocaltextureobject.h"
 #include "llviewerwearable.h"
@@ -20,7 +21,11 @@
 #include "llstaticstringtable.h"
 #include "llframetimer.h"
 #include "glm/gtc/matrix_transform.hpp"
+#include "glm/gtc/type_ptr.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <unordered_set>
 #include <utility>
 
 namespace RPRigPreview
@@ -132,6 +137,207 @@ int Renderer::texturesPending()
     if (pending == 0) return 0;
     invalidate();
     return pending;
+}
+
+// All the Studio's self surfaces use skinning, even rigid attachments:
+// these have one weight on the joint that carries the object. Keep that
+// buffer and freeze the joint palette once. No live avatar is drawn twice
+// and no reference to a joint or worn object survives the capture.
+class FrozenRig
+{
+public:
+    struct Part
+    {
+        LLPointer<LLVertexBuffer> geometry;
+        LLPointer<LLGLTexture> texture;
+        LLColor4 tint;
+        F32 cutoff = 0.f;
+        std::vector<GLfloat> palette;
+    };
+    std::vector<Part> parts;
+    std::vector<LLPointer<LLViewerTexture>> images;
+};
+
+std::shared_ptr<const FrozenRig> Renderer::freezeSelf(const Rig& rig, const LLVector3& origin, std::string& why)
+{
+    if (mBody.empty() || !isAgentAvatarValid() || !gGLManager.mInited)
+    {
+        why = "Waiting for your avatar.";
+        return {};
+    }
+    // Use actual world matrices, including the root turn, seat, joint
+    // translations and fitted shape. Subtract the agent-local origin before
+    // multiplying by the bind matrices to keep the shader palette small.
+    const auto relative = glm::translate(glm::mat4(1.f), -glm::make_vec3(origin.mV));
+    const auto local = [&](LLJoint* joint) {
+        const LLMatrix4& world = joint->getWorldMatrix();
+        return relative * glm::make_mat4(&world.mMatrix[0][0]);
+    };
+    auto* pelvis = gAgentAvatarp->getJoint("mPelvis");
+    const int root = rig.find("mPelvis");
+    if (!pelvis || root < 0) { why = "Waiting for your pose."; return {}; }
+    // Legacy body weights may reference the parent of the pelvis.
+    const auto base = glm::translate(local(pelvis->getParent() ? pelvis->getParent() : pelvis),
+                                     -rig.joints()[root].skinPivot);
+    std::vector<glm::mat4> joints(rig.joints().size());
+    std::vector<bool> used(joints.size());
+    auto result = std::make_shared<FrozenRig>();
+    result->parts.reserve(mBody.size() + mWorn.size());
+    std::unordered_set<LLViewerTexture*> seen;
+    SnapshotPolicy::Counts counts;
+    for (const auto* group : {&mBody, &mWorn})
+    {
+        for (const auto& src : *group)
+        {
+            if (src.buffer.isNull() || !src.buffer->getNumVerts() || !src.buffer->getNumIndices()) continue;
+            if (src.skin.empty() || src.skin.size() > LL_MAX_JOINTS_PER_MESH_OBJECT ||
+                !SnapshotPolicy::reserve(counts, SnapshotPolicy::perOutfit,
+                    {std::size_t(src.buffer->getNumVerts()), std::size_t(src.buffer->getNumIndices()), 1}))
+            {
+                why = "This outfit exceeds the 3D preview limit.";
+                return {};
+            }
+            // Read the current colour and texture, even for faces that the
+            // preview has already resolved. An applier can change both.
+            DrawSurface face;
+            face.textureObject = src.textureObject;
+            face.textureFace = src.textureFace;
+            face.skinLayer = src.skinLayer;
+            face.bakedTexture = src.bakedTexture;
+            if (face.skinLayer >= 0 && face.bakedTexture < 0)
+            {
+                using namespace LLAvatarAppearanceDefines;
+                face.bakedTexture = face.skinLayer == TEX_HEAD_BODYPAINT ? TEX_HEAD_BAKED :
+                                    face.skinLayer == TEX_UPPER_BODYPAINT ? TEX_UPPER_BAKED : TEX_LOWER_BAKED;
+            }
+            if (!resolveTexture(face)) { why = "Waiting for your outfit textures."; return {}; }
+            auto& part = result->parts.emplace_back();
+            part.geometry = src.buffer;
+            part.texture = face.skinImage;
+            part.tint = face.tint;
+            part.cutoff = face.skinLayer >= 0 ? .5f : face.cutoff;
+            if (auto* texture = dynamic_cast<LLViewerTexture*>(part.texture.get()); texture && seen.insert(texture).second)
+                result->images.emplace_back(texture);
+            part.palette.resize(src.skin.size() * 12);
+            for (std::size_t index = 0; index < src.skin.size(); ++index)
+            {
+                const auto& bind = src.skin[index];
+                if (bind.joint >= 0)
+                {
+                    const auto id = std::size_t(bind.joint);
+                    if (id >= joints.size()) { why = "This outfit has an unsupported joint."; return {}; }
+                    if (!used[id])
+                    {
+                        auto* joint = gAgentAvatarp->getJoint(rig.joints()[id].name);
+                        if (!joint) { why = "Waiting for your avatar skeleton."; return {}; }
+                        joints[id] = local(joint);
+                        used[id] = true;
+                    }
+                }
+                const auto matrix = (bind.joint < 0 ? base : joints[bind.joint]) * bind.inverseBind;
+                auto* values = part.palette.data() + index * 12;
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    std::copy_n(glm::value_ptr(matrix[axis]), 3, values + axis * 4);
+                    values[axis * 4 + 3] = matrix[3][axis];
+                }
+                if (!std::all_of(values, values + 12, [](F32 n) { return std::isfinite(n); }))
+                {
+                    why = "Waiting for a valid pose.";
+                    return {};
+                }
+            }
+        }
+    }
+    if (result->parts.empty()) { why = "Waiting for your outfit."; return {}; }
+    return result;
+}
+
+void drawFrozenRig(const FrozenRig& frozen, const LLVector3& origin, F32 opacity)
+{
+    auto* program = gObjectPreviewProgram.mRiggedVariant;
+    if (!gGLManager.mInited || !program || !program->isComplete() || !LLViewerFetchedTexture::sWhiteImagep) return;
+    // Keep detached textures resident while visible, without pinning mip
+    // levels or overriding the user's streaming and memory budgets.
+    bool ready = true;
+    for (const auto& image : frozen.images)
+    {
+        image->addTextureStats(512.f * 512.f);
+        if (!image->hasGLTexture()) ready = false;
+    }
+    if (!ready) return;
+    gGL.flush();
+    auto* previous = LLGLSLShader::sCurBoundShaderPtr;
+    const auto mode = gGL.getMatrixMode();
+    const auto unit = gGL.getCurrentTexUnitIndex();
+    auto* tex = gGL.getTexUnit(0);
+    const auto texture = tex->getCurrTexture();
+    const auto type = tex->getCurrType();
+    tex->activate();
+    gGL.matrixMode(LLRender::MM_TEXTURE); gGL.pushMatrix(); gGL.loadIdentity();
+    gGL.matrixMode(LLRender::MM_MODELVIEW); gGL.pushMatrix();
+    gGL.translatef(origin.mV[0], origin.mV[1], origin.mV[2]);
+    LLGLDisable cull(GL_CULL_FACE);
+    program->bind();
+    gGL.syncMatrices();
+    const auto savedLightHash = program->mLightHash;
+    static constexpr std::array<std::array<float, 4>, 8> lights{{
+        {}, {.25f, .65f, .72f, 0.f}, {-.65f, -.36f, .67f, 0.f}, {.25f, -.60f, -.76f, 0.f}, {}, {}, {}, {}
+    }};
+    static constexpr std::array<std::array<float, 3>, 8> intensities{{
+        {}, {.85f, .85f, .85f}, {.62f, .62f, .62f}, {.62f, .62f, .62f}, {}, {}, {}, {}
+    }};
+    program->uniform4fv(LLShaderMgr::LIGHT_POSITION, 8, lights[0].data());
+    program->uniform3fv(LLShaderMgr::LIGHT_DIFFUSE, 8, intensities[0].data());
+    static const LLStaticHashedString echo("aelo_echo"), cutoff("aelo_alpha_cutoff");
+    program->uniform2f(echo, opacity, LLRenderTarget::getCurrentBoundTarget() ? 1.f : 0.f);
+    const auto submit = [&] {
+        for (const auto& part : frozen.parts)
+        {
+            tex->bind(part.texture.notNull() ? part.texture.get() : LLViewerFetchedTexture::sWhiteImagep.get());
+            gGL.diffuseColor4fv(part.tint.mV);
+            program->uniform1f(cutoff, part.cutoff);
+            program->uniformMatrix3x4fv(LLShaderMgr::AVATAR_MATRIX, U32(part.palette.size() / 12), false, part.palette.data());
+            auto* buffer = part.geometry.get();
+            buffer->setBuffer();
+            buffer->drawRange(LLRender::TRIANGLES, 0, buffer->getNumVerts() - 1, buffer->getNumIndices(), 0);
+        }
+    };
+    if (opacity < 1.f)
+    {
+        // Resolve the nearest visible surface first. Otherwise skin, a
+        // shirt and its lining would all blend into the same pixel.
+        GLboolean mask[4];
+        glGetBooleanv(GL_COLOR_WRITEMASK, mask);
+        {
+            LLGLDepthTest depth(GL_TRUE, GL_TRUE, GL_LEQUAL);
+            gGL.setColorMask(false, false);
+            submit();
+            gGL.setColorMask(mask[0], mask[1], mask[2], mask[3]);
+        }
+        LLGLDepthTest depth(GL_TRUE, GL_FALSE, GL_EQUAL);
+        LLGLEnable blend(GL_BLEND);
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
+        submit();
+    }
+    else
+    {
+        LLGLDepthTest depth(GL_TRUE, GL_TRUE, GL_LEQUAL);
+        LLGLDisable blend(GL_BLEND);
+        submit();
+    }
+    LLVertexBuffer::unbind();
+    program->uniform2f(echo, 0.f, 0.f);
+    program->uniform1f(cutoff, 0.f);
+    program->mLightHash = savedLightHash - 1;
+    gGL.popMatrix();
+    gGL.matrixMode(LLRender::MM_TEXTURE); gGL.popMatrix();
+    if (texture) tex->bindManual(type, texture);
+    else tex->unbind(tex->getCurrType());
+    gGL.getTexUnit(unit)->activate();
+    gGL.matrixMode(mode);
+    if (previous) previous->bind();
+    else LLGLSLShader::unbind();
 }
 
 bool Renderer::setModel(const ImportedModel& model)

@@ -28,13 +28,16 @@
 #define LL_LLVIEWERTEXTURELIST_H
 
 #include "lluuid.h"
+#include "llsd.h"
 #include "rpflow/llrpflowpolicy.h"
 //#include "message.h"
 #include "llgl.h"
 #include "llviewertexture.h"
 #include "llui.h"
 #include <list>
+#include <map>
 #include <unordered_set>
+#include <vector>
 #include "lluiimage.h"
 
 const U32 LL_IMAGE_REZ_LOSSLESS_CUTOFF = 128;
@@ -125,6 +128,10 @@ public:
 
     // Using image stats, determine what images are necessary, and perform image updates.
     void updateImages(F32 max_time);
+    // Main-thread hints from the existing face and avatar visibility passes.
+    void noteVisibleTexture(LLViewerTexture* image, F32 area, bool self);
+    F32 firstViewPriority(LLViewerFetchedTexture& image) const;
+    void recordFirstColour(LLViewerFetchedTexture& image);
     void forceImmediateUpdate(LLViewerFetchedTexture* imagep) ;
 
     // Decode and create textures for all images currently in list.
@@ -139,6 +146,7 @@ public:
     void doPreloadImages();
     // Network images. Needs caps and cache to work
     void doPrefetchImages();
+    void captureLogoutTextures();
 
     void clearFetchingRequests();
 
@@ -149,6 +157,8 @@ public:
     void updateImageDecodePriority(LLViewerFetchedTexture* imagep, bool flush_images = true);
 
 private:
+    void selectVisibleTextures();
+    void fetchVisibleTextures(F32 seconds);
     F32  updateImagesCreateTextures(F32 max_time);
     F32  updateImagesFetchTextures(F32 max_time);
     void updateImagesUpdateStats();
@@ -212,8 +222,35 @@ public:
     typedef std::unordered_set<LLPointer<LLViewerFetchedTexture> > image_list_t;
     typedef RPFlowPolicy::UploadQueue<LLPointer<LLViewerFetchedTexture> > image_queue_t;
 
-    // images that have been loaded but are waiting to be uploaded to GL
-    image_queue_t mCreateTextureList;
+    // One owning reference per upload. Keep first colours ahead of refinements
+    // even when several hundred previews arrive in the same disk-cache pass.
+    class TextureUploads
+    {
+        image_queue_t mFirst, mRegular;
+        U32 mConsecutive = 0;
+        bool takeFirst() const
+        {
+            return !mFirst.empty() && (mRegular.empty() || mConsecutive < 3);
+        }
+        image_queue_t& next() { return takeFirst() ? mFirst : mRegular; }
+    public:
+        bool empty() const { return mFirst.empty() && mRegular.empty(); }
+        std::size_t size() const { return mFirst.size() + mRegular.size(); }
+        bool hasFirst() const { return !mFirst.empty(); }
+        void push(LLViewerFetchedTexture* image, bool early)
+        {
+            (early && mFirst.size() < 128 ? mFirst : mRegular).push(image);
+        }
+        template<class Rank> void promote(Rank rank) { next().promote(rank); }
+        LLPointer<LLViewerFetchedTexture>& front() { return next().front(); }
+        void pop()
+        {
+            const bool early = takeFirst();
+            (early ? mFirst : mRegular).pop();
+            mConsecutive = early && !mRegular.empty() ? mConsecutive + 1 : 0;
+        }
+    };
+    TextureUploads mCreateTextureList;
 
     // images that must be downscaled quickly so we don't run out of memory
     image_queue_t mDownScaleQueue;
@@ -231,6 +268,26 @@ private:
     typedef std::map< LLTextureKey, LLPointer<LLViewerFetchedTexture> > uuid_map_t;
     uuid_map_t mUUIDMap;
     LLTextureKey mLastUpdateKey;
+
+    // Store keys, never references. The eviction policy relies on exact refcounts.
+    struct VisibleTexture
+    {
+        U32 seen;
+        U32 serviced;
+        U32 weight;
+        bool settled = false;
+        F64 waitingSince = -1.;
+    };
+    struct PreviewStats
+    {
+        F64 reportAt = 0., total = 0., longest = 0.;
+        U32 completed = 0;
+    };
+    PreviewStats mPreviewStats;
+    std::map<LLTextureKey, VisibleTexture> mVisibleTextures;
+    std::vector<std::pair<LLTextureKey, U32>> mVisibleBatch;
+    LLFrameTimer mArrivalTimer;
+    LLSD mLogoutTextures;
 
     image_list_t mImageList;
 
@@ -281,6 +338,18 @@ private:
         LLRect mImageScaleRegion;
         LLRect mImageClipRegion;
     };
+
+    // Copy the resolved declaration, never the parser's temporary parameters.
+    // Multiple UI names can share one file and have different slice metadata.
+    struct DeferredImage
+    {
+        std::string filename;
+        bool useMipmaps;
+        LLRect scale;
+        LLRect clip;
+        LLUIImage::EScaleStyle style;
+    };
+    std::map<std::string, DeferredImage> mDeferredImages;
 
     typedef std::map< std::string, LLPointer<LLUIImage> > uuid_ui_image_map_t;
     uuid_ui_image_map_t mUIImages;

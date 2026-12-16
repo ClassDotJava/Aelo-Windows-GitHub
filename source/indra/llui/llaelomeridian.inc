@@ -592,6 +592,19 @@ inline void horizon(const LLRect& box,S32 header,F32 wordsTo,F32 keys,F32 shown,
                 pen.disc(x,llmin(top-2.f,y),.65f,a.ivory%(strength*p.night*seen(x)*(.45f+.35f*std::sin(t*1.1f+i*2.2f))));
             }
         }
+        // By day three birds cross the sky, wings beating in turn.
+        if (p.night<.4f && t>0.f)
+        {
+            plain(); gGL.begin(LLRender::LINES);
+            for (S32 i=0;i<3;++i)
+            {
+                const F32 u=t/30.f-.035f*i,x=from+wide*(u-std::floor(u)),y=base+tall*(.74f-.07f*i+.05f*std::sin(t*.7f+i));
+                const F32 beat=1.f+1.4f*std::sin(t*5.f+1.9f*i),reach=3.4f-.4f*i;
+                tint(p.ink%(strength*.62f*seen(x)*(1.f-p.night)));
+                gGL.vertex2f(x-reach,y+beat); gGL.vertex2f(x,y); gGL.vertex2f(x,y); gGL.vertex2f(x+reach,y+beat);
+            }
+            done();
+        }
         // Three hills, each nearer and darker, that slide up past one another.
         const F32 own=F32(header)*.7f+wide*.013f;
         for (S32 k=0;k<3;++k)

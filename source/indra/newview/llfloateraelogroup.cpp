@@ -396,6 +396,7 @@ void LLFloaterAeloGroup::drawMembers(const LLRect& listArea)
 
 void LLFloaterAeloGroup::draw()
 {
+    clearScrollBars();
     // Minimized, only the title bar shows; the custom painting would spill out of it.
     if (isMinimized()) { mHits.clear(); LLFloater::draw(); return; }
     mHits.clear();
@@ -532,9 +533,14 @@ void LLFloaterAeloGroup::draw()
         gl_rect_2d(24, y - 22, W - 24, y - 23, c.text % .1f);
     }
     const LLRect content(24, y - 36, W - 24, 16);
+    mMaxScroll = 0;
     mFilter->setVisible(mTab == "members");
     if (mTab == "members") drawMembers(content);
     else drawAbout(content);
+    mScroll = llclamp(mScroll, 0, mMaxScroll);
+    LLRect track = content;
+    if (mTab == "members") track.mTop = mFilter->getRect().mBottom - 10;
+    scrollBar(track, content.mRight + 8, mMaxScroll, mScroll, c.text);
 
     // The title list floats over the page.
     if (mTitlesOpen && data && member)
@@ -579,6 +585,8 @@ void LLFloaterAeloGroup::draw()
 
 bool LLFloaterAeloGroup::handleMouseDown(S32 x, S32 y, MASK mask)
 {
+    if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
+    if (grabScrollBar(x, y)) return true;
     // Our own buttons and sliders come first: the window drag handle lies under the
     // whole card and would otherwise take the click (and drag the window).
     for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
@@ -590,7 +598,7 @@ bool LLFloaterAeloGroup::handleMouseDown(S32 x, S32 y, MASK mask)
         if (it->click) { const auto click = it->click; click(); }
         return true;
     }
-    return LLFloater::handleMouseDown(x, y, mask);
+    return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloGroup::handleDoubleClick(S32 x, S32 y, MASK mask)
@@ -606,6 +614,7 @@ bool LLFloaterAeloGroup::handleDoubleClick(S32 x, S32 y, MASK mask)
 
 bool LLFloaterAeloGroup::handleHover(S32 x, S32 y, MASK mask)
 {
+    if (isScrolling()) return LLAeloScrollFloater::handleHover(x, y, mask);
     mMouseX = x;
     mMouseY = y;
     for (const auto& hit : mHits)
@@ -614,11 +623,12 @@ bool LLFloaterAeloGroup::handleHover(S32 x, S32 y, MASK mask)
             getWindow()->setCursor(UI_CURSOR_HAND);
             return true;
         }
-    return LLFloater::handleHover(x, y, mask);
+    return LLAeloScrollFloater::handleHover(x, y, mask);
 }
 
 bool LLFloaterAeloGroup::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
+    if (isScrolling()) return true;
     mScroll = llclamp(mScroll + clicks * 48, 0, mMaxScroll);
     return true;
 }

@@ -69,13 +69,12 @@ void Hud::panelPaint()
         const char* help=running?(width<430?"Tab  Complete":"Tab  Complete    Enter  Run"):
             (width<430?"Try open.":"Type open. for commands");
         mono(help,left+23,r.mBottom+31,width-209,comment);
-        if(S32(mMatches.size())>resultRows)
+        if(auto bar=resultBar();bar.travel()>0)
         {
             const S32 count=S32(mMatches.size());
-            const S32 start=mBox[Item0].mTop,length=start-mBox[Item3].mBottom;
-            const S32 first=start-length*mFirstResult/count;
-            gl_rect_2d(right-13,start,right-10,start-length,seam);
-            gl_rect_2d(right-13,first,right-10,first-length*resultRows/count,mSignal);
+            if(mResultBarHot || mResultDrag)bar.thumb.stretch(1,0);
+            gl_rect_2d(bar.track,seam);
+            gl_rect_2d(bar.thumb,mResultDrag?ink:mSignal);
             if(width>=425)mono(std::to_string(mResult+1)+" / "+std::to_string(count),right-146,top-34,78,comment);
         }
     }

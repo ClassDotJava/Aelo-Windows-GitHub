@@ -13,7 +13,8 @@
 
 namespace AeloCursors
 {
-enum class Style { Viewer, Aelo, Frosted, Rose, PixelBlush=4096, InkMischief, KoiGarden, Meridian, Sidekick, Trace };
+enum class Style { Viewer, Aelo, Frosted, Rose, PixelBlush=4096, InkMischief, KoiGarden, Meridian, Sidekick, Trace, Rift, WildCard,
+                   Graffiti, Switchboard, Papercraft, Ghostlight, Typeset, Drift };
 struct Design
 {
     ECursorType type;
@@ -64,7 +65,9 @@ inline constexpr std::array<std::string_view, 36> themePacks{
 inline constexpr std::size_t designCount = designs.size() + themePacks.size() * themedDesigns;
 inline constexpr std::size_t firstThemeStyle = std::size_t(Style::Rose) + 1;
 // Generated-only native themes reserve a cache slot without claiming bundled files.
-inline constexpr std::array<std::string_view,6> generatedThemes{"pixel_blush", "ink_mischief", "koi_garden", "meridian", "sidekick", "trace"};
+inline constexpr std::array<std::string_view,14> generatedThemes{
+    "pixel_blush", "ink_mischief", "koi_garden", "meridian", "sidekick", "trace", "rift", "wildcard",
+    "graffiti", "switchboard", "papercraft", "ghostlight", "typeset", "drift"};
 inline constexpr std::size_t firstGeneratedStyle = std::size_t(Style::PixelBlush);
 // The OS cursor caches have a separate slot for each wing position, including
 // resized pointers on Windows. Animation never replaces handles in use.
@@ -72,7 +75,7 @@ inline constexpr std::size_t dragonflyPoses = 3;
 inline constexpr std::size_t firstPose = themePacks.size()+generatedThemes.size();
 inline constexpr std::size_t generatedStyleCount = firstPose+dragonflyPoses;
 inline std::size_t wingFrame=0;
-static_assert(std::size_t(Style::Trace) == firstGeneratedStyle + generatedThemes.size() - 1);
+static_assert(std::size_t(Style::Drift) == firstGeneratedStyle + generatedThemes.size() - 1);
 inline std::size_t generatedIndex(Style selected)
 {
     if(selected==Style::KoiGarden && wingFrame) return firstPose+wingFrame-1;
@@ -315,6 +318,227 @@ inline GeneratedArtwork tracePointer()
         for (size_t i = 0; i < sizes.size(); ++i) frames[i] = resized(src, sizes[i]);
     }
     return art;
+}
+
+// Paint in 32-point coordinates relative to the same fixed nib for links and
+// arrows. Generate all three density variants only when a theme is selected.
+template<class Paint>
+inline GeneratedArtwork signaturePointer(const char* theme, std::uint64_t key, Paint paint)
+{
+    GeneratedArtwork art;
+    art.theme = theme;
+    for (bool link : {false,true})
+    {
+        PixelCursor src;
+        src.side = 128;
+        src.hotX = 12;
+        src.hotY = 8;
+        src.fingerprint = key + (link ? 1u : 0u);
+        src.rgba.resize(128 * 128 * 4);
+        for (int j = 0; j < 128; ++j)
+        for (int i = 0; i < 128; ++i)
+        {
+            const unsigned color = paint((i + .5f) * .25f - 3.f, (j + .5f) * .25f - 2.f, link);
+            if (!color) continue;
+            auto* pixel = &src.rgba[(j * 128 + i) * 4];
+            pixel[0] = (color >> 16) & 255u;
+            pixel[1] = (color >> 8) & 255u;
+            pixel[2] = color & 255u;
+            pixel[3] = 255;
+        }
+        auto& frames = link ? art.link : art.pointer;
+        for (size_t i = 0; i < sizes.size(); ++i) frames[i] = resized(src, sizes[i]);
+    }
+    return art;
+}
+
+inline GeneratedArtwork riftPointer()
+{
+    return signaturePointer("rift", 0x5249465447454d00ULL, [](float x, float y, bool link)
+    {
+        constexpr unsigned edge=0x120f2au, light=0xf6f4ffu, amethyst=0x8561e8u, blue=0x89e8ffu;
+        const float t=x*.6f+y*.8f, s=x*.8f-y*.6f;
+        const float cut=std::min(.39f*t, (22.f-t)*.92f)-std::abs(s);
+        unsigned color=0;
+        if (t>-.6f && cut>-.95f)
+        {
+            if (cut<.18f) color=edge;
+            else if (cut<1.22f || std::abs(s)<.43f) color=light;
+            else if (t<14.8f+.22f*s) color=s<0.f?0xcfb9ffu:amethyst;
+            else color=s<0.f?0x563cafu:blue;
+        }
+        // Two splinters separate above a link. The diamond's facets brighten
+        // without moving the active tip or changing the pointer's silhouette.
+        const float dx=x-15.f, dy=y-20.f;
+        const float gem=std::abs(dx)*1.32f+std::abs(dy);
+        if (gem<6.7f)
+            color=gem>5.25f?edge:gem>4.1f?light:dy<0.f?(dx<0.f?light:amethyst):
+                dx<0.f?0x5345b1u:link?blue:0xbda7ffu;
+        if (link)
+        {
+            const float wing=std::abs(std::abs(dx)-7.7f)*1.65f+std::abs(dy+2.f);
+            if (wing<4.f) color=wing>2.45f?edge:blue;
+        }
+        return color;
+    });
+}
+
+inline GeneratedArtwork wildCardPointer()
+{
+    return signaturePointer("wildcard", 0x57494c4441434500ULL, [](float x, float y, bool link)
+    {
+        constexpr unsigned ink=0x231519u, ivory=0xfff4d6u, gold=0xe8b161u, red=0xb5192au;
+        const float t=x*.6f+y*.8f, s=x*.8f-y*.6f;
+        const float trim=std::min(.41f*t-std::abs(s),15.f+.72f*std::abs(s)-t);
+        unsigned color=0;
+        if (t>-.6f && trim>-.95f)
+            color=trim<.16f?ink:trim<1.12f?gold:s>1.2f && trim<2.4f?red:ivory;
+
+        // A garnet heart becomes the central pip of a tilted card over links.
+        const float u=x-14.6f, v=y-19.3f;
+        const float a=u*.96f-v*.28f, b=u*.28f+v*.96f;
+        if (link)
+        {
+            const float paper=std::max(std::abs(a)-6.7f,std::abs(b)-8.3f);
+            if (paper<0.f) color=paper>-1.f?ink:paper>-1.9f?gold:ivory;
+        }
+        const float dx=std::abs(a), dy=b+.1f;
+        const float pip=dy<0.f?std::hypot(dx-2.f,dy+1.1f)-2.44f:dx+.92f*dy-4.2f;
+        if (!link && pip<1.72f) color=pip>.76f?ink:ivory;
+        if (pip<0.f) color=dy>1.2f?0x8b1727u:red;
+        return color;
+    });
+}
+
+inline GeneratedArtwork graffitiPointer()
+{
+    return signaturePointer("graffiti",0x4752414646495400ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned ink=0x160e1du, paper=0xfff9e6u, pink=0xff2c81u, lime=0xe3ff18u;
+        const float t=.6f*x+.8f*y,s=.8f*x-.6f*y;
+        // Die-cut lightning sticker with an offset second ink pass and paint drops.
+        const float bolt=std::max(std::min(.55f*t-std::abs(s),14.f-.34f*s-t),
+                                   std::min(t-10.f-.35f*s,3.4f-std::abs(s+.24f*(t-12.f))-.19f*(t-12.f)));
+        unsigned color=0;
+        if(t>-.6f && bolt>-2.f)
+            color=bolt<-1.f?paper:bolt<.55f?ink:s>2.f || t>15.f?(link?lime:pink):(link?pink:lime);
+        const float fleck=std::min(std::hypot(x-19.f,y-7.f)-2.3f,std::hypot(x-22.f,y-13.f)-1.25f);
+        if(fleck<1.05f)color=fleck>0.f?ink:link?lime:pink;
+        if(link)
+        {
+            const float star=std::sqrt(std::abs(x-6.f)) + std::sqrt(std::abs(y-21.f));
+            if(star<2.4f)color=star>1.82f?ink:paper;
+        }
+        return color;
+    });
+}
+
+inline GeneratedArtwork switchboardPointer()
+{
+    return signaturePointer("switchboard",0x5357495443484200ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned walnut=0x301e17u, bone=0xffefd3u, copper=0xe27d41u, mint=0x75f6c1u;
+        const float t=.6f*x+.8f*y,s=.8f*x-.6f*y;
+        const float trim=std::min(.44f*t-std::abs(s),14.f+.6f*std::abs(s)-t);
+        unsigned color=0;
+        if(t>-.6f && trim>-.98f)color=trim<.14f?walnut:trim<1.4f?copper:bone;
+        const float u=x-14.f,v=y-18.f,r=std::hypot(u,v);
+        if(r<8.6f)
+        {
+            // Machined reel, with the three cutouts advancing over a link.
+            const float a=link?v:u,b=link?-u:v;
+            const float hole=std::min(std::hypot(a,b+4.6f),std::hypot(std::abs(a)-4.f,b-2.3f));
+            color=r>7.3f?walnut:r>6.6f?bone:hole<1.95f?walnut:r<1.65f?(link?mint:copper):
+                  link?mint:v<0.f?bone:0xceae7cu;
+        }
+        return color;
+    });
+}
+
+inline GeneratedArtwork papercraftPointer()
+{
+    return signaturePointer("papercraft",0x5041504552494e00ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned edge=0x302722u, paper=0xfff1d2u, fold=0xbb3e2bu, vermilion=0xf77945u;
+        const float t=.72f*x+.694f*y,s=.694f*x-.72f*y;
+        const float wing=std::min(t*(link?.52f:.43f)-std::abs(s),16.f+.82f*std::abs(s)-t);
+        unsigned color=0;
+        if(t>-.6f && t<25.f && wing>-.85f)
+            color=wing<.18f || t>24.1f?edge:wing<1.08f?paper:
+                  s<-.08f*t?(link?paper:vermilion):s<.05f*t?fold:(link?vermilion:paper);
+        if(link)
+        {
+            const float trail=std::min(std::hypot(x-17.f,y-17.f),std::hypot(x-21.f,y-20.f));
+            if(trail<1.65f)color=trail>.98f?edge:paper;
+        }
+        return color;
+    });
+}
+
+inline GeneratedArtwork ghostlightPointer()
+{
+    return signaturePointer("ghostlight",0x47484f53544c5400ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned ink=0x0b2427u, brass=0xebc384u, pearl=0xfff5dcu, glow=0x7affedu;
+        const float t=.6f*x+.8f*y,s=.8f*x-.6f*y;
+        const float nib=std::min(.37f*t-std::abs(s),18.f-t);
+        unsigned color=0;
+        if(t>-.6f && nib>-.9f)color=nib<.12f?ink:nib<1.35f?brass:s<0.f?pearl:glow;
+        const float u=x-14.f,v=y-18.f,r=std::hypot(u,v);
+        if(r<9.f)
+        {
+            const float iris=std::sqrt(std::abs(u))+std::sqrt(std::abs(v));
+            color=r>8.f?ink:r>6.8f?brass:iris<(link?2.6f:2.15f)?pearl:
+                  iris<2.9f || (link && r<5.f)?glow:ink;
+        }
+        if(link && std::abs(x-21.f)+std::abs(y-9.f)<2.5f)color=brass;
+        return color;
+    });
+}
+
+inline GeneratedArtwork driftPointer()
+{
+    return signaturePointer("drift",0x44524946544B5900ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned ink=0x101012u, blue=0x235FF4u, white=0xFFFFFFu;
+        const float t=.53f*x+.848f*y, s=std::abs(.848f*x-.53f*y);
+        const float head=std::min(.46f*t-s,13.f+.44f*s-t);
+        const float stem=std::min(std::min(t-10.f,21.f-t),1.6f-s);
+        const float edge=std::max(head,stem);
+        unsigned color=edge<-1.f?0u:edge<0.f?white:link?blue:ink;
+        if(link)
+        {
+            // The studio badge opens beside the arrow. Keep the tip anchored.
+            const float u=x-20.f,v=y-8.f;
+            const float radius=5.8f+.36f*std::cos(8.f*std::atan2(v,u));
+            const float d=std::hypot(u,v);
+            const bool chevron=std::abs(v)<2.5f && std::abs(u+std::abs(v)+.5f)<.95f;
+            const bool cursor=std::abs(v-2.f)<.65f && u>.25f && u<3.5f;
+            if(d<radius+.9f)color=d>radius || chevron || cursor?white:blue;
+        }
+        return color;
+    });
+}
+
+inline GeneratedArtwork typesetPointer()
+{
+    return signaturePointer("typeset",0x5459504553455400ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned ink=0x151514u, paper=0xf2f0e7u, vermilion=0xfc5528u;
+        // A printer's arrow. Its nib is stationary when a link turns the
+        // registration dot into a crosshair.
+        const float t=.6f*x+.8f*y, s=std::abs(.8f*x-.6f*y);
+        const float tip=std::min(.44f*t-s,14.f+.48f*s-t);
+        const float stem=std::min(std::min(t-11.f,23.f-t),1.94f-s);
+        const float edge=std::max(tip,stem);
+        unsigned color=edge<-.95f?0u:edge<0.f?ink:edge<1.04f?paper:ink;
+        const float u=std::abs(x-21.f), v=std::abs(y-8.f), d=std::hypot(u,v);
+        if(link && std::max(u,v)<6.f && std::min(u,v)<1.45f)
+            color=std::min(u,v)<.8f?ink:paper;
+        if(d<(link?4.5f:3.4f))
+            color=d>(link?3.6f:2.5f)?paper:link && d<1.25f?ink:vermilion;
+        return color;
+    });
 }
 
 // The drawn size closest above the wanted side, so art is only shrunk.

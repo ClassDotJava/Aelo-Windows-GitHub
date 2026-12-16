@@ -100,9 +100,8 @@ LLUUID find_ui_sound(const char * namep)
         // Guard inherited theme cues only. A sound
         // explicitly picked in the sound preferences still takes precedence.
         const auto useTheme = [&] {
-            const auto current = AurexaGlass::presentation();
-            if (current == "trace") return config->getBOOL("AeloTraceSounds");
-            return current != "koi_garden" || config->getBOOL("AeloKoiGardenSounds");
+            const auto* setting = AurexaThemeClicks::soundSwitch(AurexaGlass::presentation());
+            return !setting || config->getBOOL(setting);
         };
         if (name == "AurexaSoundThemeClick")
             return useTheme() ? LLUUID(AurexaThemeClicks::forTheme(AurexaGlass::presentation()).playback) : LLUUID::null;

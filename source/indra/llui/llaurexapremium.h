@@ -11,10 +11,13 @@
 #include <cmath>
 #include <string>
 namespace AurexaPremium {
-inline bool geometric(const std::string& s){return s=="isoline"||s=="isoline_dark"||s=="meridian"||s=="sidekick"||s=="trace";}
+inline bool geometric(const std::string& s){return s=="isoline"||s=="isoline_dark"||s=="meridian"||s=="sidekick"||s=="trace"||s=="rift"||s=="wildcard"||s=="graffiti"||s=="switchboard"||s=="papercraft"||s=="ghostlight"||s=="typeset"||s=="drift";}
 inline bool light(const std::string& s){
  if(s=="meridian")return AeloNativePremium::Meridian::palette().light;
- if(geometric(s))return s=="isoline"||s=="sidekick";
+ if(s=="papercraft")return true;
+ if(s=="wildcard")return !AeloAppearance::wildCardDark;
+ if(s=="typeset")return AeloAppearance::typesetPaper;
+ if(geometric(s))return s=="isoline"||s=="sidekick"||s=="drift";
  if(const auto* p=AeloReference::find(s)){
   // Determine the reading surface from the painted paper and its ink. A
   // material can use its own dark ink (e.g. jade) on a light window.
@@ -109,6 +112,8 @@ inline void ornament(const std::string& s,const LLRect& rect,F32 age,F32 intensi
 // 0.73 native theme identities. Fixed buffers; no off-screen blur passes.
 inline F32 cycle(F32 t){return t-std::floor(t);}
 inline LLColor4 surface(const std::string& s,bool raised=false){
+ if(s=="drift" && raised)return AeloAppearance::rgb(0xFFFFFF);
+ if(s=="typeset" && raised)return AeloAppearance::rgb(light(s)?0xFCFBF6:0x1E1E1D);
  if(s=="trace")return AeloAppearance::traceSurface(raised);
  if(s=="sidekick")return AeloAppearance::rgb(raised ? 0xFFFFFF : 0xF5F8FC);
  if(s=="meridian"){const auto& p=AeloNativePremium::Meridian::palette();return raised?p.raised:p.face;}
