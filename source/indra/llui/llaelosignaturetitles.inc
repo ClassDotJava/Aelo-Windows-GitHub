@@ -44,6 +44,67 @@ inline void bar(const Scene& s,F32 x0,F32 x1,F32 y0,F32 y1,const LLColor4& c)
     if(x1>x0)quad({{{x0,y0},{x1,y0},{x1,y1},{x0,y1}}},c,c);
 }
 
+// A narrow stereo signal runs through the playhead. Keep the meter out of
+// the title and window controls even when the window is resized mid-beat.
+inline void equalizer(const Scene& s)
+{
+    const F32 beat=s.live?frequencyLevel:0.f;
+    const F32 width=llmin(340.f,s.width()),left=s.l+.5f*(s.width()-width);
+    const S32 count=llmax(2,S32(width/4.f));
+    for(S32 i=0;i<count;++i)
+    {
+        const F32 u=(i+.5f)/count, x=left+u*width;
+        const F32 fade=std::sin(F_PI*u);
+        const F32 sample=std::abs(s.wave(2.f,u*47.f)+.6f*s.wave(1.5f,u*151.f));
+        const F32 height=s.half*llmin(1.f,.10f+fade*(.14f+.35f*sample+.24f*beat));
+        const auto c=mix(rgb(0x61E6FF),rgb(0xB29AFF),u);
+        bar(s,x-1.f,x+1.f,s.mid-height,s.mid+height,c%(s.alpha*(.18f+.82f*fade)));
+    }
+    const F32 head=left+.5f*width;
+    bar(s,head-1.f,head+1.f,s.mid-s.half,s.mid+s.half,rgb(0xFFBB74)%s.alpha);
+}
+
+// A drop peels off one pool and is absorbed by the other. Blend squared
+// cross-sections so the neck narrows smoothly and can split into two arcs.
+inline void capillary(const Scene& s)
+{
+    const F32 r=llmin(s.half*.90f,s.width()/7.8f);
+    const F32 end=s.e-1.14f*r, start=end-5.5f*r;
+    const F32 u=.5f+.5f*s.wave(5.f), bead=start+u*(end-start);
+    const F32 light=.19f*s.wave(5.f,1.57f);
+    const auto pearl=rgb(0xFFFCFF), pigment=AeloAppearance::chromaPigment;
+    const auto shade=mix(pigment,rgb(0x0A0A12),.61f), glow=mix(pigment,pearl,.48f);
+    const auto join=[](F32 a,F32 b)
+    {
+        const F32 k=llmax(0.f,.68f-std::abs(a-b));
+        return llmax(a,b)+k*k/(4.f*.68f);
+    };
+    // Each strip runs from silver to pigment and back to a hairline glint.
+    for(S32 band=0;band<4;++band)
+    {
+        gGL.begin(LLRender::TRIANGLE_STRIP);
+        for(S32 i=0;i<=80;++i)
+        {
+            const F32 x=start+r*(7.5f*i/80.f-1.f);
+            const auto cap=[&](F32 cx,F32 volume)
+            {
+                const F32 d=(x-cx)/r;
+                return volume-d*d;
+            };
+            const F32 h2=join(join(cap(start,.83f-.24f*u),cap(end,.59f+.24f*u)),cap(bead,.21f));
+            const F32 h=r*std::sqrt(llmax(h2,0.f)),a=s.alpha*unit(h);
+            const F32 cospec=std::cos(F_TWO_PI*(x-start)/(2.75f*r)+light*4.f);
+            const auto spec=mix(glow,pearl,.65f+.34f*cospec);
+            const auto at=[&](F32 dy,const LLColor4& ink){put(x,s.mid+dy*h,ink%a);};
+            if(band==0){at(-1.f,glow);at(-.65f,pigment);}
+            if(band==1){at(-.65f,pigment);at(.29f+light,shade);}
+            if(band==2){at(.29f+light,shade);at(.68f+light,spec);}
+            if(band==3){at(.68f+light,spec);at(1.f,pigment);}
+        }
+        gGL.end();
+    }
+}
+
 // Drift: a reel of little cards. The one in front leaves, the next moves up.
 inline void reel(const Scene& s)
 {
@@ -339,6 +400,8 @@ inline void title(const Paper& p,const LLRect& r,S32 header,F32 wordsTo,F32 keys
     Isoline::plain();
     switch(p.world)
     {
+        case Paper::World::Frequency: equalizer(s);break;
+        case Paper::World::Chroma: capillary(s);break;
         case Paper::World::Drift: reel(s);break;
         case Paper::World::Typeset:
         {

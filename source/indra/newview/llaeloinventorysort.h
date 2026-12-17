@@ -4,6 +4,8 @@
 #include "llaeloscrollfloater.h"
 #include "lluuid.h"
 #include <functional>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -26,6 +28,7 @@ struct Proposal
     std::string destination;  // the folder it goes into
     LLUUID target;            // your existing folder (rules), else null: Sorted > destination
     bool rule = false, sure = true;
+    bool chosen = false;      // you picked the folder yourself
     std::string why;          // "your rule doux", "its name", "the items inside", ...
 };
 // Where a proposal goes, for showing: "Sorted > Hair" or "Hair".
@@ -40,6 +43,11 @@ int undo();
 // Your rules, saved for this account (AeloInventorySortRules).
 std::vector<Rule> rules();
 void setRules(const std::vector<Rule>& rules);
+// Your own folders, to pick one from.
+struct Folder { LLUUID id; std::string name, parent; };
+std::vector<Folder> folders();
+// Whether `inside` is `folder` or anywhere within it.
+bool holds(const LLUUID& folder, const LLUUID& inside);
 // Every frame after login: files new deliveries when AeloInventoryAutoFile is on.
 void update();
 }
@@ -53,12 +61,18 @@ public:
     void draw() override;
     bool handleMouseDown(S32 x, S32 y, MASK mask) override;
     bool handleScrollWheel(S32 x, S32 y, S32 clicks) override;
+    bool handleKeyHere(KEY key, MASK mask) override;
 
 private:
     void rescan();
     void status(const std::string& text);
     void addRule();
     void layout();
+    void drawMove(S32 mx, S32 my);
+    void select(const std::set<LLUUID>& ids);
+    void pick(size_t index, bool range);
+    void send(const std::string& folder, const LLUUID& target);
+    void choose(AeloInventorySort::Proposal& proposal) const;
     std::vector<size_t> shown() const; // proposals passing the chip filter
     std::vector<AeloInventorySort::Proposal> mProposals;
     std::vector<bool> mTicked;
@@ -72,4 +86,16 @@ private:
     struct Hit { LLRect box; std::function<void()> fn; };
     std::vector<Hit> mHits;
     bool mBusy = false;
+    // Things you selected to send somewhere else, and where you sent them.
+    struct Choice { std::string folder; LLUUID target; };
+    struct Place { std::string label, name; LLUUID target; S32 bucket = -1; };
+    std::set<LLUUID> mSelected, mSame;
+    std::map<LLUUID, Choice> mChoices;
+    std::vector<AeloInventorySort::Folder> mFolders;
+    std::vector<Place> mPlaces;
+    Place mFirstPlace;
+    std::string mPlacesFor, mTerms, mSameFor;
+    LLUUID mAnchor;
+    MASK mMask = MASK_NONE;
+    bool mFoldersLoaded = false, mHasPlace = false, mRemember = false;
 };

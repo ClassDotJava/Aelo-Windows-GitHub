@@ -110,7 +110,17 @@ void project(const LLVector2& lens,const LLRect& dest,F32 age)
     pen.dome(end,3.f,3.f,LLColor4::white%power,glow%power);
 }
 
-void path(S32 cx,S32 cy,F32 rx,F32 ry,F32 t,bool simple,bool projected,F32 drawn)
+// One tool as it looks this frame. The button underneath never moves.
+struct Drone
+{
+    LLVector2 at, drift;              // drift is how far it trails its own place
+    F32 width=0.f, roll=0.f, warmth=0.f, shown=0.f;
+    bool pressed=false, active=false;
+    F32 facing() const { return std::cos(F_PI*roll); }   // 1 porcelain, -1 amber
+};
+using Swarm = std::array<Drone,KeyCount>;
+
+void path(S32 cx,S32 cy,F32 rx,F32 ry,F32 t,bool simple,bool projected,F32 drawn,const Swarm& swarm)
 {
     const auto rig = fixed(cx,cy);
     const AeloSidekickArt::Flight::Paint pen(rig);
@@ -124,7 +134,10 @@ void path(S32 cx,S32 cy,F32 rx,F32 ry,F32 t,bool simple,bool projected,F32 drawn
         const F32 lit = llclamp(3.5f*drawn-std::abs(s-3.f)*.8f,0.f,1.f);
         if (lit<=0.f) continue;
         const F32 angle = keyAngle(s);
-        const LLVector2 at(rx*std::cos(angle),ry*std::sin(angle));
+        // The line of light bends with the tools that hang on it.
+        const S32 from = llmin(S32(s),S32(KeyCount)-2);
+        const auto drift = swarm[from].drift+(swarm[from+1].drift-swarm[from].drift)*(s-from);
+        const LLVector2 at = LLVector2(rx*std::cos(angle),ry*std::sin(angle))+drift;
         const F32 shine = std::pow(llmax(0.f,std::cos(1.2f*s-t*2.5f)),6.f);
         if (!simple) pen.aura(at,4.f+2.f*shine,4.f+2.f*shine,glow%(lit*(.3f+.6f*shine)));
         const auto colour = AurexaProfileDraw::mix(LLColor4::white,glow,.25f+.6f*shine);
@@ -147,6 +160,86 @@ void backpack(S32 x,S32 y,S32 d,const LLColor4& ink,const LLColor4& fill)
     {
         const S32 clasp = x+side*w/4;
         gl_rect_2d(clasp-seam/2,y,clasp+(seam+1)/2,y-3*seam,ink);
+    }
+}
+
+// The tools are the companion's own little drones: porcelain in front, amber
+// behind. One turns over when its page is open. Each hangs on a small flame.
+void backpack(S32 x,S32 y,S32 d,const LLColor4& ink,const LLColor4& fill);
+void key(const LLRect& box, AeloIcons::Icon icon, F32 focus, bool pressed, bool selected, F32 t);
+void drones(const Swarm& swarm, const std::array<AeloIcons::Icon,KeyCount>& icons, F32 t)
+{
+    using AeloAppearance::rgb;
+    using namespace AeloSidekickArt::Flight;
+    const auto lit = AeloSidekickArt::glow();
+    {
+        const auto rig = fixed(0,0);
+        const Paint pen(rig);
+        for (S32 i=0;i<KeyCount;++i)
+        {
+            const auto& d = swarm[i];
+            if (d.shown<=.02f) continue;
+            const F32 k = d.width/58.f, flicker = .86f+.14f*std::sin(t*23.f+i*2.1f);
+            const LLVector2 foot = d.at-LLVector2(0.f,d.width*.47f);
+            // Faster when it trails behind, so it looks like it is catching up.
+            const F32 push = (6.f+.16f*llmin(60.f,d.drift.length())+4.f*d.warmth)*k*flicker;
+            const LLVector2 blow = d.drift*-.10f;
+            pen.aura(foot,13.f*k,8.f*k,rgb(0xff8a2a)%(.46f*d.shown));
+            for (F32 wide : {6.f,3.f})
+            {
+                const auto tone = rgb(wide>4.f?0xff7a1a:0xffe7a8)%(.85f*d.shown);
+                const LLVector2 end = foot-LLVector2(0.f,push*(wide>4.f?1.5f:.9f))+blow;
+                pen.vertex(foot-LLVector2(wide*k,-2.f),tone); pen.vertex(foot+LLVector2(wide*k,2.f),tone); pen.vertex(end,tone%0.f);
+            }
+            if (d.warmth>.02f) pen.aura(d.at,d.width*.80f,d.width*.80f,lit%(.50f*d.warmth*d.shown));
+            if (d.active && t>0.f)
+            {
+                // The open tool sends out a slow ring.
+                const F32 pulse = std::fmod(t*.7f,1.f);
+                const F32 r = d.width*(.50f+.22f*pulse);
+                LLVector2 last = d.at+LLVector2(r,0.f);
+                for (S32 step=1;step<=36;++step)
+                {
+                    const F32 a = step*F_PI/18.f;
+                    const LLVector2 next = d.at+LLVector2(r*std::cos(a),r*std::sin(a));
+                    pen.line(last,next,1.6f,rgb(0xffa64d)%(.75f*(1.f-pulse)));
+                    last = next;
+                }
+            }
+        }
+    }
+    bool painted = false;
+    {
+        const Parts parts;
+        painted = parts.ready;
+        if (painted) for (S32 i=0;i<KeyCount;++i)
+        {
+            const auto& d = swarm[i];
+            if (d.shown<=.02f) continue;
+            const F32 wide = d.width*(d.pressed?.95f:1.f);
+            parts.disc(d.at-LLVector2(0.f,wide*.09f),wide*1.30f,Kit::shadow,LLColor4::white%d.shown);
+            // It banks as it trails behind the companion.
+            const S32 pose = S32(std::lround(d.roll*16.f-d.drift[VX]*.06f+32.f));
+            parts.disc(d.at,wide,Kit::drone(pose),LLColor4::white%d.shown);
+        }
+    }
+    for (S32 i=0;i<KeyCount;++i)
+    {
+        const auto& d = swarm[i];
+        if (d.shown<=.02f) continue;
+        const S32 x = ll_round(d.at[VX]), y = ll_round(d.at[VY]);
+        if (!painted) { key(centered(x,y,ll_round(d.width),ll_round(d.width)),icons[i],d.warmth,d.pressed,d.active,t); continue; }
+        const F32 face = d.facing(), clear = llclamp((std::abs(face)-.45f)*2.6f,0.f,1.f)*d.shown;
+        if (clear<=.02f) continue;
+        const S32 glyph = ll_round(d.width*(d.pressed?.46f:.50f));
+        const auto ink = face<0.f ? LLColor4::white : AurexaProfileDraw::mix(rgb(0x102433),rgb(0x0b5f66),d.warmth);
+        if (icons[i]==AeloIcons::Icon::Package && glyph>=17 && clear>.9f)
+        {
+            backpack(x,y,glyph+2,ink,face<0.f ? rgb(0xff8f2c) : rgb(0xfaf6f2));
+            continue;
+        }
+        if (face<0.f) AeloRPDraw::icon(icons[i],centered(x,y-1,glyph,glyph),rgb(0x8a3200)%(.55f*clear),2.2f);
+        AeloRPDraw::icon(icons[i],centered(x,y,glyph,glyph),ink%clear,2.2f);
     }
 }
 
@@ -188,16 +281,67 @@ void key(const LLRect& box, AeloIcons::Icon icon, F32 focus, bool pressed, bool 
 }
 
 // The name of a tool while the pointer is on it, on a small glass tag.
-void nameTag(const char* words, const LLRect& key, S32 room, F32 shown)
+void nameTag(const char* words, const LLRect& key, S32 room, F32 shown, const LLWString& detail={})
 {
     using AeloAppearance::rgb;
     const LLWString text = utf8str_to_wstring(words);
-    const S32 span = ll_round(LLFontGL::getFontSansSerifSmall()->getWidthF32(text.c_str())*1.04f)+24;
+    const auto* font = LLFontGL::getFontSansSerifSmall();
+    const S32 first = ll_round(font->getWidthF32(text.c_str())*1.04f);
+    const S32 second = detail.empty() ? 0 : llmin(150,ll_round(font->getWidthF32(detail.c_str())*1.04f)+2);
+    const S32 span = first+(second?second+10:0)+24;
     const S32 x = llclamp(key.getCenterX(),span/2+6,llmax(span/2+6,room-span/2-6));
     const S32 y = key.mTop+14-ll_round(5.f*(1.f-shown));
     AurexaProfileDraw::rounded(centered(x,y,span+2,24),12.f,AeloSidekickArt::glow()%(.75f*shown),AeloSidekickArt::glow()%(.32f*shown));
     AurexaProfileDraw::rounded(centered(x,y,span,22),11.f,rgb(0x14344a)%(.95f*shown),rgb(0x0a1f2c)%(.95f*shown));
-    print(text,x,y,LLColor4::white%shown,span-10,1.04f,LLFontGL::HCENTER,LLFontGL::getFontSansSerifSmall(),true);
+    if (!second)
+    {
+        print(text,x,y,LLColor4::white%shown,span-10,1.04f,LLFontGL::HCENTER,font,true);
+        return;
+    }
+    print(text,x-span/2+12,y,LLColor4::white%shown,first+4,1.04f,LLFontGL::LEFT,font,true);
+    print(detail,x-span/2+22+first,y,AeloSidekickArt::glow()%shown,second,1.04f,LLFontGL::LEFT,font,true);
+}
+
+// What the companion says: a note in the projector's light, typed out as it
+// speaks. `age` runs from the first letter and `shown` fades the whole note.
+void speech(const LLRect& box,const LLVector2& lens,const LLWString& words,AeloIcons::Icon icon,
+            F32 age,F32 shown,bool opens,bool hot)
+{
+    using AeloAppearance::rgb;
+    using AurexaProfileDraw::rounded;
+    const auto light = AeloSidekickArt::glow();
+    const F32 grown = AeloSidekickArt::Flight::arrive(age*3.6f)*shown;
+    const S32 wide = ll_round(box.getWidth()*(.35f+.65f*grown)), tall = ll_round(box.getHeight()*(.25f+.75f*grown));
+    const bool right = box.getCenterX()>lens[VX];
+    const S32 x = right ? box.mLeft+wide/2 : box.mRight-wide/2, y = box.getCenterY();
+    const LLRect note = centered(x,y,wide,tall);
+    {
+        const auto rig = fixed(0,0);
+        const AeloSidekickArt::Flight::Paint pen(rig);
+        const F32 side = F32(right?note.mLeft+14:note.mRight-14);
+        const LLVector2 low(side,F32(note.mBottom)), other(F32(right?note.mLeft+wide/2:note.mRight-wide/2),F32(note.mBottom));
+        pen.vertex(lens,light%(.60f*shown)); pen.vertex(low,light%(.10f*shown)); pen.vertex(other,light%(.03f*shown));
+        pen.line(lens,low,1.f,light%(.42f*shown));
+        pen.aura({F32(x),F32(y)},wide*.62f,tall*1.25f,light%(.20f*shown));
+    }
+    rounded(note,tall*.5f,(hot?LLColor4::white:light)%(.92f*shown),light%(.40f*shown));
+    LLRect face = note;
+    face.stretch(-1);
+    rounded(face,face.getHeight()*.5f,rgb(hot?0x1a5268:0x143c50)%(.95f*shown),rgb(0x081c2b)%(.95f*shown));
+    if (grown<.6f) return;
+    const S32 left = box.mLeft+34;
+    AeloRPDraw::icon(icon,centered(box.mLeft+20,y,17,17),light%shown,2.f);
+    // Its size comes from the whole sentence, so no letter ever moves.
+    const size_t typed = llmin(words.size(),size_t(llmax(0.f,(age-.22f)*38.f)));
+    const auto* font = LLFontGL::getFontSansSerifSmall();
+    const LLWString part = words.substr(0,typed);
+    print(part,left,y,LLColor4::white%shown,box.getWidth()-34-(opens?30:12),1.10f,LLFontGL::LEFT,font,true);
+    if (typed<words.size())
+    {
+        const S32 end = left+ll_round(font->getWidthF32(part.c_str())*1.10f)+3;
+        gl_rect_2d(end,y+6,end+2,y-6,light%shown);
+    }
+    else if (opens) AeloRPDraw::icon(AeloIcons::Icon::Forward,centered(box.mRight-19,y,15,15),(hot?LLColor4::white:light)%shown,2.f);
 }
 
 void label(const LLWString& text, S32 x, S32 y, S32 width, bool bold, bool hot)
@@ -216,10 +360,18 @@ void Orbit::createSidekick()
 {
     mBuddy = control("Sidekick", [this]{ toggleSidekick(); });
     mBuddy->setVisible(false);
+    mBotSpeech = control("Sidekick says", [this]{
+        const S32 page = mBotSayKey;
+        mBotSayUntil = 0.;
+        mLayoutDirty = true;
+        if (page>=0 && page<S32(SidekickHUD::sections.size())) mSatellites[page]->onCommit();
+    });
+    mBotSpeech->setVisible(false);
     for (S32 i=0;i<S32(SidekickHUD::sections.size());++i)
     {
         const auto& section = SidekickHUD::sections[i];
         auto* button = control(std::string("Sidekick ")+section.label,[this,i] {
+            AurexaAudio::playSignature("select",i);
             if (i==SidekickHUD::ChatKey) return sidekickChat(false);
             mBotPage = i;
             if (i==SidekickHUD::CameraKey) mBotCameraUntil = F64(LLFrameTimer::getElapsedSeconds())+2.;
@@ -339,12 +491,88 @@ LLRect Orbit::sidekickFrame() const
     return centered(mBotCenter.mX,mBotCenter.mY,size,size);
 }
 
+// It only speaks when something has happened, and never over Do Not Disturb.
+void Orbit::sidekickSay(const std::string& words,AeloIcons::Icon icon,S32 page)
+{
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    mBotWords.set(words);
+    mBotSayIcon = icon;
+    mBotSayKey = page;
+    mBotSayAt = now;
+    mBotSayUntil = now+llclamp(3.2+.055*F64(mBotWords.wide.size()),4.2,7.5);
+    mLayoutDirty = true;
+    AurexaAudio::playSignature("talk");
+}
+
+void Orbit::sidekickNews(F64 now)
+{
+    static LLCachedControl<bool> talks(gSavedSettings,"AeloSidekickTalk",true);
+    const bool quiet = !talks() || gAgent.isDoNotDisturb() || snoozed();
+    if (mBotSayUntil>0. && (quiet || now>=mBotSayUntil))
+    {
+        mBotSayUntil = 0.;
+        mLayoutDirty = true;
+    }
+    auto& heard = mBotNews;
+    const bool back = heard.away && !gAgent.getAFK();
+    const bool mail = heard.unread>=0 && mUnreadIMs>heard.unread && !LLFloaterReg::instanceVisible("im_container");
+    const bool landed = heard.landing<mBotTravelUntil && !mRegion.empty();
+    if (mFPS<=0 || mFPS>=12) heard.slowSince = now;
+    const bool hello = !heard.met && !mRegion.empty();
+    heard.away = gAgent.getAFK();
+    heard.unread = mUnreadIMs;
+    if (landed) heard.landing = mBotTravelUntil;
+    if (hello || landed)
+    {
+        AeloSidekickArt::Flight::companion().loop();
+        AurexaAudio::playSignature("arrive");
+    }
+    if (hello) heard.met = true;
+    if (quiet) return;
+    const std::string here = AurexaRLV::blocked("showloc") ? "" : mRegion;
+    if (hello)
+    {
+        const std::time_t clock = std::time(nullptr);
+        const auto* local = std::localtime(&clock);
+        const S32 hour = local ? local->tm_hour : 12;
+        sidekickSay(hour<5 || hour>=17 ? "Good evening!" : hour<12 ? "Good morning!" : "Good afternoon!",AeloIcons::Icon::Sparkles,-1);
+    }
+    else if (landed) sidekickSay(here.empty() ? "We made it!" : "Welcome to "+here,AeloIcons::Icon::Pin,-1);
+    else if (mail) sidekickSay(mUnreadIMs==1 ? "You have a new message" : std::to_string(mUnreadIMs)+" unread messages",
+        AeloIcons::Icon::Chat,SidekickHUD::ChatKey);
+    else if (back) sidekickSay("Welcome back!",AeloIcons::Icon::Sparkles,-1);
+    else if (now-heard.slowSince>12. && now>heard.warnAfter)
+    {
+        heard.warnAfter = now+900.;
+        sidekickSay("It's heavy here: "+std::to_string(mFPS)+" FPS",AeloIcons::Icon::Activity,-1);
+    }
+}
+
+// The line beside a tool's name while the pointer rests on it.
+std::string Orbit::sidekickDetail(S32 page) const
+{
+    switch (page)
+    {
+    case SidekickHUD::PlacesKey: return AurexaRLV::blocked("showloc") ? std::string() : mRegion;
+    case SidekickHUD::PeopleKey:
+    {
+        if (AurexaRLV::blocked("shownames")) return {};
+        const auto online = AeloSidekickCollection::friendsOnline().size();
+        return online ? std::to_string(online)+" online" : "Nobody online";
+    }
+    case SidekickHUD::ChatKey: return mUnreadIMs>0 ? std::to_string(mUnreadIMs)+" unread" : "All read";
+    case SidekickHUD::SettingsKey: return mFPS>0 ? std::to_string(mFPS)+" FPS" : std::string();
+    default: return {};
+    }
+}
+
 void Orbit::toggleSidekick()
 {
     mBotRevealFrom = sidekickReveal();
     mBotOpen = !mBotOpen;
     if (!mBotOpen) LLFloaterReg::hideInstance("aelo_sidekick");
     mBotSince = LLFrameTimer::getElapsedSeconds();
+    AurexaAudio::playSignature(mBotOpen ? "open" : "close");
     AeloSidekickArt::Flight::companion().poke();
     mLayoutDirty = true;
     dirtyRect();
@@ -507,6 +735,14 @@ void Orbit::layoutSidekick()
         place(mSatellites[i],box,visible);
         if (visible) mBotBounds.unionWith(box);
     }
+    // Its notes open on the side without tools, above the projector.
+    const S32 words = ll_round(LLFontGL::getFontSansSerifSmall()->getWidthF32(mBotWords.wide.c_str())*1.10f);
+    const S32 note = llclamp(words+(mBotSayKey>=0?68:50),90,llmax(90,w/3));
+    const S32 inset = ll_round(size*.22f);
+    const S32 noteX = llclamp(left ? cx+inset : cx-inset-note,12,llmax(12,w-12-note));
+    const S32 noteY = llclamp(cy+ll_round(size*.5f)+14,60,llmax(60,h-140));
+    mBotSayBox = LLRect(noteX,noteY+34,noteX+note,noteY);
+    place(mBotSpeech,mBotSayBox,available && mBotSayUntil>0. && mBotSayKey>=0 && !mBotProjected);
     mManaged.screen = {0,0,w,h};
     mManaged.actions = {w/2,0,w/2,54};
     mManaged.actionSize = llmax(24,diameter);
@@ -538,8 +774,15 @@ void Orbit::drawSidekick(F64 now, bool still)
         if (!key->getVisible()) return;
         const auto& box = key->getRect();
         const bool focus = hot(key);
-        ellipse(box,night % (focus?.88f:.46f),night % .72f);
-        const S32 d = key->hasMouseCapture()?16:20;
+        bool glass = false;
+        {
+            using namespace AeloSidekickArt::Flight;
+            const Parts parts;
+            glass = parts.ready;
+            if (glass) parts.disc({F32(box.getCenterX()),F32(box.getCenterY())},F32(box.getWidth()),focus?Kit::glassLit:Kit::glass);
+        }
+        if (!glass) ellipse(box,night % (focus?.88f:.46f),night % .72f);
+        const S32 d = key->hasMouseCapture()?14:17;
         AeloRPDraw::icon(icon,centered(box.getCenterX(),box.getCenterY(),d,d),
             focus ? teal : LLColor4::white,1.9f);
     };
@@ -578,7 +821,10 @@ void Orbit::drawSidekick(F64 now, bool still)
     const auto& mic = mVoiceKey->getRect();
     const S32 y = mic.getCenterY();
     const auto tone = speaking || hot(mVoiceKey) ? teal : LLColor4::white;
-    rounded(mic,19.f,night%.48f,night%.68f);
+    rounded(mic,19.f,teal%(speaking?.80f:.34f),teal%.12f);
+    LLRect well = mic;
+    well.stretch(-1);
+    rounded(well,18.f,rgb(0x15384b)%.80f,rgb(0x0a1c2a)%.86f);
     AeloRPDraw::icon(Icon::Voice,centered(mic.mLeft+20,y,20,20),tone,2.f);
     static const LLWString nearby = utf8str_to_wstring("Nearby");
     print(nearby,mic.mLeft+39,y,tone,64,1.14f,LLFontGL::LEFT);
@@ -615,8 +861,29 @@ void Orbit::drawSidekick(F64 now, bool still)
     const F32 span=F32(llmax(1,frame.getWidth()));
     const bool pet=mBotPet.stroke(now,(mMouse.mX-cx)/span,(mMouse.mY-cy)/span,
         !menu && !mPointerCovered && !gFocusMgr.getMouseCapture() && gFocusMgr.getAppHasFocus());
-    const S32 aimX=launching?destination.getCenterX():mMouse.mX;
-    const S32 aimY=launching?destination.getCenterY():mMouse.mY;
+    if (pet && !mBotPurring) AurexaAudio::playSignature("purr");
+    mBotPurring = pet;
+    // Left alone for a while, it makes itself a butterfly and follows it round.
+    using AeloSidekickArt::Flight::Flutter;
+    const bool bored = !still && mBotOpen && !menu && !launching && !mBotProjected && !mBotHeld && !mLightEffects &&
+        mBotSayUntil<=0. && now-mLastInput>6. && !gAgent.getAFK() && !gAgent.getFlying();
+    if (mBotPlayNext<=0.) mBotPlayNext = now+24.;
+    if (bored && now>mBotPlayNext)
+    {
+        mBotPlayAt = now;
+        mBotPlayNext = now+60.+40.*AeloSidekickArt::Flight::chance(F32(std::fmod(now,977.)));
+    }
+    const F32 play = F32(now-mBotPlayAt);
+    const bool playing = !still && mBotOpen && !menu && !mBotProjected && !mBotHeld && play>=0.f && play<Flutter::length;
+    const auto flutter = [&](F32 at) {
+        const LLVector2 tip = AeloSidekickArt::feeler(frame,time);
+        return Flutter::at(at,AeloSidekickArt::lens(frame,time),tip,F32(mBotFullSize),mBotRadiusX>0.f ? -1.f : 1.f);
+    };
+    const LLVector2 wings = playing ? flutter(play) : LLVector2();
+    S32 aimed = -1;
+    if (mBotOpen && !menu && !launching) for (S32 i=0;i<S32(mSatellites.size());++i) if (hot(mSatellites[i])) aimed = i;
+    const S32 aimX=launching?destination.getCenterX():playing?ll_round(wings[VX]):mMouse.mX;
+    const S32 aimY=launching?destination.getCenterY():playing?ll_round(wings[VY]):mMouse.mY;
     const F32 look = still ? 1.f : 1.f-std::exp(-dt*9.f);
     mBotLookX += (llclamp((aimX-cx)/240.f,-1.f,1.f)-mBotLookX)*look;
     mBotLookY += (llclamp((aimY-cy)/240.f,-1.f,1.f)-mBotLookY)*look;
@@ -633,14 +900,29 @@ void Orbit::drawSidekick(F64 now, bool still)
     const bool music = !muted() && !musicMuted() && masterGain()>.001f && streamGain()>.001f &&
         LLFloaterAeloVolumeMixer::musicPlaying();
     const bool asleep = gAgent.getAFK() || (!mBotOpen && now-mLastInput>10.);
-    const bool awake = hot(mBuddy) || mBotHeld || now-mBotSince<1.2;
+    const bool speakingUp = mBotSayUntil>now && now-mBotSayAt<.5+mBotWords.wide.size()/38.;
+    const bool awake = (playing && play>Flutter::length-1.1f) || hot(mBuddy) || mBotHeld || now-mBotSince<1.2;
     const std::string mood = travel ? "travel" : chatting ? "chat" : (launching || openingPage) ? "menu" :
-        choice==SidekickHUD::ChatKey ? "chat" : pet ? "love" : camera ? "camera" : awake ? "happy" :
+        choice==SidekickHUD::ChatKey || speakingUp ? "chat" : pet ? "love" : camera ? "camera" : awake ? "happy" :
         asleep ? "sleep" : mail ? "mail" : gAgent.getFlying() ? "travel" : now<mBotVoiceUntil || music ? "music" :
         (mFPS>0 && mFPS<12) ? "hot" : "idle";
     auto& life = AeloSidekickArt::Flight::companion();
+    life.gaze = LLVector2(mBotLookX,mBotLookY);
+    life.reach = LLVector2();
+    if (aimed>=0 && !playing)
+    {
+        const auto& tool = mSatellites[aimed]->getRect();
+        life.reach = LLVector2(F32(tool.getCenterX()-cx),F32(tool.getCenterY()-cy))/span;
+    }
+    LLVector2 moved;
+    if (mBotPlaced) moved = LLVector2(F32(cx-mBotLast.mX),F32(cy-mBotLast.mY));
+    if (moved.length()>260.f) moved = LLVector2();
+    mBotLast = mBotCenter;
+    mBotPlaced = true;
+    const bool steady = life.dizzy<=0.f;
     if (still) life.settle(mood,mBotProjected);
     else life.step(dt,time,LLVector2(F32(cx),F32(cy)),span,mood,mBotProjected || launching || mBotSelecting);
+    if (steady && life.dizzy>0.f) AurexaAudio::playSignature("dizzy");
     const auto lens=AeloSidekickArt::lens(frame,time);
     if (launching && !still) SidekickHUD::project(lens,destination,age);
     if (mBotHeld && !mBotDragged)
@@ -655,12 +937,20 @@ void Orbit::drawSidekick(F64 now, bool still)
     const F32 drawn = still ? (mBotOpen ? 1.f : 0.f) : mBotOpen ? llmin(1.f,since*2.6f) : llmax(0.f,1.f-since*5.f);
     if (drawn>0.f && !menu)
     {
-        SidekickHUD::path(cx,cy,mBotRadiusX,mBotRadiusY,time,mLightEffects,mBotProjected,drawn);
         S32 named = -1;
         LLRect namedBox;
+        SidekickHUD::Swarm swarm;
+        std::array<Icon,SidekickHUD::KeyCount> icons{};
         for (S32 i=0;i<S32(mSatellites.size());++i)
         {
             auto* key = mSatellites[i];
+            auto& drone = swarm[i];
+            auto& flight = mBotFlight[i];
+            icons[i] = i<S32(SidekickHUD::sections.size()) ? SidekickHUD::sections[i].icon : Icon::Apps;
+            const bool active=mBotSelecting ? i==choice : chatting ? i==SidekickHUD::ChatKey :
+                mBotProjected ? i==mBotPage : i==SidekickHUD::CameraKey && camera;
+            flight.step(dt,still,moved,std::abs(i-3),active);
+            drone.drift = flight.drift();
             if ((mBotOpen && !key->getVisible()) || ((!mBotOpen || mBotProjected) && key==mOverflow)) continue;
             const F32 target = mBotOpen && (mBotSelecting ? i==choice : hot(key))?1.f:0.f;
             auto& warmth = mSatelliteHover[i];
@@ -669,28 +959,63 @@ void Orbit::drawSidekick(F64 now, bool still)
             if (t<=.02f) continue;
             const F32 out = mBotOpen ? AeloSidekickArt::Flight::arrive(t) : t*t;
             const F32 angle = SidekickHUD::keyAngle(lerp(3.f,F32(i),out)), reach = lerp(.34f,1.f,out);
-            const F32 size = (i==SidekickHUD::ToolsKey ? .76f : 1.f)*mBotKeySize*llmin(1.f,.30f+.70f*t);
-            const S32 d = llmax(16,ll_round(size*(1.f+.08f*warmth)));
-            const auto box = centered(cx+ll_round(mBotRadiusX*reach*std::cos(angle)),
-                cy+ll_round(mBotRadiusY*reach*std::sin(angle)),d,d);
-            const auto icon = i<S32(SidekickHUD::sections.size()) ? SidekickHUD::sections[i].icon : Icon::Apps;
-            const bool active=mBotSelecting ? i==choice : chatting ? i==SidekickHUD::ChatKey :
-                mBotProjected ? i==mBotPage : i==SidekickHUD::CameraKey && camera;
-            SidekickHUD::key(box,icon,warmth,key->hasMouseCapture() || i==choice,active,time);
-            if (warmth>.05f && (named<0 || warmth>mSatelliteHover[named])) { named = i; namedBox = box; }
-            if (i==SidekickHUD::ChatKey && t>=1.f && mUnreadIMs>0 && !gAgent.isDoNotDisturb() && !snoozed())
+            drone.at = LLVector2(F32(cx),F32(cy))+LLVector2(mBotRadiusX*std::cos(angle),mBotRadiusY*std::sin(angle))*reach+drone.drift;
+            drone.width = (i==SidekickHUD::ToolsKey ? .76f : 1.f)*mBotKeySize*llmin(1.f,.30f+.70f*t)*(1.f+.08f*warmth);
+            // They come out spinning, and turn their amber side up when open.
+            drone.roll = flight.roll.at+(mBotOpen && !still ? 2.f*(1.f-t)*(1.f-t) : 0.f);
+            drone.warmth = warmth;
+            drone.shown = llmin(1.f,t*2.5f);
+            drone.pressed = key->hasMouseCapture() || i==choice;
+            drone.active = active;
+            const S32 d = ll_round(drone.width);
+            if (warmth>.05f && (named<0 || warmth>mSatelliteHover[named]))
             {
-                const S32 x = box.mRight-6, badgeY = box.mTop-5;
-                const S32 width = mUnreadIMs>99 ? 26 : 20;
-                rounded(centered(x,badgeY,width,17),8.f,teal,mix(teal,LLColor4::white,.44f));
-                print(mBotUnread.wide,x,badgeY,night,width-1,.9f);
+                named = i;
+                namedBox = centered(ll_round(drone.at[VX]),ll_round(drone.at[VY]),d,d);
             }
+        }
+        SidekickHUD::path(cx,cy,mBotRadiusX,mBotRadiusY,time,mLightEffects,mBotProjected,drawn,swarm);
+        SidekickHUD::drones(swarm,icons,time);
+        const auto& post = swarm[SidekickHUD::ChatKey];
+        if (post.shown>=1.f && mUnreadIMs>0 && !gAgent.isDoNotDisturb() && !snoozed())
+        {
+            const S32 x = ll_round(post.at[VX]+post.width*.5f)-6, badgeY = ll_round(post.at[VY]+post.width*.5f)-5;
+            const S32 width = mUnreadIMs>99 ? 28 : 22;
+            rounded(centered(x,badgeY,width,19),9.f,night,night);
+            rounded(centered(x,badgeY,width-2,17),8.f,teal,mix(teal,LLColor4::white,.44f));
+            print(mBotUnread.wide,x,badgeY,night,width-3,.9f);
+        }
+        if (named!=mBotNamed || now>mBotNamedUntil)
+        {
+            if (named>=0 && named!=mBotNamed) AurexaAudio::playSignature("focus");
+            mBotNamed = named;
+            mBotNamedUntil = now+2.;
+            mBotDetail.set(named>=0 ? sidekickDetail(named) : std::string());
         }
         if (named>=0)
             SidekickHUD::nameTag(named<S32(SidekickHUD::sections.size()) ? SidekickHUD::sections[named].label : "All tools",
-                namedBox,getRect().getWidth(),llmin(1.f,mSatelliteHover[named]));
+                namedBox,getRect().getWidth(),llmin(1.f,mSatelliteHover[named]),mBotDetail.wide);
+    }
+    if (mBotSayUntil>now && !menu && !mBotProjected && mBuddy->getVisible())
+    {
+        const F32 spoken = still ? 9.f : F32(now-mBotSayAt);
+        SidekickHUD::speech(mBotSayBox,lens,mBotWords.wide,mBotSayIcon,spoken,
+            still ? 1.f : llclamp(F32(mBotSayUntil-now)*3.f,0.f,1.f),mBotSayKey>=0,hot(mBotSpeech));
     }
     AeloSidekickArt::drawBot(frame,time,mBotLookX,mBotLookY,life);
+    if (playing)
+    {
+        const auto rig = SidekickHUD::fixed(0,0);
+        const AeloSidekickArt::Flight::Paint pen(rig);
+        for (S32 i=1;i<=9;++i)
+        {
+            const F32 left = 1.f-i*.1f, when = play-i*.075f;
+            if (when<=0.f) break;
+            const auto at = flutter(when)-LLVector2(0.f,7.f*(1.f-left));
+            pen.aura(at,3.4f*left,3.4f*left,teal%(.65f*left*llclamp((Flutter::length-play)*1.6f,0.f,1.f)));
+        }
+        Flutter::draw(pen,wings,flutter(play-.05f),play,llmax(.80f,1.15f*mBotFullSize/198.f),teal);
+    }
     if (mBotSelecting && choice<0)
         SidekickHUD::nameTag("Slide to a tool",frame,getRect().getWidth(),1.f);
 }

@@ -1,6 +1,7 @@
 /** Sidekick's projected tools. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llrptopbar.h"
 #include "indra_constants.h"
+#include "llaurexaaudio.h"
 #include "llaelosidekickcollection.h"
 #include "llremoteparcelrequest.h"
 #include <memory>
@@ -227,7 +228,7 @@ class LLFloaterAeloSidekick::Projection final : public LLPanel
     }
     S32 count() const
     {
-        return mPage==Camera ? S32(cameras.size()) : mPage==Settings ? 2 : S32(mSlides.size());
+        return mPage==Camera ? S32(cameras.size()) : mPage==Settings ? 3 : S32(mSlides.size());
     }
     bool confirming() const
     {
@@ -261,6 +262,8 @@ class LLFloaterAeloSidekick::Projection final : public LLPanel
         }
         clearAction();
         mOwner.setVisible(false);
+        AeloSidekickArt::Flight::companion().loop();
+        AurexaAudio::playSignature("travel");
         gAgent.teleportViaLandmark(asset);
     }
     void pin(const LLUUID& id)
@@ -330,6 +333,12 @@ class LLFloaterAeloSidekick::Projection final : public LLPanel
                 const F32 scale=gSavedSettings.getF32("AeloSidekickSize");
                 gSavedSettings.setF32("AeloSidekickSize",llclamp(scale+(button==Smaller?-.1f:.1f),.7f,1.4f));
                 return;
+            }
+            if (mIndex==2)
+            {
+                gSavedSettings.setBOOL("AeloSidekickTalk",!gSavedSettings.getBOOL("AeloSidekickTalk"));
+                mMirror.poke();
+                return clearAction();
             }
             if (mIndex==0) cycle("AeloSidekickShell",finishes);
             else cycle("AeloSidekickGlow",lights);
@@ -415,6 +424,7 @@ public:
             return;
         }
         mIndex=(mIndex+n+direction)%n;
+        AurexaAudio::playSignature("slide");
         clearAction();
     }
     bool pickerKey(KEY key,MASK mask)
@@ -490,11 +500,23 @@ private:
     {
         const auto rect=box(x,y,d,d);
         const bool hot=place(id,rect,title);
-        const auto edge=hot?AeloSidekickArt::glow():LLColor4::white;
-        capsule(rect,edge,edge);
-        const auto face=hot?rgb(0x16465e):rgb(0x223947);
-        capsule(box(x,y,d-4,d-4),face,face);
-        AeloRPDraw::icon(icon,box(x,y,d*2/3,d*2/3),LLColor4::white,2.f);
+        bool glass=false;
+        {
+            using namespace AeloSidekickArt::Flight;
+            const Parts parts;
+            glass=parts.ready;
+            const F32 wide=F32(d)*(mButtons[id]->hasMouseCapture()?.94f:1.f);
+            if (glass) parts.disc(Point(F32(x),F32(y)),wide,hot?Kit::glassLit:Kit::glass);
+        }
+        if (!glass)
+        {
+            const auto edge=hot?AeloSidekickArt::glow():LLColor4::white;
+            capsule(rect,edge,edge);
+            const auto face=hot?rgb(0x16465e):rgb(0x223947);
+            capsule(box(x,y,d-4,d-4),face,face);
+        }
+        const S32 glyph=glass?ll_round(d*.48f):d*2/3;
+        AeloRPDraw::icon(icon,box(x,y,glyph,glyph),LLColor4::white,2.f);
     }
     void link(Button id,const std::string& text,S32 x,S32 width)
     {
@@ -509,13 +531,31 @@ private:
         const bool hot=place(id,r,text);
         const S32 x=r.getCenterX(), y=r.getCenterY(), w=r.getWidth(), h=r.getHeight();
         const S32 lift=mButtons[id]->hasMouseCapture()?-1:hot?2:0;
-        capsule(box(x,y-3,w,h),rgb(0x342218)%.46f,rgb(0x172434)%.22f);
-        capsule(r,rgb(0xfffdf5),rgb(0xba9982));
-        const auto face=box(x,y+lift+1,w-2,h-4);
         const auto amber=rgb(0xff7621), navy=rgb(0x182434);
-        if (accent) capsule(face,rgb(0xffc855),amber);
-        capsule(box(x+(accent?3:0),face.getCenterY(),face.getWidth()-(accent?6:0),face.getHeight()),
-            LLColor4::white,hot?rgb(0xcbfbff):rgb(0xeadfd6));
+        bool porcelain=false;
+        capsule(box(x,y-4,w,h),rgb(0x06111e)%.40f,rgb(0x06111e)%.22f);
+        if (hot)
+        {
+            const auto halo=frame(x,y+lift);
+            const Paint p(halo);
+            p.aura({},w*.5f+16.f,h*.5f+16.f,AeloSidekickArt::glow()%.62f);
+        }
+        {
+            using namespace AeloSidekickArt::Flight;
+            const Parts parts;
+            porcelain=parts.ready;
+            const auto tint=hot?rgb(0xe9ffff):LLColor4::white;
+            if (porcelain && w>h+8) parts.bar(box(x,y+lift,w,h),accent?Kit::amberPill:Kit::pill,tint);
+            else if (porcelain) parts.disc(Point(F32(x),F32(y+lift)),F32(h),Kit::porcelain,tint);
+        }
+        if (!porcelain)
+        {
+            capsule(r,rgb(0xfffdf5),rgb(0xba9982));
+            const auto face=box(x,y+lift+1,w-2,h-4);
+            if (accent) capsule(face,rgb(0xffc855),amber);
+            capsule(box(x+(accent?3:0),face.getCenterY(),face.getWidth()-(accent?6:0),face.getHeight()),
+                LLColor4::white,hot?rgb(0xcbfbff):rgb(0xeadfd6));
+        }
         if (id==Heart)
         {
             const auto rig=frame(x,y+lift,F32(h)/48.f);
@@ -553,7 +593,7 @@ private:
         screenRectToLocal(RPTopBar::sidekickAnchor(),&bot);
         const auto rig=frame(hero.getCenterX(),hero.getCenterY());
         const Paint p(rig);
-        const auto light=AeloSidekickArt::glow();
+        const auto light=confirming()?rgb(0xffb44a):AeloSidekickArt::glow();
         const Point source=AeloSidekickArt::lens(bot,t)-rig.centre;
         // The cone opens out of the lens.
         const F32 wide=.16f+.84f*AeloSidekickArt::Flight::arrive(reveal);
@@ -572,11 +612,21 @@ private:
             p.aura(source+(end(a)-source)*phase,2.8f,2.8f,LLColor4::white%(.90f*reveal*std::sin(F_PI*phase)));
         }
         p.aura(source,17.f,17.f,light%.66f);
-        p.aura({},w*1.35f,h*1.48f,rgb(0x04243d)%.56f);
-        p.aura({},w*1.13f,h*1.15f,light%.20f);
+        // Just enough shade for the picture to stand out, with no edge to see.
+        p.aura({0.f,-h*.10f},w*1.02f,h*1.12f,rgb(0x04243d)%.44f);
+        p.aura({0.f,-h*.20f},w*1.02f,h*1.05f,light%.22f);
     }
     static LLColor4 mixed(const LLColor4& c) { return AurexaProfileDraw::mix(c,LLColor4::white,.45f); }
-    static void island(const LLRect& area,F32 t)
+    // Every saved place gets its own hour of the day, always the same one, so
+    // the islands are easier to tell apart while you flick through them.
+    enum Hour { Noon, Golden, Dusk, Moon };
+    static Hour hourOf(const std::string& name)
+    {
+        U32 sum=7;
+        for (const char c : name) sum=sum*31+U8(c);
+        return Hour((sum>>4)%4);
+    }
+    static void island(const LLRect& area,F32 t,Hour hour,bool armed)
     {
         // The island is an illustrated landmark symbol. The slide title, pin
         // state and actual travel target come from the resident's inventory.
@@ -585,9 +635,11 @@ private:
         const auto rig=frame(r.getCenterX(),r.getCenterY(),w/320.f);
         // The island floats above its projected ring.
         auto afloat=rig;
-        afloat.centre[VY]+=rig.scale*3.2f*std::sin(1.25f*t);
-        const auto cyan=AeloSidekickArt::glow();
+        afloat.centre[VY]+=rig.scale*(3.2f*std::sin(1.25f*t)+(armed?4.f:0.f));
+        const auto cyan=armed?rgb(0xffb44a):AeloSidekickArt::glow();
         const auto white=LLColor4::white;
+        const LLColor4 tints[]={white,rgb(0xffdcb0),rgb(0xd9bdf2),rgb(0x8fa9ee)};
+        const auto tint=tints[hour];
         const auto platform=[&](const Paint& p,bool front)
         {
             for (S32 i=0;i<84;++i)
@@ -602,10 +654,47 @@ private:
         };
         {
             const Paint p(rig);
+            // A sun or a moon hangs behind it and drifts the other way.
+            const F32 drift=5.f*std::sin(.31f*t);
+            if (hour==Moon)
+            {
+                const Point at(-92.f+drift,78.f);
+                p.aura(at,62.f,62.f,rgb(0xbcd0ff)%.42f);
+                p.dome(at,18.f,18.f,rgb(0xffffff),rgb(0xcfdcff),{-5.f,6.f});
+                p.dome(at+Point(6.f,-5.f),3.6f,3.2f,rgb(0xb3c3ee)%.7f,rgb(0xb3c3ee)%.4f);
+                p.dome(at+Point(-6.f,-7.f),2.4f,2.2f,rgb(0xb3c3ee)%.7f,rgb(0xb3c3ee)%.4f);
+                for (S32 i=0;i<16;++i)
+                {
+                    const F32 a=AeloSidekickArt::Flight::chance(i*3.1f), b=AeloSidekickArt::Flight::chance(i*7.7f+2.f);
+                    const F32 twinkle=.45f+.55f*std::sin(t*(1.2f+a)+i);
+                    p.aura({-150.f+300.f*a+drift*.5f,42.f+64.f*b},2.6f,2.6f,white%(.9f*llmax(.15f,twinkle)));
+                }
+            }
+            else
+            {
+                const Point at(hour==Noon?-118.f+drift:126.f+drift,hour==Noon?84.f:hour==Golden?80.f:66.f);
+                const auto sun=rgb(hour==Noon?0xfff3c4:hour==Golden?0xffb75c:0xff7f8c);
+                const F32 r=hour==Noon?14.f:hour==Golden?20.f:24.f;
+                p.aura(at,r*3.6f,r*3.4f,sun%.50f);
+                p.dome(at,r,r,AurexaProfileDraw::mix(sun,white,.65f),sun,{-r*.25f,r*.3f});
+            }
             p.aura({0.f,-69.f},198.f,62.f,cyan%.69f);
+            // Rings of light spread over the projector's floor.
+            if (t>0.f) for (S32 k=0;k<3;++k)
+            {
+                const F32 u=std::fmod(t*(armed?.62f:.26f)+k/3.f,1.f), wide=96.f+92.f*u;
+                Point last(wide,-70.f);
+                for (S32 i=1;i<=48;++i)
+                {
+                    const F32 a=F_TWO_PI*i/48.f;
+                    const Point next(wide*std::cos(a),-70.f+wide*.235f*std::sin(a));
+                    p.line(last,next,1.3f,cyan%(.55f*std::sin(F_PI*u)));
+                    last=next;
+                }
+            }
             platform(p,false);
         }
-        if (AeloSidekickArt::Flight::paste(afloat,AeloSidekickArt::island(),Point(160.f,320.f/3.f),white)) {}
+        if (AeloSidekickArt::Flight::paste(afloat,AeloSidekickArt::island(),Point(160.f,320.f/3.f),tint)) {}
         else AeloRPDraw::icon(Icon::Map,box(r.getCenterX(),r.getCenterY(),w/3,w/3),white,2.f);
         {
             const Paint p(rig);
@@ -628,8 +717,22 @@ private:
             p.line(top,top-Point(0.f,6.f),1.4f,white%(.78f*std::sin(F_PI*fall)));
             p.aura({top[VX],-28.f},4.5f,3.f,white%(.62f*fall));
         }
-        const F32 pulse=std::fmod(t*.95f,1.f);
-        const Point tip(45.f,66.f+3.f*std::sin(3.f*t));
+        if (hour>=Dusk)
+        {
+            // Lamps on in the house, and the pool lit from below.
+            const F32 glow=.86f+.14f*std::sin(t*3.1f);
+            p.aura({42.f,51.f},30.f,15.f,rgb(0xffc46a)%(.80f*glow));
+            p.aura({30.f,50.f},12.f,7.f,rgb(0xfff0c0)%(.85f*glow));
+            p.aura({56.f,50.f},12.f,7.f,rgb(0xfff0c0)%(.85f*glow));
+            p.aura({92.f,20.f},34.f,9.f,rgb(0x67f5ff)%.48f);
+            for (S32 i=0;i<7;++i)
+            {
+                const F32 a=t*(.35f+.05f*i)+i*2.3f;
+                p.aura({-96.f+30.f*i+9.f*std::sin(a),-4.f+12.f*std::sin(a*1.7f+i)},3.f,3.f,rgb(0xffe58a)%(.9f*llmax(0.f,std::sin(t*1.8f+i*1.9f))));
+            }
+        }
+        const F32 pulse=std::fmod(t*(armed?2.2f:.95f),1.f);
+        const Point tip(45.f,66.f+(armed?7.f*std::abs(std::sin(7.f*t)):3.f*std::sin(3.f*t)));
         const auto orange=rgb(0xff7421);
         p.aura({45.f,65.f},7.f+18.f*pulse,3.f+5.f*pulse,orange%(1.f-pulse));
         p.vertex(tip,orange); p.vertex(tip+Point(11.f,15.f),orange); p.vertex(tip+Point(-11.f,15.f),orange);
@@ -658,7 +761,7 @@ private:
             const Paint p(rig);
             p.aura({.36f*rect.getWidth()*std::sin(1.5f*t),0.f},21.f,5.f,light);
         }
-        else island(area,t);
+        else island(area,t,hourOf(mSlides[mIndex].name),confirming());
         const std::string text=image?"Back to island":mPicture?"Cancel photo":"Place photo";
         const bool hot=place(Postcard,area,text);
         const S32 b=area.mBottom+12;
@@ -699,6 +802,7 @@ private:
         if (mRestricted) return "Unavailable";
         if (mPage==Settings)
         {
+            if (mIndex==2) return gSavedSettings.getBOOL("AeloSidekickTalk") ? "Tells you things" : "Keeps quiet";
             auto value=gSavedSettings.getString(mIndex?"AeloSidekickGlow":"AeloSidekickShell");
             if (!value.empty()) value.front()=LLStringOps::toUpper(value.front());
             return value+(mIndex?" light":" shell");
@@ -716,10 +820,17 @@ private:
         const auto number=[](S32 n){ return std::string(n<10?"0":"")+std::to_string(n); };
         const std::string counter=count()>0 ? "     "+number(mIndex+1)+" / "+number(count()) : "";
         const std::string caption=clockTime()<mHintUntil?mHint:std::string(names[mPage])+counter;
-        const auto rig=frame(x,titleY+12);
+        const auto headline=title();
+        const auto* bold=LLFontGL::getFontSansSerifBold();
+        const S32 maxWidth=width-32;
+        const S32 size=llmin(compact?26:42,llmax(18,ll_round(F32(bold->getLineHeight())*maxWidth/llmax(1,bold->getWidth(headline)))));
+        if (mChoice<0)
         {
+            // Shade that follows the words, so it reads as their shadow.
+            const F32 half=llmin(F32(maxWidth),F32(bold->getWidth(headline))*size/llmax(1,bold->getLineHeight()))*.5f;
+            const auto rig=frame(x,titleY);
             const Paint p(rig);
-            p.aura({},width*.70f,compact?54.f:78.f,rgb(0x07172d)%.80f);
+            p.aura({},half+46.f,size*.95f,rgb(0x07172d)%.66f);
         }
         outline(Exit,Icon::Close,width-17,y,28,"Close projection");
         if (mSlides.size()>1)
@@ -743,11 +854,7 @@ private:
             label(caption,x,y,width-76,compact?14:16,LLColor4::white,true);
             if (width>=380) AeloRPDraw::icon(Icon::Sparkles,box(x-114,y,18,18),AeloSidekickArt::glow(),2.f);
         }
-        const auto headline=title();
-        const auto* bold=LLFontGL::getFontSansSerifBold();
-        const S32 maxWidth=width-32;
-        const S32 fit=llmax(18,ll_round(F32(bold->getLineHeight())*maxWidth/llmax(1,bold->getWidth(headline))));
-        label(headline,x,titleY,maxWidth,llmin(compact?26:42,fit),LLColor4::white,true);
+        label(headline,x,titleY,maxWidth,size,LLColor4::white,true);
     }
     void picker(S32 x,S32 h,S32 w,F32 t)
     {
@@ -813,7 +920,7 @@ private:
         const char* full[]={"All places","Inventory","People","","Settings"};
         const char* other[]={"World map","Search","Messages","","Reset position"};
         std::string action;
-        if (edit) action=mIndex?"Change light":"Change shell";
+        if (edit) action=mIndex==2?(gSavedSettings.getBOOL("AeloSidekickTalk")?"Hush":"Let it talk"):mIndex?"Change light":"Change shell";
         else if (mPage==Camera) action="Open studio";
         else if (mSlides.empty()) action=full[mPage];
         else if (mPage==Places) action=confirming()?"Confirm":"Teleport";
@@ -889,8 +996,10 @@ public:
         if (mPage==Settings)
         {
             const S32 d=llmin(hero.getWidth(),hero.getHeight());
-            if (motion) mMirror.step(llclamp(F32(now-mFrame),0.f,.1f),t,Point(),F32(d),"happy",false);
-            else mMirror.settle("happy",false);
+            const char* mood=mIndex<2 ? "happy" : gSavedSettings.getBOOL("AeloSidekickTalk") ? "chat" : "sleep";
+            mMirror.gaze=Point(.8f*std::sin(t*.8f),.35f*std::sin(t*.53f));
+            if (motion) mMirror.step(llclamp(F32(now-mFrame),0.f,.1f),t,Point(),F32(d),mood,false);
+            else mMirror.settle(mood,false);
             mFrame=now;
             AeloSidekickArt::drawBot(box(x,hero.getCenterY(),d,d),t,0.f,0.f,mMirror);
             const S32 size=ll_round(gSavedSettings.getF32("AeloSidekickSize")*100.f);

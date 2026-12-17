@@ -1785,6 +1785,9 @@ void LLLineEditor::drawBackground()
     F32 alpha = getCurrentTransparency();
     if (const auto isoline = AurexaGlass::isoline(this))
     {
+        // A HUD that draws its own bar asks for a clear field. Give it one,
+        // not a second field inside the first.
+        if (isoline->signatureFinish() && mBgImage.notNull() && mBgImage->getName() == "AurexaTransparent") return;
         AeloNativePremium::Isoline::field(getLocalRect(), AeloNativePremium::Isoline::glide(this, AeloFluid::Part::Focus,
             hasFocus() && mDrawFocusBorder ? 1.f : 0.f), *isoline, alpha);
         return;

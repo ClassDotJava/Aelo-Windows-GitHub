@@ -561,7 +561,13 @@ void LLScrollbar::draw()
             thumb.mRight -= 1;
         }
         const auto tone = (held ? signal() : AurexaProfileDraw::mix(isoline->rule, isoline->ink, .38f + .42f * over)) % getDrawContext().mAlpha;
-        AurexaProfileDraw::rounded(thumb, F32(thick) * .5f, tone, tone);
+        if (isoline->world == Paper::World::Chroma)
+        {
+            namespace Glass = AeloNativePremium::SignatureFinish::Liquid;
+            const auto wet = AurexaProfileDraw::mix(Glass::stock(), isoline->ink, .20f + .18f * over);
+            AurexaProfileDraw::rounded(thumb, F32(thick) * .5f, AurexaProfileDraw::mix(wet, isoline->ink, .45f) % getDrawContext().mAlpha, wet % getDrawContext().mAlpha);
+        }
+        else AurexaProfileDraw::rounded(thumb, F32(thick) * .5f, tone, tone);
         LLView::draw();
         return;
     }

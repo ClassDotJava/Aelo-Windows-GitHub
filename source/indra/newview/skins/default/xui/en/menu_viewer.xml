@@ -116,7 +116,7 @@
     <menu_item_call label="Aelo Motion settings…" name="AeloBodyMotionSettings">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_body_motion" />
     </menu_item_call>
-    <menu_item_call label="Hair and jewelry motion…" name="AeloAccessoryMotion">
+    <menu_item_call label="Hair, jewelry and clothes motion…" name="AeloAccessoryMotion">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_accessory_motion" />
     </menu_item_call>
     <menu_item_call label="Notifications..." name="Notifications" shortcut="alt|shift|N">

@@ -149,6 +149,14 @@ THEMES = {
         "0 rubber 53 .64 15; 4 beacon 64 .5 21; 9 felt 71 .29 24",
         "0 felt 57 .45 69; 8 beacon 64 .59 90; 102 rhodes 71 .55 109; 164 pearl 76 .15 75",
         "rhodes", 45, (0,7,11,14,21), ".15 19 .33; .66 23 .28; 1.47 26 .29; 2.15 21 .31; 3.65 14 .2; 4.15 16 .34; 4.72 19 .21; 5.48 26 .18; 6.23 21 .33; 7.58 19 .19", "air"),
+    "frequency": Theme("Frequency", "A soft switch and a muted electric piano answer each other over a slow vinyl loop.",
+        "0 rubber 50 .54 14; 3 felt 54 .73 19; 9 rhodes 66 .22 21",
+        "0 felt 57 .57 41; 6 rhodes 64 .68 85; 109 rhodes 71 .54 103; 115 synth 61 .22 93",
+        "rhodes", 45, (0,7,11,14,19), ".10 16 .40; .60 19 .22; .85 23 .34; 1.61 14 .19; 2.10 16 .27; 3.10 11 .18; 4.10 16 .31; 4.60 19 .26; 4.85 26 .26; 5.60 23 .24; 6.11 19 .19; 7.12 14 .13", "vinyl"),
+    "chroma": Theme("CHROMA", "A bead of liquid glass taps the surface. Two crystal notes signal a message over a quiet electric piano loop.",
+        "0 felt 52 .56 16; 3 bead 64 .73 21; 9 crystal 71 .29 25",
+        "0 bead 64 .48 39; 3 crystal 68 .63 83; 112 crystal 75 .56 103; 119 felt 63 .32 84",
+        "rhodes", 44, (0,7,11,14,19), ".26 16 .32; .73 19 .19; 1.55 23 .28; 2.51 14 .21; 3.48 11 .16; 4.27 14 .25; 4.76 18 .22; 5.55 21 .30; 6.45 14 .17; 7.38 11 .13", "liquid"),
     "typeset": Theme("TYPESET", "A typebar meets soft paper. A carriage bell answers a pair of felt piano notes.",
         "0 keycap 56 .61 13; 4 stock 56 .46 17; 7 felt 52 .73 27; 25 keycap 51 .28 10",
         "0 stock 63 .18 16; 4 felt 64 .82 97; 36 keycap 51 .16 13; 126 rhodes 71 .62 124; 130 ringer 83 .075 60",
@@ -211,6 +219,9 @@ MODES = {
     "pulse": ((1,1,1),(2,.37,.67),(3,.16,.49),(4,-.13,.42)),
     "synth": ((1,1,1),(1.005,.41,.92),(2,.32,.68),(3,.19,.42)),
     "water": ((1,1,1),(1.91,.19,.67),(3,.09,.34)),
+    "bead": ((1,1,1),(2.02,.18,.49),(3.22,.06,.32)),
+    "pool": ((1,1,1),(1.98,.18,.65),(2.86,.08,.26)),
+    "crystal": ((1,1,1),(1.006,.38,.93),(2.36,.19,.60),(3.44,.087,.42),(4.72,.032,.29)),
     "sonar": ((1,1,1),(2,.14,.73)),
     "beacon": ((1,1,1),(2,.18,.75),(3,.055,.41)),
     "servo": ((1,1,1),(2,.47,.90),(3,.28,.75),(5,.11,.48)),
@@ -237,6 +248,7 @@ FRICTION = {
     "seed": (470,2400,.74), "servo": (300,1720,.22), "koto": (440,2850,.12),
     "keycap": (260,1840,.48), "socket": (670,3230,.52), "iris": (470,2860,.89),
     "braid": (160,1150,.88), "wisp": (280,1030,.044),
+    "bead": (500,1890,.056), "pool": (180,1130,.075),
     "cap": (360,2540,.51), "pellet": (810,3670,.44),
     "stock": (420,2060,.69), "silkstring": (560,2400,.058),
 }
@@ -280,12 +292,18 @@ def voice(kind, midi, decay, rng):
               "sonar":.010, "signal":.012, "silk":.012, "paper":.006, "porcelain":.006, "beacon":.007,
               "keycap":.0014,"socket":.0011,"iris":.0016,"braid":.009,
               "ringer":.006,"glint":.006,"wisp":.011,
+              "bead":.0028,"pool":.006,"crystal":.005,
               "cap":.0009,"pellet":.00075,"stock":.0015,"silkstring":.002,"furin":.007}.get(kind, .0032)
     bend = {"water":.39, "servo":-.22, "rubber":.18, "deck":.12, "koto":.032,
             "sonar":.024, "shutter":.07, "porcelain":-.03, "beacon":-.115,
             "keycap":.12,"socket":.038,"iris":.15,"wisp":-.085,
             "cap":.20,"pellet":.036,"stock":.27,"kick":1.1,"silkstring":.023}.get(kind, 0.)
     phase = 2 * np.pi * hz * (t + bend * .026 * (1 - np.exp(-t/.026)))
+    if kind in ("bead", "pool"):
+        # Small bubbles pinch off and rise in pitch. Merging droplets settle
+        # into a lower resonance. Integrate both glides for continuous phase.
+        shift, duration = (-.46, .016) if kind=="bead" else (.58, .033)
+        phase += 2*np.pi*hz*shift*duration * (1 - np.exp(-t/duration))
     if kind in ("rhodes", "veil", "flute", "synth"):
         phase += .0015 * hz * (1 - np.cos(2 * np.pi * 3.7 * t)) / 3.7
     if kind=="wisp":
@@ -358,6 +376,7 @@ ROOMS = {
     "coast": (120,1160,.056),
     "twilight": (84,930,.057), "club": (190,1120,.031),
     "exchange": (140,780,.022), "spirit": (120,950,.034),
+    "liquid": (125,830,.019),
     "metro": (74,400,.036), "washi": (235,1030,.032), "press": (140,710,.018),
 }
 
@@ -401,6 +420,11 @@ def ambience(theme, rng):
             level = .093*window[round(at*RATE)]
             place(track,voice("deck",47,.030,rng),at,level,True)
             place(track,voice("pellet",60,.018,rng),at+.103,level*.62,True)
+    elif theme.room == "liquid":
+        # The chime from the launcher returns in the spaces between piano notes.
+        for at, pitch in ((.25,60),(1.54,67),(3.51,55),(4.27,58),(5.53,65),(7.4,55)):
+            place(track,voice("bead",pitch,.046,rng),at,.073,True)
+            place(track,voice("crystal",pitch+12,.25,rng),at+.064,.037,True)
     elif theme.room == "press":
         # Two short lines of type and a carriage return between the piano phrases.
         for at,pitch in ((.58,56),(.73,54),(.96,59),(1.72,57),(1.91,53),(4.56,57),(4.69,58),(5.73,53),(5.92,56)):
@@ -451,7 +475,7 @@ def ambience(theme, rng):
             place(track,voice(instrument,theme.root+12+(n%3)*3,.035,rng),at,.08 if n%2 else .12,True)
     # Early room returns are deliberately dull and low-level. Roll preserves the wrap.
     track = track + .13*np.roll(track,round(.089*RATE)) + .07*np.roll(track,round(.143*RATE))
-    if theme.room in ("exchange","spirit","metro","washi","press"):
+    if theme.room in ("exchange","spirit","metro","washi","press","liquid"):
         return pcm(track,.047,.20)
     return pcm(track,.072,.255)
 
@@ -665,10 +689,20 @@ def card_phrase(key, step=0):
 GESTURE_LEVELS = {
     "slide":(.010,.046), "grid":(.018,.084),
     "wake":(.0080,.037), "peek":(.0045,.022), "fan":(.0085,.040), "arrive":(.013,.058),
-    "focus":(.008,.038), "select":(.013,.061), "rewind":(.012,.059),
+    "focus":(.008,.038), "land":(.024,.108), "snap":(.017,.078), "select":(.013,.061), "rewind":(.012,.059),
     "on":(.019,.088), "off":(.017,.083), "open":(.019,.090), "close":(.018,.087),
     "mark":(.021,.095), "patch":(.022,.099), "shutter":(.022,.096), "pin":(.019,.079),
     "lantern":(.020,.090), "echo":(.019,.085),
+    "pick":(.018,.080), "apply":(.021,.094),
+    "talk":(.013,.060), "purr":(.013,.058), "dizzy":(.013,.060),
+    "frequency_click":(.045,.162), "frequency_message":(.048,.179),
+    "frequency_focus":(.009,.038), "frequency_select":(.012,.052),
+    "frequency_open":(.018,.081), "frequency_close":(.018,.079),
+    "frequency_apply":(.020,.086), "frequency_snap":(.016,.070),
+    "frequency_on":(.018,.081), "frequency_off":(.017,.076),
+    "frequency_send":(.018,.078), "frequency_travel":(.020,.090),
+    "frequency_reset":(.017,.075), "frequency_needle":(.017,.075),
+    "chroma_click":(.047,.158), "chroma_message":(.049,.177),
     "spray":(.017,.084), "shake":(.018,.092), "stamp":(.022,.096),
     "fold":(.017,.081), "flight":(.019,.090), "travel":(.020,.092),
     "material_click":(.032,.143), "material_message":(.042,.170),
@@ -771,12 +805,93 @@ DRIFT_ACTIONS = {
     "arrive": "0 veil 52 .26 150; 12 rhodes 64 .34 150; 128 rhodes 71 .30 170; 262 beacon 76 .16 190",
 }
 
+# A major ninth over A. Rubber switches and felt keep the mechanical attack
+# short, while each record position plays one note of the same chord.
+FREQUENCY_ACTIONS = {
+    "focus":"0 felt 57 .70 14; 4 rubber 62 .48 10",
+    "open":"0 rubber 50 .64 15; 6 synth 45 .53 68; 13 rhodes 57 .51 53; 52 rhodes 64 .44 62; 95 rhodes 71 .26 86",
+    "close":"0 rhodes 64 .38 41; 36 felt 57 .59 48; 43 kick 45 .65 24; 61 rubber 50 .35 14",
+    "on":"0 rubber 54 .69 15; 5 rhodes 57 .65 35; 52 rhodes 64 .42 55",
+    # The light needle settles on the groove, then the low string answers.
+    "needle":"0 felt 69 .34 11; 22 rubber 50 .42 16; 34 synth 45 .40 96; 46 rhodes 57 .46 88; 104 rhodes 64 .30 112",
+    "off":"0 rhodes 64 .56 29; 32 felt 57 .76 42; 47 rubber 54 .54 16",
+    "snap":"0 rubber 54 .80 12; 7 kick 45 .45 25; 9 felt 57 .42 23",
+    "send":"0 felt 52 .52 29; 8 rhodes 61 .63 47; 67 synth 68 .58 61",
+    "travel":"0 synth 45 .45 159; 12 rhodes 57 .70 93; 84 rhodes 61 .51 87; 161 rhodes 68 .39 164",
+    "apply":"0 kick 45 .48 41; 8 rhodes 57 .66 59; 31 rhodes 61 .45 81; 65 rhodes 68 .40 101",
+    "reset":"0 rhodes 64 .47 44; 32 rhodes 61 .49 31; 77 felt 57 .70 46; 83 kick 45 .47 29",
+}
+
+
+def frequency_phrase(key, step=0):
+    if key == "select":
+        pitch = (52, 57, 59, 61, 64, 68)[step]
+        score = f"0 rubber 52 .47 10; 4 rhodes {pitch} .64 25; 8 felt {pitch+12} .27 16"
+    else:
+        score = FREQUENCY_ACTIONS[key]
+    return cue(score, "frequency_"+key, np.random.default_rng(seed_for(f"frequency/{key}/{step}")))
+
+
+# Chroma's menu separates in a rising cascade, then flows back into one
+# drop. The six actions and five swatches share the same pentatonic scale.
+CHROMA_ACTIONS = {
+    "open": "0 pool 51 .52 31; 16 bead 56 .73 36; 52 bead 63 .46 31; 96 bead 70 .25 27; 107 crystal 75 .22 65",
+    "close": "0 crystal 68 .22 32; 24 pool 63 .45 32; 61 pool 56 .73 39; 77 felt 44 .32 44",
+    "on": "0 bead 63 .57 26; 32 crystal 68 .41 38",
+    "off": "0 crystal 63 .38 21; 28 pool 56 .67 32",
+    "focus": "0 bead 65 .46 13; 5 crystal 70 .22 18",
+    "pick": "0 bead 68 .68 32; 28 bead 75 .33 19; 36 crystal 75 .28 40",
+    # The string of drops leaves the swatch. "land" answers when it arrives.
+    "apply": "0 crystal 56 .24 110; 8 bead 60 .44 24; 54 bead 63 .40 22; 101 bead 68 .35 20; 149 bead 70 .27 18; 196 bead 75 .18 16",
+    "land": "0 pool 49 .74 52; 11 bead 63 .40 30; 24 crystal 68 .30 112; 61 bead 70 .27 24; 112 crystal 75 .17 118; 119 bead 77 .14 20",
+    "snap": "0 pool 58 .30 14; 6 bead 56 .74 25; 44 bead 66 .33 17; 83 bead 73 .18 14",
+    "pin": "0 bead 56 .37 22; 12 felt 51 .64 15; 24 crystal 75 .43 35",
+    "arrive": "0 veil 44 .31 144; 19 bead 56 .39 52; 117 crystal 63 .36 141; 221 crystal 70 .24 147",
+}
+
+
+def chroma_phrase(key, step=0):
+    if key == "select":
+        pitch = (56,58,60,63,65,68)[step]
+        score = f"0 bead {pitch} .68 20; 6 crystal {pitch+12} .29 28"
+    else:
+        score = CHROMA_ACTIONS[key]
+    return cue(score, key, np.random.default_rng(seed_for(f"chroma/{key}/{step}")))
+
+
+# Sidekick answers in little sliding chirps, like a small friend with a speaker
+# for a mouth. A soft servo moves whenever its tools do.
+SIDEKICK_ACTIONS = {
+    "open": "0 servo 52 .42 26; 18 beacon 64 .52 34; 70 beacon 68 .46 32; 124 beacon 71 .52 44; 132 rhodes 76 .26 90",
+    "close": "0 beacon 71 .44 28; 52 beacon 66 .46 34; 96 servo 50 .52 30; 121 felt 52 .48 26",
+    "focus": "0 felt 64 .50 11; 5 beacon 76 .20 13",
+    "talk": "0 beacon 73 .46 20; 58 beacon 69 .40 18; 104 beacon 76 .48 24; 176 beacon 74 .36 30",
+    "purr": "0 wisp 57 .50 70; 64 beacon 69 .34 34; 120 beacon 76 .44 44; 178 rhodes 81 .28 120; 190 wisp 64 .34 130",
+    "dizzy": "0 beacon 74 .44 46; 92 beacon 70 .44 46; 184 beacon 73 .38 46; 276 beacon 67 .40 56; 352 servo 54 .30 40",
+    "slide": "0 servo 60 .38 18; 14 beacon 72 .30 18; 22 felt 60 .30 14",
+    "travel": "0 servo 48 .46 60; 34 beacon 64 .44 50; 118 beacon 71 .44 54; 206 beacon 76 .46 62; 214 rhodes 64 .34 160; 300 rhodes 71 .26 190",
+    "arrive": "0 rhodes 64 .34 130; 30 beacon 76 .30 34; 112 beacon 73 .34 34; 190 beacon 80 .40 52; 198 rhodes 76 .26 170",
+}
+
+
+def sidekick_phrase(key, step=0):
+    if key == "select":
+        pitch = (64,66,68,71,73,76)[step]
+        score = f"0 felt 57 .40 12; 4 beacon {pitch} .60 26; 36 beacon {pitch+5} .34 24"
+    else:
+        score = SIDEKICK_ACTIONS[key]
+    return cue(score, key, np.random.default_rng(seed_for(f"sidekick/{key}/{step}")))
+
+
 COMMON_GESTURES = ("open","close","on","off","focus","select")
 HUD_SCORES = {
     **{theme: (COMMON_GESTURES + tuple(key for key in scores if key not in COMMON_GESTURES),
                lambda key,step,name=theme: world_phrase(name,key,step))
        for theme,scores in MATERIAL_SCORES.items()},
     "drift": (DRIFT_ACTIONS, lambda key,step: cue(DRIFT_ACTIONS[key], key, np.random.default_rng(seed_for("drift/"+key)))),
+    "frequency": ((*FREQUENCY_ACTIONS, "select"), frequency_phrase),
+    "chroma": ((*CHROMA_ACTIONS, "select"), chroma_phrase),
+    "sidekick": ((*SIDEKICK_ACTIONS, "select"), sidekick_phrase),
     "typeset": (PRESS_ACTIONS, lambda key,step: cue(PRESS_ACTIONS[key], key, np.random.default_rng(seed_for("press/"+key)))),
     "trace": (TRACE_SCORE, trace_phrase),
     "rift": ((*RIFT_PITCH, *STARFALL), rift_phrase),
@@ -807,7 +922,8 @@ def generate(root=ROOT, *, login_only=False, audition=None):
         if not login_only:
             for role in ("click","message"):
                 name = f"premium_{key}_{role}.wav"
-                sound_role = "material_"+role if key in MATERIAL_SCORES else role
+                prefix = "material_" if key in MATERIAL_SCORES else key+"_" if key in ("frequency","chroma") else ""
+                sound_role = prefix + role
                 data = wav_bytes(cue(getattr(theme,role),sound_role,np.random.default_rng(seed_for(name))))
                 write_changed(assets/name,data)
                 token = key if role=="click" else key+"_chat"

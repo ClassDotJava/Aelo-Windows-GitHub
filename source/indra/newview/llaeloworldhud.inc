@@ -31,6 +31,10 @@ class SignatureAtlas
     AeloSidekickArt::Flight::Plate mPlate;
 public:
     explicit SignatureAtlas(const char* path):mPlate{path}{}
+    bool pigment(const LLRect& dest,S32 x,S32 y,S32 w,S32 h,const LLColor4& tint,F32 angle=0.f)
+    {
+        return paint(dest,x,y,w,h,tint,angle);
+    }
     bool draw(const LLRect& dest,S32 x,S32 y,S32 w,S32 h,F32 opacity=1.f,F32 radiansCCW=0.f)
     {
         return paint(dest,x,y,w,h,LLColor4(1.f,1.f,1.f,opacity),radiansCCW);
@@ -143,6 +147,8 @@ private:
 #include "llaeloghostlighthud.inc"
 #include "llaelotypesethud.inc"
 #include "llaelodrifthud.inc"
+#include "llaelochromahud.inc"
+#include "llaelofrequencyhud.inc"
 
 void Orbit::sleepWorld(bool temporary)
 {
@@ -186,6 +192,8 @@ bool Orbit::updateWorld(const LLCoordGL& mouse)
             else if(id=="ghostlight")hud=new Ghostlight::Hud(p,launch);
             else if(id=="typeset")hud=new Typeset::Hud(p,launch,[this]{show(Page::Tools);});
             else if(id=="drift")hud=new Drift::Hud(p,launch);
+            else if(id=="chroma")hud=new Chroma::Hud(p,launch,[this]{show(Page::Tools);});
+            else if(id=="frequency")hud=new Frequency::Hud(p,launch,[this]{show(Page::Tools);});
             else return false;
             addChildInBack(hud);
         }
@@ -214,7 +222,7 @@ bool Orbit::updateWorld(const LLCoordGL& mouse)
     // Keep the native windows out of the artwork. The exchange sign and
     // Night Line departure board drop to a second row at compact widths.
     const bool press=id=="typeset";
-    const S32 header=id=="drift"?72:press?Typeset::topHeight(w,h):phone?(w<444 && h>=480?188:120):spirit?96:paper?(w<466?100:80):(w<592?134:80);
+    const S32 header=id=="frequency"?Frequency::headerHeight(w,h):id=="chroma"?66:id=="drift"?72:press?Typeset::topHeight(w,h):phone?(w<444 && h>=480?188:120):spirit?96:paper?(w<466?100:80):(w<592?134:80);
     const S32 rightHeader=press?header+36:phone && w>=444?72:header;
     const S32 trayTop=llmax(36,h-rightHeader-6);
     const S32 rail=press && w>=650?Typeset::indexWidth(w)+8:spirit?140:paper?198:12;

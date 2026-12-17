@@ -783,6 +783,8 @@ void update()
             else if (id=="ghostlight") AeloCursors::publishGenerated(AeloCursors::ghostlightPointer());
             else if (id=="typeset") AeloCursors::publishGenerated(AeloCursors::typesetPointer());
             else if (id=="drift") AeloCursors::publishGenerated(AeloCursors::driftPointer());
+            else if (id=="frequency") AeloCursors::publishGenerated(AeloCursors::frequencyPointer());
+            else if (id=="chroma") AeloCursors::publishGenerated(AeloCursors::chromaPointer());
             else AeloCursors::clearGenerated();
             AeloAppearance::premiumArtPainted=true;
         }

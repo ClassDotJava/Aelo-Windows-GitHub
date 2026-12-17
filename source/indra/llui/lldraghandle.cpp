@@ -193,8 +193,14 @@ void LLDragHandleTop::draw()
         const bool framed=owner&&owner->hasIllustratedFrame();
         const auto style = AurexaGlass::premiumStyle();
         const bool isoline = owner && AeloNativePremium::isSignature(style) && AurexaGlass::enabled(owner);
-        mTitleBox->setEnabled(getForeground() || themed || framed || isoline);
-        if (isoline)
+        const bool desktop = owner && owner->hasDesktopCaption();
+        mTitleBox->setEnabled(getForeground() || themed || framed || isoline || desktop);
+        if (desktop)
+        {
+            const auto& theme = AeloStandard::look;
+            mTitleBox->setColor(getForeground() ? theme.ink : theme.muted);
+        }
+        else if (isoline)
         {
             const auto page = AeloNativePremium::Isoline::paper(style);
             mTitleBox->setColor(getForeground() ? page.ink : page.muted);
@@ -320,7 +326,31 @@ void LLDragHandleTop::reshapeTitleBox()
         title_width,
         title_height);
 
-    if (isoline)
+    if (floater && floater->hasDesktopCaption())
+    {
+        const bool mac = AeloStandard::mac();
+        const auto buttons = getButtonsRect();
+        const S32 width = getRect().getWidth();
+        S32 start = 12, end = width - 12;
+        if (buttons.getWidth() > 0)
+        {
+            if (mac || AurexaGlass::leftWindowControls()) start = llmax(start, buttons.mRight + 6);
+            else end = llmin(end, buttons.mLeft - 6);
+        }
+        if (mac && end > start)
+        {
+            // Center relative to the window, moving the title only as far
+            // as its real text width requires to clear the traffic lights.
+            const S32 span = llmin(end - start, S32(font->getWidth(mTitleBox->getText())) + 4);
+            start = llclamp((width - span) / 2, start, end - span);
+            end = start + span;
+        }
+        const S32 caption = llmin(floater->getHeaderHeight(), getRect().getHeight());
+        title_rect.setLeftTopAndSize(start, getRect().getHeight() - llmax(0, (caption - title_height) / 2),
+                                    llmax(0, end - start), title_height);
+        mTitleBox->setHAlign(mac ? LLFontGL::HCENTER : LLFontGL::LEFT);
+    }
+    else if (isoline)
     {
         const auto buttons = getButtonsRect();
         S32 start = 14, end = getRect().getWidth() - 14;

@@ -27,6 +27,9 @@ out vec4 frag_color;
 
 uniform sampler2D diffuseMap;
 uniform vec3 aeloMaterial;
+uniform vec4 aeloLensBounds;  // pane center in UV, UI units per UV
+uniform vec4 aeloLens;        // half extents, corner radius, rim width
+uniform float aeloLift;       // above 0 a pale glass for dark words, below 0 a smoky one for white words
 
 // Aelo premium motion maps (design/native-premium-2026/motion-maps). Only set
 // while premium theme artwork draws; everything else takes the plain path.
@@ -147,12 +150,75 @@ vec4 aeloMoving(vec2 uv)
 
 void main()
 {
-    if (aeloMaterial.x > 0.0)
+    if (aeloMaterial.x != 0.0)
     {
-        vec4 scene = textureLod(diffuseMap, vary_texcoord0.xy, aeloMaterial.y);
-        float luminance = dot(scene.rgb, vec3(0.2126, 0.7152, 0.0722));
+        vec2 uv = vary_texcoord0.xy;
+        vec2 direction = vec2(0.0);
+        float depth = 1000.0;
+        float bevel = 0.0;
+        if (aeloLens.w > 0.0)
+        {
+            // Follow the same fourth-power contour as the native squircle.
+            // Refract only the lip of the captured world. The foreground
+            // text, icons and hit targets never pass through here.
+            vec2 local = (uv - aeloLensBounds.xy) * aeloLensBounds.zw;
+            vec2 fromEdge = aeloLens.xy - abs(local);
+            if (min(fromEdge.x, fromEdge.y) < aeloLens.z)
+            {
+                vec2 q = max(vec2(aeloLens.z) - fromEdge, vec2(0.0));
+                vec2 square = q * q;
+                depth = max(0.0, aeloLens.z - sqrt(sqrt(dot(square, square))));
+                bevel = 1.0 - clamp(depth / aeloLens.w, 0.0, 1.0);
+                vec2 slope = sign(local) * square * q;
+                direction = slope * inversesqrt(max(dot(slope, slope), 0.00001));
+            }
+        }
+        vec3 seen;
+        float level = aeloMaterial.y;
+        float vivid = abs(aeloMaterial.x);
+        if (bevel > 0.0)
+        {
+            // A rounded lip bends the view inwards, hardest at the very edge
+            // and a hair more for red than for blue. It stays clearer there.
+            vec2 bend = direction * (1.35 * aeloLens.w * bevel * bevel * sqrt(bevel)) / aeloLensBounds.zw;
+            float clear = level * (1.0 - 0.7 * bevel);
+            seen = vec3(textureLod(diffuseMap, uv - bend * 1.07, clear).r,
+                        textureLod(diffuseMap, uv - bend, clear).g,
+                        textureLod(diffuseMap, uv - bend * 0.93, clear).b);
+        }
+        else if (level > 1.0)
+        {
+            // Four soft looks instead of one: no squares in a heavy blur.
+            vec2 apart = 0.6 * exp2(level) / vec2(textureSize(diffuseMap, 0));
+            seen = 0.25 * (textureLod(diffuseMap, uv + apart, level).rgb +
+                           textureLod(diffuseMap, uv - apart, level).rgb +
+                           textureLod(diffuseMap, uv + vec2(apart.x, -apart.y), level).rgb +
+                           textureLod(diffuseMap, uv - vec2(apart.x, -apart.y), level).rgb);
+        }
+        else seen = textureLod(diffuseMap, uv, level).rgb;
+        float luminance = dot(seen, vec3(0.2126, 0.7152, 0.0722));
         float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-        vec3 color = clamp(mix(vec3(luminance), scene.rgb, aeloMaterial.x) + grain * aeloMaterial.z, 0.0, 1.0);
+        vec3 color = clamp(mix(vec3(luminance), seen, vivid) + grain * aeloMaterial.z, 0.0, 1.0);
+        // Dark scenes glow pale instead of turning the glass grey; under white
+        // words bright skies calm down and dark rooms stay as they are.
+        if (aeloLift > 0.0) color = aeloLift + color * (1.0 - aeloLift);
+        else if (aeloLift < 0.0) color /= 1.0 - aeloLift * max(luminance, max(color.r, color.g));
+        if (aeloMaterial.x < 0.0)
+        {
+            // Over the paint: the lip again, clear, with the light it catches.
+            // A bright line towards the lamp, a softer one where the light
+            // leaves the glass, and a little shade between.
+            float facing = dot(direction, vec2(-0.5, 0.866));
+            float line = 1.0 - smoothstep(0.5, 1.9, depth);
+            float lamp = 0.30 + 0.66 * pow(max(facing, 0.0), 1.6) + 0.46 * pow(max(-facing, 0.0), 2.6);
+            float glow = bevel * bevel * bevel * (0.06 + 0.30 * max(facing, 0.0) + 0.18 * max(-facing, 0.0));
+            float white = clamp(line * lamp + glow, 0.0, 1.0);
+            float clear = 0.78 * bevel * sqrt(bevel);
+            color *= 1.0 - 0.34 * bevel * bevel * (0.35 + 0.65 * max(-facing, 0.0));
+            float cover = white + clear * (1.0 - white);
+            frag_color = vec4(mix(color, vec3(1.0), white / max(cover, 0.0001)), cover * vertex_color.a);
+            return;
+        }
         frag_color = vertex_color * vec4(color, 1.0);
     }
     else if (aeloMotion.y > 0.5)

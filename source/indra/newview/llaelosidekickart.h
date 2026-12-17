@@ -115,6 +115,10 @@ struct Life
         void rest(F32 to) { at=to; speed=0.f; }
     };
     Spring lean, stretch, whip, left, right, power, beam;
+    Spring yaw, pitch;               // which way the shell has turned to face
+    Point gaze;                      // where it wants to look, -1 to 1 each way
+    Point reach;                     // a tool it points an arm at, from its centre
+    F32 flip=0.f;                    // what is left of a loop the loop, from 1
     std::string face="idle", before="idle";
     F32 turned=1.f;                  // from the last face to this one
     F32 shock=0.f, dizzy=0.f, shaken=0.f, wave=0.f, joy=0.f;
@@ -123,6 +127,9 @@ struct Life
 
     // A finger on the shell: it ducks, blinks wide and bobs back up.
     void poke() { stretch.speed-=2.1f; whip.speed+=5.f; shock=.42f; }
+    // Once over, for joy: it dips first, then follows its own jet round.
+    void loop() { if (flip<=0.f) { flip=1.f; stretch.speed-=1.2f; } }
+    F32 turn() const { const F32 u=1.f-flip; return flip>0.f ? 2.f*F_PI*u*u*(3.f-2.f*u) : 0.f; }
 
     static F32 armLeft(const std::string& mood) { return mood=="sleep"?-1.3f:mood=="travel"?-.92f:mood=="mail"?.81f:mood=="happy"?.86f:mood=="dizzy"?.2f:.52f; }
     static F32 armRight(const std::string& mood) { return mood=="sleep"?-1.3f:mood=="travel"?-.92f:mood=="dizzy"?-.1f:-.6f; }
@@ -131,6 +138,7 @@ struct Life
     void settle(const std::string& mood,bool projecting)
     {
         lean.rest(0.f); stretch.rest(0.f); whip.rest(0.f);
+        yaw.rest(0.f); pitch.rest(0.f); reach=gaze=Point(); flip=0.f;
         left.rest(armLeft(mood)); right.rest(armRight(mood)); power.rest(thrust(mood)); beam.rest(projecting?1.f:0.f);
         face=before=mood;
         turned=1.f;
@@ -172,6 +180,7 @@ struct Life
             face=mood;
         }
         turned=llmin(1.f,turned+dt*5.2f);
+        flip=llmax(0.f,flip-dt*1.15f);
         const bool asleep=mood=="sleep";
         const bool loved=mood=="love";
         if (loved) joy+=dt;
@@ -183,15 +192,23 @@ struct Life
         const F32 greet=wave>0.f ? .42f*std::sin(t*13.f)*llmin(1.f,wave*2.5f) : 0.f;
         const F32 dance=mood=="music" ? std::sin(t*8.f) : 0.f;
         const F32 hurry=mood=="mail" ? .32f*std::sin(t*8.f) : 0.f;
+        // The head follows the eyes, a beat later. Dragged, it faces the way it goes.
+        const F32 facing=asleep ? -.25f : dizzy>0.f ? std::sin(t*8.f) : llclamp(gaze[VX]+.16f*speed[VX],-1.f,1.f);
+        const F32 nod=asleep ? -.80f : dizzy>0.f ? std::cos(t*8.f)*.6f : llclamp(gaze[VY]+.10f*speed[VY],-1.f,1.f);
+        // The arm on that side stretches out towards a tool under the pointer.
+        const bool pointing=!asleep && !loved && dizzy<=0.f && reach.length()>.01f;
+        const F32 aim=pointing ? llclamp(std::atan2(reach[VY],std::abs(reach[VX])+.001f),-1.30f,1.25f) : 0.f;
         const S32 parts=llclamp(S32(std::ceil(dt*120.f)),1,12);
         const F32 h=dt/parts;
         for (S32 i=0;i<parts;++i)
         {
             lean.pull(llclamp(-.085f*speed[VX],-.42f,.42f)+idle+swirl+.05f*dance+.16f*bounce+(mood=="travel"?-.16f:0.f),70.f,8.5f,h);
             stretch.pull(llclamp(.022f*std::abs(speed[VY])-.012f*std::abs(speed[VX]),-.06f,.10f)+breath+.022f*std::abs(dance)+.045f*bounce,150.f,13.f,h);
+            yaw.pull(facing,62.f,11.f,h);
+            pitch.pull(nod,62.f,11.f,h);
             whip.pull(llclamp(-.16f*speed[VX],-.8f,.8f),95.f,5.5f,h);
-            left.pull(loved ? .99f+.72f*bounce : armLeft(mood)+greet+hurry+.42f*dance-llclamp(.14f*speed[VY],-.7f,.7f)+llclamp(.12f*speed[VX],-.5f,.5f),85.f,10.f,h);
-            right.pull(loved ? .94f-.72f*bounce : armRight(mood)-.42f*dance-llclamp(.14f*speed[VY],-.7f,.7f)-llclamp(.12f*speed[VX],-.5f,.5f),85.f,10.f,h);
+            left.pull(pointing && reach[VX]<0.f ? aim : loved ? .99f+.72f*bounce : armLeft(mood)+greet+hurry+.42f*dance-llclamp(.14f*speed[VY],-.7f,.7f)+llclamp(.12f*speed[VX],-.5f,.5f),85.f,10.f,h);
+            right.pull(pointing && reach[VX]>0.f ? aim : loved ? .94f-.72f*bounce : armRight(mood)-.42f*dance-llclamp(.14f*speed[VY],-.7f,.7f)-llclamp(.12f*speed[VX],-.5f,.5f),85.f,10.f,h);
             power.pull(thrust(mood)+llclamp(.10f*speed.length(),0.f,.5f),40.f,12.f,h);
             beam.pull(projecting?1.f:0.f,60.f,12.f,h);
         }
@@ -212,21 +229,35 @@ struct Rig
     static Point projector() { return socket(417.f,170.f); }
     static Point display() { return socket(433.f,556.f); }
     Point centre, right, up;
+    Point turn;        // how far the middle of the shell has swung to one side
     F32 scale;
     Rig(const LLRect& box,F32 t,const Life* life=nullptr)
     {
         const F32 bob = std::sin(t*2.65f);
-        const F32 roll = .045f*std::sin(t*1.8f)+.014f*std::sin(t*4.9f)+(life?life->lean.at:0.f);
+        const F32 roll = .045f*std::sin(t*1.8f)+.014f*std::sin(t*4.9f)+(life?life->lean.at+life->turn():0.f);
         scale = F32(llmin(box.getWidth(),box.getHeight()))/320.f;
         centre = Point(box.getCenterX()+scale*2.f*std::sin(t*1.22f),box.getCenterY()+scale*(5.f*bob-7.f));
         right = Point(std::cos(roll),std::sin(roll))*scale;
         up = Point(-right[VY],right[VX]);
         if (!life) return;
+        turn = Point(life->yaw.at*23.f,life->pitch.at*14.f);
+        if (life->flip>0.f)
+        {
+            const F32 a=life->turn();
+            centre = centre+Point(std::sin(a),1.f-std::cos(a))*(scale*34.f);
+        }
         const F32 tall = llclamp(life->stretch.at,-.16f,.16f);
         up = up*(1.f+tall);
         right = right*(1.f-.7f*tall);
     }
-    Point at(Point v) const { return centre+right*v[VX]+up*v[VY]; }
+    // The shell is round. What is painted on the front of it moves furthest
+    // when it turns, its outline not at all, so the flat art looks about.
+    Point at(Point v) const
+    {
+        const F32 front=1.f-(v[VX]*v[VX]+v[VY]*v[VY])/(97.f*97.f);
+        if (front>0.f) v=v+turn*front;
+        return centre+right*v[VX]+up*v[VY];
+    }
 };
 
 // Untextured pieces draw in just two batches, behind and in front of the shell.
@@ -704,7 +735,7 @@ inline void visor(const Paint& p,F32 t,F32 lookX,F32 lookY,const Life& life)
 // Draw a transparent plate at fractional coordinates, so it can float without
 // jumping from pixel to pixel. Native UI images can be padded to a power of
 // two, so preserve the texture's clip.
-inline bool paste(const Rig& rig,const LLUIImagePtr& image,Point half,const LLColor4& tint)
+inline bool paste(const Rig& rig,const LLUIImagePtr& image,Point half,const LLColor4& tint,S32 cells=1)
 {
     if(!image) return false;
     const auto texture=image->getImage();
@@ -718,18 +749,137 @@ inline bool paste(const Rig& rig,const LLUIImagePtr& image,Point half,const LLCo
     };
     gGL.color4fv(tint.mV);
     gGL.begin(LLRender::TRIANGLES);
-    corner(0.f,0.f); corner(1.f,0.f); corner(1.f,1.f);
-    corner(0.f,0.f); corner(1.f,1.f); corner(0.f,1.f);
+    const F32 step=1.f/cells;
+    for (S32 j=0;j<cells;++j) for (S32 i=0;i<cells;++i)
+    {
+        const F32 u=i*step, v=j*step;
+        corner(u,v); corner(u+step,v); corner(u+step,v+step);
+        corner(u,v); corner(u+step,v+step); corner(u,v+step);
+    }
     gGL.end();
     gGL.color4f(1.f,1.f,1.f,1.f);
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     return true;
 }
 
+// The sheet of porcelain parts that design/sidekick-2026/pods.py renders, in
+// its own 2048 units from the top left. Everything can sit between pixels.
+namespace Kit
+{
+struct Cell { F32 x, y, w, h; };
+constexpr F32 body=112.f*.998f/128.f;      // how much of a round cell its part fills
+constexpr Cell drone(S32 pose) { return {256.f*(pose&7),256.f*((pose&31)>>3),256.f,256.f}; }
+constexpr Cell glass{0.f,1024.f,256.f,256.f}, glassLit{256.f,1024.f,256.f,256.f};
+constexpr Cell shadow{512.f,1024.f,256.f,256.f}, porcelain{768.f,1024.f,256.f,256.f};
+constexpr Cell amberPill{0.f,1280.f,768.f,192.f}, pill{0.f,1472.f,768.f,192.f};
+}
+
+inline LLUIImagePtr kit()
+{
+    static Plate plate{"aurexa/signature/sidekick-kit.png"};
+    return plate.get();
+}
+
+// Paint parts of the sheet while one of these is in scope.
+struct Parts
+{
+    const LLUIImagePtr image=kit();
+    const bool ready;
+    Parts(): ready(image && gGL.getTexUnit(0)->bind(image->getImage().get()))
+    {
+        if (ready) gGL.begin(LLRender::TRIANGLES);
+    }
+    Parts(const Parts&) = delete;
+    Parts& operator=(const Parts&) = delete;
+    ~Parts()
+    {
+        if (!ready) return;
+        gGL.end();
+        gGL.color4f(1.f,1.f,1.f,1.f);
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    }
+    void box(F32 left,F32 bottom,F32 right,F32 top,const Kit::Cell& cell,const LLColor4& tint) const
+    {
+        const auto& uv=image->getClipRegion();
+        const auto corner=[&](F32 u,F32 v)
+        {
+            gGL.texCoord2f(uv.mLeft+(cell.x+u*cell.w)/2048.f*uv.getWidth(),
+                uv.mBottom+(1.f-(cell.y+(1.f-v)*cell.h)/2048.f)*uv.getHeight());
+            gGL.vertex2f(lerp(left,right,u),lerp(bottom,top,v));
+        };
+        gGL.color4fv(tint.mV);
+        corner(0.f,0.f); corner(1.f,0.f); corner(1.f,1.f);
+        corner(0.f,0.f); corner(1.f,1.f); corner(0.f,1.f);
+    }
+    // A round part by the width you want to see, not the width of its cell.
+    void disc(Point at,F32 width,const Kit::Cell& cell,const LLColor4& tint=LLColor4::white) const
+    {
+        const F32 half=.5f*width/Kit::body;
+        box(at[VX]-half,at[VY]-half,at[VX]+half,at[VY]+half,cell,tint);
+    }
+    // A pill of any length. Its ends keep their shape.
+    void bar(const LLRect& r,const Kit::Cell& cell,const LLColor4& tint=LLColor4::white) const
+    {
+        const F32 h=F32(r.getHeight())*192.f/160.f, rim=(h-r.getHeight())*.5f, cap=h*104.f/192.f;
+        const F32 l=r.mLeft-rim, b=r.mBottom-rim, e=r.mRight+rim, t=r.mTop+rim;
+        const F32 end=llmin(cap,(e-l)*.5f);
+        box(l,b,l+end,t,{cell.x,cell.y,104.f,cell.h},tint);
+        box(l+end,b,e-end,t,{cell.x+240.f,cell.y,288.f,cell.h},tint);
+        box(e-end,b,e,t,{cell.x+cell.w-104.f,cell.y,104.f,cell.h},tint);
+    }
+};
+
+// Something to chase when nothing is going on: a butterfly made of the same
+// light as the projector. It leaves the lens and settles on the aerial.
+struct Flutter
+{
+    static constexpr F32 length=9.f;
+    static F32 ease(F32 t) { const F32 u=llclamp(t,0.f,1.f); return u*u*(3.f-2.f*u); }
+    static Point at(F32 age,Point lens,Point tip,F32 reach,F32 side)
+    {
+        const Point middle=lens+Point(side*reach*(.15f+.62f*std::sin(age*.95f)),reach*(.42f+.30f*std::sin(age*1.9f)+.06f*std::sin(age*7.f)));
+        const F32 out=ease(age/1.4f), home=ease((age-length+2.2f)/1.4f);
+        return lens*(1.f-out)+(middle*(1.f-home)+tip*home)*out;
+    }
+    static void draw(const Paint& p,Point where,Point before,F32 age,F32 size,const LLColor4& light)
+    {
+        const F32 shown=llmin(1.f,age*2.f)*llclamp((length-age)*1.6f,0.f,1.f);
+        const bool sitting=age>length-.8f;
+        const F32 flap=sitting ? .55f+.25f*std::sin(age*4.f) : .25f+.75f*std::abs(std::sin(age*11.f));
+        const Point way=where-before;
+        const F32 tilt=llclamp(way[VX]*.08f,-.5f,.5f);
+        const auto set=[&](F32 x,F32 y) { return where+Point((x*std::cos(tilt)+y*std::sin(tilt))*size,(y*std::cos(tilt)-x*std::sin(tilt))*size); };
+        p.aura(where,15.f*size,13.f*size,light%(.50f*shown));
+        for (F32 s : {-1.f,1.f})
+        {
+            // Two rounded petals a side, folding up as they beat.
+            const auto wing=[&](F32 angle,F32 reach,F32 wide)
+            {
+                const F32 cs=std::cos(angle), sn=std::sin(angle);
+                const Point root=set(0.f,0.f);
+                const auto edge=light%(.62f*shown), core=LLColor4::white%(.85f*shown);
+                Point last=root;
+                for (S32 i=1;i<=14;++i)
+                {
+                    const F32 a=F_TWO_PI*i/14.f, along=reach*.5f*(1.f-std::cos(a)), out=wide*std::sin(a)*(.45f+.55f*along/reach);
+                    const Point next=set(s*flap*(along*cs-out*sn),along*sn+out*cs);
+                    p.vertex(root,core); p.vertex(last,edge); p.vertex(next,edge);
+                    p.line(last,next,1.2f,LLColor4::white%(.90f*shown));
+                    last=next;
+                }
+            };
+            wing(.74f,20.f,7.6f);
+            wing(-.80f,11.5f,5.f);
+            p.line(set(0.f,5.f),set(s*3.6f,11.5f),1.f,LLColor4::white%(.85f*shown));
+        }
+        p.line(set(0.f,-4.f),set(0.f,5.f),1.8f*size,LLColor4::white%shown);
+    }
+};
+
 inline bool body(const Rig& rig,const LLColor4& tint)
 {
     static Plate shell{"aurexa/signature/sidekick-body.png"};
-    return paste(rig,shell.get(),Point(105.f,105.f),tint);
+    return paste(rig,shell.get(),Point(105.f,105.f),tint,12);
 }
 
 inline void fallback(const Paint& p,const LLColor4& pearl)
@@ -747,6 +897,12 @@ inline LLUIImagePtr island()
     return plate.get();
 }
 
+inline LLVector2 feeler(const LLRect& box,F32 time)
+{
+    const Flight::Rig frame(box,time,&Flight::companion());
+    return frame.at(Flight::Rig::socket(835.f,157.f)+LLVector2(22.f,54.f));
+}
+
 inline LLVector2 lens(const LLRect& box,F32 time)
 {
     const Flight::Rig frame(box,time,&Flight::companion());
@@ -757,12 +913,29 @@ inline void drawBot(const LLRect& box,F32 time,F32 lookX,F32 lookY,const Flight:
 {
     if(box.getWidth()<8 || box.getHeight()<8) return;
     using namespace Flight;
+    using Flight::Point; // macOS has a Point of its own
     if(time>0.f) AeloAppearance::premiumArtPainted=true;
     const auto pearl=shellTint();
     const Rig rig(box,time,&life);
     const F32 power=llclamp(life.power.at,.1f,1.5f), beam=llclamp(life.beam.at,0.f,1.2f);
     const F32 float1=.12f*std::sin(time*2.65f-.7f);
     const F32 gazeX=time>0.f?llclamp(lookX,-1.f,1.f):0.f, gazeY=time>0.f?llclamp(lookY,-1.f,1.f):0.f;
+    if (life.flip>0.f && time>0.f)
+    {
+        // Sparks hang along the loop it has just flown.
+        Rig air(box,time);
+        const Paint p(air);
+        const F32 now=life.turn();
+        for (S32 i=1;i<=26;++i)
+        {
+            const F32 a=now-i*.11f;
+            if (a<=0.f) break;
+            const Point foot=Point(std::sin(a),1.f-std::cos(a))*34.f+Point(std::sin(a),-std::cos(a))*104.f;
+            const F32 left=(1.f-i/27.f)*llmin(1.f,life.flip*4.f);
+            p.aura(foot,10.f*left,10.f*left,rgb(0xff8a2a)%(.75f*left));
+            p.dome(foot,2.6f*left,2.6f*left,rgb(0xfff0b8)%left,rgb(0xffa83a)%left);
+        }
+    }
     {
         const Paint p(rig);
         // A soft dark halo keeps the white shell apart from a bright sky.
@@ -775,6 +948,8 @@ inline void drawBot(const LLRect& box,F32 time,F32 lookX,F32 lookY,const Flight:
     const Paint p(rig);
     if(!loaded) fallback(p,pearl);
     turbine(p,time,power);
+    // The light stays where it is while the shell turns under it.
+    p.aura(Point(-40.f,58.f)-rig.turn*.45f,27.f,15.f,LLColor4::white%.30f);
     lighting(p,time,power,beam,gazeX);
     flipper(p,Rig::socket(964.f,870.f),1.f,life.right.at-float1,.30f+.17f*std::sin(time*2.2f),pearl);
     visor(p,time,gazeX,gazeY,life);

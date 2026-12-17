@@ -1573,10 +1573,22 @@ namespace
 LLRenderTarget appearanceBlur, appearanceScratch;
 LLRect appearanceViewport;
 LLVector3 appearanceOrigin, appearanceDirection;
-F64 nextAppearanceCapture = 0., appearanceResume = 0.;
+F64 nextAppearanceCapture = 0., appearanceResume = 0., appearanceRetry = 0.;
 F32 appearanceFrameTime = .016f;
 bool appearanceRequested = false, appearanceReady = false;
 
+bool frostedWorkspace()
+{
+    const auto& tokens = AeloAppearance::tokens;
+    using Motif = AeloAppearance::Motif;
+    return tokens.glassBackdrop && (tokens.motif == Motif::Prism ||
+            tokens.motif == Motif::Desktop || tokens.motif == Motif::Mica);
+}
+
+// How a pane uses the picture of the world behind it.
+enum class Pane { Scene, Pale, Smoky, Glint };
+
+template<Pane kind>
 bool sampleAppearance(const LLRect& box, F32 radius, F32 blur, F32 saturation, F32 grain, F32 alpha)
 {
     appearanceRequested = true;
@@ -1591,13 +1603,36 @@ bool sampleAppearance(const LLRect& box, F32 radius, F32 blur, F32 saturation, F
     const auto v = [&](S32 y) { return (motion.y(origin.mV[VY] + F32(y) * uiScale.mV[VY]) * scale.mV[VY]
         - appearanceViewport.mBottom) / appearanceViewport.getHeight(); };
     const LLRectf uv(u(box.mLeft), v(box.mTop), u(box.mRight), v(box.mBottom));
-    if (uv.mLeft < 0.f || uv.mBottom < 0.f || uv.mRight > 1.f || uv.mTop > 1.f) return false;
+    if (uv.mLeft < 0.f || uv.mBottom < 0.f || uv.mRight > 1.f || uv.mTop > 1.f)
+    {
+        // A pane that runs off the edge of the view still samples the visible
+        // portion at its original scale. Clamp the rest to the nearest edge.
+        if (!frostedWorkspace() || uv.mRight <= 0.f || uv.mTop <= 0.f || uv.mLeft >= 1.f || uv.mBottom >= 1.f)
+            return false;
+    }
     const auto tint = LLColor4::white % alpha;
     static const LLStaticHashedString material("aeloMaterial");
+    static const LLStaticHashedString bounds("aeloLensBounds");
+    static const LLStaticHashedString lens("aeloLens");
+    static const LLStaticHashedString lift("aeloLift");
     gGL.flush();
-    gUIProgram.uniform3f(material, saturation, llclamp((blur - 12.f) / 16.f, 0.f, 1.f), grain);
+    if constexpr (kind == Pane::Glint) gUIProgram.uniform3f(material, -1.95f, .3f, 0.f);
+    else gUIProgram.uniform3f(material, saturation, llclamp((blur - 12.f) / 16.f, 0.f, kind == Pane::Scene ? 1.f : 3.f), grain);
+    if constexpr (kind == Pane::Pale || kind == Pane::Glint) gUIProgram.uniform1f(lift, AeloAppearance::glassLift);
+    if constexpr (kind == Pane::Smoky) gUIProgram.uniform1f(lift, -1.38f);
+    if constexpr (kind != Pane::Scene)
+    {
+        // Derive distances from the transformed UVs so the rim stays attached
+        // during zoom, DPI changes, clipping and window animations.
+        const F32 w = F32(box.getWidth()), h = F32(box.getHeight());
+        gUIProgram.uniform4f(bounds, (uv.mLeft + uv.mRight) * .5f, (uv.mBottom + uv.mTop) * .5f,
+            w / llmax(1.e-6f, uv.getWidth()), h / llmax(1.e-6f, uv.getHeight()));
+        gUIProgram.uniform4f(lens, w * .5f, h * .5f, llmin(radius, llmin(w, h) * .5f), radius < 4.f ? 0.f : llmin(20.f, radius * .8f));
+    }
     AeloAppearance::shape(box, radius, tint, tint, nullptr, uv, appearanceBlur.getTexture());
     gGL.flush();
+    if constexpr (kind != Pane::Scene) gUIProgram.uniform4f(lens, 0.f, 0.f, 0.f, 0.f);
+    if constexpr (kind != Pane::Scene) gUIProgram.uniform1f(lift, 0.f);
     gUIProgram.uniform3f(material, 0.f, 0.f, 0.f);
     return true;
 }
@@ -1615,30 +1650,41 @@ void updateAppearanceBlur()
         appearanceReady = false;
         return;
     }
-    AeloAppearance::sampleScene = sampleAppearance;
+    AeloAppearance::sampleScene = sampleAppearance<Pane::Scene>;
+    AeloAppearance::sampleGlassEdge = sampleAppearance<Pane::Pale>;
+    AeloAppearance::sampleGlassDim = sampleAppearance<Pane::Smoky>;
+    AeloAppearance::glassGlint = sampleAppearance<Pane::Glint>;
     const F64 now = LLFrameTimer::getTotalSeconds();
     appearanceFrameTime += (llclamp(LLFrameTimer::getFrameDeltaTimeF32(), .001f, .25f) - appearanceFrameTime) * .06f;
     if (tokens.adaptive && appearanceFrameTime > .042f) appearanceResume = now + 2.;
-    if (!requested || (tokens.adaptive && now < appearanceResume))
+    const bool constrained = tokens.adaptive && now < appearanceResume;
+    if (!requested || now < appearanceRetry || (constrained && !frostedWorkspace()))
     {
         appearanceReady = false;
         return;
     }
     const LLRect viewport = gViewerWindow->getWorldViewRectRaw();
-    if (viewport.isEmpty()) return;
+    if (viewport.isEmpty())
+    {
+        appearanceReady = false;
+        return;
+    }
     const auto* camera = LLViewerCamera::getInstance();
     const auto origin = camera->getOrigin(), direction = camera->getAtAxis();
     const bool moving = (origin - appearanceOrigin).lengthSquared() > .0001f
         || (direction - appearanceDirection).lengthSquared() > .000001f;
     const bool changed = viewport != appearanceViewport;
     if (!changed && appearanceReady && now < nextAppearanceCapture) return;
-    nextAppearanceCapture = now + (moving ? 1. / 15. : .5);
+    // Share one smaller scene image between all Glass panes when frames are slow.
+    nextAppearanceCapture = now + (moving ? 1. / (constrained ? 6. : 15.) : .5);
     appearanceOrigin = origin;
     appearanceDirection = direction;
     appearanceViewport = viewport;
-    const U32 width = llclamp(viewport.getWidth() / 4, 1, 1536);
-    const U32 height = llclamp(viewport.getHeight() / 4, 1, 1536);
-    if (!appearanceBlur.isComplete() || appearanceBlur.getWidth() != width || appearanceBlur.getHeight() != height)
+    const S32 divisor = constrained ? 8 : 4;
+    const U32 width = llclamp(viewport.getWidth() / divisor, 1, 1536);
+    const U32 height = llclamp(viewport.getHeight() / divisor, 1, 1536);
+    if (!appearanceBlur.isComplete() || !appearanceScratch.isComplete() ||
+        appearanceBlur.getWidth() != width || appearanceBlur.getHeight() != height)
     {
         appearanceBlur.release();
         appearanceScratch.release();
@@ -1646,11 +1692,13 @@ void updateAppearanceBlur()
             || !appearanceScratch.allocate(width, height, GL_RGBA8))
         {
             appearanceReady = false;
-            appearanceResume = now + 5.;
+            appearanceRetry = now + 5.;
             return;
         }
         appearanceBlur.bindTexture(0, 0, LLTexUnit::TFO_BILINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
     LL_PROFILE_GPU_ZONE("Aelo appearance blur");
     gGL.flush();
@@ -1755,6 +1803,7 @@ void render_ui(F32 zoom_factor, int subfield)
     if (!gSnapshot)
     {
         AeloReplay::beginFrame();
+        if (!gCubeSnapshot && !gDisconnected && !AurexaVisibility::active()) RPTopBar::sampleChroma();
         AeloReplay::capture(AeloReplay::Stage::World);
         // Photo Studio instant shutter: copy the finished world frame before HUD/UI.
         RPPhotoCapture::frame();

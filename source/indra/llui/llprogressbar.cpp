@@ -85,6 +85,28 @@ void LLProgressBar::draw()
     {
         // A well that fills with ink, its leading edge lit.
         const LLRect well = getLocalRect();
+        if (isoline->world == AeloNativePremium::Isoline::Paper::World::Chroma && well.getWidth() > well.getHeight())
+        {
+            namespace Glass = AeloNativePremium::SignatureFinish::Liquid;
+            const F32 time = AeloNativePremium::Isoline::phase(AeloNativePremium::SignatureFinish::worldMotion);
+            Glass::Body tube(well);
+            tube.time = time;
+            const Glass::Outline whole(tube);
+            Glass::glass(tube, whole, AurexaProfileDraw::mix(isoline->raised, isoline->ink, .06f), isoline->face, alpha, .15f);
+            LLRect part(well);
+            part.stretch(-1);
+            part.mRight = part.mLeft + ll_round(F32(part.getWidth()) *
+                llclamp(AeloNativePremium::Isoline::glide(this, AeloFluid::Part::High, mPercentDone), 0.f, 100.f) / 100.f);
+            if (part.getWidth() > 2 && part.getHeight() > 1)
+            {
+                Glass::Body full(part, 1.f);
+                full.time = time;
+                full.ripple = time != 0.f ? .05f : 0.f;
+                Glass::pour(full, Glass::Outline(full), AurexaProfileDraw::mix(Glass::stock(), isoline->ink, .14f), alpha, mPercentDone < 100.f ? 1.f : 0.f);
+            }
+            Glass::shine(tube, whole, Glass::stock(), alpha, .3f);
+            return;
+        }
         const F32 radius = llmin(well.getHeight() * .5f, 6.f);
         AeloNativePremium::Isoline::plate(well, radius, isoline->rule % alpha, isoline->raised % alpha);
         LLRect done(well);

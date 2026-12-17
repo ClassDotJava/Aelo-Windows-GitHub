@@ -2,7 +2,8 @@
  *
  * A thing's own date cannot say this: what comes out of a box often keeps the
  * day its maker packed it. So Aelo remembers what you already had, and
- * anything that was not there before is new for three days from when it came.
+ * anything that was not there before is new for a while from when it came: a
+ * day, or as long as the person chose. After that it leaves by itself.
  * The book itself is plain C++, so it can be tested without the viewer. */
 #pragma once
 #include <algorithm>
@@ -21,7 +22,7 @@ class LLMessageSystem;
 namespace AeloArrivals
 {
 using Id = std::array<std::uint8_t, 16>;
-constexpr std::int64_t newFor = 3 * 24 * 3600;
+constexpr std::int64_t hour = 3600;
 
 class Book
 {
@@ -29,12 +30,13 @@ public:
     // Until everything you own has been read once there is nothing to compare with.
     bool ready() const { return mReady; }
     std::int64_t saved() const { return mSaved; }
+    void keepFor(std::int64_t seconds) { mKeep = std::max(hour, seconds); }
     std::size_t known() const { return mKnown.size(); }
     bool knows(const Id& id) const { return mKnown.count(shorter(id)) != 0; }
     std::int64_t when(const Id& id, std::int64_t now) const
     {
         const auto at = mCame.find(id);
-        return at != mCame.end() && at->second > now - newFor ? at->second : 0;
+        return at != mCame.end() && at->second > now - mKeep ? at->second : 0;
     }
     // Writes one thing down. True when it has just arrived.
     bool add(const Id& id, bool arrived, std::int64_t now, std::int64_t date)
@@ -54,9 +56,12 @@ public:
         tidy(now);
     }
     void clear() { mCame.clear(); }
-    void tidy(std::int64_t now)
+    // Lets go of what is not new any more. True when something left.
+    bool tidy(std::int64_t now)
     {
-        for (auto it = mCame.begin(); it != mCame.end();) it = it->second > now - newFor ? std::next(it) : mCame.erase(it);
+        const std::size_t before = mCame.size();
+        for (auto it = mCame.begin(); it != mCame.end();) it = it->second > now - mKeep ? std::next(it) : mCame.erase(it);
+        return mCame.size() != before;
     }
     std::string write(std::int64_t now)
     {
@@ -104,7 +109,7 @@ private:
     }
     std::unordered_set<std::uint64_t> mKnown;
     std::map<Id, std::int64_t> mCame;
-    std::int64_t mSaved = 0;
+    std::int64_t mSaved = 0, mKeep = 24 * hour;
     bool mReady = false;
 };
 

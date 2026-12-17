@@ -1125,13 +1125,20 @@ void LLToolBarButton::draw()
             const S32 reach = llmin(ll_round(F32(width) * .92f), llmin(x, getRect().getWidth() - x),
                 llmin(y, getRect().getHeight() - y));
             const bool named = !getCurrentLabel().empty();
-            if (named) AeloStandard::key(getLocalRect(), shown, false, mAurexaHover);
+            if (AeloStandard::studio() || AeloStandard::win())
+                AeloStandard::key(getLocalRect(), shown, getToggleState() || hasMouseCapture() || hasFocus(),
+                    mAurexaHover, AeloStandard::look, this);
+            else if (named || (AeloStandard::mac() && hasFocus()))
+                AeloStandard::key(getLocalRect(), shown, AeloStandard::mac() && hasFocus(), mAurexaHover);
             const auto face = AeloStandard::badgeFor(AeloIcons::Icon(mAeloLayoutIcon), getToggleState());
             std::optional<AurexaProfileDraw::Placed> sway; // a tile and its icon move as one
             const LLRect spot = AeloStandard::badge(LLRect(x - reach, y + reach, x + reach, y - reach), face, shown,
-                getToggleState() || hasFocus(), hasMouseCapture(), mAurexaHover, this, &sway);
+                getToggleState() || hasFocus(), hasMouseCapture(), mAurexaHover, this,
+                AeloStandard::mac() && !named ? nullptr : &sway); // Classic already magnifies icon-only buttons.
             AeloStandard::badgeIcon(AeloIcons::Icon(mAeloLayoutIcon), spot, face, shown, hasMouseCapture(), mAurexaHover);
             sway.reset();
+            if (AeloStandard::mac() && getToggleState())
+                AeloStandard::dot(x, 2, 2, AeloStandard::look.ink % (.82f * shown));
             // The tile brings its own picture, so the button draws none.
             mImageOverlayColor = mImageOverlaySelectedColor = face.ink % 0.f;
         }

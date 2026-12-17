@@ -59,20 +59,20 @@ inline constexpr std::array themes{
 };
 
 inline constexpr std::array originalThemes{
-    // The redesign mockup as free themes: midnight glass and its white version.
-    Theme{"aelo_midnight", "Aelo Midnight", 0xF6F7F9, 0x1F2430, 0x2F6BC4, 0x101727, 0xECF3FF, 0x88B6FF, 12.f, Finish::Satin, Shape::Squircle, Motif::Modern, "dashboard"},
-    Theme{"aelo_daylight", "Aelo Daylight", 0xF0F6FF, 0x192A43, 0x22519A, 0x10141C, 0xE9EEF5, 0x4C8DFF, 12.f, Finish::Satin, Shape::Squircle, Motif::Modern, "white_matte"},
+    // The paired light and dark workspaces share the same geometry.
+    Theme{"aelo_midnight", "Aelo Midnight", 0xFBFBFD, 0x1B1C27, 0x505AC0, 0x15161C, 0xF5F6FA, 0x8F97FF, 10.f, Finish::Solid, Shape::Rounded, Motif::Modern, "dashboard"},
+    Theme{"aelo_daylight", "Aelo Daylight", 0xFBFBFD, 0x1B1C27, 0x505AC0, 0x15161C, 0xF5F6FA, 0x8F97FF, 10.f, Finish::Solid, Shape::Rounded, Motif::Modern, "white_matte"},
     Theme{"night_drive", "Night Drive", 0xEEE6DB, 0x25202C, 0x85481D, 0x17161A, 0xF5EFE7, 0xFFB066, 9.f, Finish::Satin, Shape::Bevel, Motif::Signal, "night_drive"},
     Theme{"porcelain", "Porcelain", 0xFCFBF8, 0x152A4D, 0x1C4DA1, 0x202F4B, 0xF9F0DA, 0xABC6FC, 14.f, Finish::Solid, Shape::Rounded, Motif::Prism, "porcelain"},
     Theme{"dashboard", "Dark Matte", 0xDCE0E5, 0x16191E, 0x414A57, 0x1B1D20, 0xEFF0F2, 0xC4CED8, 5.f, Finish::Solid, Shape::Compact, Motif::Matte, "dashboard"},
     Theme{"white_matte", "White Matte", 0xFAF9F6, 0x252521, 0x505049, 0x222325, 0xF8F7F4, 0xD8D3C9, 5.f, Finish::Solid, Shape::Bevel, Motif::Fold, "white_matte"},
-    Theme{"modern", "Modern", 0xEBF2F9, 0x192A3F, 0x325B82, 0x0E2024, 0xE4F8F7, 0x5DE0C7, 10.f, Finish::Satin, Shape::Squircle, Motif::Modern, "modern"},
-    Theme{"glass", "Glass", 0xEFF9FC, 0x142C3C, 0x176581, 0x10222E, 0xECF8FD, 0x8FDDF7, 18.f, Finish::Glass, Shape::Capsule, Motif::Prism, "glass"},
+    Theme{"modern", "Modern", 0xEBF2F9, 0x192A3F, 0x325B82, 0x101B1E, 0xEDF9F8, 0x60DEC1, 8.f, Finish::Solid, Shape::Rounded, Motif::Modern, "modern"},
+    Theme{"glass", "Glass", 0xEFF9FC, 0x142C3C, 0x176581, 0x101822, 0xF8FBFF, 0x9CE3FF, 15.f, Finish::Glass, Shape::Rounded, Motif::Prism, "glass"},
     Theme{"y2k", "Y2K", 0xEFEDFE, 0x261C40, 0x623DA2, 0x17132B, 0xF6F1FF, 0x79E6FF, 14.f, Finish::Glass, Shape::Capsule, Motif::Y2K, "y2k"},
     Theme{"sims", "Life", 0xF8FCF5, 0x1C3327, 0x1A6B41, 0x192B20, 0xF2FBEA, 0xACDF88, 16.f, Finish::Satin, Shape::Rounded, Motif::Life, "sims"},
-    Theme{"macos", "Desktop", 0xF7F8FA, 0x1B1F27, 0x0A57CF, 0x242C3C, 0xF0F4FD, 0xACCAFF, 12.f, Finish::Glass, Shape::Squircle, Motif::Desktop, "macos"},
+    Theme{"macos", "macOS inspired", 0xF8F8FA, 0x0C0E13, 0x005BC4, 0x242C3C, 0xF0F4FD, 0xACCAFF, 18.f, Finish::Glass, Shape::Squircle, Motif::Desktop, "macos"},
     Theme{"lofi", "Lo-fi Cafe", 0xFAF4EA, 0x35241C, 0x87482A, 0x32231D, 0xFFF0D9, 0xE8BC86, 12.f, Finish::Satin, Shape::Rounded, Motif::Cafe, "lofi"},
-    Theme{"windows11", "Windows 11 inspired", 0xF6F8FC, 0x1A2233, 0x1A57B8, 0x1B2941, 0xF0F5FF, 0xA7C6FF, 8.f, Finish::Satin, Shape::Squircle, Motif::Mica, "windows11"},
+    Theme{"windows11", "Windows 11 inspired", 0xF8FAFD, 0x1B2432, 0x0058A6, 0x1B2941, 0xF0F5FF, 0xA7C6FF, 8.f, Finish::Satin, Shape::Rounded, Motif::Mica, "windows11"},
     Theme{"pupcore", "Pink Pupcore", 0xFFF9FA, 0x43202F, 0xA83259, 0x38232E, 0xFFEFF5, 0xF5ABC7, 18.f, Finish::Satin, Shape::Capsule, Motif::Paw, "pupcore"},
     Theme{"cutecore", "Cutecore", 0xFCF9FF, 0x34244A, 0x6E3FAF, 0x31243D, 0xFAEEFF, 0xDCB9F8, 16.f, Finish::Satin, Shape::Squircle, Motif::Keepsake, "cutecore"},
 };
@@ -88,6 +88,8 @@ inline constexpr std::array collectionThemes{
     Theme{"ghostlight", "Ghostlight", 0x081E2B, 0xF2FFFA, 0x97F5E9, 0x081E2B, 0xF2FFFA, 0x97F5E9, 10.f, Finish::Solid, Shape::Rounded, Motif::Orbit, "ghostlight", true},
     Theme{"typeset", "TYPESET", 0xF2F0E7, 0x191A18, 0xB33310, 0x151514, 0xF2F0E6, 0xFF7143, 0.f, Finish::Solid, Shape::Compact, Motif::Paper, "typeset", true},
     Theme{"drift", "Drift", 0xF6F6F7, 0x101012, 0x235FF4, 0xF6F6F7, 0x101012, 0x235FF4, 16.f, Finish::Solid, Shape::Capsule, Motif::Modern, "drift", true},
+    Theme{"frequency", "Frequency", 0x10141C, 0xF4F8FF, 0x61E6FF, 0x10141C, 0xF4F8FF, 0x61E6FF, 14.f, Finish::Glass, Shape::Rounded, Motif::Prism, "frequency", true},
+    Theme{"chroma", "CHROMA", 0x20141C, 0xFFF9FB, 0xDEB5BC, 0x20141C, 0xFFF9FB, 0xDEB5BC, 18.f, Finish::Glass, Shape::Capsule, Motif::Prism, "chroma", true},
     Theme{"trace", "TRACE", 0x111419, 0xEAFFF5, 0x69FFAE, 0x111419, 0xEAFFF5, 0x69FFAE, 7.f, Finish::Solid, Shape::Rounded, Motif::Signal, "trace", true},
     Theme{"sidekick", "SIDEKICK", 0xF5F8FC, 0x14263E, 0x174EA9, 0xF5F8FC, 0x14263E, 0x174EA9, 15.f, Finish::Satin, Shape::Capsule, Motif::Modern, "sidekick", true},
     Theme{"meridian", "MERIDIAN", 0xF9F1D6, 0x142426, 0x125853, 0x102447, 0xFFF9EB, 0xACF4ED, 12.f, Finish::Solid, Shape::Rounded, Motif::Modern, "meridian", true},
@@ -241,6 +243,18 @@ inline LLColor4 rgb(U32 hex)
         F32(hex & 255) / 255.f, 1.f);
 }
 
+// Keep the sample itself intact. Mix in graphite under text and pearl
+// under dark selection ink, even for pure white and pure black samples.
+inline LLColor4 chromaPigment = rgb(0x981D34);
+inline LLColor4 chromaSurface(bool raised)
+{
+    return AurexaProfileDraw::mix(rgb(raised ? 0x242630 : 0x101319), chromaPigment, raised ? .19f : .12f);
+}
+inline LLColor4 chromaAccent()
+{
+    return AurexaProfileDraw::mix(chromaPigment, rgb(0xFFFCFC), .68f);
+}
+
 // The Studio preview, standard controls and TRACE HUD share the selected signal.
 inline S32 traceSignalIndex = 0;
 inline LLColor4 traceSurface(bool raised) { return rgb(raised ? 0x1B2027 : 0x111419); }
@@ -328,6 +342,32 @@ inline void shape(const LLRect& bounds, F32 radius, const LLColor4& top, const L
     const F32 l = std::round(bounds.mLeft * sx) / sx, r = std::round(bounds.mRight * sx) / sx;
     const F32 b = std::round(bounds.mBottom * sy) / sy, t = std::round(bounds.mTop * sy) / sy;
     radius = llclamp(radius, 0.f, llmax(0.f, llmin(r-l, t-b) * .5f));
+    if (radius == 0.f)
+    {
+        // At a square corner all the arc points coincide. Offsetting them
+        // along different normals folds the feathered fan back over the
+        // fill, darkening diagonal runs of pixels on translucent menu bars.
+        auto* unit = gGL.getTexUnit(0);
+        if (textureName) unit->bindManual(LLTexUnit::TT_TEXTURE, textureName);
+        else if (texture) unit->bind(texture);
+        else unit->unbind(LLTexUnit::TT_TEXTURE);
+        const auto vertex = [&](F32 x, F32 y, F32 u, F32 v)
+        {
+            if (texture || textureName) gGL.texCoord2f(u, v);
+            gGL.vertex2f(x, y);
+        };
+        gGL.begin(LLRender::TRIANGLE_STRIP);
+        gGL.color4fv(bottom.mV);
+        vertex(l, b, uv.mLeft, uv.mBottom);
+        vertex(r, b, uv.mRight, uv.mBottom);
+        gGL.color4fv(top.mV);
+        vertex(l, t, uv.mLeft, uv.mTop);
+        vertex(r, t, uv.mRight, uv.mTop);
+        gGL.end();
+        if (texture || textureName) unit->unbind(LLTexUnit::TT_TEXTURE);
+        gGL.color4f(1.f, 1.f, 1.f, 1.f);
+        return;
+    }
     constexpr S32 quarter = AurexaProfileDraw::circleSegments / 4;
     constexpr S32 step = 6, points = quarter / step + 1;
     struct Corner { F32 x, y, nx, ny; };
@@ -513,6 +553,13 @@ inline LLColor4 materialTint(Material kind)
 // The viewer supplies the scene sampler only during the native 2D UI pass.
 using SceneSampler = bool (*)(const LLRect&, F32, F32, F32, F32, F32);
 inline SceneSampler sampleScene = nullptr;
+// Uses the same world frame. Only active within the normal scene-sampling pass.
+inline SceneSampler sampleGlassEdge = nullptr;
+// Smoky glass for white words, and the light on a rim. The last takes only a
+// box, a corner and how bright.
+inline SceneSampler sampleGlassDim = nullptr;
+inline SceneSampler glassGlint = nullptr;
+inline constexpr F32 glassLift = .36f; // how pale the darkest scene gets behind dark words
 // The same sampler, kept for the picture a closing window leaves behind.
 inline SceneSampler restingSampler = nullptr;
 

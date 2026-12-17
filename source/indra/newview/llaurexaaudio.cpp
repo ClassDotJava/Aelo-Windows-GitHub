@@ -58,6 +58,15 @@ constexpr auto typesetCues = std::to_array<HudCue>({
 constexpr auto driftCues = std::to_array<HudCue>({
 #include "llaelodriftsounds.inc"
 });
+constexpr auto frequencyCues = std::to_array<HudCue>({
+#include "llaelofrequencysounds.inc"
+});
+constexpr auto chromaCues = std::to_array<HudCue>({
+#include "llaelochromasounds.inc"
+});
+constexpr auto sidekickCues = std::to_array<HudCue>({
+#include "llaelosidekicksounds.inc"
+});
 
 // Decode-ready files are staged by the worker once per bank, never during
 // pointer motion. Only the main loop touches audio engine records.
@@ -79,6 +88,9 @@ CueBank<papercraftCues> papercraftAudio;
 CueBank<ghostlightCues> ghostlightAudio;
 CueBank<typesetCues> typesetAudio;
 CueBank<driftCues> driftAudio;
+CueBank<frequencyCues> frequencyAudio;
+CueBank<chromaCues> chromaAudio;
+CueBank<sidekickCues> sidekickAudio;
 
 template<const auto& Sounds>
 void CueBank<Sounds>::prepare()
@@ -195,7 +207,9 @@ void playHudCue(const CueBank<Sounds>& bank, std::string_view theme, std::string
         const F64 now = LLFrameTimer::getElapsedSeconds();
         if (now < nextCue[i] || (cue == "select" && now < nextSelection)) return;
         if (cue == "select") nextSelection = now + .055;
-        nextCue[i] = now + (cue == "travel" || cue == "shuffle" ? .46 : .085);
+        const F64 interval = (cue == "travel" || cue == "shuffle") ? .46 :
+                             ((theme == "frequency" || theme == "chroma" || theme == "sidekick") && cue == "focus") ? .19 : .085;
+        nextCue[i] = now + interval;
         callback(LLUUID(sound.id));
         return;
     }
@@ -216,7 +230,8 @@ void AurexaAudio::reserveSignatureClick()
 {
     const auto theme = AurexaGlass::premiumStyle();
     if ((theme == "rift" || theme == "wildcard" ||
-         theme == "graffiti" || theme == "switchboard" || theme == "papercraft" || theme == "ghostlight" || theme == "typeset" || theme == "drift") && useHudCues()) AurexaSound::claimClick();
+         theme == "graffiti" || theme == "switchboard" || theme == "papercraft" || theme == "ghostlight" ||
+         theme == "typeset" || theme == "drift" || theme == "frequency" || theme == "chroma" || theme == "sidekick") && useHudCues()) AurexaSound::claimClick();
 }
 
 void AurexaAudio::playSignature(std::string_view cue, int index)
@@ -230,6 +245,9 @@ void AurexaAudio::playSignature(std::string_view cue, int index)
     else if (theme == "ghostlight") playHudCue(ghostlightAudio, theme, cue, index);
     else if (theme == "typeset") playHudCue(typesetAudio, theme, cue, index);
     else if (theme == "drift") playHudCue(driftAudio, theme, cue, index);
+    else if (theme == "frequency") playHudCue(frequencyAudio, theme, cue, index);
+    else if (theme == "chroma") playHudCue(chromaAudio, theme, cue, index);
+    else if (theme == "sidekick") playHudCue(sidekickAudio, theme, cue, index);
 }
 
 void AurexaAudio::updateLogin()
@@ -246,6 +264,9 @@ void AurexaAudio::updateLogin()
     else if (theme == "ghostlight" && gSavedSettings.getBOOL("AeloGhostlightSounds")) ghostlightAudio.prepare();
     else if (theme == "typeset" && gSavedSettings.getBOOL("AeloTypesetSounds")) typesetAudio.prepare();
     else if (theme == "drift" && gSavedSettings.getBOOL("AeloDriftSounds")) driftAudio.prepare();
+    else if (theme == "frequency" && gSavedSettings.getBOOL("AeloFrequencySounds")) frequencyAudio.prepare();
+    else if (theme == "chroma" && gSavedSettings.getBOOL("AeloChromaSounds")) chromaAudio.prepare();
+    else if (theme == "sidekick" && gSavedSettings.getBOOL("AeloSidekickSounds")) sidekickAudio.prepare();
     const bool login = LLStartUp::getStartupState() == STATE_LOGIN_WAIT;
     auto* source = gAudiop->findAudioSource(sourceID);
     const bool muted = gSavedSettings.getBOOL("MuteAudio") || gSavedSettings.getBOOL("MuteMusic") ||

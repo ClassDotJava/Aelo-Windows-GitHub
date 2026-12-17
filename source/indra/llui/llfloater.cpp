@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <map>
 #include "llaelomotionrender.h"
+#include "llaelofrequencyreveal.h"
 #include "llaelopocketdrag.h"
 
 #include "llfocusmgr.h"
@@ -81,6 +82,10 @@
 const S32 TABBED_FLOATER_OFFSET = 0;
 constexpr S32 ISOLINE_TITLE_LAYOUT = 1 << 10;
 constexpr S32 MERIDIAN_TITLE_LAYOUT = 1 << 11;
+constexpr S32 DESKTOP_TITLE_LAYOUT = 1 << 12;
+constexpr S32 DESKTOP_LIGHTS = 1 << 13;
+constexpr S32 DESKTOP_ZOOM_AVAILABLE = 1 << 14;
+constexpr S32 DESKTOP_ZOOMED = 1 << 15;
 
 const F32 LLFloater::CONTEXT_CONE_IN_ALPHA = 0.0f;
 const F32 LLFloater::CONTEXT_CONE_OUT_ALPHA = 1.f;
@@ -102,6 +107,7 @@ std::string LLFloater::sButtonNames[BUTTON_COUNT] =
     "llfloater_close_btn",      //BUTTON_CLOSE
     "llfloater_restore_btn",    //BUTTON_RESTORE
     "llfloater_minimize_btn",   //BUTTON_MINIMIZE
+    "llfloater_zoom_btn",       //BUTTON_ZOOM
     "llfloater_tear_off_btn",   //BUTTON_TEAR_OFF
     "llfloater_dock_btn",       //BUTTON_DOCK
     "llfloater_help_btn"        //BUTTON_HELP
@@ -118,6 +124,7 @@ std::string LLFloater::sButtonToolTipsIndex[BUTTON_COUNT]=
 #endif
     "BUTTON_RESTORE",       //"Restore",    //BUTTON_RESTORE
     "BUTTON_MINIMIZE",      //"Minimize",   //BUTTON_MINIMIZE
+    "",                     //BUTTON_ZOOM has a state-dependent tooltip
     "BUTTON_TEAR_OFF",      //"Tear Off",   //BUTTON_TEAR_OFF
     "BUTTON_DOCK",
     "BUTTON_HELP"
@@ -128,6 +135,7 @@ LLFloater::click_callback LLFloater::sButtonCallbacks[BUTTON_COUNT] =
     LLFloater::onClickClose,    //BUTTON_CLOSE
     LLFloater::onClickMinimize, //BUTTON_RESTORE
     LLFloater::onClickMinimize, //BUTTON_MINIMIZE
+    LLFloater::onClickZoom,     //BUTTON_ZOOM
     LLFloater::onClickTearOff,  //BUTTON_TEAR_OFF
     LLFloater::onClickDock,     //BUTTON_DOCK
     LLFloater::onClickHelp      //BUTTON_HELP
@@ -239,7 +247,7 @@ void LLFloater::initClass()
     // translate tooltips for floater buttons
     for (S32 i = 0; i < BUTTON_COUNT; i++)
     {
-        sButtonToolTips[i] = LLTrans::getString( sButtonToolTipsIndex[i] );
+        if (i != BUTTON_ZOOM) sButtonToolTips[i] = LLTrans::getString( sButtonToolTipsIndex[i] );
     }
 
     LLControlVariable* ctrl = LLUI::getInstance()->mSettingGroups["config"]->getControl("ActiveFloaterTransparency").get();
@@ -631,7 +639,8 @@ LLFloater::~LLFloater()
 
 void LLFloater::storeRectControl()
 {
-    if (mRestoringAurexaView) return;
+    // Zoom is temporary. Save only the normal window bounds.
+    if (mRestoringAurexaView || desktopZoomed()) return;
     if (!mAurexaViewKey.empty() && supportsAurexaView())
     {
         if (isMinimized()) return;
@@ -864,6 +873,7 @@ void LLFloater::closeFloater(bool app_quitting)
         // Pictured before anything below empties the window.
         const bool leaving = !wasMinimized && !app_quitting && !sQuitting && !getHost() &&
             aeloLeave(AeloWindowMotion::Kind::Arrive, AeloOriginMotion::launcher(mInstanceName));
+        restoreDesktopZoom();
         if (getHost())
         {
             ((LLMultiFloater*)getHost())->removeFloater(this);
@@ -1006,7 +1016,7 @@ void LLFloater::reshape(S32 width, S32 height, bool called_from_parent)
     LLPanel::reshape(width, height, called_from_parent);
     // The drag handle caches button bounds in its own coordinates. Recompute
     // both bounds and title padding after resizing, including left controls.
-    if (resized && mAeloTitleLayout >= 0 && (mAeloTitleLayout & ISOLINE_TITLE_LAYOUT))
+    if (resized && mAeloTitleLayout >= 0 && (mAeloTitleLayout & (ISOLINE_TITLE_LAYOUT | DESKTOP_TITLE_LAYOUT)))
         updateTitleButtons();
 }
 
@@ -1353,6 +1363,7 @@ void LLFloater::setSnappedTo(const LLView* snap_view)
 void LLFloater::handleReshape(const LLRect& new_rect, bool by_user)
 {
     const LLRect old_rect = getRect();
+    if (by_user && !isMinimized() && new_rect != old_rect) mDesktopRestore = LLRect();
     LLView::handleReshape(new_rect, by_user);
 
     if (by_user && !getHost())
@@ -1751,6 +1762,7 @@ void LLFloater::cleanupHandles()
 
 void LLFloater::setHost(LLMultiFloater* host)
 {
+    if (host) restoreDesktopZoom();
     if(host)updateArtworkHeader(false);
     if (mHostHandle.isDead() && host)
     {
@@ -2474,6 +2486,7 @@ void LLFloater::setDocked(bool docked, bool pop_on_undock)
 {
     if(docked != mDocked && mCanDock)
     {
+        if (docked) restoreDesktopZoom();
         mDocked = docked;
         mButtonsEnabled[BUTTON_DOCK] = !mDocked;
 
@@ -2497,6 +2510,60 @@ void LLFloater::onClickMinimize(LLFloater* self)
     if (!self)
         return;
     self->setMinimized( !self->isMinimized() );
+}
+
+LLRect LLFloater::desktopZoomBounds() const
+{
+    // Some fixed layouts expose a scale handle, and some floaters permit
+    // resizing on just one axis. Neither can fill an arbitrary workspace.
+    if (!gFloaterView || getParent() != gFloaterView || isMinimized() || isDocked() ||
+        mHostHandle.get() || !mResizable || mAeloFixedLayout || mAeloScaleGrip ||
+        !mResizeBar[LLResizeBar::RIGHT] || !mResizeBar[LLResizeBar::RIGHT]->getEnabled() ||
+        !mResizeBar[LLResizeBar::BOTTOM] || !mResizeBar[LLResizeBar::BOTTOM]->getEnabled())
+        return LLRect();
+
+    LLRect area = gFloaterView->getSnapRect();
+    area.stretch(-8);
+    if (desktopWorkspace) area.intersectWith(desktopWorkspace(area));
+    if (area.getWidth() < mMinWidth || area.getHeight() < mMinHeight) return LLRect();
+    return area;
+}
+
+void LLFloater::restoreDesktopZoom()
+{
+    if (!desktopZoomed()) return;
+    LLRect target = mDesktopRestore;
+    if (gFloaterView && getParent() == gFloaterView)
+    {
+        // A monitor or UI scale change may have moved the old title offscreen.
+        const LLRect area = gFloaterView->getSnapRect();
+        if (area.notEmpty())
+        {
+            const S32 w = llmax(mMinWidth, llmin(target.getWidth(), area.getWidth()));
+            const S32 h = llmax(mMinHeight, llmin(target.getHeight(), area.getHeight()));
+            target.setLeftTopAndSize(llclamp(target.mLeft, area.mLeft, llmax(area.mLeft, area.mRight - w)),
+                llclamp(target.mTop, llmin(area.mTop, area.mBottom + h), area.mTop), w, h);
+        }
+    }
+    if (isMinimized()) mExpandedRect = target;
+    else setShape(target);
+    mDesktopRestore = LLRect();
+}
+
+void LLFloater::onClickZoom(LLFloater* self)
+{
+    if (!self || !self->hasDesktopCaption() || !AurexaGlass::standard() || !AeloStandard::mac() ||
+        !self->mButtonsEnabled[BUTTON_ZOOM]) return;
+    self->finishOriginOpening();
+    if (self->desktopZoomed())
+    {
+        self->restoreDesktopZoom();
+        return;
+    }
+    const LLRect target = self->desktopZoomBounds();
+    if (target.isEmpty() || target == self->getRect()) return;
+    self->mDesktopRestore = self->getRect();
+    self->setShape(target);
 }
 
 void LLFloater::onClickTearOff(LLFloater* self)
@@ -2631,6 +2698,18 @@ void LLFloater::onClickCloseBtn(bool app_quitting)
 }
 
 
+bool LLFloater::hasDesktopCaption() const
+{
+    return mAeloTitleLayout >= 0 && (mAeloTitleLayout & DESKTOP_TITLE_LAYOUT);
+}
+
+bool LLFloater::captionButtonsHighlighted() const
+{
+    for (const auto* button : mButtons)
+        if (button && button->getVisible() && (button->isHighlighted() || button->hasFocus())) return true;
+    return false;
+}
+
 bool LLFloater::hasIllustratedFrame() const
 {
     return (AeloEditorial::active || AeloCrafted::enabled() || AeloReference::enabled()) &&
@@ -2679,6 +2758,9 @@ void LLFloater::draw()
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
     LL_PROFILE_ZONE_TEXT(getTitle().c_str(), getTitle().length());
 
+    // Restore before another theme measures and grows its own title artwork.
+    if (desktopZoomed() && !(AeloStandard::mac() && AurexaGlass::standard())) restoreDesktopZoom();
+
     static LLUICachedControl<S32> sharedScale("AurexaPanelScaleAll", 100);
     if (!isMinimized() && supportsAurexaView() &&
         (mAurexaViewKey.empty() || (mAurexaDisplayRevision != aurexaDisplay().revision && !gFocusMgr.childHasMouseCapture(this))))
@@ -2703,7 +2785,27 @@ void LLFloater::draw()
         * (AeloOriginMotion::drawing ? getDrawContext().mAlpha : 1.f);
     const auto nativeStyle = AurexaGlass::premiumStyle();
     const bool isoline = AeloNativePremium::isSignature(nativeStyle) && AurexaGlass::enabled(this);
-    const S32 titleLayout = (AurexaGlass::leftWindowControls() ? 1 : 0) + (AurexaGlass::macOS() ? 2 : 0) +
+    // Host tabs and custom headers own their button geometry. Only adapt
+    // windows that actually display the standard draggable caption.
+    const bool desktop = (AeloStandard::mac() || AeloStandard::win()) && AurexaGlass::standard() &&
+        !getIsChrome() && !mDragOnLeft && mButtonScale == 1.f && mHeaderHeight >= 18 &&
+        isBackgroundVisible() && mDragHandle && mDragHandle->getVisible() &&
+        AurexaGlass::enabled(this) && !AurexaGlass::loginView(this);
+    const auto* label = desktop ? mDragHandle->findChildView("Drag Handle Title", false) : nullptr;
+    const bool desktopCaption = desktop && (isMinimized() || (!mTitle.empty() && label && label->getVisible()));
+    const bool lights = desktopCaption && AeloStandard::mac() && !isMinimized() && !isDocked() &&
+        !mAutoClose && !isDependent() && !mHostHandle.get() && getParent() == gFloaterView &&
+        (mCanClose || mCanMinimize) && !dynamic_cast<LLModalDialog*>(this);
+    const LLRect workspace = lights ? desktopZoomBounds() : LLRect();
+    if (desktopZoomed() && !isMinimized())
+    {
+        if (workspace.isEmpty()) restoreDesktopZoom();
+        else if (workspace != getRect() && !gFocusMgr.childHasMouseCapture(this)) setShape(workspace);
+    }
+    const bool canZoom = lights && (desktopZoomed() || (workspace.notEmpty() && workspace != getRect()));
+    const S32 titleLayout = (AurexaGlass::leftWindowControls() ? 1 : 0) + ((desktopCaption ? AeloStandard::mac() : AurexaGlass::macOS()) ? 2 : 0) +
+        (desktopCaption ? DESKTOP_TITLE_LAYOUT : 0) +
+        (lights ? DESKTOP_LIGHTS : 0) + (canZoom ? DESKTOP_ZOOM_AVAILABLE : 0) + (desktopZoomed() ? DESKTOP_ZOOMED : 0) +
         (AeloPixelBlush::active ? 4 : 0) + (hasArtworkHeader() ? 8 : 0) + (AeloReference::active?(AeloReference::active->kind+1)*16:0) +
         (illustratedFrame ? 512 : 0) + (isoline ? ISOLINE_TITLE_LAYOUT : 0) +
         (isoline && AeloNativePremium::isMeridian(nativeStyle) ? MERIDIAN_TITLE_LAYOUT : 0);
@@ -2723,8 +2825,9 @@ void LLFloater::draw()
         }
         else if (AurexaGlass::standard() && AurexaGlass::enabled(this) && !AurexaGlass::loginView(this))
         {
-            // As round as the window itself; glass would show a shadow through it.
-            if (!AeloStandard::look.glass && !isMinimized())
+            // Mac samples the world inside the frame, so its outer shadow
+            // stays separate from the translucent title area.
+            if (!AeloStandard::clearGlass() && !isMinimized())
                 AeloStandard::shadow(getLocalRect(), AeloStandard::look.radius, alpha * (isFrontmost() || hasFocus() ? 1.f : .75f));
         }
         else drawShadow(this);
@@ -2827,7 +2930,7 @@ void LLFloater::draw()
             // The theme's picture sits just before the window's buttons, and only
             // where the title leaves it room.
             S32 charm = getRect().getWidth() - 10;
-            if (titled && !isMinimized())
+            if (titled && !isMinimized() && !desktopCaption)
             {
                 if (!AurexaGlass::leftWindowControls())
                     for (const auto* each : mButtons)
@@ -3028,14 +3131,32 @@ void LLFloater::updateTitleButtons()
     const S32 caption = llmin(mHeaderHeight, getRect().getHeight());
     const bool isoline = caption >= 18 && !getIsChrome() &&
         AeloNativePremium::isSignature(AurexaGlass::premiumStyle()) && AurexaGlass::enabled(this);
+    const bool desktop = hasDesktopCaption() && caption >= 18;
+    const bool mac = desktop && AeloStandard::mac();
+    const bool lights = mac && (mAeloTitleLayout & DESKTOP_LIGHTS) && !isMinimized() &&
+        !isDocked() && !mHostHandle.get();
+    mButtonsEnabled[BUTTON_ZOOM] = lights && (mAeloTitleLayout & DESKTOP_ZOOM_AVAILABLE);
+    const auto lamp = [lights](S32 i)
+    {
+        return lights && (i == BUTTON_CLOSE || i == BUTTON_MINIMIZE || i == BUTTON_ZOOM);
+    };
+    const S32 inset = mac ? 6 : 2;
+    S32 cell = mac ? 20 : llmin(40, caption * 3 / 2);
     S32 circleSide = llmin(24, caption - 2);
-    if (isoline)
+    if (isoline || desktop)
     {
         // Leave room for every action on compact and minimized windows.
         S32 count = 0;
         for (S32 i = 0; i < BUTTON_COUNT; ++i)
-            if (mButtons[i] && (mButtonsEnabled[i] || (i == BUTTON_CLOSE && mButtonScale != 1.f))) ++count;
-        if (count) circleSide = llmin(circleSide, llmax(1, (getRect().getWidth() - 10) / count - 2));
+            if (mButtons[i] && (mButtonsEnabled[i] || lamp(i) || (i == BUTTON_CLOSE && mButtonScale != 1.f))) ++count;
+        if (count && desktop)
+        {
+            // Keep all real actions reachable and leave room for an ellipsis.
+            const S32 available = getRect().getWidth() - 2 * inset;
+            const S32 reserved = llclamp(available - count * 18, 0, 60);
+            cell = llclamp((available - reserved) / count, 1, cell);
+        }
+        else if (count) circleSide = llmin(circleSide, llmax(1, (getRect().getWidth() - 10) / count - 2));
     }
     LLRect buttons_rect;
     S32 button_count = 0;
@@ -3065,8 +3186,11 @@ void LLFloater::updateTitleButtons()
         }
 
         mButtons[i]->setEnabled(enabled);
+        if (i == BUTTON_ZOOM && lights)
+            mButtons[i]->setToolTip(LLStringExplicit(!enabled ? "Zoom unavailable" :
+                desktopZoomed() ? "Restore previous size" : "Zoom to fit"));
 
-        if (enabled)
+        if (enabled || lamp(i))
         {
             button_count++;
 
@@ -3078,6 +3202,13 @@ void LLFloater::updateTitleButtons()
                     getRect().getHeight() - close_box_from_top - (floater_close_box_size + 1) * button_count,
                     ll_round((F32)floater_close_box_size * mButtonScale),
                     ll_round((F32)floater_close_box_size * mButtonScale));
+            }
+            else if (desktop)
+            {
+                const S32 offset = inset + cell * (button_count - 1);
+                const S32 x = mac || AurexaGlass::leftWindowControls() ? offset : getRect().getWidth() - offset - cell;
+                const S32 h = mac ? llmin(20, caption - 2) : caption - 2;
+                btn_rect.setLeftTopAndSize(x, getRect().getHeight() - (caption - h) / 2, cell, h);
             }
             else if (isoline)
             {
@@ -3236,8 +3367,9 @@ void LLFloater::buildButtons(const Params& floater_params)
         LLButton* buttonp = LLUICtrlFactory::create<LLButton>(p);
         addChild(buttonp);
         constexpr std::array titleGlyphs{AeloAppearance::Glyph::Close, AeloAppearance::Glyph::Restore,
-            AeloAppearance::Glyph::Minimize, AeloAppearance::Glyph::Undock, AeloAppearance::Glyph::Dock,
+            AeloAppearance::Glyph::Minimize, AeloAppearance::Glyph::Restore, AeloAppearance::Glyph::Undock, AeloAppearance::Glyph::Dock,
             AeloAppearance::Glyph::Help};
+        static_assert(titleGlyphs.size() == BUTTON_COUNT);
         buttonp->setAeloAppearanceGlyph(S32(titleGlyphs[i]));
         mButtons[i] = buttonp;
     }
@@ -3253,6 +3385,7 @@ LLUIImage* LLFloater::getButtonImage(const Params& p, EFloaterButton e)
         default:
         case BUTTON_CLOSE:
             return p.close_image;
+        case BUTTON_ZOOM:
         case BUTTON_RESTORE:
             return p.restore_image;
         case BUTTON_MINIMIZE:
@@ -3274,6 +3407,7 @@ LLUIImage* LLFloater::getButtonPressedImage(const Params& p, EFloaterButton e)
         default:
         case BUTTON_CLOSE:
             return p.close_pressed_image;
+        case BUTTON_ZOOM:
         case BUTTON_RESTORE:
             return p.restore_pressed_image;
         case BUTTON_MINIMIZE:
@@ -4011,7 +4145,8 @@ void drawMinimizedPill(LLFloater& window, bool spirit)
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     AurexaProfileDraw::rounded(box, F32(box.getHeight()) * .5f, edge, face);
     const LLFontGL* font = LLFontGL::getFontSansSerifSmallBold();
-    const auto strip = spirit ? spiritStrip(window) : box;
+    const bool desktop = AurexaGlass::standard() && (AeloStandard::mac() || AeloStandard::win());
+    const auto strip = spirit || desktop ? spiritStrip(window) : box;
     const bool showSpirit = spirit && strip.getWidth() >= 36;
     if (showSpirit && !AeloUIBlend::capturing)
     {
@@ -4019,8 +4154,8 @@ void drawMinimizedPill(LLFloater& window, bool spirit)
         badge.mRight = badge.mLeft + 36;
         AeloOriginMotion::haunt.draw(AeloOriginMotion::HauntedWindows::Phase::Spirit, badge, 1.f);
     }
-    const S32 left = spirit ? strip.mLeft + (showSpirit ? 36 : 4) : 14;
-    const S32 width = spirit ? strip.mRight - left - 3 : box.getWidth() - 64;
+    const S32 left = spirit ? strip.mLeft + (showSpirit ? 36 : 4) : desktop ? strip.mLeft + 9 : 14;
+    const S32 width = spirit || desktop ? strip.mRight - left - 3 : box.getWidth() - 64;
     if (width > 0)
         font->renderUTF8(minimizedTitle(window), 0, F32(left), F32(box.getCenterY()), c.ink, LLFontGL::LEFT, LLFontGL::VCENTER,
             LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, width, nullptr, true);
@@ -4070,14 +4205,15 @@ void LLFloaterView::drawWindow(LLView* child)
         return;
     }
     if (window) window->refreshScaleGrip(false);
-    const auto paint = [child, window](F32 reveal = 1.f)
+    const auto paint = [child, window](F32 reveal = 1.f, bool frequency = false)
     {
         const F32 zoom = window ? window->aeloWindowScale() : 1.f;
         const LLRect rect = zoom == 1.f ? LLRect::null : child->calcScreenRect();
-        AeloMotionRender::scaled(zoom, F32(rect.mLeft), F32(rect.mTop), [child, reveal]
+        AeloMotionRender::scaled(zoom, F32(rect.mLeft), F32(rect.mTop), [child, reveal, frequency]
         {
             child->draw();
-            if (reveal < 1.f) AeloNativePremium::TraceStyle::assembly(child->getLocalRect(), reveal, .93f);
+            if (frequency) AeloFrequencyReveal::draw(child->getLocalRect(), reveal);
+            else if (reveal < 1.f) AeloNativePremium::TraceStyle::assembly(child->getLocalRect(), reveal, .93f);
         });
     };
     if (!window || !window->mAeloArrival.active)
@@ -4114,15 +4250,16 @@ void LLFloaterView::drawWindow(LLView* child)
     }
     // Shadows and premium rims sit outside the window and belong to the picture.
     LLRect picture = bounds;
-    picture.stretch(llmax(16, S32(AeloNativePremium::windowOutset(AurexaGlass::premiumStyle()))));
-    // Composite the scan in the same pass as the live TRACE window. Retain
-    // the normal origin, pose, input mapping and final frame for every style.
-    const bool trace = arrival.kind != AeloWindowMotion::Kind::Morph &&
-        AeloNativePremium::isTrace(AurexaGlass::premiumStyle()) &&
-        AeloNativePremium::TraceStyle::moving && !AeloAppearance::tokens.reduceMotion &&
+    const auto nativeStyle = AurexaGlass::premiumStyle();
+    picture.stretch(llmax(16, S32(AeloNativePremium::windowOutset(nativeStyle))));
+    // Both reveals travel with the live window, including during a resize.
+    const bool trace = AeloNativePremium::isTrace(AurexaGlass::premiumStyle()) &&
+        AeloNativePremium::TraceStyle::moving && !AeloAppearance::tokens.reduceMotion;
+    const bool frequency = nativeStyle == "frequency" && !arrival.feel.still;
+    const bool assembly = (trace || frequency) && arrival.kind != AeloWindowMotion::Kind::Morph &&
         !window->getIsChrome() && AurexaGlass::enabled(window);
-    const F32 reveal = trace ? llclamp(arrival.drive.value * 1.12f, 0.f, 1.f) : 1.f;
-    AeloMotionRender::layer(*window, picture, arrival.pose, [&paint, reveal] { paint(reveal); });
+    const F32 reveal = assembly ? llclamp(arrival.drive.value * 1.12f, 0.f, 1.f) : 1.f;
+    AeloMotionRender::layer(*window, picture, arrival.pose, [&paint, reveal, frequency] { paint(reveal, frequency); });
     auto& companion = AeloOriginMotion::haunt;
     if (companion.pulling.get() == window && companion.animated() && spiritWindow(*window) &&
         arrival.active && !arrival.feel.still && arrival.kind != AeloWindowMotion::Kind::Morph)

@@ -20663,6 +20663,111 @@
         <key>Type</key><string>Boolean</string>
         <key>Value</key><integer>1</integer>
     </map>
+    <key>AeloFrequencyMotion</key>
+    <map>
+        <key>Comment</key><string>Animate the record, waveform and window meters when interface motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloFrequencySounds</key>
+    <map>
+        <key>Comment</key><string>Play Frequency sounds when interface sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloFrequencyBeatSync</key>
+    <map>
+        <key>Comment</key><string>Let the Frequency HUD react to the beat of the music.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloFrequencyMixer</key>
+    <map>
+        <key>Comment</key><string>Show the Frequency mixing console.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloFrequencyPadBank</key>
+    <map>
+        <key>Comment</key><string>Frequency: the console shows its pads instead of its faders.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloFrequencyHere</key>
+    <map>
+        <key>Comment</key><string>Frequency: the deck plays the music of the land you are on instead of Velvet Rain.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloFrequencyPads</key>
+    <map>
+        <key>Comment</key><string>Frequency: the tools on the eight pads.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>String</string>
+        <key>Value</key><string>aelo_weather,aelo_flycam,aurexa_pose,aurexa_ao,map,gestures,aelo_smart_camera,aurexa_shop</string>
+    </map>
+    <key>AeloFrequencyPadsSeen</key>
+    <map>
+        <key>Comment</key><string>Frequency: the tip about changing pads was shown.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloChromaColor</key>
+    <map>
+        <key>Comment</key><string>Color applied to CHROMA glass and window accents.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Color4</string>
+        <key>Value</key><array><real>0.59607843</real><real>0.11372549</real><real>0.20392157</real><real>1</real></array>
+    </map>
+    <key>AeloChromaPins</key>
+    <map>
+        <key>Comment</key><string>Positions of tools pinned outside the CHROMA launcher.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>LLSD</string>
+        <key>Value</key><map />
+    </map>
+    <key>AeloChromaPearls</key>
+    <map>
+        <key>Comment</key><string>The last colors poured into the CHROMA core, kept as pearls beside it.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>LLSD</string>
+        <key>Value</key><array />
+    </map>
+    <key>AeloChromaFollow</key>
+    <map>
+        <key>Comment</key><string>Let CHROMA follow the colors of the current outfit automatically.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloChromaMotion</key>
+    <map>
+        <key>Comment</key><string>Animate CHROMA droplets, glass and palette changes when motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloChromaSize</key>
+    <map>
+        <key>Comment</key><string>Size of the CHROMA launcher. Scroll on its middle drop to change it.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>F32</string>
+        <key>Value</key><real>1.0</real>
+    </map>
+    <key>AeloChromaSounds</key>
+    <map>
+        <key>Comment</key><string>Play CHROMA sounds when interface sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
     <key>AeloDriftMotion</key>
     <map>
         <key>Comment</key><string>Animate the Drift cards and studio previews when interface motion is allowed.</string>
@@ -20859,6 +20964,20 @@
         <key>Type</key><string>F32</string>
         <key>Value</key><real>1</real>
     </map>
+    <key>AeloSidekickSounds</key>
+    <map>
+        <key>Comment</key><string>Play Sidekick sounds when interface sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloSidekickTalk</key>
+    <map>
+        <key>Comment</key><string>Let Sidekick greet you, announce arrivals and mention new messages.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
     <key>AeloSidekickShell</key>
     <map>
         <key>Comment</key><string>Sidekick ceramic finish.</string>
@@ -20948,6 +21067,50 @@
       <string>Boolean</string>
       <key>Value</key>
       <integer>1</integer>
+    </map>
+    <key>AeloInventoryCards</key>
+    <map>
+      <key>Comment</key>
+      <string>A wide inventory shows a folder list beside the folder you are in, with folders as cards</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloInventoryFan</key>
+    <map>
+      <key>Comment</key>
+      <string>Resting on a folder while dragging slides out a panel with what is inside</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloInventoryFollow</key>
+    <map>
+      <key>Comment</key>
+      <string>The inventory goes along to the folder you drag something into</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloInventoryNewHours</key>
+    <map>
+      <key>Comment</key>
+      <string>How many hours things stay in New after they arrive</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>U32</string>
+      <key>Value</key>
+      <integer>24</integer>
     </map>
     <key>AeloInventoryNewest</key>
     <map>
@@ -21829,6 +21992,94 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
+    <key>AeloWeatherClouds</key>
+    <map>
+      <key>Comment</key>
+      <string>Local weather: how much of the sky the volumetric clouds cover (0 to 1).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.88</real>
+    </map>
+    <key>AeloWeatherStorm</key>
+    <map>
+      <key>Comment</key>
+      <string>Local weather: lightning, and how dark the clouds are (0 to 1).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0</real>
+    </map>
+    <key>AeloWeatherCloudDetail</key>
+    <map>
+      <key>Comment</key>
+      <string>Local weather: cloud detail. 0 off, 1 light, 2 full.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>2</integer>
+    </map>
+    <key>AeloWeatherMode</key>
+    <map>
+      <key>Comment</key>
+      <string>Local weather: 0 you choose, 1 changes by itself, 2 real weather for AeloWeatherCity.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloWeatherSeason</key>
+    <map>
+      <key>Comment</key>
+      <string>Weather that changes by itself: 0 mild, 1 stormy, 2 winter, 3 anything.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloWeatherPace</key>
+    <map>
+      <key>Comment</key>
+      <string>Weather that changes by itself: about how many minutes each look stays.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>15</real>
+    </map>
+    <key>AeloWeatherCity</key>
+    <map>
+      <key>Comment</key>
+      <string>City for real weather, picked from the built-in list. Empty asks nothing.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string></string>
+    </map>
+    <key>AeloWeatherResume</key>
+    <map>
+      <key>Comment</key>
+      <string>Weather that runs by itself was on, and starts again at login.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AeloWeatherEnabled</key>
     <map>
       <key>Comment</key>
@@ -21976,6 +22227,17 @@
     <map>
       <key>Comment</key>
       <string>The wind moves jewelry that has motion.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloMotionWindClothes</key>
+    <map>
+      <key>Comment</key>
+      <string>The wind moves clothes that have motion.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>

@@ -1575,7 +1575,10 @@ void LLTextBase::draw()
                             : hasFocus()
                                 ? mFocusBgColor.get()
                                 : mWriteableBgColor.get();
-        if (!mReadOnly && AeloNativePremium::isSignature(AurexaGlass::premiumStyle()) &&
+        // Words on a notice or a card have no box of their own.
+        const auto isoline = AurexaGlass::isoline(this);
+        if (isoline && isoline->signatureFinish() && mReadOnly && bg_color.mV[VALPHA] <= 0.f) {}
+        else if (!mReadOnly && AeloNativePremium::isSignature(AurexaGlass::premiumStyle()) &&
             AurexaGlass::enabled(this) && !dynamic_cast<const LLChatEntry*>(this))
         {
             // Match single-line inputs, retaining the editor's own clipping

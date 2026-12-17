@@ -209,6 +209,85 @@ inline bool ruleMatches(const std::string& match, const std::string& name)
     return false;
 }
 
+// How well a folder name answers what was typed: 4 exactly, 3 starts with it,
+// 2 a later word does, 1 has it somewhere, 0 not at all.
+inline int matchRank(const std::string& name, const std::string& typed)
+{
+    const std::string text = lower(name), query = lower(typed);
+    if (query.empty()) return 0;
+    if (text == query) return 4;
+    const size_t at = text.find(query);
+    if (at == std::string::npos) return 0;
+    if (!at) return 3;
+    for (size_t i = at; i != std::string::npos; i = text.find(query, i + 1))
+        if (!std::isalnum(static_cast<unsigned char>(text[i - 1]))) return 2;
+    return 1;
+}
+
+// A good first rule for a name: its [tag] if it has one, else the store's first word.
+inline std::string suggestion(const std::string& name)
+{
+    const auto open = name.find_first_of("[(");
+    if (open != std::string::npos)
+    {
+        const auto close = name.find_first_of("])", open + 1);
+        // A comma separates the words of a rule, so a tag with one cannot be a rule.
+        if (close != std::string::npos && close - open > 1 && close - open < 24 && name.substr(open, close - open).find(',') == std::string::npos)
+            return name.substr(open, close - open + 1);
+    }
+    const std::string text = words(name);
+    size_t start = 0;
+    while ((start = text.find_first_not_of(' ', start)) != std::string::npos)
+    {
+        const size_t end = text.find(' ', start);
+        if (end - start >= 3) return text.substr(start, end - start);
+        start = end;
+    }
+    return {};
+}
+
+// Saves "names with these words go to this folder". The words leave any other
+// rule they were in, and join the folder's rule when it already has one.
+inline void remember(std::vector<Rule>& rules, const std::string& match, const std::string& folder)
+{
+    const auto split = [](const std::string& text)
+    {
+        std::vector<std::string> out;
+        for (size_t start = 0; start <= text.size();)
+        {
+            const size_t end = std::min(text.find(',', start), text.size());
+            const std::string term = text.substr(start, end - start);
+            start = end + 1;
+            const auto first = term.find_first_not_of(" \t"), last = term.find_last_not_of(" \t");
+            if (first != std::string::npos) out.push_back(term.substr(first, last - first + 1));
+        }
+        return out;
+    };
+    const auto join = [](const std::vector<std::string>& terms)
+    {
+        std::string out;
+        for (const auto& term : terms) out += (out.empty() ? "" : ", ") + term;
+        return out;
+    };
+    const auto wanted = split(match);
+    if (wanted.empty() || folder.empty()) return;
+    for (auto& rule : rules)
+    {
+        auto terms = split(rule.match);
+        terms.erase(std::remove_if(terms.begin(), terms.end(), [&wanted](const std::string& term)
+        {
+            return std::any_of(wanted.begin(), wanted.end(), [&term](const std::string& w) { return lower(w) == lower(term); });
+        }), terms.end());
+        rule.match = join(terms);
+    }
+    rules.erase(std::remove_if(rules.begin(), rules.end(), [](const Rule& rule) { return rule.match.empty(); }), rules.end());
+    // First, so that it wins over a broader rule you made before.
+    const auto same = std::find_if(rules.begin(), rules.end(), [&folder](const Rule& rule) { return lower(rule.folder) == lower(folder); });
+    Rule rule{join(wanted), folder};
+    if (same != rules.end()) { rule.match = same->match + ", " + rule.match; rules.erase(same); }
+    rules.insert(rules.begin(), rule);
+}
+
 // The first rule that matches, or nullptr.
 inline const Rule* firstRule(const std::vector<Rule>& rules, const std::string& name)
 {

@@ -97,6 +97,7 @@ void applyPreset(const std::string& id)
         setIfExists("RenderShadowResolutionScale", LLSD(F64(preset.shadowScale)));
         setIfExists("AeloStableShadowFilter", LLSD(preset.shadowScale > 1.f));
         setIfExists("AeloWeatherReflections", LLSD(!lowest));
+        setIfExists("AeloWeatherCloudDetail", LLSD(lowest ? 1 : 2));
         if (preset.shadowScale > 1.f) setIfExists("RenderDeferredSSAO", LLSD(true)); // contact shading for the richer looks
         if (preset.sharpen > 0.f) setIfExists("RenderCASSharpness", LLSD(F64(preset.sharpen)));
 

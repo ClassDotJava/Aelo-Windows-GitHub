@@ -23,7 +23,8 @@ enum Kind : std::uint8_t
     Rope,                        // turns with its strand: hair
     Shift,                       // goes along with up to four strands: solid hair
     Chain,                       // goes along with its line, and with the one that carries it: jewelry
-    Swing                        // a pendant: one stiff piece on its own step
+    Swing,                       // a pendant: one stiff piece on its own step
+    Cloth                        // turns with up to four columns, a share of each
 };
 
 struct Point
@@ -33,11 +34,11 @@ struct Point
     std::int16_t normal[3] = {};
     std::uint8_t kind = Still, spare = 0;
     std::uint16_t step[4] = {};  // rows of the table
-    std::uint16_t share[4] = {}; // Shift: of each strand. Chain: front of its line; of the other one along, front, and whether there is one
+    std::uint16_t share[4] = {}; // Shift and Cloth: of each strand. Chain: front of its line; of the other one along, front, and whether there is one
 };
 static_assert(sizeof(Point) == 40, "The graphics card reads this layout");
 
-// A row of the table. Rope and Swing: three columns, the origin and the shift.
+// A row of the table. Rope, Swing and Cloth: three columns, the origin and the shift.
 // Chain: what every point does, what only the front does, and the turn of both.
 constexpr int texels = 5;
 struct Row { float at[texels][4]; };
@@ -86,6 +87,27 @@ inline void bend(const Point& p, const Row* rows, float* place, float* normal)
             place[i] = to[i];
         }
         if (normal) for (int i = 0; i < 3; ++i) normal[i] = axis[0][i] * n[0] + axis[1][i] * n[1] + axis[2][i] * n[2];
+        return;
+    }
+    if (p.kind == Cloth)
+    {
+        float at[3] = {}, turned[3] = {};
+        for (int k = 0; k < 4; ++k)
+        {
+            if (!p.share[k]) continue;
+            const Row& a = rows[p.step[k]];
+            const Row& b = rows[p.step[k] + 1];
+            const float share = whole(p.share[k]);
+            float axis[4][4];
+            for (int t = 0; t < 4; ++t) mixed(a.at[t], b.at[t], p.along, axis[t]);
+            for (int i = 0; i < 3; ++i)
+            {
+                at[i] += (axis[0][i] * p.place[0] + axis[1][i] * p.place[1] + axis[2][i] * p.place[2] + axis[3][i]) * share;
+                turned[i] += (axis[0][i] * n[0] + axis[1][i] * n[1] + axis[2][i] * n[2]) * share;
+            }
+        }
+        for (int i = 0; i < 3; ++i) place[i] = at[i];
+        if (normal) for (int i = 0; i < 3; ++i) normal[i] = turned[i];
         return;
     }
     if (p.kind == Shift)
@@ -213,6 +235,18 @@ void main()
         }
         n += cross(turned, normal);
     }
+    else if (kind == 5u)
+    {
+        p = vec3(0.0);
+        n = vec3(0.0);
+        for (int k = 0; k < 4; ++k)
+        {
+            if (share[k] == 0.0) continue;
+            mat3 turn = mat3(between(step0[k], 0, place.w), between(step0[k], 1, place.w), between(step0[k], 2, place.w));
+            p += (turn * place.xyz + between(step0[k], 3, place.w)) * share[k];
+            n += turn * normal * share[k];
+        }
+    }
     bentPlace = p;
     bentNormal = n;
     gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
@@ -239,11 +273,11 @@ inline Trial trial()
         for (float& v : p.place) v = some();
         p.along = some() * .5f + .5f;
         setNormal(p, some(), some(), some());
-        p.kind = std::uint8_t(i % 5);
+        p.kind = std::uint8_t(i % 6);
         for (int k = 0; k < 4; ++k)
         {
             p.step[k] = std::uint16_t((i * 7 + k * 13) % 62);
-            p.share[k] = p.kind == Shift ? 16384 : part(some() * .5f + .5f);
+            p.share[k] = p.kind == Shift || p.kind == Cloth ? 16384 : part(some() * .5f + .5f);
         }
         if (p.kind == Chain) p.share[3] = i % 15 == 3 ? 0 : 65535; // some hang by themselves
         t.points.push_back(p);

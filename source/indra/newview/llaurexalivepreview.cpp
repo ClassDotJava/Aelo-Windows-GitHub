@@ -17,6 +17,7 @@
 #include "llviewercontrol.h"
 #include "llviewertexturelist.h"
 #include "llviewershadermgr.h"
+#include "llweb.h"
 #include "llvertexbuffer.h"
 #include "llrender.h"
 #include "llsdserialize.h"
@@ -269,6 +270,9 @@ void LLFloaterAurexaLivePreview::poll(){
   });
 }
 bool LLFloaterAurexaLivePreview::postBuild(){
+ getChild<LLButton>("download_addon")->setClickedCallback([](LLUICtrl*,const LLSD&){
+  LLWeb::loadURLExternal("https://www.aeloviewer.com/download/blender-live-preview");
+ });
  getChild<LLButton>("choose")->setClickedCallback([this](LLUICtrl*,const LLSD&){auto& picker=LLFilePicker::instance();if(picker.getOpenFile(LLFilePicker::FFLOAD_ALL)){getChild<LLLineEditor>("path")->setText(picker.getFirstFile());connect();}});
  getChild<LLButton>("connect")->setClickedCallback([this](LLUICtrl*,const LLSD&){connect();});
  getChild<LLButton>("pause")->setClickedCallback([this](LLUICtrl*,const LLSD&){

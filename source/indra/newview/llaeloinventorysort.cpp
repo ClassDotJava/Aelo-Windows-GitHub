@@ -274,6 +274,28 @@ std::string where(const Proposal& proposal)
     return proposal.target.notNull() ? proposal.destination : sortedName + " \xE2\x80\xBA " + proposal.destination;
 }
 
+std::vector<Folder> folders()
+{
+    std::vector<Folder> out;
+    LLInventoryModel::cat_array_t found;
+    LLInventoryModel::item_array_t items;
+    FoldersOnly only;
+    const LLUUID root = gInventory.getRootFolderID();
+    gInventory.collectDescendentsIf(root, found, items, LLInventoryModel::EXCLUDE_TRASH, only);
+    for (const auto& folder : found)
+    {
+        if (!folder || folder->getOwnerID() != gAgent.getID()) continue;
+        const auto* parent = folder->getParentUUID() == root ? nullptr : gInventory.getCategory(folder->getParentUUID());
+        out.push_back({folder->getUUID(), folder->getName(), parent ? parent->getName() : std::string()});
+    }
+    return out;
+}
+
+bool holds(const LLUUID& folder, const LLUUID& inside)
+{
+    return folder == inside || gInventory.isObjectDescendentOf(inside, folder);
+}
+
 std::vector<Rule> rules()
 {
     std::vector<Rule> out;
@@ -412,6 +434,7 @@ constexpr S32 rowHeight = 48, ruleRow = 28, footer = 64;
 
 LLColor4 toneFor(const Proposal& p, const AeloRPDraw::Colors& c)
 {
+    if (p.chosen) return c.accent;
     if (p.rule) return c.good;
     if (!p.sure) return c.warn;
     static const std::array<LLColor4, AeloInventorySort::bucketCount> hues{{
@@ -433,28 +456,21 @@ std::string trimmed(const std::string& text)
     return first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
 }
 
-// A good first rule for a name: its [tag] if it has one, else the store's first word.
-std::string suggestion(const std::string& name)
+void checkbox(const LLRect& box, bool on, const AeloRPDraw::Colors& c)
 {
-    const auto open = name.find_first_of("[(");
-    if (open != std::string::npos)
+    if (on)
     {
-        const auto close = name.find_first_of("])", open + 1);
-        if (close != std::string::npos && close - open > 1 && close - open < 24) return name.substr(open, close - open + 1);
+        AurexaProfileDraw::rounded(box, 5.f, c.accent, c.accent);
+        AeloRPDraw::icon("path:6,12 10,16 18,8", LLRect(box.mLeft + 1, box.mTop - 1, box.mRight - 1, box.mBottom + 1), c.light ? LLColor4::white : c.surface, 2.2f);
+        return;
     }
-    const std::string text = AeloInventorySort::words(name);
-    size_t start = 0;
-    while ((start = text.find_first_not_of(' ', start)) != std::string::npos)
-    {
-        const size_t end = text.find(' ', start);
-        const std::string word = text.substr(start, end - start);
-        if (word.size() >= 3) return word;
-        start = end;
-    }
-    return trimmed(name);
+    AurexaProfileDraw::rounded(box, 5.f, c.text % .35f, c.text % .35f);
+    LLRect hole = box;
+    hole.stretch(-2);
+    AurexaProfileDraw::rounded(hole, 3.5f, c.surface, c.surface);
 }
 
-void pill(const LLRect& box, const std::string& label, const LLColor4& tone, const AeloRPDraw::Colors& c, bool dot = true)
+void pill(const LLRect& box, const std::string& label, const LLColor4& tone, const AeloRPDraw::Colors& c, bool dot = true, S32 room = 0)
 {
     AurexaProfileDraw::rounded(box, F32(box.getHeight()) * .5f, tone % .17f, tone % .17f);
     S32 x = box.mLeft + 10;
@@ -463,7 +479,7 @@ void pill(const LLRect& box, const std::string& label, const LLColor4& tone, con
         AurexaProfileDraw::ellipse(LLRect(x, box.getCenterY() + 4, x + 8, box.getCenterY() - 4), tone);
         x += 14;
     }
-    AeloRPDraw::text(label, x, box.getCenterY(), blend(tone, c.text, c.light ? .45f : .12f), true, box.mRight - x - 8);
+    AeloRPDraw::text(label, x, box.getCenterY(), blend(tone, c.text, c.light ? .45f : .12f), true, box.mRight - x - 8 - room);
 }
 }
 
@@ -472,12 +488,20 @@ bool LLFloaterAeloInventorySort::postBuild()
     getChild<LLButton>("rescan")->setClickedCallback([this](LLUICtrl*, const LLSD&) { rescan(); });
     getChild<LLButton>("rule_add")->setClickedCallback([this](LLUICtrl*, const LLSD&) { addRule(); });
     getChild<LLLineEditor>("rule_folder")->setCommitCallback([this](LLUICtrl*, const LLSD&) { addRule(); });
+    // Enter takes the first folder the typed words found.
+    getChild<LLLineEditor>("dest_folder")->setCommitCallback([this](LLUICtrl*, const LLSD&)
+    {
+        const std::string typed = trimmed(getChild<LLLineEditor>("dest_folder")->getText());
+        if (typed.empty() || mSelected.empty()) return;
+        if (mHasPlace && mPlacesFor == typed) { const Place place = mFirstPlace; send(place.name, place.target); }
+    });
     getChild<LLButton>("apply")->setClickedCallback([this](LLUICtrl*, const LLSD&)
     {
         if (mBusy) return;
         std::vector<Proposal> chosen;
         for (size_t i = 0; i < mProposals.size(); ++i)
             if (mTicked[i]) chosen.push_back(mProposals[i]);
+        select({});
         if (chosen.empty()) { status("Tick the things you want sorted."); return; }
         mBusy = true;
         status("Sorting\xE2\x80\xA6");
@@ -509,8 +533,16 @@ void LLFloaterAeloInventorySort::onOpen(const LLSD& key)
 
 void LLFloaterAeloInventorySort::rescan()
 {
+    // What you ticked or unticked yourself stays that way.
+    std::map<LLUUID, bool> kept;
+    for (size_t i = 0; i < mProposals.size(); ++i)
+        if (mTicked[i] != mProposals[i].sure) kept[mProposals[i].id] = mTicked[i];
+    mFoldersLoaded = false;
+    mPlaces.clear();
+    mSameFor.clear();
     mRules = AeloInventorySort::rules();
     mProposals = AeloInventorySort::scan(mLoading);
+    for (auto& p : mProposals) choose(p);
     // Sure things first, grouped by where they go; the unsure ones last.
     std::stable_sort(mProposals.begin(), mProposals.end(), [](const Proposal& a, const Proposal& b)
     {
@@ -521,7 +553,14 @@ void LLFloaterAeloInventorySort::rescan()
         return AeloInventorySort::lower(a.name) < AeloInventorySort::lower(b.name);
     });
     mTicked.assign(mProposals.size(), false);
-    for (size_t i = 0; i < mProposals.size(); ++i) mTicked[i] = mProposals[i].sure;
+    for (size_t i = 0; i < mProposals.size(); ++i)
+    {
+        const auto own = kept.find(mProposals[i].id);
+        mTicked[i] = own == kept.end() ? mProposals[i].sure : own->second;
+    }
+    std::set<LLUUID> still;
+    for (const auto& p : mProposals) if (mSelected.count(p.id)) still.insert(p.id);
+    select(still);
     if (!mFilter.empty() && shown().empty()) mFilter.clear();
     mScroll = 0;
 }
@@ -579,9 +618,14 @@ void LLFloaterAeloInventorySort::layout()
     place("undo", undoBox);
     place("auto_file", LLRect(16, by + bh / 2 + 12, std::max(60, undoBox.mLeft - 12), by + bh / 2 - 12));
     // Rules card: title, then the editors row, then the rules.
-    const S32 rows = std::clamp(S32(mRules.size()), 1, 3);
-    const S32 cardTop = footer + 8 + 92 + rows * ruleRow;
+    // Always as tall, so the list stays still when the folders take its place.
+    const bool moving = !mSelected.empty();
+    const S32 cardTop = footer + 8 + 92 + 3 * ruleRow;
     mRulesCard = LLRect(14, cardTop, W - 14, footer + 8);
+    for (const char* name : {"rule_match", "rule_folder", "rule_add"})
+        if (auto* view = findChild<LLView>(name); view && view->getVisible() == moving) view->setVisible(!moving);
+    if (auto* view = findChild<LLView>("dest_folder"); view && view->getVisible() != moving) view->setVisible(moving);
+    place("dest_folder", LLRect(28, cardTop - 33, W - 28, cardTop - 61));
     const S32 eTop = cardTop - 34, addW = 92, arrowW = 30;
     const S32 avail = (W - 14 - 14) - 14 - addW - 10 - arrowW - 14;
     const S32 matchW = avail * 55 / 100;
@@ -641,6 +685,7 @@ void LLFloaterAeloInventorySort::draw()
     {
         sub = std::to_string(sure) + " ready to file";
         if (unsure) sub += " \xC2\xB7 " + std::to_string(unsure) + " not sure";
+        if (mSelected.empty() && !mLoading) sub += " \xC2\xB7 click things to change where they go";
         if (mLoading) sub += " \xC2\xB7 " + std::to_string(mLoading) + " folders still loading";
     }
     AeloRPDraw::text(sub, 50, H - 43, c.muted, false, W - 110);
@@ -714,23 +759,21 @@ void LLFloaterAeloInventorySort::draw()
             LLRect visible = row;
             visible.intersectWith(inner);
             const bool over = visible.pointInRect(mx, my);
-            if (over) AurexaProfileDraw::rounded(row, 10.f, c.text % .05f, c.text % .05f);
+            const bool chosen = mSelected.count(p.id) > 0;
+            if (chosen)
+            {
+                AurexaProfileDraw::rounded(row, 10.f, c.accent % .17f, c.accent % .17f);
+                AurexaProfileDraw::rounded(LLRect(row.mLeft, row.mTop - 8, row.mLeft + 3, row.mBottom + 8), 1.5f, c.accent, c.accent);
+            }
+            else if (over) AurexaProfileDraw::rounded(row, 10.f, c.text % .05f, c.text % .05f);
             const S32 cy = row.getCenterY();
 
-            // Tick.
+            // Tick: whether it is sorted at all.
             const LLRect tick(row.mLeft + 10, cy + 9, row.mLeft + 28, cy - 9);
-            if (mTicked[i])
-            {
-                AurexaProfileDraw::rounded(tick, 5.f, c.accent, c.accent);
-                AeloRPDraw::icon("path:6,12 10,16 18,8", LLRect(tick.mLeft + 1, tick.mTop - 1, tick.mRight - 1, tick.mBottom + 1), c.light ? LLColor4::white : c.surface, 2.2f);
-            }
-            else
-            {
-                AurexaProfileDraw::rounded(tick, 5.f, c.text % .35f, c.text % .35f);
-                LLRect hole = tick;
-                hole.stretch(-2);
-                AurexaProfileDraw::rounded(hole, 3.5f, c.surface, c.surface);
-            }
+            checkbox(tick, mTicked[i], c);
+            LLRect tickHit(row.mLeft, row.mTop, row.mLeft + 36, row.mBottom);
+            tickHit.intersectWith(inner);
+            hit(tickHit, [this, i]() { mTicked[i] = !mTicked[i]; });
             // Folder or item.
             const LLColor4 tone = toneFor(p, c);
             const LLRect glyph(row.mLeft + 40, cy + 11, row.mLeft + 62, cy - 11);
@@ -738,42 +781,40 @@ void LLFloaterAeloInventorySort::draw()
                 glyph, c.muted);
 
             // Where it goes.
-            const std::string to = p.sure ? AeloInventorySort::where(p) : std::string("Not sure");
-            const S32 pw = std::min(AeloRPDraw::textWidth(to, true) + 34, 230);
+            const std::string to = p.sure ? AeloInventorySort::where(p) : std::string("Choose a folder");
+            const S32 pw = std::min(AeloRPDraw::textWidth(to, true) + 50, 250);
             const LLRect pillBox(row.mRight - 10 - pw, cy + 12, row.mRight - 10, cy - 12);
-            pill(pillBox, to, tone, c);
-            S32 textRight = pillBox.mLeft - 12;
-            if (!p.sure)
+            LLRect pillHit = pillBox;
+            pillHit.intersectWith(inner);
+            const bool overPill = pillHit.pointInRect(mx, my);
+            if (overPill) AurexaProfileDraw::rounded(pillBox, 12.f, tone % .16f, tone % .16f);
+            pill(pillBox, to, tone, c, true, 16);
+            AeloRPDraw::icon("path:6,9 12,15 18,9", LLRect(pillBox.mRight - 22, cy + 6, pillBox.mRight - 10, cy - 6), blend(tone, c.text, .3f), 2.2f);
+            // The pill changes this one, or everything selected when it is part of that.
+            hit(pillHit, [this, i]()
             {
-                // "Make a rule" for something it could not place.
-                const LLRect make(pillBox.mLeft - 8 - 84, cy + 12, pillBox.mLeft - 8, cy - 12);
-                const bool overMake = make.pointInRect(mx, my);
-                AurexaProfileDraw::rounded(make, 12.f, c.accent % (overMake ? .2f : .1f), c.accent % (overMake ? .2f : .1f));
-                AeloRPDraw::text("+ Rule", make.getCenterX(), cy, c.accent, true, 76, 1);
-                LLRect makeHit = make;
-                makeHit.intersectWith(inner);
-                const std::string guess = suggestion(p.name);
-                hit(makeHit, [this, guess]()
-                {
-                    getChild<LLLineEditor>("rule_match")->setText(guess);
-                    auto* folder = getChild<LLLineEditor>("rule_folder");
-                    folder->setFocus(true);
-                    status("Now type the folder names with " + guess + " should go to, then Add rule.");
-                });
-                textRight = make.mLeft - 10;
-            }
+                if (mBusy) return;
+                const LLUUID id = mProposals[i].id;
+                if (!mSelected.count(id)) select({id});
+                mAnchor = id;
+                layout(); // shows the field before it takes the keyboard
+                getChild<LLLineEditor>("dest_folder")->setFocus(true);
+            });
+            const S32 textRight = pillBox.mLeft - 12;
             const S32 tx = row.mLeft + 72;
             AeloRPDraw::text(p.name, tx, cy + 8, c.text, true, textRight - tx);
             const std::string detail = p.fromName + " \xC2\xB7 " +
-                (p.sure ? "by " + p.why : std::string("tick it for Sorted \xE2\x80\xBA Other, or make a rule"));
+                (p.chosen ? p.why : p.sure ? "by " + p.why : std::string("click it and pick where it goes"));
             AeloRPDraw::text(detail, tx, cy - 10, c.muted, false, textRight - tx);
-            hit(visible, [this, i]() { mTicked[i] = !mTicked[i]; });
+            hit(visible, [this, i]() { pick(i, (mMask & MASK_SHIFT) != 0); });
         }
         const LLRect track(inner.mLeft, inner.mTop - 4, inner.mRight, inner.mBottom + 4);
         scrollBar(track, inner.mRight - 4, contentH - inner.getHeight(), mScroll, c.text);
     }
 
-    // Your rules.
+    // Your rules, or where the selected things should go.
+    if (!mSelected.empty()) drawMove(mx, my);
+    else
     {
         const LLRect& card = mRulesCard;
         AeloRPDraw::text("MY RULES", card.mLeft + 14, card.mTop - 17, c.muted, true, 120);
@@ -856,10 +897,248 @@ void LLFloaterAeloInventorySort::draw()
                                                                               : std::string("Nothing ticked"));
 }
 
+// "Move 2 things to": takes the place of the rules while something is selected.
+// One click on a folder and every selected thing goes there.
+void LLFloaterAeloInventorySort::drawMove(S32 mx, S32 my)
+{
+    using namespace AeloInventorySort;
+    const auto c = AeloRPDraw::colors();
+    const LLRect& card = mRulesCard;
+    const auto hit = [this](const LLRect& box, std::function<void()> fn) { mHits.push_back({box, std::move(fn)}); };
+    std::vector<size_t> picked;
+    std::vector<std::string> terms;
+    bool changed = false;
+    for (size_t i = 0; i < mProposals.size(); ++i)
+    {
+        if (!mSelected.count(mProposals[i].id)) continue;
+        picked.push_back(i);
+        changed |= mProposals[i].chosen;
+        if (terms.size() > 4) continue; // too mixed to make one rule of
+        const std::string term = suggestion(mProposals[i].name);
+        if (!term.empty() && std::none_of(terms.begin(), terms.end(), [&term](const std::string& t) { return lower(t) == lower(term); })) terms.push_back(term);
+    }
+    if (picked.empty()) return;
+    const auto link = [&](const std::string& label, S32& right, S32 y, std::function<void()> fn)
+    {
+        const S32 w = AeloRPDraw::textWidth(label, true) + 18;
+        const LLRect box(right - w, y + 12, right, y - 12);
+        if (box.pointInRect(mx, my)) AurexaProfileDraw::rounded(box, 12.f, c.accent % .14f, c.accent % .14f);
+        AeloRPDraw::text(label, box.getCenterX(), y, c.accent, true, w - 8, 1);
+        hit(box, std::move(fn));
+        right = box.mLeft - 4;
+    };
+
+    // What is selected, and quick ways to select more or let go.
+    const S32 ty = card.mTop - 17;
+    S32 right = card.mRight - 8;
+    link("Cancel", right, ty, [this]() { select({}); });
+    const auto list = shown();
+    if (picked.size() < list.size())
+        link("Select all " + std::to_string(list.size()), right, ty, [this, list]()
+        {
+            std::set<LLUUID> all;
+            for (size_t i : list) all.insert(mProposals[i].id);
+            select(all);
+        });
+    if (terms.size() == 1)
+    {
+        // The rest from the same store or with the same tag.
+        if (mSameFor != terms.front())
+        {
+            mSameFor = terms.front();
+            mSame.clear();
+            for (const auto& p : mProposals) if (ruleMatches(mSameFor, p.name)) mSame.insert(p.id);
+        }
+        std::set<LLUUID> same = mSelected;
+        same.insert(mSame.begin(), mSame.end());
+        if (same.size() > picked.size())
+            link("+ " + std::to_string(same.size() - picked.size()) + " more with " + terms.front(), right, ty, [this, same]() { select(same); });
+    }
+    const std::string title = picked.size() == 1 ? "Move \xE2\x80\x9C" + mProposals[picked.front()].name + "\xE2\x80\x9D to"
+                                                 : "Move " + std::to_string(picked.size()) + " things to";
+    AeloRPDraw::text(title, card.mLeft + 14, ty, c.text, true, right - card.mLeft - 24);
+
+    // The folders: the usual ones, or whatever the typed words find.
+    const std::string query = trimmed(getChild<LLLineEditor>("dest_folder")->getText());
+    if (mPlacesFor != query || mPlaces.empty())
+    {
+        mPlacesFor = query;
+        mPlaces.clear();
+        const auto add = [this](const std::string& label, const std::string& name, const LLUUID& target, S32 bucket)
+        {
+            for (const auto& place : mPlaces) if (place.target == target && lower(place.name) == lower(name)) return;
+            mPlaces.push_back({label, name, target, bucket});
+        };
+        if (query.empty())
+        {
+            for (S32 i = 0; i < bucketCount; ++i) add(folderName(Bucket(i)), folderName(Bucket(i)), LLUUID::null, i);
+            for (const auto& p : mProposals) if (p.target.notNull()) add(p.destination, p.destination, p.target, -1);
+        }
+        else
+        {
+            if (!mFoldersLoaded) { mFolders = AeloInventorySort::folders(); mFoldersLoaded = true; }
+            struct Found { S32 rank; Place place; };
+            std::vector<Found> found;
+            bool exact = false;
+            for (S32 i = 0; i < bucketCount; ++i)
+                if (const S32 rank = matchRank(folderName(Bucket(i)), query))
+                {
+                    found.push_back({rank, {folderName(Bucket(i)), folderName(Bucket(i)), LLUUID::null, i}});
+                    exact |= rank == 4;
+                }
+            for (const auto& folder : mFolders)
+                if (const S32 rank = matchRank(folder.name, query))
+                {
+                    found.push_back({rank, {folder.parent.empty() ? folder.name : folder.name + "  in " + folder.parent, folder.name, folder.id, -1}});
+                    exact |= rank == 4;
+                }
+            std::stable_sort(found.begin(), found.end(), [](const Found& a, const Found& b)
+            {
+                return a.rank != b.rank ? a.rank > b.rank : a.place.name.size() < b.place.name.size();
+            });
+            for (const auto& f : found) { add(f.place.label, f.place.name, f.place.target, f.place.bucket); if (mPlaces.size() >= 24) break; }
+            if (!exact)
+            {
+                const Place fresh{"+ New folder \xE2\x80\x9C" + query + "\xE2\x80\x9D", query, LLUUID::null, -1};
+                mPlaces.insert(mPlaces.begin() + std::min<size_t>(mPlaces.size(), 3), fresh);
+            }
+        }
+    }
+    const S32 first = card.mTop - 79;
+    S32 x = card.mLeft + 14, row = 0;
+    bool any = false;
+    for (const auto& place : mPlaces)
+    {
+        // Never a folder that is itself being moved, or anything inside it.
+        const bool inside = place.target.notNull() && std::any_of(picked.begin(), picked.end(), [&](size_t i)
+            { return mProposals[i].folder && holds(mProposals[i].id, place.target); });
+        if (inside) continue;
+        const S32 w = std::min(AeloRPDraw::textWidth(place.label, true) + 36, 300);
+        if (x + w > card.mRight - 14) { x = card.mLeft + 14; if (++row == 3) break; }
+        const S32 y = first - row * 28;
+        const LLRect box(x, y + 12, x + w, y - 12);
+        const bool here = std::all_of(picked.begin(), picked.end(), [&](size_t i)
+        {
+            const auto& p = mProposals[i];
+            return p.sure && p.target == place.target && lower(p.destination) == lower(place.name);
+        });
+        Proposal look;
+        look.bucket = place.bucket < 0 ? Bucket::Other : Bucket(place.bucket);
+        const LLColor4 tone = place.bucket < 0 ? c.accent : toneFor(look, c);
+        const F32 fill = box.pointInRect(mx, my) ? .34f : here ? .26f : .13f;
+        AurexaProfileDraw::rounded(box, 12.f, tone % fill, tone % fill);
+        AurexaProfileDraw::ellipse(LLRect(x + 10, y + 4, x + 18, y - 4), tone);
+        AeloRPDraw::text(place.label, x + 24, y, blend(tone, c.text, c.light ? .7f : .35f), true, w - 32);
+        if (here) gl_rect_2d(LLRect(x + 24, y - 9, x + w - 12, y - 10), tone % .8f, true);
+        hit(box, [this, place]() { send(place.name, place.target); });
+        if (!any) { any = true; mFirstPlace = place; }
+        x += w + 6;
+    }
+    mHasPlace = any;
+
+    // Remember it, so the next ones go there on their own.
+    const S32 by = card.mBottom + 15;
+    right = card.mRight - 8;
+    if (changed) link("Use Aelo's suggestion again", right, by, [this]()
+    {
+        for (const auto& id : mSelected) mChoices.erase(id);
+        select({});
+        rescan();
+        status("Back to the suggested folder.");
+    });
+    if (!terms.empty() && terms.size() <= 4)
+    {
+        std::string words = terms.front();
+        for (size_t i = 1; i < terms.size(); ++i) words += ", " + terms[i];
+        const LLRect tick(card.mLeft + 16, by + 8, card.mLeft + 32, by - 8);
+        checkbox(tick, mRemember, c);
+        const std::string label = "From now on, put everything with " + words + " there too";
+        const S32 wide = std::min(AeloRPDraw::textWidth(label, false) + 4, right - tick.mRight - 20);
+        AeloRPDraw::text(label, tick.mRight + 9, by, mRemember ? c.text : c.muted, false, wide);
+        hit(LLRect(card.mLeft + 8, by + 13, tick.mRight + 9 + wide, by - 13), [this]() { mRemember = !mRemember; });
+        mTerms = words;
+    }
+    else mTerms.clear();
+}
+
+void LLFloaterAeloInventorySort::select(const std::set<LLUUID>& ids)
+{
+    const bool was = !mSelected.empty();
+    mSelected = ids;
+    if (ids.empty() || !was)
+    {
+        // Each new selection starts with a clean field and no rule.
+        mRemember = false;
+        getChild<LLLineEditor>("dest_folder")->setText(LLStringUtil::null);
+    }
+}
+
+// A click on a thing selects it or lets it go; Shift takes everything between.
+void LLFloaterAeloInventorySort::pick(size_t index, bool range)
+{
+    if (mBusy || index >= mProposals.size()) return;
+    setFocus(true);
+    auto next = mSelected;
+    const LLUUID id = mProposals[index].id;
+    const auto list = shown();
+    const auto at = [this, &list](const LLUUID& wanted)
+    {
+        return std::find_if(list.begin(), list.end(), [&](size_t i) { return mProposals[i].id == wanted; });
+    };
+    auto from = at(mAnchor), to = at(id);
+    if (range && from != list.end() && to != list.end())
+    {
+        if (to < from) std::swap(from, to);
+        for (auto it = from; it <= to; ++it) next.insert(mProposals[*it].id);
+    }
+    else if (!next.erase(id)) next.insert(id);
+    mAnchor = id;
+    select(next);
+}
+
+// Your choice for everything selected. It stays through later scans.
+void LLFloaterAeloInventorySort::send(const std::string& folder, const LLUUID& target)
+{
+    if (mBusy || mSelected.empty()) return;
+    const auto ids = mSelected;
+    const std::string terms = mRemember ? mTerms : std::string();
+    for (const auto& id : ids) mChoices[id] = {folder, target};
+    for (size_t i = 0; i < mProposals.size(); ++i)
+        if (ids.count(mProposals[i].id)) { choose(mProposals[i]); mTicked[i] = true; }
+    select({});
+    std::string said = ids.size() == 1 ? "It goes to " : std::to_string(ids.size()) + " things go to ";
+    said += folder;
+    if (!terms.empty())
+    {
+        auto list = AeloInventorySort::rules();
+        AeloInventorySort::remember(list, terms, folder);
+        AeloInventorySort::setRules(list);
+        rescan();
+        said += ", and so will everything with " + terms;
+    }
+    if (!mFilter.empty() && shown().empty()) mFilter.clear();
+    status(said + ". Press Sort when you are ready.");
+}
+
+void LLFloaterAeloInventorySort::choose(Proposal& p) const
+{
+    const auto found = mChoices.find(p.id);
+    if (found == mChoices.end()) return;
+    p.destination = found->second.folder;
+    p.target = found->second.target;
+    p.bucket = AeloInventorySort::Bucket::Other;
+    for (S32 i = 0; i < AeloInventorySort::bucketCount; ++i)
+        if (p.destination == AeloInventorySort::folderName(AeloInventorySort::Bucket(i))) p.bucket = AeloInventorySort::Bucket(i);
+    p.rule = false;
+    p.sure = p.chosen = true;
+    p.why = "your choice";
+}
+
 bool LLFloaterAeloInventorySort::handleMouseDown(S32 x, S32 y, MASK mask)
 {
     if (isMinimized()) return LLFloater::handleMouseDown(x, y, mask);
     if (grabScrollBar(x, y)) return true;
+    mMask = mask;
     for (const auto& hit : mHits)
         if (hit.box.pointInRect(x, y))
         {
@@ -874,6 +1153,20 @@ bool LLFloaterAeloInventorySort::handleScrollWheel(S32 x, S32 y, S32 clicks)
 {
     if (isScrolling()) return true;
     if (mList.pointInRect(x, y)) { mScroll += clicks * rowHeight; return true; }
-    if (mRulesCard.pointInRect(x, y) && mRules.size() > 3) { mRuleScroll += clicks; return true; }
+    if (mSelected.empty() && mRulesCard.pointInRect(x, y) && mRules.size() > 3) { mRuleScroll += clicks; return true; }
     return LLFloater::handleScrollWheel(x, y, clicks);
+}
+
+bool LLFloaterAeloInventorySort::handleKeyHere(KEY key, MASK mask)
+{
+    if (isMinimized() || isScrolling()) return LLAeloScrollFloater::handleKeyHere(key, mask);
+    if (key == KEY_ESCAPE && mask == MASK_NONE && !mSelected.empty()) { select({}); return true; }
+    if (key == 'A' && mask == MASK_CONTROL && !mBusy)
+    {
+        std::set<LLUUID> all;
+        for (size_t i : shown()) all.insert(mProposals[i].id);
+        select(all);
+        return true;
+    }
+    return LLAeloScrollFloater::handleKeyHere(key, mask);
 }

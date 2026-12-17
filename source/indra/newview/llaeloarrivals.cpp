@@ -11,6 +11,7 @@
 #include "llinventorymodelbackgroundfetch.h"
 #include "llinventoryobserver.h"
 #include "lltimer.h"
+#include "llviewercontrol.h"
 #include "llviewerinventory.h"
 #include "workqueue.h"
 #include <map>
@@ -156,6 +157,18 @@ void scan()
     ++changes;
 }
 
+// Nothing stays new for good, also while the viewer is open all day.
+void leave()
+{
+    static LLCachedControl<U32> hours(gSavedSettings, "AeloInventoryNewHours", 24);
+    static F64 next = 0.;
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    if (now < next) return;
+    next = now + 20.;
+    book.keepFor(std::int64_t(hours()) * hour);
+    if (book.tidy(time_corrected())) { dirty = true; ++changes; }
+}
+
 void save()
 {
     dirty = false;
@@ -194,11 +207,12 @@ void start()
         llifstream in(path, std::ios::binary);
         if (in.is_open() && book.read(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()))) break;
     }
-    book.tidy(time_corrected());
+    leave();
     gInventory.addObserver(new Watch);
     LLEventTimer::run_every(.1f, []
     {
         if (LLApp::isExiting() || !gInventory.isInventoryUsable()) return;
+        leave();
         if (scanned && !unread.empty()) readFolders();
         if (!scanned) { if (LLInventoryModelBackgroundFetch::instance().isEverythingFetched()) scan(); }
         else if (dirty && LLFrameTimer::getElapsedSeconds() > nextSave) save();

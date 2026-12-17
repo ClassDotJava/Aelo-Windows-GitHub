@@ -2,6 +2,8 @@
 #pragma once
 #include "llaelowind.h"
 #include "llaeloscrollfloater.h"
+#include "v2math.h"
+#include "v3color.h"
 #include "v3math.h"
 #include <functional>
 #include <vector>
@@ -41,6 +43,19 @@ std::string chosen();
 struct Look{const char* id;const char* name;const char* icon;};
 std::vector<Look> looks(); // the built-in ones
 
+// What the clouds need for this frame (llaeloclouds).
+struct Overhead
+{
+    F32 cover=0.f,storm=0.f;
+    F32 east=0.f,north=0.f,churn=0.f; // how far they have drifted, km
+    F32 flash=0.f,shape=0.f;          // lightning now, and which bolt it is
+    LLVector2 strike;                 // the way to it
+    LLVector3 light;                  // towards the sun or moon
+    F32 glow=0.f;
+    LLColor3 sun,air;
+};
+const Overhead& overhead();
+
 // The weather window: presets as cards, live sliders, wind dial, ground
 // state and your saved looks. Everything stays local to your view.
 class Floater final:public LLAeloScrollFloater
@@ -63,7 +78,12 @@ private:
     void toggle(const std::string& label,const std::string& detail,const char* setting,S32 y,S32 left,S32 right);
     std::vector<Hit> mHits;
     std::function<void(S32,S32)> mDrag;
+    S32 drawMine(S32 y,S32 left,S32 right);
+    S32 drawLiving(S32 y,S32 left,S32 right);
+    S32 drawReal(S32 y,S32 left,S32 right,const LLRect& body);
+    S32 segments(const std::vector<std::string>& names,S32 chosen,S32 y,S32 left,S32 right,std::function<void(S32)> pick);
     LLLineEditor* mName=nullptr;
+    LLLineEditor* mCity=nullptr;
     std::string mPendingDelete;
     S32 mMouseX=-1,mMouseY=-1,mScroll=0,mMaxScroll=0;
 };

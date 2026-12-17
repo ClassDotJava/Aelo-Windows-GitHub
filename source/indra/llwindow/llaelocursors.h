@@ -14,7 +14,7 @@
 namespace AeloCursors
 {
 enum class Style { Viewer, Aelo, Frosted, Rose, PixelBlush=4096, InkMischief, KoiGarden, Meridian, Sidekick, Trace, Rift, WildCard,
-                   Graffiti, Switchboard, Papercraft, Ghostlight, Typeset, Drift };
+                   Graffiti, Switchboard, Papercraft, Ghostlight, Typeset, Drift, Chroma, Frequency };
 struct Design
 {
     ECursorType type;
@@ -65,9 +65,9 @@ inline constexpr std::array<std::string_view, 36> themePacks{
 inline constexpr std::size_t designCount = designs.size() + themePacks.size() * themedDesigns;
 inline constexpr std::size_t firstThemeStyle = std::size_t(Style::Rose) + 1;
 // Generated-only native themes reserve a cache slot without claiming bundled files.
-inline constexpr std::array<std::string_view,14> generatedThemes{
+inline constexpr std::array<std::string_view,16> generatedThemes{
     "pixel_blush", "ink_mischief", "koi_garden", "meridian", "sidekick", "trace", "rift", "wildcard",
-    "graffiti", "switchboard", "papercraft", "ghostlight", "typeset", "drift"};
+    "graffiti", "switchboard", "papercraft", "ghostlight", "typeset", "drift", "chroma", "frequency"};
 inline constexpr std::size_t firstGeneratedStyle = std::size_t(Style::PixelBlush);
 // The OS cursor caches have a separate slot for each wing position, including
 // resized pointers on Windows. Animation never replaces handles in use.
@@ -75,7 +75,7 @@ inline constexpr std::size_t dragonflyPoses = 3;
 inline constexpr std::size_t firstPose = themePacks.size()+generatedThemes.size();
 inline constexpr std::size_t generatedStyleCount = firstPose+dragonflyPoses;
 inline std::size_t wingFrame=0;
-static_assert(std::size_t(Style::Drift) == firstGeneratedStyle + generatedThemes.size() - 1);
+static_assert(std::size_t(Style::Frequency) == firstGeneratedStyle + generatedThemes.size() - 1);
 inline std::size_t generatedIndex(Style selected)
 {
     if(selected==Style::KoiGarden && wingFrame) return firstPose+wingFrame-1;
@@ -517,6 +517,42 @@ inline GeneratedArtwork driftPointer()
             if(d<radius+.9f)color=d>radius || chevron || cursor?white:blue;
         }
         return color;
+    });
+}
+
+inline GeneratedArtwork frequencyPointer()
+{
+    return signaturePointer("frequency",0x4652455155454E43ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned ink=0x10141Cu, steel=0xE8F0FCu, cyan=0x61E6FFu;
+        const float t=.6f*x+.8f*y, s=std::abs(.8f*x-.6f*y);
+        // The stylus has a fixed tip. Only the level meters rise over a link.
+        const float edge=std::min(std::min(.37f*t-s,4.5f-s),20.f-t);
+        if(edge>=-1.f)return edge<0.f?ink:edge<1.f?steel:t>15.f?cyan:ink;
+        for(int i=0;i<3;++i)
+        {
+            const float h=i==1?6.f:i==0?3.f:4.f;
+            const float d=std::min(.74f-std::abs(x-15.f-3.f*i),std::min(9.f-y,y-9.f+h*(link?1.48f:.68f)));
+            if(d>-.66f)return d<0.f?ink:i==2?0xB69BFFu:cyan;
+        }
+        return 0u;
+    });
+}
+
+inline GeneratedArtwork chromaPointer()
+{
+    return signaturePointer("chroma",0x4348524F4D410000ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned ink=0x24101Au, silver=0xF2F4FFu, cherry=0x981D34u;
+        // A tapered drop with the very tip on the hot spot. The bead only
+        // appears when the pointer is over a link.
+        const float t=.60f*x+.80f*y, s=.80f*x-.60f*y;
+        float edge=t<11.2f?.46f*t-.888f*std::abs(s):6.5f-std::hypot(t-14.2f,s);
+        if(link)edge=std::max(edge,3.42f-std::hypot(x-17.5f,y-6.5f));
+        if(edge<-.72f)return 0u;
+        if(edge<.18f)return ink;
+        if(edge<1.26f || std::hypot(t-13.f,s-2.7f)<1.45f)return silver;
+        return s<-.6f?cherry:link?0xD83150u:0x571125u;
     });
 }
 

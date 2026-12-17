@@ -515,6 +515,8 @@ F32 luminance(const LLColor4& c)
 }
 LLColor4 AurexaTheme::accentFor(const std::string& theme)
 {
+    if (theme == "frequency") return AeloAppearance::rgb(0x61E6FF);
+    if (theme == "chroma") return AeloAppearance::chromaAccent();
     // Trying a theme on shows it in its own colours.
     LLColor4 chosen;
     if (AurexaGlass::previewTheme.empty() && presetAccent(gSavedSettings.getString("AurexaThemePreset"), chosen))
@@ -850,22 +852,24 @@ void LLFloaterAurexaTheme::refresh()
         {"ghostlight", "Ghostlight · The key photo opens All tools. After a shot, hold My roll and drag sideways to compare photos."},
         {"typeset", "TYPESET · Press Edition. Click the sculpture for All tools. Pin up to four shortcuts to the margin."},
         {"drift", "Drift · Motion Studio. Browse the stack or open the grid to see every card."},
+        {"frequency", "Frequency · A turntable for your tools, a scene crossfader and a live audio mixer."},
+        {"chroma", "CHROMA · Pick a color in-world. Style Match finds similar colors in your inventory thumbnails."},
         {"wildcard", "Wild Card · Hold the deck for the Dealer’s Table. Combine two cards or flick one up to play."},
         {"trace", "TRACE · Aelo Signature. Open Tools for the city or hold and slide to a shortcut."},
         {"sidekick", "SIDEKICK · Aelo Signature. Double-click your companion for saved places. Drag to move it or scroll to resize."},
         {"meridian", "MERIDIAN · Aelo Signature. Drag the dock clock to hold an hour, or follow your local time or region sun."},
         {"isoline", "ISOLINE White · Aelo Signature. One purchase includes White and Dark."},
         {"isoline_dark", "ISOLINE Dark · Aelo Signature. One purchase includes White and Dark."},
-        {"aelo_midnight", "Aelo Midnight: calm dark blue windows with a clear blue accent."},
-        {"aelo_daylight", "Aelo Daylight: the same look in white, with dark text."},
+        {"aelo_midnight", "Aelo Midnight · Charcoal panels, fine line icons and periwinkle highlights."},
+        {"aelo_daylight", "Aelo Daylight · The Midnight layout in soft white with deep indigo highlights."},
         {"dashboard", "Dark Matte: flat near-black, small corners and a cool grey accent."},
         {"white_matte", "White Matte: flat warm white with charcoal text."},
-        {"modern", "Modern: deep teal-black with a fresh mint accent."},
-        {"glass", "Glass: soft round windows that let a little of the world through."},
+        {"modern", "Modern · Deep teal panels, tighter corners and mint highlights."},
+        {"glass", "Glass · Frosted windows and toolbars. Adjust Glass opacity to see more of the world."},
         {"y2k", "Y2K: plum windows with bright cyan and a pink second colour."},
         {"sims", "Life: soft green and white. Avatar controls lower left, actions along the bottom."},
-        {"macos", "Desktop: pale see-through windows, traffic-light buttons and colourful icons."},
-        {"windows11", "Windows 11 inspired: pale blue windows, small corners and a centered dock."},
+        {"macos", "macOS inspired · Liquid glass windows, menu bar and Dock that bend and catch the light. Lower Glass opacity for a clearer view."},
+        {"windows11", "Windows 11 inspired · A centered taskbar, blue selection marks and File Explorer-style Inventory."},
         {"lofi", "Lo-fi Cafe: warm paper and cocoa text. It remembers its own dock buttons and sizes."},
         {"pupcore", "Pink Pupcore: pale pink, round corners and berry accents."},
         {"cutecore", "Cutecore: pale lilac with violet accents."},
@@ -979,6 +983,7 @@ void LLFloaterAurexaTheme::startThemeTrial(const std::string& id, const std::str
         AeloHudPack::preview("");
         mTrialVisible = true;
         AurexaTheme::apply();
+        getChild<LLUICtrl>("glass_opacity")->setEnabled(id == "glass" || id == "macos");
     }
     updateThemeTrial();
 }
@@ -1355,6 +1360,10 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the key photo for All tools. Hold the lantern to talk. Click Wisp to leave an echo or hold for Spirit Sight. After capturing a photo, hold My roll and drag sideways to change shots or up and down to blend with the scene.";
                     if (item.id == "drift")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, drag or scroll through the stack. Click the front card to preview it, then choose Launch to open the tool. Everything shows all 20 cards. Press Esc to go back.";
+                    if (item.id == "frequency")
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a tool or spin the record and press its center. Play Velvet Rain with Beat sync on to light the deck. Drag the fader between Golden hour and Midnight. Click Scene mix to save your own scenes, or right-click the fader to restore your previous sky.";
+                    if (item.id == "chroma")
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the droplet to open your tools. Drag a bubble out to pin it. Choose Pick color and click your outfit or the world. Style Match compares inventory thumbnails. Choose Apply palette to tint the HUD and windows.";
                     if (item.id == "typeset")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the sculpture for All tools. Pin up to four shortcuts to the margin. Open Settings to change the sculpture. Paper and Carbon are both included.";
                     if (AeloNativePremium::isWildCard(item.id))

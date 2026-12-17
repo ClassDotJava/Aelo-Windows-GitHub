@@ -28,6 +28,9 @@ template <class Hash> bool appendFacetSources(Hash& hash, const std::string& cla
                                "3/deferred/spotLightF.glsl",
                                "1/deferred/postDeferredVisualizeBuffers.glsl",
                                "1/deferred/postDeferredTonemap.glsl",
+                               "1/deferred/aeloCloudsV.glsl",
+                               "1/deferred/aeloCloudsF.glsl",
+                               "1/interface/uiF.glsl",
                                "1/interface/glowcombineF.glsl",
                                "1/interface/aurexaSparkleExtractF.glsl"})
     {

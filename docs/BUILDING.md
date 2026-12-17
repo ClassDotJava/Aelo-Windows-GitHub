@@ -30,12 +30,19 @@ python3 developer/build_macos.py --incremental --jobs 2
 ```
 
 On GitHub, open **Actions → Build Aelo for macOS → Run workflow**. Use
-`macos-15-intel`, mode `build`, two jobs, and incremental rebuilding. The workflow
-targets Apple Silicon and Intel in a universal app. The
-`Aelo-macOS` artifact contains the DMG, source archive and checksums.
+`macos-15-intel`, mode `build`, automatic compiler jobs and incremental rebuilding.
+Leave the optional Xcode cache off for the first run. Each architecture uses
+two compiler workers on a separate runner. The packaging job checks both
+archives, combines the Intel and Apple Silicon executables and validates the
+universal app before signing. Download **Aelo-macOS** for the DMG, matching
+source archive and checksums.
+
+Choose **Re-run failed jobs** within three days to reuse successful builds.
+The two temporary `mac-app-` archives are intermediate files. After a workflow
+change, start a fresh run on the updated branch.
 
 The default Mac workflow uses ad-hoc signing. Public signed distributions require
-Developer ID signing and notarization; supported options are documented by
+Developer ID signing and notarization. See the options in
 `python3 developer/build_macos.py --help`.
 
 ## Build reproducibility

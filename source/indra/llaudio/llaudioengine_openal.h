@@ -50,6 +50,9 @@ class LLAudioEngine_OpenAL : public LLAudioEngine
         virtual void idle();
 
         void setInternalGain(F32 gain);
+        bool startLocalMusic(const S16* pcm, S32 frames, S32 rate, F32 gain) override;
+        S32 localMusicFrame(F32 gain) override;
+        void stopLocalMusic() override;
 
         LLAudioBuffer* createBuffer();
         LLAudioChannel* createChannel();
@@ -59,6 +62,8 @@ class LLAudioEngine_OpenAL : public LLAudioEngine
         /*virtual*/ void updateWind(LLVector3 direction, F32 camera_altitude);
 
     private:
+        ALuint mLocalMusicSource = AL_NONE;
+        ALuint mLocalMusicBuffer = AL_NONE;
         typedef F32 WIND_SAMPLE_T;
         LLWindGen<WIND_SAMPLE_T> *mWindGen;
         F32 *mWindBuf;

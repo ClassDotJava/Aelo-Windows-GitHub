@@ -112,7 +112,17 @@ Colors colors()
     c.soft = mix(c.surface, c.accent, c.light ? .13f : .20f);
     const LLColor4 ink = c.light ? LLColor4(.067f, .067f, .067f, 1.f) : mix(LLColor4::black, c.surface, .5f);
     c.on = AeloAppearance::contrast(LLColor4::white, c.accent) >= AeloAppearance::contrast(ink, c.accent) ? LLColor4::white : ink;
-    if (meridian)
+    if (AurexaGlass::standard() && (AeloStandard::studio() || AeloStandard::desktop()))
+    {
+        const auto& look = AeloStandard::look;
+        c.rim = AeloStandard::clearGlass(look) ? look.ink % .16f : look.line;
+        c.side = look.side;
+        c.raised = look.raised;
+        c.on = look.onAccent;
+        c.hover = look.hover;
+        c.soft = look.soft;
+    }
+    else if (meridian)
     {
         const auto& p = AeloNativePremium::Meridian::palette();
         c.rim = p.rule;

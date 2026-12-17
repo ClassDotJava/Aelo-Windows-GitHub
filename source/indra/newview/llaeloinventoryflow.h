@@ -3,11 +3,15 @@
  *
  * Folders open in place. Pointing at a row shows Add, Wear and More on it, the
  * tick boxes and Ctrl or Shift choose several, and the bar at the bottom acts on
- * them and can undo. Only the rows on screen are drawn. Every way to open an
+ * them and can undo. A wide window lists the folders on the left and shows the
+ * one you are in beside them, with its folders as cards. Resting on a folder
+ * while dragging slides out panels with what is inside (llaeloinventoryfan.inc).
+ * Only the rows on screen are drawn. Every way to open an
  * inventory leads here; the older window is only built hidden, because its
  * rules for moving, dropping and pasting are used from here. Any folder can
  * also be shown in a window of its own, as many at once as you like. */
 #pragma once
+#include "llaeloinventoryfanmath.h"
 #include "llaeloinventorylist.h"
 #include "llaelomotionmath.h"
 #include "llaeloscrollfloater.h"
@@ -29,6 +33,8 @@ class LLInventoryPanel;
 class LLLineEditor;
 class LLView;
 namespace AeloNativePremium::Isoline { struct Paper; }
+namespace AeloInventoryFan { struct Look; }
+namespace AeloItemDraw { struct FolderPaint; }
 
 class LLFloaterAeloInventoryFlow final : public LLAeloScrollFloater
 {
@@ -139,6 +145,20 @@ private:
     void setView(View view);
 
     void toggle(const LLUUID& folder);
+    // Wide windows: the folder you are in, beside the list of all folders.
+    bool browsing() const { return mWide && mView == View::All && mWords.empty(); }
+    LLUUID here() const { return mPlace.notNull() ? mPlace : home(); }
+    void enter(const LLUUID& folder, bool following = false);
+    void addTree(const LLUUID& folder, S32 depth);
+    void arrange();
+    LLRect boxOf(S32 index) const; // where a row or card is right now
+    LLUUID treeAt(S32 x, S32 y) const;
+    void switchCards();
+    void closeFolders();
+    class Fan; // panels and the carried card, above every window
+    AeloInventoryFan::Look look() const;
+    bool offer(const LLUUID& folder, MASK mask, bool drop, EDragAndDropType type, void* cargo, EAcceptance* accept, std::string& tip);
+    void moved(const LLUUID& id, const LLUUID& from, const LLUUID& folder);
     void step(S32 by);
     void mark(const LLUUID& id);
     void press(const LLUUID& id, MASK mask);
@@ -172,10 +192,15 @@ private:
     void openMenu(std::vector<Choice> choices, S32 x, S32 y);
     void openItemMenu(const LLUUID& id, S32 x, S32 y);
     void openNewMenu(const LLUUID& folder, S32 x, S32 y);
+    void sortNewestFirst(bool newest);
     void openWindowMenu(S32 x, S32 y);
 
-    void drawRow(const Row& row, const LLRect& box, const LLRect& list, F32 alpha);
+    void drawRow(const Row& row, const LLRect& box, S32 rowIndex, F32 alpha);
+    void drawTree(const LLRect& area);
+    void drawCard(const Row& row, const LLRect& box, F32 alpha);
     void drawIsolineViews(const LLRect& area, bool sidebar, S32 wearing, S32 tidy);
+    LLRect drawStudioHeader(LLRect& body, S32 wearing, S32 tidy);
+    LLRect drawHeader(LLRect& body, S32 wearing, S32 tidy);
     void drawBar(const LLRect& bar);
     void drawMenu();
     void drawPicture();
@@ -191,6 +216,26 @@ private:
     std::map<LLUUID, S32> mGroupedIn; // listed things inside each folder
     std::map<LLUUID, AeloMotion::Spring> mReveal; // folders just opened: their rows slide in
     std::vector<Hit> mHits;
+    std::vector<std::pair<LLRect, LLUUID>> mCrumbs; // things can be dropped on these too
+
+    bool mWide = false, mStudio = false;
+    LLUUID mPlace; // the folder shown while browsing, null for the first
+    AeloInventoryFan::Layout mLayout;
+    std::vector<Row> mTree;
+    LLRect mTreeBox;
+    AeloMotion::Spring mTreeScroll, mFade;
+    F32 mTreeTarget = 0.f;
+    bool mTreeShow = false, mFromTree = false;
+    struct Card
+    {
+        AeloMotion::Spring lift, open;
+        uuid_vec_t peeks; // two things to show, those with a picture first
+        bool read = false;
+    };
+    std::map<LLUUID, Card> mCards;
+    std::vector<std::pair<LLUUID, LLUUID>> mMoved; // what the last drop moved, and from where
+    LLUUID mMovedTo;
+    F64 mMovedAt = 0.;
     std::vector<std::string> mWords;
     std::string mQuery;
     LLUUID mHome; // null for the whole inventory
@@ -207,6 +252,7 @@ private:
     F32 mScrollTarget = 0.f;
     LLRect mList;
     const AeloNativePremium::Isoline::Paper* mIsoline = nullptr;
+    const AeloItemDraw::FolderPaint* mFolderPaint = nullptr;
     S32 mMouseX = -1, mMouseY = -1;
     LLUUID mPressed;
     S32 mPressX = 0, mPressY = 0;

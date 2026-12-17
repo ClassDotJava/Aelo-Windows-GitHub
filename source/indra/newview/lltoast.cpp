@@ -484,6 +484,15 @@ void LLToast::draw()
         AeloStandard::shadow(box, 11.f, opacity);
         AeloNativePremium::Isoline::crest(this, box, 11.f, 9.f, *isoline, opacity,
             mNotification->getPriority() >= NOTIFICATION_PRIORITY_HIGH ? 1.f : 0.f);
+        if (isoline->world == AeloNativePremium::Isoline::Paper::World::Chroma && mCanFade && mToastLifetime > 0.f && !mIsHovered)
+        {
+            // A passing notice drains as its time runs out. One that waits for
+            // an answer keeps the level every Chroma window has.
+            namespace Finish = AeloNativePremium::SignatureFinish;
+            const F32 left = llclamp(getTimeLeftToLive() / mToastLifetime, 0.f, 1.f);
+            Finish::Liquid::tide(box, 18.f, Finish::Liquid::stock(), .30f * left * box.getHeight(),
+                AeloNativePremium::Isoline::phase(Finish::worldMotion), .55f * opacity);
+        }
         const bool showBackground = mWrapperPanel->isBackgroundVisible();
         const bool panelBackground = mPanel && mPanel->isBackgroundVisible();
         mWrapperPanel->setBackgroundVisible(false);

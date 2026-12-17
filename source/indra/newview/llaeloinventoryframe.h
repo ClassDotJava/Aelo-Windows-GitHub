@@ -4,6 +4,7 @@
 #include "llaeloeditoriallayout.h"
 #include "llaelopixelblushart.h"
 #include "llaelopremiumreference.h"
+#include "llaurexaglass.h"
 #include "lldraghandle.h"
 #include "llrect.h"
 #include "llrender2dutils.h"
@@ -33,9 +34,16 @@ inline bool active()
     return AeloReference::enabled() || AeloCrafted::enabled() || AeloEditorial::active || AeloPixelBlush::active;
 }
 
+// Keep the toolbar below the Mac traffic lights without adding artwork insets.
+inline bool nativeTitle()
+{
+    return active() || (AeloStandard::mac() && AurexaGlass::standard());
+}
+
 inline LLRect body(const LLRect& window, S32 titleHeight)
 {
-    if (!active()) return window;
+    if (!active())
+        return nativeTitle() ? LLRect(window.mLeft, window.mTop - titleHeight, window.mRight, window.mBottom) : window;
     return LLRect(window.mLeft + 16, window.mTop - titleHeight, window.mRight - 16, window.mBottom + 20);
 }
 
@@ -51,7 +59,7 @@ inline void syncTitle(LLDragHandle* handle, const std::string& title, bool minim
     // The plain Inventory draws its own title in the toolbar. The floater keeps
     // its XUI title for Spaces and accessibility. Only its drag caption changes.
     if (!handle) return;
-    const bool useNative = active() || minimized;
+    const bool useNative = nativeTitle() || minimized;
     const bool hasCaption = !handle->getTitle().empty();
     if (useNative != hasCaption) handle->setTitle(useNative ? title : std::string());
 }

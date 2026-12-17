@@ -549,6 +549,9 @@ inline void row(const LLRect& box, const Paper& p, F32 hover, F32 chosen, F32 al
     {
         const F32 lit=unit(hover+chosen);
         if(lit>0.f) SignatureFinish::plate(p,box,p.rule,AurexaProfileDraw::mix(p.face,SignatureFinish::accent(p),.13f),alpha*lit);
+        if(lit>0.f && p.world==Paper::World::Chroma)
+            SignatureFinish::Liquid::tide(box,7.f,SignatureFinish::Liquid::stock(),
+                (.11f*unit(hover)+.15f*unit(chosen))*box.getHeight(),phase(SignatureFinish::worldMotion),alpha);
         return;
     }
     if (p.trace)
@@ -596,6 +599,7 @@ inline void field(const LLRect& box, F32 focus, const Paper& p, F32 alpha)
 {
     const F32 radius = llmin(10.f, box.getHeight() * .34f);
     focus = unit(focus);
+    if (p.world == Paper::World::Chroma) return SignatureFinish::Liquid::field(p,box,focus,alpha);
     if (p.world == Paper::World::Drift)
         return SignatureFinish::plate(p,box,AurexaProfileDraw::mix(p.rule,SignatureFinish::accent(p),focus),p.raised,alpha,llmin(16.f,.5f*box.getHeight()));
     if (p.signatureFinish()) return SignatureFinish::plate(p,box,AurexaProfileDraw::mix(p.rule,SignatureFinish::accent(p),focus),p.face,alpha);
@@ -635,6 +639,16 @@ inline void shelf(F32 left, F32 right, F32 base, F32 low, F32 high, F32 tall, F3
     {
         const S32 y=ll_round(base+way);
         gl_rect_2d(ll_round(left),y+1,ll_round(right),y,p.rule%alpha);
+        if(p.world==Paper::World::Chroma)
+        {
+            // One long drop runs along the line to the tab you chose.
+            SignatureFinish::Liquid::Body drop;
+            drop.y=base+way*.5f;drop.time=phase(SignatureFinish::worldMotion);drop.ripple=drop.time!=0.f?.10f:0.f;
+            drop.add(.5f*(low+high),3.4f,llmax(0.f,.5f*(high-low)-3.4f),1.f);
+            const auto wet=AurexaProfileDraw::mix(SignatureFinish::Liquid::stock(),p.ink,.18f);
+            SignatureFinish::Liquid::vessel(drop,wet,wet,wet,alpha,.6f);
+            return;
+        }
         gl_rect_2d(ll_round(low),y+2,ll_round(high),y-1,(p.trace?TraceStyle::accent():SignatureFinish::accent(p))%alpha);
         return;
     }
@@ -704,6 +718,8 @@ inline void track(const LLRect& box, bool across, F32 place, bool held, F32 lift
     place = llclamp(place, from, to);
     if (p.signatureFinish())
     {
+        if(p.world==Paper::World::Chroma)
+            return SignatureFinish::Liquid::slider(p,box,across,from,to,place,knob,held?1.f:unit(lift),alpha);
         const S32 mid=ll_round(middle);
         const auto line=[&](S32 a,S32 b,const LLColor4& col) {
             if(b>a)gl_rect_2d(across?LLRect(a,mid+1,b,mid-1):LLRect(mid-1,b,mid+1,a),col%alpha);

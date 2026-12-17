@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 namespace
 {
@@ -40,6 +41,14 @@ const char* kindIcons[AeloHair::kinds] = {
     "path:c12,12,9|8,9 10,7.8 12,9 14,10.2 16,9|6.5,13 8.5,11.8 10.5,13 12.5,14.2 14.5,13 17,13|9,17 10.5,15.8 12,17 13.5,18 15,17",
     "path:7,3 10,4.5 9.5,7.5 5.5,9 4.8,12 8,13.5 10,15.5 8.5,18 6,19.5 7,21|16,3 19,4.5 18.5,7.5 14.5,9 13.8,12 17,13.5 19,15.5 17.5,18 15,19.5 16,21",
     "path:7.5,3 5.5,6.5 9.5,12 5.5,17 8,21|7.5,3 9.5,6.5 5.5,12 9.5,17 7,21|16.5,3 14.5,6.5 18.5,12 14.5,17 17,21|16.5,3 18.5,6.5 14.5,12 18.5,17 16,21"
+};
+
+const char* fabricIcons[AeloCloth::fabrics] = {
+    "path:4,7 7,5 10,7 13,9 16,7 20,5|4,12.5 7,10.5 10,12.5 13,14.5 16,12.5 20,10.5|4,18 7,16 10,18 13,20 16,18 20,16",
+    "path:8,4 5,20|12,4 12,20|16,4 19,20|8,4 16,4|5,20 8.5,21 12,20 15.5,21 19,20",
+    "path:5,5 19,5 19,19 5,19 5,5|5,10 10,5|5,15 15,5|5,19 19,5|10,19 19,10|15,19 19,15",
+    "path:7,4 9,6.5 15,6.5 17,4 20,8 18,12 20,18 15,20 12,18.5 9,20 4,18 6,12 4,8 7,4",
+    "path:5,4 8.5,8 12,4 15.5,8 19,4|5,10 8.5,14 12,10 15.5,14 19,10|5,16 8.5,20 12,16 15.5,20 19,16"
 };
 
 const LLFontGL* font(const char* size, bool bold = false)
@@ -143,14 +152,15 @@ void LLFloaterAeloAccessoryMotion::onOpen(const LLSD& key)
     {
         const std::string tab = key.asString();
         if (tab == "hair") mTab = Hair;
+        else if (tab == "clothes") mTab = Clothes;
         else if (tab == "wind") mTab = Wind;
         else if (tab == "jewelry") mTab = Jewelry;
     }
     if (key.isUUID() && key.asUUID().notNull())
         if (const auto* one = item(key.asUUID()))
         {
-            if (!one->problem(one->hair) && !mDrafts.count(one->id)) add(one->id, one->hair);
-            mTab = mDrafts.count(one->id) && mDrafts[one->id].hair ? Hair : Jewelry;
+            if (!one->problem(one->type()) && !mDrafts.count(one->id)) add(one->id, one->type());
+            mTab = Tab(mDrafts.count(one->id) ? mDrafts[one->id].type() : one->type());
             mPicked[mTab] = one->id;
         }
     if (mTab != Wind) suggest(mTab);
@@ -166,7 +176,7 @@ void LLFloaterAeloAccessoryMotion::onClose(bool app_quitting)
     mItems.clear();
     mHits.clear();
     mDrag = {};
-    mAdding = mOrbiting = mPulling = false;
+    mAdding = mOrbiting = mPulling = mLining = mPainting = false;
     if (!app_quitting)
     {
         giveBack();
@@ -183,13 +193,13 @@ const Motion::Item* LLFloaterAeloAccessoryMotion::item(const LLUUID& id) const
     return nullptr;
 }
 
-std::vector<const Motion::Item*> LLFloaterAeloAccessoryMotion::listed(bool hair) const
+std::vector<const Motion::Item*> LLFloaterAeloAccessoryMotion::listed(Motion::Type type) const
 {
     std::vector<const Motion::Item*> result;
     for (const auto& one : mItems)
     {
         const auto draft = mDrafts.find(one.id);
-        if (draft != mDrafts.end() && draft->second.hair == hair) result.push_back(&one);
+        if (draft != mDrafts.end() && draft->second.type() == type) result.push_back(&one);
     }
     return result;
 }
@@ -211,42 +221,50 @@ void LLFloaterAeloAccessoryMotion::refreshItems(bool)
             const auto found = Motion::hair(one.id);
             if (found.ready) hair = AeloHair::nature(found.kind).usual;
         }
+        auto& sheet = draft->second.sheet;
+        if (draft->second.cloth && sheet.fabric < 0)
+        {
+            const auto found = Motion::cloth(one.id);
+            if (found.ready) sheet = AeloCloth::nature(found.fabric).usual;
+        }
         Motion::preview(one.id, draft->second);
     }
-    for (S32 tab = 0; tab < 2; ++tab)
+    for (S32 tab = 0; tab < Wind; ++tab)
     {
-        const auto list = listed(tab == Hair);
+        const auto list = listed(typeOf(Tab(tab)));
         const bool known = std::any_of(list.begin(), list.end(), [&](const auto* one) { return one->id == mPicked[tab]; });
         if (!known) mPicked[tab] = list.empty() ? LLUUID::null : list.front()->id;
     }
 }
 
 // The first time a page opens with nothing on it, start with what is clearly
-// jewelry or hair, so there is something to see.
+// jewelry, hair or a skirt, so there is something to see.
 void LLFloaterAeloAccessoryMotion::suggest(Tab tab)
 {
     if (tab == Wind || mSuggested[tab]) return;
     mSuggested[tab] = true;
-    if (!listed(tab == Hair).empty()) return;
+    const auto type = typeOf(tab);
+    if (!listed(type).empty()) return;
     S32 count = 0;
     for (const auto& one : mItems)
     {
-        if (count >= 4 || one.problem(tab == Hair) || Motion::isSample(one.id) || mDrafts.count(one.id)) continue;
-        if (tab == Hair ? !one.hair : one.hair || !isJewelry(one.name)) continue;
-        add(one.id, tab == Hair);
+        if (count >= 4 || one.problem(type) || Motion::isSample(one.id) || mDrafts.count(one.id)) continue;
+        if (one.type() != type || (tab == Jewelry && !isJewelry(one.name))) continue;
+        add(one.id, type);
         ++count;
     }
-    const auto list = listed(tab == Hair);
+    const auto list = listed(type);
     if (!list.empty()) mPicked[tab] = list.front()->id;
 }
 
-void LLFloaterAeloAccessoryMotion::add(const LLUUID& id, bool hair)
+void LLFloaterAeloAccessoryMotion::add(const LLUUID& id, Motion::Type type)
 {
     auto& draft = mDrafts[id];
     draft = Motion::load(id);
-    draft.hair = hair;
+    draft.hair = type == Motion::Type::Hair;
+    draft.cloth = type == Motion::Type::Clothes;
     draft.settings.enabled = true;
-    mPicked[hair ? Hair : Jewelry] = id;
+    mPicked[S32(type)] = id;
     touched(id);
 }
 
@@ -270,15 +288,16 @@ void LLFloaterAeloAccessoryMotion::save()
 {
     if (mTab == Wind) return;
     bool every = true, any = false;
-    for (const auto* one : listed(mTab == Hair))
+    for (const auto* one : listed(typeOf(mTab)))
     {
-        if (mTab == Hair && one->id != mPicked[Hair]) continue;
+        if (mTab != Jewelry && one->id != mPicked[mTab]) continue;
         any = true;
         if (Motion::save(one->id, mDrafts[one->id])) mChanged.erase(one->id);
         else every = false;
     }
     if (!any) return;
     mSaid = !every ? "Could not save. Check that you are still wearing it, then try again."
+        : mTab == Clothes ? std::string("Saved for this. Only you see clothes move for now.")
         : (mTab == Hair ? "Saved for this hair. " : "Saved for everything on your list. ") + AeloMotionShare::status();
 }
 
@@ -288,7 +307,7 @@ void LLFloaterAeloAccessoryMotion::reset()
     if (mTab == Wind)
     {
         for (const char* key : {"AeloMotionWindFollow", "AeloMotionWind", "AeloMotionWindStrength", "AeloMotionWindGusts",
-                                "AeloMotionWindHair", "AeloMotionWindJewelry", "AeloMotionRainHeavy"})
+                                "AeloMotionWindHair", "AeloMotionWindJewelry", "AeloMotionWindClothes", "AeloMotionRainHeavy"})
             if (auto control = gSavedSettings.getControl(key)) control->resetToDefault(true);
         return;
     }
@@ -299,7 +318,13 @@ void LLFloaterAeloAccessoryMotion::reset()
     if (draft == mDrafts.end()) return;
     Motion::Profile fresh;
     fresh.hair = draft->second.hair;
+    fresh.cloth = draft->second.cloth;
     fresh.gem = draft->second.gem;
+    if (fresh.cloth)
+    {
+        const auto found = Motion::cloth(draft->first);
+        if (found.ready) fresh.sheet = AeloCloth::nature(found.fabric).usual;
+    }
     if (fresh.hair)
     {
         const auto found = Motion::hair(draft->first);
@@ -323,7 +348,7 @@ void LLFloaterAeloAccessoryMotion::frame(bool glide)
 {
     LLVector3 centre;
     F32 height = .6f;
-    if (!cameraFree() || mStage.getWidth() < 40 || mStage.getHeight() < 40 || !Motion::subject(mTab != Jewelry, centre, height)) return;
+    if (!cameraFree() || mStage.getWidth() < 40 || mStage.getHeight() < 40 || !Motion::subject(mTab == Wind ? Motion::Type::Hair : typeOf(mTab), centre, height)) return;
     if (!mTaken)
     {
         mBefore = gAgentCamera.capturePhotoView();
@@ -535,11 +560,139 @@ void LLFloaterAeloAccessoryMotion::drawFrame()
     }
 }
 
+// Lines in world, as they lie on the stage.
+void LLFloaterAeloAccessoryMotion::drawLines(const std::vector<std::vector<LLVector3>>& lines, F32 half, const LLColor4& color)
+{
+    const auto* camera = LLViewerCamera::getInstance();
+    LLRect screen;
+    localRectToScreen(getLocalRect(), &screen);
+    for (const auto& one : lines)
+    {
+        std::vector<LLVector2> points;
+        for (const auto& at : one)
+        {
+            LLCoordGL on;
+            if (!camera->projectPosAgentToScreen(at, on, false)) break;
+            points.emplace_back(F32(on.mX - screen.mLeft), F32(on.mY - screen.mBottom));
+        }
+        line(S32(points.size()), [&](S32 i) { return points[i]; }, half, color);
+    }
+}
+
+bool LLFloaterAeloAccessoryMotion::nearLine(S32 x, S32 y) const
+{
+    if (!mLive || mTab != Clothes || mPicked[Clothes].isNull() || !mStage.pointInRect(x, y)) return false;
+    const auto draft = mDrafts.find(mPicked[Clothes]);
+    if (draft == mDrafts.end() || !draft->second.settings.enabled || draft->second.sheet.fabric < 0) return false;
+    const auto* camera = LLViewerCamera::getInstance();
+    LLRect screen;
+    localRectToScreen(getLocalRect(), &screen);
+    const LLVector2 mouse{F32(x), F32(y)};
+    for (const auto& one : Motion::startLine(mPicked[Clothes]))
+    {
+        LLCoordGL a, b;
+        if (!camera->projectPosAgentToScreen(one.front(), a, false) || !camera->projectPosAgentToScreen(one.back(), b, false)) continue;
+        const LLVector2 from(F32(a.mX - screen.mLeft), F32(a.mY - screen.mBottom)), to(F32(b.mX - screen.mLeft), F32(b.mY - screen.mBottom));
+        const LLVector2 step = to - from, off = mouse - from;
+        const F32 size = step * step, along = size > .01f ? llclamp((off * step) / size, 0.f, 1.f) : 0.f;
+        if ((off - step * along).length() < 7.f) return true;
+    }
+    return false;
+}
+
+void LLFloaterAeloAccessoryMotion::moveLine(S32 x, S32 y)
+{
+    LLVector3 from, way;
+    ray(x, y, from, way);
+    F32 to = 0.f;
+    const LLUUID id = mPicked[Clothes];
+    if (!mDrafts.count(id) || !Motion::heightAt(id, from, way, to)) return;
+    mDrafts[id].sheet.line = std::round(llclamp(to, 0.f, 80.f));
+    touched(id);
+}
+
+bool LLFloaterAeloAccessoryMotion::paint(S32 x, S32 y, bool first)
+{
+    const LLUUID id = mPicked[Clothes];
+    const auto draft = mDrafts.find(id);
+    if (draft == mDrafts.end() || !draft->second.cloth || mBrush == NoBrush) return false;
+    LLVector3 from, way;
+    ray(x, y, from, way);
+    AeloCloth::Spot spot;
+    if (!Motion::surfaceAt(id, from, way, spot.at)) return false;
+    spot.size = mBrushSize;
+    spot.much = mBrush == Loosen ? 1.f : mBrush == Hold ? -1.f : 0.f;
+    auto& all = draft->second.sheet.paint;
+    if (!first && !all.empty() && AeloHair::length(all.back().at - spot.at) < spot.size * .3f) return true;
+    if (all.empty() && mBrush == Erase) return true;
+    // What lies wholly under the new dab no longer counts.
+    all.erase(std::remove_if(all.begin(), all.end(), [&spot](const AeloCloth::Spot& old)
+    {
+        return AeloHair::length(old.at - spot.at) + old.size < spot.size * .67f;
+    }), all.end());
+    if (all.size() >= AeloCloth::mostSpots) all.erase(all.begin());
+    all.push_back(spot);
+    touched(id);
+    return true;
+}
+
+void LLFloaterAeloAccessoryMotion::drawFeel()
+{
+    const auto c = AeloRPDraw::colors();
+    const auto* camera = LLViewerCamera::getInstance();
+    LLRect screen;
+    localRectToScreen(getLocalRect(), &screen);
+    const auto spots = [&](const std::vector<Motion::Feel>& all, F32 half, bool under)
+    {
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+        gGL.begin(LLRender::TRIANGLES);
+        for (const auto& one : all)
+        {
+            LLCoordGL on;
+            if (!camera->projectPosAgentToScreen(one.at, on, false)) continue;
+            const F32 x = F32(on.mX - screen.mLeft), y = F32(on.mY - screen.mBottom), r = half * (.75f + .5f * one.free);
+            gGL.color4fv((under ? c.surface % .8f : Draw::mix(c.text, c.accent, one.free) % (.45f + .55f * one.free)).mV);
+            for (S32 k = 0; k < 8; ++k)
+            {
+                const F32 a = F32(k) * F_PI_BY_TWO * .5f, b = a + F_PI_BY_TWO * .5f;
+                gGL.vertex2f(x, y);
+                gGL.vertex2f(x + std::cos(a) * r, y + std::sin(a) * r);
+                gGL.vertex2f(x + std::cos(b) * r, y + std::sin(b) * r);
+            }
+        }
+        gGL.end();
+        gGL.color4f(1.f, 1.f, 1.f, 1.f);
+    };
+    const auto all = Motion::feel(mPicked[Clothes], camera->getOrigin());
+    spots(all, 4.4f, true);
+    spots(all, 3.f, false);
+    if (!mStage.pointInRect(mMouseX, mMouseY) || !isAgentAvatarValid()) return;
+    // The brush, as large as it paints at the wearer.
+    const F32 away = llmax(.1f, dist_vec(camera->getOrigin(), gAgentAvatarp->getPositionAgent()));
+    const F32 r = llclamp(mBrushSize / (away * std::tan(camera->getView() * .5f)) * F32(gViewerWindow->getWorldViewHeightScaled()) * .5f, 5.f, 300.f);
+    const auto ring = [&](S32 i) { const F32 a = F32(i) * F_TWO_PI / 48.f; return LLVector2(F32(mMouseX) + std::cos(a) * r, F32(mMouseY) + std::sin(a) * r); };
+    line(49, ring, 1.8f, c.surface % .7f);
+    line(49, ring, .9f, mBrush == Loosen ? c.accent : c.text);
+}
+
 void LLFloaterAeloAccessoryMotion::drawStage()
 {
     const auto c = AeloRPDraw::colors();
     outline(mStage, c.text % .22f);
     LLLocalClipRect clip(mStage);
+    if (mLive && mTab == Clothes && mPicked[Clothes].notNull())
+    {
+        if (mNet) drawLines(Motion::net(mPicked[Clothes]), .6f, c.accent % .55f);
+        if (mBrush != NoBrush) drawFeel();
+        // Below this line it moves. Drag it.
+        const bool near0 = mLining || (!hasMouseCapture() && nearLine(mMouseX, mMouseY));
+        const auto start = Motion::startLine(mPicked[Clothes]);
+        if (mBrush == NoBrush)
+        {
+            drawLines(start, near0 ? 3.2f : 2.4f, c.surface % .75f);
+            drawLines(start, near0 ? 2.f : 1.2f, c.accent);
+        }
+    }
     if (mLive && mStrands && mTab == Hair)
     {
         const auto* camera = LLViewerCamera::getInstance();
@@ -571,17 +724,32 @@ void LLFloaterAeloAccessoryMotion::drawStage()
             else found = llformat("%d %s found", hair.pieces, hair.pieces == 1 ? nature.one : nature.many);
         }
     }
+    else if (mTab == Clothes)
+    {
+        if (mPicked[Clothes].notNull() && mDrafts.count(mPicked[Clothes]) && mDrafts[mPicked[Clothes]].settings.enabled)
+        {
+            const auto cloth = Motion::cloth(mPicked[Clothes]);
+            if (!cloth.problem.empty()) found = cloth.problem;
+            else if (!cloth.ready) found = "Finding what hangs loose...";
+            else
+            {
+                static const char* names[AeloCloth::areas] = {"tails", "body", "sleeves", "hood", "strings", "legs"};
+                if (cloth.cape) found = "A cape, from the shoulders down";
+                else for (S32 i = 0; i < AeloCloth::areas; ++i) if (cloth.has[i]) found += (found.empty() ? "Moves: " : ", ") + std::string(names[i]);
+            }
+        }
+    }
     else if (mTab == Jewelry)
     {
         S32 count = 0;
-        for (const auto* one : listed(false)) if (mDrafts[one->id].settings.enabled) ++count;
+        for (const auto* one : listed(Motion::Type::Jewelry)) if (mDrafts[one->id].settings.enabled) ++count;
         if (count) found = llformat("%d moving", count);
     }
     if (!mLive) found = isAgentAvatarValid() ? "Practice necklace: the camera is busy" : "Practice necklace";
     const S32 top = mStage.mTop - 12;
     if (!found.empty())
     {
-        const S32 taken = !mLive ? 0 : mTab == Hair ? 210 : 90; // the buttons beside it
+        const S32 taken = !mLive ? 0 : mTab == Hair ? 210 : mTab == Clothes ? 180 : 90; // the buttons beside it
         const S32 width = llmin(font("Medium")->getWidth(found) + 24, mStage.getWidth() - 24 - taken);
         const LLRect tag(mStage.mLeft + 12, top, mStage.mLeft + 12 + width, top - 28);
         Draw::rounded(tag, 8.f, c.surface % .92f, c.surface % .92f);
@@ -619,14 +787,15 @@ void LLFloaterAeloAccessoryMotion::drawStage()
         });
         right -= 90;
         if (mTab == Hair) chip(LLRect(right - 112, top, right, top - 28), "Show strands", mStrands, [this] { mStrands = !mStrands; });
+        if (mTab == Clothes) chip(LLRect(right - 82, top, right, top - 28), "Show net", mNet, [this] { mNet = !mNet; });
     }
 }
 
 void LLFloaterAeloAccessoryMotion::drawTabs()
 {
     const auto c = AeloRPDraw::colors();
-    static const char* names[] = {"Jewelry", "Hair", "Wind"};
-    const S32 left = mBody.mLeft, top = mStage.mTop, width = mBody.getWidth() / 3, base = top - tabHeight;
+    static const char* names[] = {"Jewelry", "Hair", "Clothes", "Wind"};
+    const S32 left = mBody.mLeft, top = mStage.mTop, width = mBody.getWidth() / 4, base = top - tabHeight;
     const auto paper = AurexaGlass::isoline(this);
     const F32 from = F32(left) + F32(width) * glide("tab", F32(mTab));
     if (paper)
@@ -638,7 +807,7 @@ void LLFloaterAeloAccessoryMotion::drawTabs()
         gl_rect_2d(left, base + 1, mBody.mRight, base, c.rim);
         Draw::rounded(LLRect(ll_round(from) + 14, base + 3, ll_round(from) + width - 14, base), 1.5f, c.accent, c.accent);
     }
-    for (S32 i = 0; i < 3; ++i)
+    for (S32 i = 0; i < 4; ++i)
     {
         const LLRect box(left + width * i, top, left + width * (i + 1), base + 1);
         const bool on = mTab == i;
@@ -647,7 +816,8 @@ void LLFloaterAeloAccessoryMotion::drawTabs()
         hit(box, [this, i]
         {
             if (mTab == i) return;
-            const bool same = mTab != Jewelry && i != Jewelry;
+            const auto views = [](S32 tab) { return tab == Wind ? S32(Hair) : tab; };
+            const bool same = views(mTab) == views(i);
             mTab = Tab(i);
             mAdding = false;
             mSaid.clear();
@@ -661,9 +831,9 @@ void LLFloaterAeloAccessoryMotion::drawTabs()
 S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
 {
     const auto c = AeloRPDraw::colors();
-    const bool hair = mTab == Hair;
+    const auto type = typeOf(mTab);
     const auto paper = AurexaGlass::isoline(this);
-    const auto list = listed(hair);
+    const auto list = listed(type);
     for (const auto* one : list)
     {
         const LLUUID id = one->id;
@@ -690,7 +860,7 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
     }
     if (list.empty())
     {
-        write(font("Medium"), hair ? "No hair added yet." : "Nothing added yet.", mBody.mLeft, y - 16, c.muted);
+        write(font("Medium"), mTab == Hair ? "No hair added yet." : mTab == Clothes ? "Add a coat, a dress, a hoodie or a skirt." : "Nothing added yet.", mBody.mLeft, y - 16, c.muted);
         y -= 34;
     }
     const LLRect more(mBody.mLeft, y - 4, mBody.mRight, y - 38);
@@ -702,11 +872,11 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
     if (!mAdding) return y;
 
     std::vector<const Motion::Item*> rest;
-    for (const auto& one : mItems) if (!mDrafts.count(one.id) && !(hair && Motion::isSample(one.id))) rest.push_back(&one);
+    for (const auto& one : mItems) if (!mDrafts.count(one.id) && !(mTab != Jewelry && Motion::isSample(one.id))) rest.push_back(&one);
     // What fits this page comes first, what cannot move comes last.
-    std::stable_sort(rest.begin(), rest.end(), [hair](const auto* a, const auto* b)
+    std::stable_sort(rest.begin(), rest.end(), [type](const auto* a, const auto* b)
     {
-        const auto order = [hair](const auto* one) { return one->problem(hair) ? 2 : one->hair == hair ? 0 : 1; };
+        const auto order = [type](const auto* one) { return one->problem(type) ? 2 : one->type() == type ? 0 : 1; };
         return order(a) < order(b);
     });
     if (rest.empty())
@@ -716,7 +886,7 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
     }
     for (const auto* one : rest)
     {
-        const auto* problem = one->problem(hair);
+        const auto* problem = one->problem(type);
         const S32 tall = problem ? 42 : 32;
         const LLRect row(mBody.mLeft - 8, y, mBody.mRight + 8, y - tall);
         if (!problem)
@@ -725,9 +895,9 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
             write(font("Medium"), one->name, mBody.mLeft + 4, row.getCenterY(), c.text, LLFontGL::LEFT, mBody.getWidth() - 36);
             write(font("Medium", true), "+", mBody.mRight - 8, row.getCenterY(), c.accent, LLFontGL::RIGHT);
             const LLUUID id = one->id;
-            hit(row, [this, id, hair]
+            hit(row, [this, id, type]
             {
-                add(id, hair);
+                add(id, type);
                 mAdding = false;
                 refreshItems(false);
             });
@@ -755,7 +925,7 @@ S32 LLFloaterAeloAccessoryMotion::drawJewelry(S32 y)
     const LLUUID id = mPicked[Jewelry];
     const auto* one = item(id);
     const auto found = mDrafts.find(id);
-    if (!one || found == mDrafts.end() || found->second.hair) return y;
+    if (!one || found == mDrafts.end() || found->second.type() != Motion::Type::Jewelry) return y;
     const auto p = found->second;
     const bool on = p.settings.enabled, sample = Motion::isSample(id);
     write(font("Medium", true), one->name, mBody.mLeft, y - 12, c.text, LLFontGL::LEFT, mBody.getWidth());
@@ -838,6 +1008,134 @@ S32 LLFloaterAeloAccessoryMotion::drawHair(S32 y)
     y = slider(y, "Flexibility", percent(s.flex), s.flex * .01f, put(&AeloHair::Settings::flex), live);
     y = slider(y, "Settles", percent(s.settle), s.settle * .01f, put(&AeloHair::Settings::settle), live);
     y = slider(y, "Catches wind", percent(s.wind), s.wind * .01f, put(&AeloHair::Settings::wind), live);
+    return y;
+}
+
+S32 LLFloaterAeloAccessoryMotion::drawClothes(S32 y)
+{
+    const auto c = AeloRPDraw::colors();
+    y = drawList(y) - 2;
+    const LLUUID id = mPicked[Clothes];
+    const auto found = mDrafts.find(id);
+    if (!item(id) || found == mDrafts.end() || !found->second.cloth) return y;
+    const auto p = found->second;
+    const bool on = p.settings.enabled, known = p.sheet.fabric >= 0;
+    const auto paper = AurexaGlass::isoline(this);
+    for (S32 i = 0; i < AeloCloth::fabrics; ++i)
+    {
+        const auto& nature = AeloCloth::nature(AeloCloth::Fabric(i));
+        const bool picked = p.sheet.fabric == i;
+        const LLRect row(mBody.mLeft - 8, y, mBody.mRight + 8, y - 54);
+        if (paper) AeloNativePremium::Isoline::row(row, *paper, over(row) ? 1.f : 0.f, picked ? 1.f : 0.f, 1.f);
+        else if (picked || over(row)) Draw::rounded(row, 10.f, picked ? c.soft : c.text % .05f, picked ? c.soft : c.text % .05f);
+        AeloRPDraw::icon(fabricIcons[i], LLRect(row.mLeft + 14, y - 14, row.mLeft + 40, y - 40), picked ? c.text : c.muted, 1.6f);
+        write(font("Medium", true), nature.name, row.mLeft + 54, y - 13, c.text);
+        write2(font("Small"), nature.says, row.mLeft + 54, y - 35, c.muted, row.getWidth() - 64);
+        hit(row, [this, id, i]
+        {
+            // Where it starts and how far off the body is about the cut.
+            auto& sheet = mDrafts[id].sheet;
+            const auto before = sheet;
+            sheet = AeloCloth::nature(AeloCloth::Fabric(i)).usual;
+            sheet.line = before.line;
+            sheet.off = before.off;
+            sheet.areas = before.areas;
+            sheet.paint = before.paint;
+            sheet.flow = before.flow;
+            sheet.from = before.from;
+            mDrafts[id].settings.enabled = true;
+            touched(id);
+        });
+        y -= 56;
+    }
+    y -= 6;
+    const auto put = [this, id](F32 AeloCloth::Settings::* which)
+    {
+        return [this, id, which](F32 at) { mDrafts[id].sheet.*which = std::round(at * 100.f); touched(id); };
+    };
+    const bool live = on && known;
+    const auto& s = p.sheet;
+    const auto title = [&](const char* name, const std::string& says)
+    {
+        y -= 4;
+        write(font("Medium", true), name, mBody.mLeft, y - 12, c.text);
+        write(font("Small"), says, mBody.mRight, y - 12, c.muted, LLFontGL::RIGHT, mBody.getWidth() - 110);
+        y -= 28;
+    };
+    const auto row = [&](std::initializer_list<std::tuple<const char*, bool, std::function<void()>>> all)
+    {
+        const S32 count = S32(all.size()), gap = 6, wide = (mBody.getWidth() - gap * (count - 1)) / count;
+        S32 x = mBody.mLeft;
+        for (const auto& [label, picked, click] : all)
+        {
+            chip(LLRect(x, y, x + wide, y - 30), label, picked, click);
+            x += wide + gap;
+        }
+        y -= 40;
+    };
+    // Which parts of it move, and how freely.
+    const auto cloth = Motion::cloth(id);
+    if (live && cloth.ready)
+    {
+        title("What moves", "50% is how it was made");
+        const auto all = [this, id](F32 tails, F32 rest)
+        {
+            return [this, id, tails, rest]
+            {
+                auto& areas = mDrafts[id].sheet.areas;
+                areas.fill(rest);
+                areas[AeloCloth::Tails] = tails;
+                touched(id);
+            };
+        };
+        const auto is = [&](F32 tails, F32 rest)
+        {
+            for (S32 i = 0; i < AeloCloth::areas; ++i) if (s.areas[i] != (i == AeloCloth::Tails ? tails : rest)) return false;
+            return true;
+        };
+        row({{"Tails only", is(50.f, 0.f), all(50.f, 0.f)}, {"Loose parts", is(50.f, 50.f), all(50.f, 50.f)}, {"All of it", is(80.f, 80.f), all(80.f, 80.f)}});
+        const char* const names[AeloCloth::areas] = {cloth.cape ? "Cape" : "Skirt and tails", "Front and back", "Sleeves", "Hood and collar", "Strings", "Trouser legs"};
+        for (S32 i = 0; i < AeloCloth::areas; ++i)
+        {
+            if (!cloth.has[i]) continue;
+            y = slider(y, names[i], s.areas[i] < .5f ? "Still" : percent(s.areas[i]), s.areas[i] * .01f, [this, id, i](F32 at)
+            {
+                F32 to = std::round(at * 100.f);
+                if (std::abs(to - AeloCloth::usualArea) < 3.f) to = AeloCloth::usualArea;
+                mDrafts[id].sheet.areas[i] = to;
+                touched(id);
+            });
+        }
+        title("Paint on it", s.paint.empty() ? "Nothing painted" : llformat("%d of %d dabs", S32(s.paint.size()), S32(AeloCloth::mostSpots)));
+        const auto brush = [this](Brush which) { return [this, which] { mBrush = mBrush == which ? NoBrush : which; }; };
+        row({{"Loosen", mBrush == Loosen, brush(Loosen)}, {"Hold still", mBrush == Hold, brush(Hold)}, {"Erase", mBrush == Erase, brush(Erase)},
+            {"Clear", false, [this, id] { mDrafts[id].sheet.paint.clear(); touched(id); }}});
+        if (mBrush != NoBrush)
+            y = slider(y, "Brush size", llformat("%.0f cm", mBrushSize * 100.f), (mBrushSize - .03f) / .22f,
+                [this](F32 at) { mBrushSize = .03f + std::round(at * 22.f) * .01f; });
+        title("How it moves", AeloCloth::nature(AeloCloth::Fabric(s.fabric)).name);
+    }
+    if (live && cloth.ready)
+    {
+        // What the wind does with it, and where it starts.
+        const F32 flow = s.flow < 0.f ? AeloCloth::flowOf(s, AeloCloth::nature(AeloCloth::Fabric(s.fabric)), [&] { AeloCloth::Net net; net.flow = cloth.cape ? cloth.flow * .01f : 0.f; return net; }()) * 100.f : s.flow;
+        y = slider(y, "Flows in the wind", flow < .5f ? "Stays down" : percent(flow), flow * .01f, put(&AeloCloth::Settings::flow), live);
+        const auto from = [this, id](S32 which) { return [this, id, which] { mDrafts[id].sheet.from = which; touched(id); }; };
+        title("Hangs from", s.from ? "Chosen by you" : cloth.cape ? "Found: the shoulders, like a cape" : "Found: the waist");
+        row({{"Automatic", s.from == 0, from(0)}, {"Waist", s.from == 1, from(1)}, {"Shoulders", s.from == 2, from(2)}});
+    }
+    y = slider(y, "How far it swings", percent(s.amount), s.amount * .01f, put(&AeloCloth::Settings::amount), live);
+    if (!cloth.ready || cloth.has[AeloCloth::Tails])
+        y = slider(y, "Tails start at", s.line < .5f ? "Waist" : percent(s.line), s.line / 80.f,
+            [this, id](F32 at) { mDrafts[id].sheet.line = std::round(at * 80.f); touched(id); }, live);
+    y = slider(y, "Weight", percent(s.weight), s.weight * .01f, put(&AeloCloth::Settings::weight), live);
+    y = slider(y, "Stiffness", percent(s.stiff), s.stiff * .01f, put(&AeloCloth::Settings::stiff), live);
+    y = slider(y, "Settles", percent(s.settle), s.settle * .01f, put(&AeloCloth::Settings::settle), live);
+    y = slider(y, "Catches wind", percent(s.wind), s.wind * .01f, put(&AeloCloth::Settings::wind), live);
+    y = slider(y, "Off the body", llformat("%.1f cm", s.off), (s.off + 2.f) / 8.f,
+        [this, id](F32 at) { mDrafts[id].sheet.off = std::round((at * 8.f - 2.f) * 4.f) * .25f; touched(id); }, live);
+    y = slider(y, "Speed", percent(p.speed), (p.speed - 50.f) / 150.f,
+        [this, id](F32 at) { mDrafts[id].speed = std::round(50.f + at * 150.f); touched(id); }, on);
     return y;
 }
 
@@ -924,7 +1222,7 @@ S32 LLFloaterAeloAccessoryMotion::drawWind(S32 y)
     y = slider(y, "Strength", percent(hard * 100.f), hard, put(strength));
     y = slider(y, "Gusts", percent(gusty * 100.f), gusty, put(gusts)) - 4;
     for (const auto& [label, key] : {std::pair<const char*, const char*>{"Moves hair", "AeloMotionWindHair"},
-            {"Moves jewelry", "AeloMotionWindJewelry"}, {"Rain makes hair heavy", "AeloMotionRainHeavy"}})
+            {"Moves jewelry", "AeloMotionWindJewelry"}, {"Moves clothes", "AeloMotionWindClothes"}, {"Rain makes hair and clothes heavy", "AeloMotionRainHeavy"}})
     {
         const bool on = gSavedSettings.getBOOL(key);
         const std::string name = key;
@@ -942,7 +1240,7 @@ S32 LLFloaterAeloAccessoryMotion::drawShared(S32 y)
     y -= 10;
     const bool mine = AeloMotionShare::sharing(), theirs = AeloMotionShare::showing();
     y = toggle(y, "Let others see my motion", mine, [mine] { gSavedSettings.setBOOL("AeloMotionShare", !mine); });
-    write2(font("Small"), AeloMotionShare::status(), mBody.mLeft, y - 10, c.muted, mBody.getWidth());
+    write2(font("Small"), mTab == Clothes ? std::string("Hair and jewelry. Only you see clothes move for now.") : AeloMotionShare::status(), mBody.mLeft, y - 10, c.muted, mBody.getWidth());
     y -= 36;
     y = toggle(y, "Show other people's motion", theirs, [theirs] { gSavedSettings.setBOOL("AeloMotionOthers", !theirs); });
     const S32 most = llclamp(gSavedSettings.getS32("AeloMotionOthersMost"), 1, 16);
@@ -962,6 +1260,8 @@ void LLFloaterAeloAccessoryMotion::drawFoot()
         if (calm()) help = "Reduce interface motion is on, so everything stays as fitted.";
         else if (mTab == Wind) help = gSavedSettings.getBOOL("AeloMotionWindFollow") ? "Uses the weather you set in Aelo Weather." : "Your own wind. Aelo Weather stays as it is.";
         else if (mTab == Hair) help = "Aelo picks the type for you. Drag your hair to pull it.";
+        else if (mTab == Clothes && mBrush != NoBrush) help = mBrush == Loosen ? "Paint on your clothes where they should move more." : mBrush == Hold ? "Paint on your clothes where they should hold still." : "Paint over it to take earlier paint off.";
+        else if (mTab == Clothes) help = "Drag the line on your clothes to choose where the movement starts, or pull the fabric.";
         else help = "Each one swings by itself and rests on the ones under it.";
     }
     write2(font("Small"), help, mBody.mLeft, top + 24, c.muted, mBody.getWidth());
@@ -972,15 +1272,15 @@ void LLFloaterAeloAccessoryMotion::drawFoot()
     write(font("Medium", true), wind ? "Reset wind" : "Reset", again.getCenterX(), again.getCenterY(), c.text, LLFontGL::HCENTER);
     hit(again, [this] { reset(); });
     if (wind) return; // Wind is kept as you set it.
-    const auto list = listed(mTab == Hair);
+    const auto list = listed(typeOf(mTab));
     const bool waiting = std::any_of(list.begin(), list.end(), [this](const auto* one)
     {
-        return mChanged.count(one->id) && (mTab == Jewelry || one->id == mPicked[Hair]);
+        return mChanged.count(one->id) && (mTab == Jewelry || one->id == mPicked[mTab]);
     });
     const LLRect keep(again.mRight + 10, top, mBody.mRight, bottom);
     const LLColor4 fill = waiting ? (over(keep) ? Draw::mix(c.accent, LLColor4::white, .12f) : c.accent) : c.text % .07f;
     Draw::rounded(keep, 8.f, fill, fill);
-    write(font("Medium", true), list.empty() ? "Nothing to save" : !waiting ? "Saved" : mTab == Hair ? "Save for this hair" : "Save all jewelry",
+    write(font("Medium", true), list.empty() ? "Nothing to save" : !waiting ? "Saved" : mTab == Hair ? "Save for this hair" : mTab == Clothes ? "Save for this" : "Save all jewelry",
         keep.getCenterX(), keep.getCenterY(), waiting ? c.on : c.muted, LLFontGL::HCENTER);
     if (waiting) hit(keep, [this] { save(); });
 }
@@ -1000,8 +1300,12 @@ void LLFloaterAeloAccessoryMotion::draw()
     }
     const F64 now = LLFrameTimer::getTotalSeconds();
     // The kind of a new hair is known within moments: do not make it wait.
-    const auto picked = mDrafts.find(mPicked[Hair]);
-    const bool finding = picked != mDrafts.end() && picked->second.hair && picked->second.strands.kind < 0;
+    const auto waits = [this](Tab tab)
+    {
+        const auto picked = mDrafts.find(mPicked[tab]);
+        return picked != mDrafts.end() && (tab == Hair ? picked->second.strands.kind : picked->second.sheet.fabric) < 0;
+    };
+    const bool finding = waits(Hair) || waits(Clothes);
     if (now >= mRefreshAt || (finding && now >= mRefreshAt - 1.3)) refreshItems(false);
     advance();
     if (!hasMouseCapture())
@@ -1041,7 +1345,8 @@ void LLFloaterAeloAccessoryMotion::draw()
         LLLocalClipRect clip(mClip);
         mClipping = true;
         const S32 start = mBody.mTop + mScroll[mTab];
-        const S32 end = drawShared(mTab == Jewelry ? drawJewelry(start) : mTab == Hair ? drawHair(start) : drawWind(start));
+        const S32 end = drawShared(mTab == Jewelry ? drawJewelry(start) : mTab == Hair ? drawHair(start)
+            : mTab == Clothes ? drawClothes(start) : drawWind(start));
         mMaxScroll = llmax(0, start - end + 8 - mBody.getHeight());
         mScroll[mTab] = llclamp(mScroll[mTab], 0, mMaxScroll);
         mClipping = false;
@@ -1081,8 +1386,10 @@ bool LLFloaterAeloAccessoryMotion::handleMouseDown(S32 x, S32 y, MASK mask)
         bringToFront(x, y);
         LLVector3 from, way;
         ray(x, y, from, way);
-        mPulling = !calm() && Motion::grab(from, way, mTab != Jewelry);
-        mOrbiting = !mPulling;
+        mPainting = mTab == Clothes && mBrush != NoBrush && paint(x, y, true);
+        mLining = !mPainting && mBrush == NoBrush && nearLine(x, y);
+        mPulling = !mPainting && (mTab != Clothes || mBrush == NoBrush) && !mLining && !calm() && Motion::grab(from, way, mTab == Hair || mTab == Wind, mTab == Clothes || mTab == Wind);
+        mOrbiting = !mPulling && !mLining && !mPainting;
         gFocusMgr.setMouseCapture(this);
         return true;
     }
@@ -1098,6 +1405,8 @@ bool LLFloaterAeloAccessoryMotion::handleHover(S32 x, S32 y, MASK mask)
     if (hasMouseCapture())
     {
         if (mDrag) mDrag(x, y);
+        else if (mPainting) paint(x, y, false);
+        else if (mLining) moveLine(x, y);
         else if (mPulling)
         {
             LLVector3 from, way;
@@ -1110,12 +1419,12 @@ bool LLFloaterAeloAccessoryMotion::handleHover(S32 x, S32 y, MASK mask)
             mPitch = llclamp(mPitch - F32(dy) * .005f, -.6f, 1.1f);
             frame(false);
         }
-        getWindow()->setCursor(mDrag ? UI_CURSOR_HAND : UI_CURSOR_TOOLGRAB);
+        getWindow()->setCursor(mLining ? UI_CURSOR_SIZENS : mPainting ? UI_CURSOR_CROSS : mDrag ? UI_CURSOR_HAND : UI_CURSOR_TOOLGRAB);
         return true;
     }
     for (const auto& one : mHits)
         if (one.rect.pointInRect(x, y)) { getWindow()->setCursor(UI_CURSOR_HAND); return true; }
-    if (mLive && mStage.pointInRect(x, y)) { getWindow()->setCursor(UI_CURSOR_TOOLGRAB); return true; }
+    if (mLive && mStage.pointInRect(x, y)) { getWindow()->setCursor(mTab == Clothes && mBrush != NoBrush ? UI_CURSOR_CROSS : nearLine(x, y) ? UI_CURSOR_SIZENS : UI_CURSOR_TOOLGRAB); return true; }
     return LLAeloScrollFloater::handleHover(x, y, mask);
 }
 
@@ -1133,7 +1442,7 @@ bool LLFloaterAeloAccessoryMotion::handleMouseUp(S32 x, S32 y, MASK mask)
 void LLFloaterAeloAccessoryMotion::onMouseCaptureLost()
 {
     mDrag = {};
-    mOrbiting = mPulling = false;
+    mOrbiting = mPulling = mLining = mPainting = false;
     Motion::release();
     LLAeloScrollFloater::onMouseCaptureLost();
 }

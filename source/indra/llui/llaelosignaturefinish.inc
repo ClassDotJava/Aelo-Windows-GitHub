@@ -6,6 +6,8 @@ using Isoline::Paper;
 using AeloAppearance::rgb;
 using AurexaProfileDraw::mix;
 inline bool riftMotion=true, cardMotion=true, worldMotion=true;
+// Written by the Frequency HUD on the UI thread. No mixer thread touches window state.
+inline F32 frequencyLevel=0.f;
 inline bool moves(const Paper& p)
 {
     return p.world!=Paper::World::None?worldMotion:p.rift?riftMotion:cardMotion;
@@ -15,6 +17,21 @@ inline Paper paper(std::string_view id)
 {
     const bool dark=AeloAppearance::wildCardDark;
     Paper p(isWorld(id)?id!="papercraft" && id!="drift":isRift(id) || dark);
+    if(id=="frequency")
+    {
+        p.world=Paper::World::Frequency;
+        p.face=rgb(0x10141C); p.raised=rgb(0x232A35);
+        p.ink=rgb(0xF4F8FF); p.muted=rgb(0xBAC5DB); p.rule=rgb(0x536580);
+        return p;
+    }
+    if(id=="chroma")
+    {
+        p.world=Paper::World::Chroma;
+        p.face=AeloAppearance::chromaSurface(false); p.raised=AeloAppearance::chromaSurface(true);
+        p.ink=rgb(0xFFF9FB); p.muted=rgb(0xD6D1DA);
+        p.rule=mix(rgb(0x8D909B),AeloAppearance::chromaPigment,.20f);
+        return p;
+    }
     if(id=="drift")
     {
         p.world=Paper::World::Drift;
@@ -70,6 +87,8 @@ inline Paper paper(std::string_view id)
 }
 inline LLColor4 accent(const Paper& p)
 {
+    if(p.world==Paper::World::Frequency)return rgb(0x61E6FF);
+    if(p.world==Paper::World::Chroma)return AeloAppearance::chromaAccent();
     if(p.world==Paper::World::Drift)return rgb(0x235FF4);
     if(p.world==Paper::World::Graffiti)return rgb(0xFF9438);
     if(p.world==Paper::World::Switchboard)return rgb(0x77E2D3);
@@ -92,6 +111,15 @@ inline void plate(const Paper& p,const LLRect& box,const LLColor4& line,const LL
                   F32 alpha,F32 size=7.f)
 {
     if(box.isEmpty())return;
+    if(p.world==Paper::World::Chroma || p.world==Paper::World::Frequency)
+    {
+        const F32 radius=llmin(size,.5f*llmin(box.getWidth(),box.getHeight()));
+        AurexaProfileDraw::rounded(box,radius,mix(line,p.ink,.24f)%alpha,mix(line,p.face,.35f)%alpha);
+        LLRect inner(box);inner.stretch(-1);
+        if(!inner.isEmpty())AurexaProfileDraw::rounded(inner,llmax(0.f,radius-1.f),
+            mix(fill,p.ink,.046f)%alpha,fill%alpha);
+        return;
+    }
     if(p.world==Paper::World::Drift)
         return Isoline::plate(box,size,line%alpha,fill%alpha);
     if(p.world==Paper::World::Typeset)
@@ -120,6 +148,100 @@ inline void plate(const Paper& p,const LLRect& box,const LLColor4& line,const LL
         if(!inner.isEmpty())bevel(inner,size-.5f,mix(fill,p.ink,.028f)%alpha,fill%alpha);
     }
     else Isoline::plate(box,size,line%alpha,fill%alpha);
+}
+
+// Reflect a narrow line of light off a pool of color inside each corner.
+// The same path fits the launcher and resizable windows. The chrome follows
+// the actual radius, so the two tails taper along the straight edges.
+inline void chromaRim(const LLRect& box,F32 radius,F32 phase,F32 alpha)
+{
+    radius=llmin(radius,.5f*llmin(box.getWidth(),box.getHeight()));
+    if(radius<4.f || alpha<=0.f)return;
+    const auto& circle=AurexaProfileDraw::unitCircle();
+    const auto pearl=rgb(0xFAFAFF), pigment=AeloAppearance::chromaPigment;
+    const auto shade=mix(pigment,rgb(0x100D19),.55f), silver=mix(pigment,pearl,.64f);
+    const F32 tailX=llmin(146.f,(box.getWidth()-2.f*radius)*.53f);
+    const F32 tailY=llmin(112.f,(box.getHeight()-2.f*radius)*.43f);
+    const F32 depth=llmin(6.f,radius*.34f);
+    constexpr S32 arc=16, tail=16;
+    constexpr S32 length=arc+2*tail;
+    struct Sample { F32 x,y,nx,ny,width; LLColor4 light; };
+    std::array<Sample,length+1> path;
+    const auto glintOf=[&](const Sample& s){return .35f+.65f*llmin(1.f,s.width/llmax(1.f,depth));};
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    for(F32 sign:{1.f,-1.f})
+    {
+        const F32 x=sign>0?F32(box.mLeft):F32(box.mRight);
+        const F32 y=sign>0?F32(box.mTop):F32(box.mBottom);
+        const F32 peak=.5f+.26f*std::sin(phase+sign);
+        for(S32 i=0;i<=length;++i)
+        {
+            const auto& n=circle[llclamp(i-tail,0,arc)*(AurexaProfileDraw::circleSegments/4/arc)];
+            const F32 nx=sign*n.mV[VX], ny=-sign*n.mV[VY], u=F32(i)/length;
+            const F32 dx=tailX*llmax(0,i-tail-arc)/tail,dy=tailY*llmax(0,tail-i)/tail;
+            const F32 falloff=4.f*u*(1.f-u);
+            const F32 d=(u-peak)*9.f, glint=1.f/(1.f+d*d);
+            const F32 width=depth*falloff*falloff*(.42f+.82f*glint+.22f*std::sin(F_TWO_PI*u-phase));
+            path[i]={x+sign*(radius+dx)-nx*radius,y-sign*(radius+dy)-ny*radius,nx,ny,width,
+                     mix(silver,pearl,glint)%(alpha*falloff)};
+        }
+        // Every edge fades over a full pixel and no stripe gets thinner than one,
+        // so the tails stay smooth on screens that do not smooth lines themselves.
+        for(S32 band=0;band<5;++band)
+        {
+            gGL.begin(LLRender::TRIANGLE_STRIP);
+            for(const auto& s:path)
+            {
+                const auto put=[&](F32 offset,const LLColor4& tint)
+                {
+                    gGL.color4fv(tint.mV);
+                    gGL.vertex2f(s.x+s.nx*offset,s.y+s.ny*offset);
+                };
+                const F32 a=s.light.mV[3];
+                const F32 one=.5f,two=1.8f+.28f*s.width,three=3.f+s.width,four=4.2f+s.width;
+                if(band==0) { put(-.7f,s.light%0.f); put(one,s.light); }
+                if(band==1) { put(one,s.light); put(two,shade%(.9f*a)); }
+                if(band==2) { put(two,shade%(.9f*a)); put(three,pigment%(.85f*a)); }
+                if(band==3) { put(three,pigment%(.85f*a)); put(four,s.light%(.55f*glintOf(s))); }
+                if(band==4) { put(four,s.light%(.55f*glintOf(s))); put(four+1.6f,pearl%0.f); }
+            }
+            gGL.end();
+        }
+    }
+    gGL.color4f(1.f,1.f,1.f,1.f);
+}
+
+#include "llaelochromaliquid.inc"
+
+namespace Liquid
+{
+inline LLColor4 stock(){return dye(AeloAppearance::chromaPigment);}
+// A field keeps a still, opaque face for the words. Focus lets the color in.
+inline void field(const Paper& p,const LLRect& r,F32 focus,F32 alpha)
+{
+    const F32 radius=llmin(16.f,r.getHeight()*.5f);
+    plate(p,r,mix(p.rule,accent(p),focus),p.raised,alpha,radius);
+    tide(r,radius,stock(),(.09f+.08f*focus)*llmin(60,r.getHeight()),Isoline::phase(worldMotion),alpha*(.35f+.55f*focus));
+}
+// A slider is a tube with a drop riding on the end of its liquid.
+inline void slider(const Paper& p,const LLRect& box,bool across,F32 from,F32 to,F32 place,F32 knob,F32 lift,F32 alpha)
+{
+    const F32 middle=.5f*(from+to),x=across?middle:.5f*(box.mLeft+box.mRight),y=across?.5f*(box.mTop+box.mBottom):middle;
+    const AurexaProfileDraw::Placed along(x,y,across?0.f:90.f,1.f,1.f);
+    const F32 half=.5f*(to-from),at=place-middle,thin=llmin(3.6f,.6f*knob),time=Isoline::phase(worldMotion);
+    Body tube;tube.time=time;tube.add(0.f,thin+1.f,half);
+    const Outline whole(tube);
+    glass(tube,whole,mix(p.raised,p.ink,.08f),p.face,alpha,.12f);
+    const auto wet=mix(stock(),rgb(0xFFFCFA),.14f);
+    if(at+half>2.f)
+    {
+        Body full;full.time=time;full.ripple=time!=0.f?.03f+.05f*lift:0.f;full.add(.5f*(at-half),thin,.5f*(at+half),1.f);
+        pour(full,Outline(full),wet,alpha);
+    }
+    shine(tube,whole,wet,.75f*alpha,lift);
+    Body drop;drop.time=time;drop.add(at,knob*(1.f+.16f*lift),0.f,.62f+.5f*lift);
+    vessel(drop,mix(p.raised,p.ink,.16f),p.raised,wet,alpha,.5f+.5f*lift);
+}
 }
 
 inline void diamond(S32 x,S32 y,S32 size,const LLColor4& color)
@@ -325,7 +447,7 @@ inline void ornament(const Paper& p,F32 cx,F32 cy,S32 header,F32 time,F32 alpha)
 
 inline void edge(const Paper& p,const LLRect& r,F32 time,F32 alpha)
 {
-    if(p.world==Paper::World::Drift)return;
+    if(p.world==Paper::World::Drift || p.world==Paper::World::Chroma || p.world==Paper::World::Frequency)return;
     if(r.getWidth()<60 || r.getHeight()<9)return;
     const F32 t=moves(p)?time:0.f;
     if(p.world==Paper::World::Typeset)
@@ -409,6 +531,34 @@ inline void edge(const Paper& p,const LLRect& r,F32 time,F32 alpha)
 inline void window(const Paper& p,const LLRect& r,F32 alpha,bool animate=true)
 {
     if(r.isEmpty() || alpha<=0.f)return;
+    if(p.world==Paper::World::Frequency)
+    {
+        plate(p,r,p.rule,p.face,alpha,14.f);
+        if(r.getWidth()<76 || r.getHeight()<44)return;
+        // Inset signal strip. The moving reflection never passes under the controls.
+        const F32 t=Isoline::phase(animate && moves(p));
+        const S32 w=llmin(288,r.getWidth()-48),l=r.mLeft+(r.getWidth()-w)/2;
+        const F32 sweep=.5f+.45f*std::sin(t);
+        for(S32 i=0;i<32;++i)
+        {
+            const F32 u=F32(i)/31.f, d=u-sweep;
+            const F32 brightness=.21f+.66f/(1.f+96.f*d*d);
+            const auto c=mix(accent(p),rgb(0xAD90FF),u);
+            gl_rect_2d(l+w*i/32,r.mBottom+3,l+w*(i+1)/32,r.mBottom+2,c%(brightness*alpha));
+        }
+        return;
+    }
+    if(p.world==Paper::World::Chroma)
+    {
+        constexpr F32 radius=18.f;
+        plate(p,r,p.rule,p.face,alpha,radius);
+        // Your color stands in the foot of the window and never quite rests.
+        if(r.getHeight()>=44)
+            Liquid::tide(r,radius,Liquid::dye(AeloAppearance::chromaPigment),llclamp(.05f*r.getHeight(),5.f,14.f),
+                Isoline::phase(animate && moves(p)),.92f*alpha);
+        chromaRim(r,radius,Isoline::phase(animate && moves(p)),alpha);
+        return;
+    }
     if(p.world==Paper::World::Drift)
     {
         // Keep the reading surface matte. Let the light move at the foot
@@ -469,6 +619,39 @@ inline void button(const Paper& p,const LLRect& r,bool solid,bool focus,F32 down
     const F32 lit=llclamp(heat+.45f*down,0.f,1.f);
     const auto foil=accent(p);
     if(!rim && !solid && !focus && lit<.01f)return;
+    if(p.world==Paper::World::Frequency)
+    {
+        const F32 opacity=alpha*((rim||solid||focus)?1.f:lit);
+        const auto fill=solid?mix(foil,p.ink,.18f+.40f*lit):mix(p.raised,foil,.14f*lit);
+        const auto line=focus?p.ink:solid?foil:mix(p.rule,foil,lit);
+        plate(p,r,line,fill,opacity,llmin(11.f,.34f*r.getHeight()));
+        if(lit>.02f && r.getWidth()>=36 && r.getHeight()>=22)
+        {
+            const auto light=solid?p.face:foil;
+            const S32 pos=r.mLeft+9+ll_round((r.getWidth()-18)*lit);
+            gl_rect_2d(pos-3,r.mBottom+4,pos+3,r.mBottom+2,light%(lit*opacity));
+        }
+        return;
+    }
+    if(p.world==Paper::World::Chroma)
+    {
+        const F32 opacity=alpha*((rim||solid||focus)?1.f:lit);
+        if(r.getHeight()>72 || r.getHeight()>r.getWidth()+4)
+        {
+            // A tile is too big for a tube: the color rises inside its frame.
+            plate(p,r,focus?p.ink:solid?foil:mix(p.rule,foil,lit),solid?mix(p.ink,foil,.58f*lit):p.raised,opacity,14.f);
+            if(!solid)Liquid::tide(r,14.f,Liquid::dye(AeloAppearance::chromaPigment),(.34f*lit+(focus?.12f:0.f))*r.getHeight(),Isoline::phase(moves(p)),opacity);
+            return;
+        }
+        // A button is a glass tube. It fills as you reach for it and is full when pressed.
+        Liquid::Body tube(r,solid?.88f+.14f*lit:llmax(focus?.17f:0.f,1.02f*lit));
+        tube.time=Isoline::phase(moves(p));
+        tube.ripple=tube.time!=0.f && r.getHeight()>15?.030f*lit:0.f;
+        const auto liquid=solid?mix(p.ink,foil,.34f+.30f*lit):Liquid::dye(AeloAppearance::chromaPigment);
+        const auto top=solid?mix(p.raised,foil,.62f):mix(p.raised,p.ink,.05f+.05f*lit),low=solid?mix(p.raised,foil,.42f):mix(p.raised,p.face,.45f);
+        Liquid::vessel(tube,top,low,liquid,opacity,focus?1.f:.6f*lit,solid?0.f:lit*lit);
+        return;
+    }
     if(p.world==Paper::World::Drift)
     {
         const F32 opacity=alpha*((rim||solid||focus)?1.f:lit);
@@ -589,6 +772,7 @@ inline void draw(const Paper& p,Surface role,const LLRect& r,F32 alpha,F32 hover
         case Surface::Dock: case Surface::VerticalDock:return window(p,r,alpha,animate);
         case Surface::Panel: case Surface::Chat:return plate(p,r,p.rule,p.raised,alpha);
         case Surface::Field: case Surface::FieldFocused:
+            if(p.world==Paper::World::Chroma)return Liquid::field(p,r,role==Surface::FieldFocused?1.f:0.f,alpha);
             if(p.world==Paper::World::Drift)
                 return plate(p,r,role==Surface::FieldFocused?accent(p):p.rule,p.raised,alpha,llmin(16.f,r.getHeight()*.5f));
             return plate(p,r,role==Surface::FieldFocused?accent(p):p.rule,p.face,alpha);

@@ -148,6 +148,7 @@ public:
         BUTTON_CLOSE = 0,
         BUTTON_RESTORE,
         BUTTON_MINIMIZE,
+        BUTTON_ZOOM,
         BUTTON_TEAR_OFF,
         BUTTON_DOCK,
         BUTTON_HELP,
@@ -309,12 +310,16 @@ public:
     F32             aeloWindowScale() const;
     LLRect          getSnapRect() const override;
     static void     drawPopup(LLView& popup);
-    const LLRect&   aeloLayoutRect() const { return isMinimized()?mExpandedRect:getRect(); }
-    void            aeloSetLayoutRect(const LLRect& rect) { if(isMinimized())mExpandedRect=rect;else setShape(rect); }
+    const LLRect&   aeloLayoutRect() const { return desktopZoomed() ? mDesktopRestore : isMinimized() ? mExpandedRect : getRect(); }
+    void            aeloSetLayoutRect(const LLRect& rect) { mDesktopRestore = LLRect(); if(isMinimized())mExpandedRect=rect;else setShape(rect); }
     bool            aeloSetViewPercent(S32 percent);
     S32             getMinWidth() const{ return mMinWidth; }
     S32             getMinHeight() const{ return mMinHeight; }
     S32             getHeaderHeight() const { return mHeaderHeight; }
+    bool            hasDesktopCaption() const;
+    bool            captionButtonsHighlighted() const;
+    bool            desktopZoomed() const { return mDesktopRestore.notEmpty(); }
+    inline static LLRect (*desktopWorkspace)(LLRect) = nullptr;
     bool            hasArtworkHeader() const;
     bool            hasIllustratedFrame() const;
     F32             artworkFrameScale() const;
@@ -396,6 +401,7 @@ public:
     static void     onClickClose(LLFloater* floater);
     static void     onClickClose(LLFloater* floater, bool app_quitting);
     static void     onClickMinimize(LLFloater* floater);
+    static void     onClickZoom(LLFloater* floater);
     static void     onClickTearOff(LLFloater* floater);
     static void     onClickDock(LLFloater* floater);
     static void     onClickHelp(LLFloater* floater);
@@ -560,6 +566,9 @@ private:
     bool            aeloLeave(AeloWindowMotion::Kind kind, const AeloOriginMotion::Anchor& anchor);
     AeloWindowMotion::Pose aeloPose() const;
     S32             mAeloTitleLayout = -1;
+    LLRect          mDesktopRestore;
+    LLRect          desktopZoomBounds() const;
+    void            restoreDesktopZoom();
     S32             mAeloArtworkHeaderExtra = 0;
     S32             mAeloArtworkGrowth = 0;
     void            updateArtworkHeader(bool eligible);

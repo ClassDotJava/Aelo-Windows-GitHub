@@ -137,30 +137,68 @@ void ensure(){
 }
 // Update only the live paints. Retain layout, font and manifest settings as
 // the dial moves, and leave each LLUIColor bound to its original table entry.
-void publishMeridian()
+template<class Paint>
+void publishMovingPalette(const Paint& p, bool light, const LLColor4& accent)
 {
-    const auto& p = AeloNativePremium::Meridian::palette();
     auto& shared = AeloAppearance::tokens;
-    shared.dark = !p.light;
+    shared.dark = !light;
     shared.surface = palette.surface = p.face;
     shared.ink = palette.text = p.ink;
     shared.muted = palette.muted = p.muted;
-    shared.accent = palette.accent = p.accent;
+    shared.accent = palette.accent = accent;
     shared.edge = palette.frame = p.rule;
     shared.onAccent = p.face;
     auto& colors = LLUIColorTable::instance();
     colors.setColor("AurexaControl",p.raised);
     colors.setColor("AurexaText",p.ink);
     colors.setColor("AurexaMuted",p.muted);
-    colors.setColor("AurexaSelected",p.accent);
+    colors.setColor("AurexaSelected",accent);
     colors.setColor("AurexaSelectedInk",p.face);
-    colors.setColor("AurexaFocus",p.accent);
-    colors.setColor("InventoryMouseOverColor",p.accent % .12f);
-    colors.setColor("InventoryFocusOutlineColor",p.accent);
+    colors.setColor("AurexaFocus",accent);
+    colors.setColor("InventoryMouseOverColor",accent % .12f);
+    colors.setColor("InventoryFocusOutlineColor",accent);
     colors.setColor("AurexaOrbitSurface",p.face);
     colors.setColor("AurexaOrbitFrame",p.rule);
     colors.setColor("AurexaOrbitText",p.ink);
-    colors.setColor("AurexaOrbitAccent",p.accent);
+    colors.setColor("AurexaOrbitAccent",accent);
+}
+void publishMeridian()
+{
+    const auto& p = AeloNativePremium::Meridian::palette();
+    publishMovingPalette(p, p.light, p.accent);
+}
+
+LLColor4 cleanPigment(LLColor4 value)
+{
+    for (S32 i = 0; i < 3; ++i)
+    {
+        if (!std::isfinite(value.mV[i])) return AeloAppearance::rgb(0x981D34);
+        value.mV[i] = llclamp(value.mV[i], 0.f, 1.f);
+    }
+    value.mV[3] = 1.f;
+    return value;
+}
+struct ChromaTransition
+{
+    LLColor4 from, to;
+    F64 start = 0.;
+    bool active = false;
+};
+ChromaTransition chromaTransition;
+
+void updateChroma()
+{
+    using namespace AeloAppearance;
+    auto& change = chromaTransition;
+    if (!change.active) return;
+    const bool motion = AeloNativePremium::SignatureFinish::worldMotion && tokens.premiumMotion &&
+        !tokens.reduceMotion && gFocusMgr.getAppHasFocus();
+    const F32 u = motion ? llclamp(F32((LLFrameTimer::getTotalSeconds() - change.start) / .48), 0.f, 1.f) : 1.f;
+    change.active = u < 1.f;
+    chromaPigment = change.active ? AurexaProfileDraw::mix(change.from,change.to,u*u*(3.f-2.f*u)) : change.to;
+    const auto page = AeloNativePremium::SignatureFinish::paper("chroma");
+    publishMovingPalette(page, false, chromaAccent());
+    premiumArtPainted = true;
 }
 }
 #include "llaelomeridianclock.inc"
@@ -190,6 +228,8 @@ void AurexaThemePalette::updateEnvironment()
     static LLCachedControl<bool> ghostlightMotion(gSavedSettings,"AeloGhostlightMotion",true);
     static LLCachedControl<bool> typesetMotion(gSavedSettings,"AeloTypesetMotion",true);
     static LLCachedControl<bool> driftMotion(gSavedSettings,"AeloDriftMotion",true);
+    static LLCachedControl<bool> frequencyMotion(gSavedSettings,"AeloFrequencyMotion",true);
+    static LLCachedControl<bool> chromaMotion(gSavedSettings,"AeloChromaMotion",true);
     AeloNativePremium::SignatureFinish::worldMotion =
         liveTheme=="graffiti" ? bool(graffitiMotion) :
         liveTheme=="switchboard" ? bool(switchboardMotion) :
@@ -197,9 +237,13 @@ void AurexaThemePalette::updateEnvironment()
         liveTheme=="ghostlight" ? bool(ghostlightMotion) :
         liveTheme=="typeset" ? bool(typesetMotion) :
         liveTheme=="drift" ? bool(driftMotion) :
+        liveTheme=="frequency" ? bool(frequencyMotion) :
+        liveTheme=="chroma" ? bool(chromaMotion) :
         true;
     static std::string previousTheme;
     if(previousTheme!=liveTheme){previousTheme=liveTheme;refresh();}
+    if(liveTheme=="chroma" && !AurexaGlass::drawPackSurface)updateChroma();
+    else chromaTransition.active=false;
     const auto livePack=AeloHudPack::activeId();
     AeloCursors::style=AeloCursors::select(gSavedSettings.getS32("AeloCursorStyle"),
         AeloHudPack::remoteCollection(livePack)?livePack:std::string_view(liveTheme));
@@ -239,6 +283,23 @@ void AurexaThemePalette::setTypesetPaper(bool paper)
     refresh();
 }
 
+LLColor4 AurexaThemePalette::chromaColor()
+{
+    return cleanPigment(gSavedSettings.getColor4("AeloChromaColor"));
+}
+
+void AurexaThemePalette::setChromaColor(const LLColor4& color)
+{
+    // Style Match only recolors the current presentation. It never equips
+    // a theme or changes the shop's preview clock or ownership state.
+    if (key() != "chroma" || AurexaGlass::drawPackSurface) return;
+    const LLColor4 target = cleanPigment(color);
+    if (target == chromaColor()) return;
+    chromaTransition = {AeloAppearance::chromaPigment, target, LLFrameTimer::getTotalSeconds(), true};
+    gSavedSettings.setColor4("AeloChromaColor", target);
+    updateChroma();
+}
+
 void AurexaThemePalette::refresh(){
  using namespace AeloAppearance;
  ensure();
@@ -250,6 +311,7 @@ void AurexaThemePalette::refresh(){
  wildCardDark=gSavedSettings.getBOOL("AeloWildCardDark");
  typesetPaper=gSavedSettings.getBOOL("AeloTypesetPaper");
  Palette next;const auto theme=key();const auto entry=manifests[theme];const auto tokens=entry["palette"];
+ if(theme=="chroma" && !chromaTransition.active)chromaPigment=chromaColor();
  next.compass=&RPCompassStyle::forTheme(theme);
  next.compassAnimated=entry["premium"].asBoolean();
   next.surface=LLUIColorTable::instance().getColor("AurexaControl").get();next.accent=LLUIColorTable::instance().getColor("AurexaSelected").get();next.text=LLUIColorTable::instance().getColor("AurexaText").get();next.muted=LLUIColorTable::instance().getColor("AurexaMuted").get();
@@ -281,11 +343,12 @@ void AurexaThemePalette::refresh(){
  palette=next;
  AeloAppearance::compassHit = containsCompass;
  auto& shared = AeloAppearance::tokens;
- shared.glassBackdrop = !premium && AeloStandard::look.glass;
+ shared.glassBackdrop = !premium && (AeloStandard::look.glass || AeloStandard::win());
  shared.dark = premium ? !AurexaGlass::lightSurface() : AeloStandard::look.dark;
  if(signatureFace)shared.dark=!AurexaPremium::light(theme);
  shared.reduceMotion = gSavedSettings.getBOOL("AurexaReducedMotion") || (systemAppearance & LessMotion) != 0;
  shared.reduceTransparency = gSavedSettings.getBOOL("AeloAppearanceLessTransparency") || (systemAppearance & LessTransparency);
+ shared.increaseContrast = gSavedSettings.getBOOL("AeloAppearanceMoreContrast") || (systemAppearance & MoreContrast);
  shared.adaptive = gSavedSettings.getBOOL("AeloAppearanceAdaptive");
  shared.premium = !AurexaGlass::premiumStyle().empty();
  shared.premiumMotion = gSavedSettings.getBOOL("AurexaPremiumMotion");
@@ -319,7 +382,7 @@ void AurexaThemePalette::refresh(){
  AeloPixelBlush::animateContent = AeloPixelBlush::active && shared.premiumMotion && !shared.reduceMotion && gFocusMgr.getAppHasFocus();
  const auto& base = premiumDesign ? *premiumDesign : standardTheme(theme);
  shared.radius = premium ? base.radius : AeloStandard::look.radius;
- shared.finish = shared.glassBackdrop ? Finish::Glass : base.finish;
+ shared.finish = base.finish;
  shared.themeShape = base.shape;
  shared.motif = base.motif;
  shared.shape = Shape(llclamp(gSavedSettings.getS32("AeloAppearanceShape"), 0, 3));

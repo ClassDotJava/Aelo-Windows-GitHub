@@ -1305,7 +1305,7 @@ void LLFloaterAeloSettings::drawGraphicsLooks(const LLRect& area, S32& y)
                 for (const auto* key : {"AeloRealismSunRays", "AeloRealismAtmosphere", "AeloRealismBounce", "AeloRealismLens", "AeloRealismClarity",
                          "AeloRealismBounceReach", "AeloToneCurve", "AeloEyeAdaptation", "AeloRealismEnabled", "AeloAOStrength",
                          "AeloRayTracing", "AeloRealismFill", "RenderCASSharpness", "RenderQualityPerformance", "RenderGlow",
-                         "RenderDepthOfField", "RenderShadowResolutionScale", "AeloStableShadowFilter", "AeloWeatherReflections",
+                         "RenderDepthOfField", "RenderShadowResolutionScale", "AeloStableShadowFilter", "AeloWeatherReflections", "AeloWeatherCloudDetail",
                          "RenderDeferredSSAO", "RenderScreenSpaceReflections", "RenderReflectionProbeDetail", "RenderReflectionProbeLevel",
                          "RenderShadowDetail", "RenderFSAAType", "RenderMirrors", "RenderFarClip", "RenderAvatarMaxNonImpostors",
                          "RenderAvatarMaxComplexity", "RenderAvatarLODFactor", "RenderAvatarPhysicsLODFactor", "RenderVolumeLODFactor",

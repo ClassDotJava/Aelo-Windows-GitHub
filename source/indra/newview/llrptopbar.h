@@ -71,6 +71,8 @@ LLRect toastBounds();
 LLRect worldToastBounds();
 // The Ghostlight HUD owns the doubles. Neither render path retains avatar data.
 void drawSpiritDoubles();
+// Fulfil an explicit eyedropper click after tone mapping and before HUDs.
+void sampleChroma();
 F32 spiritSight();
 bool notificationCenter();
 bool suppressNotificationPopups();

@@ -220,6 +220,7 @@ struct Branch
 inline Rig find(const Mesh& mesh, const std::atomic<bool>* stop = nullptr)
 {
     using namespace Split;
+    using Split::Size; // macOS has a Size of its own
     Rig rig;
     const auto stopped = [stop] { return stop && stop->load(); };
     if (mesh.points.empty()) return rig;

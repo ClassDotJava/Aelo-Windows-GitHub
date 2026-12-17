@@ -29,6 +29,7 @@
 #include "llaelotraceview.h"
 #include "llrptopbar.h"
 #include "llaelolook.h"
+#include "llaeloclouds.h"
 #include "llaeloweather.h"
 #include "llaelosurfaceplacement.h"
 #include "llaelodollhouse.h"
@@ -9497,6 +9498,14 @@ void LLPipeline::renderDeferredLighting()
     }
 
     AeloPhoto::renderBackground();
+
+    // The weather's clouds go over the open sky before anything see-through
+    // is drawn, so hair, glass and leaves stay in front of them.
+    if (mRT == &mMainRT && !gCubeSnapshot && !sShadowRender && !sReflectionRender && !sUnderWaterRender &&
+        !sImpostorRender && !mHeroProbeManager.isMirrorPass() &&
+        LLViewerCamera::sCurCameraID == LLViewerCamera::CAMERA_WORLD &&
+        !AeloPhoto::isolatingSubjects() && !AeloPhoto::mattePass() && !AeloPhoto::gradingCutout())
+        AeloClouds::draw();
 
     {  // render non-deferred geometry (alpha, fullbright, glow)
         LLGLDisable blend(GL_BLEND);

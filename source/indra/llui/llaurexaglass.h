@@ -385,7 +385,7 @@ inline void buttonPerforations(S32 left, S32 right, S32 bottom, S32 gap, S32 wid
 inline bool leftWindowControls()
 {
     static LLUICachedControl<bool> left("AeloAppearanceControlsLeft", false);
-    return macOS() || bool(left);
+    return bool(left) || (standard() && AeloStandard::mac()) || macOS();
 }
 
 inline void micaPanel(const LLRect& bounds, F32 alpha, bool taskbar = false)
@@ -485,7 +485,7 @@ inline void dockBackdrop(const LLRect& controls, const LLRect& clip, F32 alpha, 
     if (nativeSurface(horizontal?AeloNativePremium::Surface::Dock:AeloNativePremium::Surface::VerticalDock,
         packBounds,alpha,0.f,allow_motion))return;
     if (drawPackSurface&&drawPackSurface(horizontal?PackSurface::Dock:PackSurface::VerticalDock,packBounds,alpha))return;
-    if (outlineDock())
+    if (outlineDock() && !(standard() && AeloStandard::studio()))
     {
         outlineDockBackdrop(controls, clip, alpha, horizontal);
         return;

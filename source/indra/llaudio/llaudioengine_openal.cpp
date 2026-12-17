@@ -249,6 +249,7 @@ void LLAudioEngine_OpenAL::shutdown()
         mEventCallbackSOFT(NULL, NULL);
     }
 
+    stopLocalMusic();
     LLAudioEngine::shutdown();
 
     // If a subsequent error occurs while there is still an error recorded
@@ -305,6 +306,58 @@ void LLAudioEngine_OpenAL::setInternalGain(F32 gain)
 {
     //LL_INFOS() << "LLAudioEngine_OpenAL::setInternalGain() Gain: " << gain << LL_ENDL;
     alListenerf(AL_GAIN, gain);
+}
+
+bool LLAudioEngine_OpenAL::startLocalMusic(const S16* pcm, S32 frames, S32 rate, F32 gain)
+{
+    stopLocalMusic();
+    if (!pcm || frames <= 0 || frames > 16 * 1024 * 1024 || rate <= 0 || !alcGetCurrentContext())
+        return false;
+    alGetError();
+    alGenBuffers(1, &mLocalMusicBuffer);
+    if (alGetError() != AL_NO_ERROR) return false;
+    alBufferData(mLocalMusicBuffer, AL_FORMAT_STEREO16, pcm, frames * 4, rate);
+    if (alGetError() == AL_NO_ERROR)
+    {
+        alGenSources(1, &mLocalMusicSource);
+        if (alGetError() == AL_NO_ERROR)
+        {
+            alSourcei(mLocalMusicSource, AL_BUFFER, static_cast<ALint>(mLocalMusicBuffer));
+            alSourcei(mLocalMusicSource, AL_LOOPING, AL_TRUE);
+            alSourcei(mLocalMusicSource, AL_SOURCE_RELATIVE, AL_TRUE);
+            alSourcef(mLocalMusicSource, AL_ROLLOFF_FACTOR, 0.f);
+            alSourcef(mLocalMusicSource, AL_GAIN, gain);
+            alSourcePlay(mLocalMusicSource);
+            if (alGetError() == AL_NO_ERROR) return true;
+        }
+    }
+    stopLocalMusic();
+    return false;
+}
+
+S32 LLAudioEngine_OpenAL::localMusicFrame(F32 gain)
+{
+    if (!mLocalMusicSource || !alcGetCurrentContext()) return -1;
+    ALint state = AL_STOPPED, frame = -1;
+    alSourcef(mLocalMusicSource, AL_GAIN, gain);
+    alGetSourcei(mLocalMusicSource, AL_SOURCE_STATE, &state);
+    if (state == AL_PLAYING) alGetSourcei(mLocalMusicSource, AL_SAMPLE_OFFSET, &frame);
+    return frame;
+}
+
+void LLAudioEngine_OpenAL::stopLocalMusic()
+{
+    if (alcGetCurrentContext())
+    {
+        if (mLocalMusicSource)
+        {
+            alSourceStop(mLocalMusicSource);
+            alDeleteSources(1, &mLocalMusicSource);
+        }
+        if (mLocalMusicBuffer) alDeleteBuffers(1, &mLocalMusicBuffer);
+    }
+    mLocalMusicSource = AL_NONE;
+    mLocalMusicBuffer = AL_NONE;
 }
 
 LLAudioChannelOpenAL::LLAudioChannelOpenAL()

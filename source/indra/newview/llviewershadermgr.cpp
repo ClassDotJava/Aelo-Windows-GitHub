@@ -34,6 +34,7 @@
 #include "llaelomaterialize.h"
 #include "llaelodollhousecut.h"
 #include "llaeloholo.h"
+#include "llaeloclouds.h"
 #include "llfloateraelorenderpreview.h"
 #include "llviewercontrol.h"
 #include "llversioninfo.h"
@@ -3168,6 +3169,8 @@ bool LLViewerShaderMgr::loadShadersInterface()
     AeloMaterialize::loadShader(mShaderLevel[SHADER_INTERFACE]);
     // Optional too: without it the holographic interface stays flat.
     AeloHolo::loadShader(mShaderLevel[SHADER_INTERFACE]);
+    // Optional: without them the weather keeps the region's own sky.
+    AeloClouds::loadShader(mShaderLevel[SHADER_INTERFACE]);
     // Optional: without it name tags show through walls in the Rust main view.
     AeloRenderer::MainView::loadShader(mShaderLevel[SHADER_INTERFACE]);
 

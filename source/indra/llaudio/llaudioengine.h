@@ -123,6 +123,12 @@ public:
 
     F32 getInternetStreamGain();
 
+    // A local stereo preview uses its own source, independent of parcel music.
+    // Return the playback position in sample frames, or -1 if no source is live.
+    virtual bool startLocalMusic(const S16*, S32, S32, F32) { return false; }
+    virtual S32 localMusicFrame(F32) { return -1; }
+    virtual void stopLocalMusic() {}
+
     virtual void setDopplerFactor(F32 factor);
     virtual F32 getDopplerFactor();
     virtual void setRolloffFactor(F32 factor);

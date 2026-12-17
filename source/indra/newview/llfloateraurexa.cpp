@@ -313,7 +313,7 @@ void LLFloaterAurexa::layoutRedesign()
         auto* view = getChildView(name);
         if (view->getRect() != rect) view->setShape(rect);
     };
-    const bool themedFrame = AeloInventoryFrame::active();
+    const bool themedFrame = AeloInventoryFrame::nativeTitle();
     if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && !themedFrame)
     {
         const LLRect box(width - 44, height - 10, width - 12, height - 42);
@@ -441,7 +441,7 @@ void LLFloaterAurexa::paintRedesign()
     const LLRect body = AeloInventoryFrame::body(getLocalRect(), getHeaderHeight());
     const S32 divider = body.mLeft + sidebarWidth;
     const S32 toolsBottom = body.mTop - headerHeight, footerTop = body.mBottom + footerHeight;
-    if (!AeloInventoryFrame::active())
+    if (!AeloInventoryFrame::nativeTitle())
         AeloRPDraw::text(getTitle(), 20, body.mTop - 26, c.text, true, 140, 0, false);
     gl_rect_2d(body.mLeft, toolsBottom, body.mRight, toolsBottom - 1, c.text % .08f);
     gl_rect_2d(divider, toolsBottom, divider + 1, body.mBottom, c.text % .08f);

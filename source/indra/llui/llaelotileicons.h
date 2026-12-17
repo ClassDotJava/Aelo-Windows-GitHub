@@ -11,14 +11,16 @@ namespace AeloTileIcons
 using AeloIcons::Icon;
 using AeloIconGeometry::Point;
 enum class Kind { Solid, Soft, Cut, SolidLine, SoftLine, CutLine };
-enum class Tone { Solid, Soft, Cut };
+enum class Tone : unsigned char { Solid, Soft, Cut };
 
 struct Layer { Icon icon; Kind kind; float width; const char* path; };
 inline constexpr Layer layers[] = {
 #include "llaelotileicons.inc"
 };
 
-struct Corner { Point point; float alpha; Tone tone; };
+// Keep the artwork layer with each vertex so small colour details survive
+// scale changes and the antialiased fringe stays the same colour as its face.
+struct Corner { Point point; float alpha; Tone tone; unsigned char layer; };
 
 // Cuts one outline into triangles. It may bend inwards but never cross itself.
 template<typename Emit>
@@ -95,21 +97,23 @@ inline const std::vector<Corner>& picture(Icon icon, float size, float feather)
     auto& one = slots.kept[slots.next++ % slots.kept.size()];
     one = {size, feather, {}};
     const float scale = size / 24.f;
+    unsigned char part = 0;
     for (const auto& layer : layers)
     {
         if (layer.icon != icon) continue;
+        const auto indexInIcon = part++;
         const auto tone = layer.kind == Kind::Solid || layer.kind == Kind::SolidLine ? Tone::Solid :
             layer.kind == Kind::Soft || layer.kind == Kind::SoftLine ? Tone::Soft : Tone::Cut;
         const auto shape = AeloIconGeometry::parse(layer.path);
         if (layer.width > 0.f)
             AeloIconGeometry::mesh(shape, scale, std::max(1.f, layer.width * scale), feather, [&](auto a, auto b, auto c)
-                { for (const auto& corner : {a, b, c}) one.corners.push_back({corner.point, corner.alpha, tone}); });
+                { for (const auto& corner : {a, b, c}) one.corners.push_back({corner.point, corner.alpha, tone, indexInIcon}); });
         else for (const auto& contour : shape)
         {
             auto points = contour.points;
             for (auto& point : points) point = point * scale;
             fill(points, feather, [&](Point a, float x, Point b, float y, Point c, float z)
-                { one.corners.push_back({a, x, tone}); one.corners.push_back({b, y, tone}); one.corners.push_back({c, z, tone}); });
+                { one.corners.push_back({a, x, tone, indexInIcon}); one.corners.push_back({b, y, tone, indexInIcon}); one.corners.push_back({c, z, tone, indexInIcon}); });
         }
     }
     return one.corners;

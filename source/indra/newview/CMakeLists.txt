@@ -260,6 +260,8 @@ set(viewer_SOURCE_FILES
     llaurexashopapi.cpp
     llaeloreplay.cpp
     llaeloweather.cpp
+    llaeloclouds.cpp
+    llaelorealweather.cpp
     llaelophotosession.cpp
     llaelosurfaceplacement.cpp
     llaelolookat.cpp
@@ -275,6 +277,7 @@ set(viewer_SOURCE_FILES
     llaelochatswitcher.cpp
     llaelooutfits.cpp
     llaeloaccessorymotion.cpp
+    llaelofrequencybeat.cpp
     llaelomotionshare.cpp
     llaelochainmodel.cpp
     llaelochainpreview.cpp
@@ -920,6 +923,10 @@ set(viewer_HEADER_FILES
     llaurexashopapi.h
     llaeloreplay.h
     llaeloweather.h
+    llaeloclouds.h
+    llaelorealweather.h
+    llaeloskyplan.h
+    llaelocities.inc
     llaelonametagscenes.h
     llaelophotosession.h
     llaelosurfaceplacement.h
@@ -947,6 +954,8 @@ set(viewer_HEADER_FILES
     llaeloscrollfloater.h
     llaelooutfits.h
     llaeloaccessorymotion.h
+    llaelofrequencybeat.h
+    llaelofrequencyscene.h
     llaelochainmodel.h
     llaelochainphysics.h
     llaelochainpreview.h
@@ -971,6 +980,9 @@ set(viewer_HEADER_FILES
     llaelobend.h
     llaelobendcard.h
     llaelojewelry.h
+    llaelocloth.h
+    llaeloclothfit.h
+    llaelogarment.h
     llaelohair.h
     llaelohairstrands.h
     llaelohang.h
@@ -980,6 +992,8 @@ set(viewer_HEADER_FILES
     llaeloheaderkeys.h
     llaeloarrivals.h
     llaelofriendsonly.h
+    llaeloinventoryfandraw.h
+    llaeloinventoryfanmath.h
     llaeloinventoryflow.h
     llaeloitemdraw.h
     llaeloitemicons.h

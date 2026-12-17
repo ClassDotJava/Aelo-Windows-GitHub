@@ -10,6 +10,7 @@
 #include "llagent.h"
 #include "llagentdata.h"
 #include "llaurexaconversation.h"
+#include "llaelostandardtheme.h"
 #include "llaurexaprofiledraw.h"
 #include "llavataractions.h"
 #include "llavatarnamecache.h"
@@ -686,7 +687,7 @@ void LLPanelAeloPeople::draw()
     if (LLFrameTimer::getElapsedSeconds() >= mNextRebuild) rebuild();
     const S32 width = getRect().getWidth(), height = getRect().getHeight();
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    AeloRPDraw::ground(this, getLocalRect(), c.side);
+    AeloRPDraw::ground(this, getLocalRect(), AeloStandard::macGlass() ? c.side % .12f : c.side);
     S32 mx = 0, my = 0;
     LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
     mHits.clear();
@@ -1206,7 +1207,7 @@ void LLPanelAeloAbout::draw()
     const auto c = AeloRPDraw::colors();
     const S32 width = getRect().getWidth(), height = getRect().getHeight(), left = 16, right = width - 16;
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    AeloRPDraw::ground(this, getLocalRect(), c.side);
+    AeloRPDraw::ground(this, getLocalRect(), AeloStandard::macGlass() ? c.side % .12f : c.side);
     LLUI::getInstance()->getMousePositionLocal(this, &mMouseX, &mMouseY);
     mHits.clear();
     mVolume.set(0, 0, 0, 0);

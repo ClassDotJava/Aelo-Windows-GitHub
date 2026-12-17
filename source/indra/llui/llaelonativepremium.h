@@ -41,6 +41,8 @@ inline constexpr std::array themes{
     Theme{"ghostlight","Ghostlight","ghostlight_theme"},
     Theme{"typeset","TYPESET","typeset_theme"},
     Theme{"drift","Drift","drift_theme"},
+    Theme{"frequency","Frequency","frequency_theme"},
+    Theme{"chroma","CHROMA","chroma_theme"},
     Theme{"trace","TRACE","trace_theme"},
     Theme{"sidekick","SIDEKICK","sidekick_theme"},
     Theme{"meridian","MERIDIAN","meridian_theme"},
@@ -95,7 +97,7 @@ inline constexpr bool isRift(std::string_view id) { return id=="rift"; }
 inline constexpr bool isWildCard(std::string_view id) { return id=="wildcard"; }
 inline constexpr bool isWorld(std::string_view id)
 {
-    return id=="graffiti" || id=="switchboard" || id=="papercraft" || id=="ghostlight" || id=="typeset" || id=="drift";
+    return id=="graffiti" || id=="switchboard" || id=="papercraft" || id=="ghostlight" || id=="typeset" || id=="drift" || id=="chroma" || id=="frequency";
 }
 inline constexpr bool customFinish(std::string_view id) { return isRift(id) || isWildCard(id) || isWorld(id); }
 inline constexpr bool isSignature(std::string_view id) { return customFinish(id) || isIsoline(id) || isMeridian(id) || isSidekick(id) || isTrace(id); }
@@ -192,6 +194,8 @@ inline constexpr std::array compassSpecs{
     CompassSpec{"ghostlight",.17f,.73f,.06f,.15f,.19f},
     CompassSpec{"typeset",.16f,.69f,.06f,.14f,.19f},
     CompassSpec{"drift",.16f,.70f,.05f,.14f,.10f},
+    CompassSpec{"frequency",.16f,.70f,.05f,.14f,.10f},
+    CompassSpec{"chroma",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"trace",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"sidekick",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"meridian",.16f,.70f,.05f,.14f,.10f},

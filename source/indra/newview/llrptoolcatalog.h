@@ -52,7 +52,7 @@ inline constexpr std::array tools{
     Tool{"aelo_switch_accounts", "Switch Accounts", Group::Everyday, "saved logins switch avatar account", "aelo_switch_accounts", "Command_Profile_Icon"},
     Tool{"aelo_shoe_contact", "Shoe Contact", Group::Everyday, "shoe detection footwear rigged shoes hover height ground snap feet", "aelo_shoe_contact", "Command_Move_Icon"},
     Tool{"aurexa_avatar_tools", "Avatar Joint Tools", Group::Everyday, "skeleton eye neck ankle joints", "aurexa_avatar_tools", "Command_Appearance_Icon"},
-    Tool{"aelo_accessory_motion", "Hair and jewelry motion", Group::Everyday, "necklace pendant chain jewelry hair dreads braids curls wind physics swing accessory accessories appearance motion", "aelo_accessory_motion", "Command_Appearance_Icon"},
+    Tool{"aelo_accessory_motion", "Hair, jewelry and clothes motion", Group::Everyday, "clothing skirt dress coat fabric cloth flexi necklace pendant chain jewelry hair dreads braids curls wind physics swing accessory accessories appearance motion", "aelo_accessory_motion", "Command_Appearance_Icon"},
     Tool{"preferences", "Preferences", Group::Everyday, "settings accessibility reduced motion"},
     Tool{"aurexa_rlv", "RLV Controls", Group::Everyday, "script restrictions safeword release"},
     Tool{"aelo_go_to", "Go to", Group::Everyday, "teleport history slurl bookmark landmark", "aelo_go_to", "Command_Places_Icon"},

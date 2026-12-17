@@ -11,7 +11,7 @@
 #include <cmath>
 #include <string>
 namespace AurexaPremium {
-inline bool geometric(const std::string& s){return s=="isoline"||s=="isoline_dark"||s=="meridian"||s=="sidekick"||s=="trace"||s=="rift"||s=="wildcard"||s=="graffiti"||s=="switchboard"||s=="papercraft"||s=="ghostlight"||s=="typeset"||s=="drift";}
+inline bool geometric(const std::string& s){return s=="isoline"||s=="isoline_dark"||s=="meridian"||s=="sidekick"||s=="trace"||s=="rift"||s=="wildcard"||s=="graffiti"||s=="switchboard"||s=="papercraft"||s=="ghostlight"||s=="typeset"||s=="drift"||s=="chroma"||s=="frequency";}
 inline bool light(const std::string& s){
  if(s=="meridian")return AeloNativePremium::Meridian::palette().light;
  if(s=="papercraft")return true;
@@ -29,6 +29,8 @@ inline bool light(const std::string& s){
  return s=="sample_room" || s=="pixel_blush" || s=="contact_sheet" || s=="kitty_hotline" || AeloCoastal::supported(s) || s=="sakura_daydream" || s=="seaside_reverie" || s=="macos";
 }
 inline LLColor4 accent(const std::string& s){
+ if(s=="frequency")return AeloAppearance::rgb(0x61E6FF);
+ if(s=="chroma")return AeloAppearance::chromaAccent();
  if(s=="trace")return AeloAppearance::traceSignal(AeloAppearance::traceSignalIndex);
  if(s=="sidekick")return AeloAppearance::rgb(0x174EA9);
  if(s=="meridian")return AeloNativePremium::Meridian::palette().accent;
@@ -112,6 +114,8 @@ inline void ornament(const std::string& s,const LLRect& rect,F32 age,F32 intensi
 // 0.73 native theme identities. Fixed buffers; no off-screen blur passes.
 inline F32 cycle(F32 t){return t-std::floor(t);}
 inline LLColor4 surface(const std::string& s,bool raised=false){
+ if(s=="frequency")return AeloAppearance::rgb(raised?0x232A35:0x10141C);
+ if(s=="chroma")return AeloAppearance::chromaSurface(raised);
  if(s=="drift" && raised)return AeloAppearance::rgb(0xFFFFFF);
  if(s=="typeset" && raised)return AeloAppearance::rgb(light(s)?0xFCFBF6:0x1E1E1D);
  if(s=="trace")return AeloAppearance::traceSurface(raised);

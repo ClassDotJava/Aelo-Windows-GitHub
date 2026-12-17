@@ -1,6 +1,13 @@
 <?xml version='1.0' encoding='utf-8'?>
 <llsd>
   <map>
+    <key>AeloFrequencySkies</key>
+    <map>
+        <key>Comment</key><string>Captured personal skies and weather for the two Frequency scene mixer endpoints.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>LLSD</string>
+        <key>Value</key><map />
+    </map>
     <key>AeloTypesetMargin</key>
     <map>
         <key>Comment</key><string>Up to four TYPESET shortcuts for this account. Only saved places include coordinates.</string>
@@ -169,7 +176,7 @@
     <key>AeloAccessoryMotionProfiles</key>
     <map>
       <key>Comment</key>
-      <string>Hair and jewelry motion by inventory item.</string>
+      <string>Hair, jewelry and clothing motion by inventory item.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>

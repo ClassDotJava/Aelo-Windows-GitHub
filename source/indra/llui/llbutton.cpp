@@ -1131,19 +1131,25 @@ void LLButton::draw()
         mCurGlowStrength = lerp(mCurGlowStrength, 0.f, transition);
     }
 
-    const F32 hover_target = enabled && mNeedsHighlight && !pressed ? 1.f : 0.f;
+    const auto* captionOwner = title_glyph ? dynamic_cast<const LLFloater*>(getParent()) : nullptr;
+    const bool desktopCaption = captionOwner && captionOwner->hasDesktopCaption() && AurexaGlass::standard() &&
+        (AeloStandard::mac() || AeloStandard::win());
+    const bool hoverGroup = desktopCaption && AeloStandard::mac() && captionOwner->captionButtonsHighlighted();
+    const F32 hover_target = enabled && (mNeedsHighlight || hoverGroup) && !pressed ? 1.f : 0.f;
     mAurexaHover = reduced_motion ? hover_target : lerp(mAurexaHover, hover_target, transition);
     const F32 emphasis = llmax(mAurexaHover, aurexaReleaseGlow());
     // Overview uses reversed ink for the current choice and primary action.
     // Keep focus independent of selection and use the same ink for icon and label.
     const auto drawIsolineControl = [&](const LLRect& rect)
     {
+        using World = AeloNativePremium::Isoline::Paper::World;
+        const bool capsule = isoline->world == World::Drift || isoline->world == World::Chroma;
         const F32 radius = isoline->world == AeloNativePremium::Isoline::Paper::World::Typeset ? 0.f :
-            isoline->world == AeloNativePremium::Isoline::Paper::World::Drift ? .5f*rect.getHeight() :
+            capsule ? .5f*rect.getHeight() :
             appearance_role == AeloAppearance::Role::Primary ? 18.f : 8.f;
         // A tab is marked by the ground that rises under it, so it has no plate of its own.
         AeloNativePremium::Isoline::button(this, rect, radius, *isoline, isoline_solid, pressed, focused, emphasis, alpha, mAeloMarked);
-        const auto pulse = isoline->world == AeloNativePremium::Isoline::Paper::World::Drift ?
+        const auto pulse = capsule ?
             AeloNativePremium::SignatureFinish::accent(*isoline) :
             isoline->meridian ? AeloNativePremium::Meridian::palette().accent : AeloNativePremium::Isoline::signal();
         AeloStandard::ripple(this, rect, radius, pulse % (.30f * alpha));
@@ -1182,10 +1188,20 @@ void LLButton::draw()
             LLColor4::black, .16f * down) : AurexaProfileDraw::mix(page.raised, page.ink, .14f * over + .86f * down * (1.f - .14f * over));
         if (page.world == AeloNativePremium::Isoline::Paper::World::Typeset)
             AeloNativePremium::SignatureFinish::plate(page, face, focused ? page.ink : page.rule, wash, opacity);
+        else if (page.world == AeloNativePremium::Isoline::Paper::World::Chroma)
+        {
+            // A single drop of glass. Close fills with its own warning color.
+            namespace Glass = AeloNativePremium::SignatureFinish::Liquid;
+            Glass::Body drop(face, llmax(over, down) * 1.05f);
+            drop.time = AeloNativePremium::Isoline::phase(AeloNativePremium::SignatureFinish::worldMotion);
+            drop.ripple = drop.time != 0.f ? .03f * over : 0.f;
+            Glass::vessel(drop, AurexaProfileDraw::mix(page.raised, page.ink, .07f), page.face,
+                closes ? AeloNativePremium::Isoline::signal() : Glass::stock(), opacity, focused ? 1.f : over);
+        }
         else
             AeloNativePremium::Isoline::plate(face, radius, (focused ? page.ink : wash) % opacity, wash % opacity);
         const auto ink = closes ? AurexaProfileDraw::mix(page.ink, LLColor4::white, llmax(over, down)) :
-            AurexaProfileDraw::mix(page.ink, page.face, down);
+            AurexaProfileDraw::mix(page.ink, page.face, page.world == AeloNativePremium::Isoline::Paper::World::Chroma ? 0.f : down);
         // The cross turns a quarter, the others lift a little.
         const F32 moved = glide(this, AeloFluid::Part::Tilt, enabled && (mNeedsHighlight || pressed) ? 1.f : 0.f, AeloFluid::springy);
         const F32 x = F32(face.mLeft + face.mRight) * .5f, y = F32(face.mTop + face.mBottom) * .5f;
@@ -1193,6 +1209,79 @@ void LLButton::draw()
         if (std::abs(moved) > .004f)
             sway.emplace(x, y, closes ? 90.f * moved : 0.f, 1.f + .08f * moved, 1.f + .08f * moved, x, y);
         AeloAppearance::glyph(mark, face, ink % opacity);
+    }
+    else if (desktopCaption)
+    {
+        using namespace AeloAppearance;
+        using AurexaProfileDraw::mix;
+        const auto mark = Glyph(mAeloGlyph);
+        const auto box = getLocalRect();
+        const auto& theme = AeloStandard::look;
+        const bool close = mark == Glyph::Close;
+        const bool mac = AeloStandard::mac();
+        const F32 over = pressed || focused ? 1.f : llclamp(emphasis, 0.f, 1.f);
+        const F32 opacity = alpha * (enabled ? 1.f : .48f);
+        const S32 x = box.getCenterX(), y = box.getCenterY();
+        const S32 half = llmin(box.getWidth(), box.getHeight()) / 2;
+        // Missing actions keep a neutral, disabled slot. Hovering anywhere
+        // in the group reveals all the available symbols together.
+        if (mac && (close || mark == Glyph::Minimize || mark == Glyph::Restore))
+        {
+            const bool zoom = getName() == "llfloater_zoom_btn";
+            const auto hue = enabled ? rgb(close ? 0xFF5F57 : mark == Glyph::Minimize ? 0xFFBD2E : 0x28C840) : theme.muted;
+            const auto fill = pressed ? mix(hue, LLColor4::black, .18f) : hue;
+            const S32 r = llmin(7, half);
+            const LLRect lamp(x - r, y + r, x + r, y - r);
+            AeloStandard::even(lamp, F32(r), mix(fill, LLColor4::black, .16f) % opacity);
+            LLRect inside(lamp);
+            inside.stretch(-1);
+            AeloStandard::even(inside, F32(r - 1), fill % opacity);
+            if (enabled && (over > .01f || tokens.increaseContrast))
+            {
+                const auto symbol = rgb(zoom ? 0x053B18 : 0x302421) % (opacity * (tokens.increaseContrast ? 1.f : over));
+                if (zoom)
+                {
+                    // Two opposing diagonal corners. Point inward to restore.
+                    const F32 span = F32(r - 1) * .57f;
+                    const bool restore = captionOwner->desktopZoomed();
+                    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+                    gGL.begin(LLRender::TRIANGLES);
+                    gGL.color4fv(symbol.mV);
+                    for (const F32 side : {-1.f, 1.f})
+                    {
+                        const F32 outer = side * span;
+                        const F32 corner = restore ? side * .45f : outer;
+                        const F32 reach = restore ? outer : -outer * .56f;
+                        gGL.vertex2f(F32(x) + corner, F32(y) + corner);
+                        gGL.vertex2f(F32(x) + reach, F32(y) + corner);
+                        gGL.vertex2f(F32(x) + corner, F32(y) + reach);
+                    }
+                    gGL.end();
+                }
+                else glyph(mark, inside, symbol);
+            }
+        }
+        else
+        {
+            // Keep the Windows caption marks compact inside generous targets.
+            const F32 active = tokens.increaseContrast ? (mNeedsHighlight || focused || pressed ? 1.f : 0.f) :
+                mac && !mNeedsHighlight && !focused && !pressed ? 0.f : over;
+            LLColor4 ink = theme.ink;
+            if (active > .01f)
+            {
+                LLRect wash(box);
+                wash.stretch(-1);
+                const auto tint = close ? rgb(pressed ? 0xB51D2C : 0xC42B1C) : theme.ink;
+                AeloStandard::even(wash, mac ? 6.f : 3.f, tint % (opacity * active * (close ? 1.f : pressed ? .17f : .09f)));
+                if (close)
+                {
+                    const auto under = mix(theme.head, tint, active);
+                    if (contrast(LLColor4::white, under) > contrast(theme.ink, under)) ink = LLColor4::white;
+                }
+            }
+            const S32 r = llmin(9, half);
+            glyph(mark, LLRect(x - r, y + r, x + r, y - r), ink % opacity);
+        }
     }
     else if (title_glyph)
     {
