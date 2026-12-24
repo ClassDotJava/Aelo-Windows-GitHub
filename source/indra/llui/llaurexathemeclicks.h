@@ -43,9 +43,17 @@ inline const char* soundSwitch(std::string_view theme) {
     if (theme == "typeset") return "AeloTypesetSounds";
     if (theme == "drift") return "AeloDriftSounds";
     if (theme == "frequency") return "AeloFrequencySounds";
+    if (theme == "murmur") return "AeloMurmurSounds";
+    if (theme == "thorn") return "AeloThornSounds";
+    if (theme == "vesper") return "AeloVesperSounds";
+    if (theme == "seam") return "AeloSeamSounds";
+    if (theme == "void") return "AeloVoidSounds";
+    if (theme == "mono") return "AeloMonoSounds";
     if (theme == "chroma") return "AeloChromaSounds";
     if (theme == "sidekick") return "AeloSidekickSounds";
     if (theme == "trace") return "AeloTraceSounds";
+    if (theme == "meridian") return "AeloMeridianSounds";
+    if (theme == "isoline" || theme == "isoline_dark") return "AeloIsolineSounds";
     if (theme == "koi_garden") return "AeloKoiGardenSounds";
     return nullptr;
 }

@@ -754,6 +754,10 @@ void Hud::draw()
 {
     if(mWheel.isEmpty())return;
     drawHeader();
+    // Under the player, where the station would be.
+    const S32 station=mTuner.mBottom-64;
+    if(!mOpen && station-52>llmax(mStrip.mTop,llmax(mWheel.mTop,mRack.mTop)-60))
+        PlaceSigns::frequency(mPlace,mW/2,station,llmin(700,mW-16),mMotion,mTime,Beat::active?llclamp(Beat::level,0.f,1.f):0.f);
     drawCard();
     drawDeck();
     drawMixer();

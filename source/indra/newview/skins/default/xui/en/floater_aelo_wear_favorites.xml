@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<floater name="aelo_wear_favorites" title="Wearable favorites" layout="topleft"
+         width="300" height="380" min_width="272" min_height="210" can_resize="true"
+         can_minimize="true" single_instance="true" save_rect="true" save_visibility="true">
+  <filter_editor name="filter" label="Search your favorites" left="8" right="-8" top="26" height="23"
+                 follows="left|top|right" max_length_chars="120"/>
+  <check_box name="only_wear" label="Only things I can wear" control_name="AeloWearFavoritesOnlyWear"
+             left="8" right="-8" top="54" height="18" follows="left|top|right"
+             tool_tip="Leave out landmarks, notecards, pictures and the rest"/>
+  <scroll_list name="favorites" left="8" right="-8" top="78" bottom="-42" follows="all"
+               draw_heading="false" multi_select="true"
+               tool_tip="Double click to wear it, or to take it off">
+    <column name="icon" width="22"/>
+    <column name="name" dynamic_width="true"/>
+    <column name="state" width="52"/>
+  </scroll_list>
+  <button name="wear" label="Wear" left="8" bottom="-10" width="84" height="24" follows="left|bottom"
+          tool_tip="Wear what you picked, or take it off if it is on. A double click does the same."/>
+  <button name="find" label="Find" left_pad="6" bottom="-10" width="84" height="24" follows="left|bottom"
+          tool_tip="Show it in your inventory"/>
+  <button name="unstar" label="Unstar" right="-8" bottom="-10" width="70" height="24" follows="right|bottom"
+          tool_tip="Take it out of your favorites"/>
+</floater>

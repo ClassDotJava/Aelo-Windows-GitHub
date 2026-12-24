@@ -467,7 +467,7 @@ public:
             const auto s=mSay->getText();
             if(!s.empty())
             {
-                LLFloaterIMNearbyChat::sendChatFromViewer(s,CHAT_TYPE_NORMAL,true);
+                AeloNearbyRibbon::say(s);
                 // What you said leaves the glass, and the Chat tool takes it in.
                 kick(Count,3.f);kick(Chat,2.4f);
                 splash(mChat.mRight-24.f,F32(mChat.mTop),mix(mTint,white,.2f),7,4.f);
@@ -491,6 +491,8 @@ public:
     }
     void settings() override {inspect(true);}
     bool overlayOpen() const override {return sampling();}
+    void toolSeats(S32 places,std::vector<LLRect>& seats) const override;
+    void drawToolSeat(const LLRect& seat,const std::string& title,AeloIcons::Icon glyph,const AeloToolSeat::Face& face) override;
     LLRect allToolsBox() const override {return sampling()?LLRect():mBox[Tools];}
     LLRect voiceBox() const override {return sampling()?LLRect():mBox[Talk];}
     S32 height() const override {return 60;}

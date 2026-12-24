@@ -31,11 +31,16 @@ struct Spark { const char* control; const char* setting; const char* title; };
 constexpr Spark sparks[] = {
     {"d_strength", "AeloDiamondSparkleStrength", "Brightness"},
     {"d_colour", "AeloDiamondSparkleColour", "Colour fire"},
-    {"d_fine", "AeloDiamondSparkleStones", "Stone size (fine \xE2\x86\x92)"},
-    {"d_density", "AeloDiamondSparkleDensity", "How many sparkle"},
-    {"d_twinkle", "AeloDiamondSparkleTwinkle", "Twinkle"},
+    {"d_fine", "AeloDiamondSparkleStones", "Finer stones"},
+    {"d_density", "AeloDiamondSparkleDensity", "How many"},
+    {"d_twinkle", "AeloDiamondSparkleTwinkle", "Dance"},
+    {"d_speed", "AeloDiamondDanceSpeed", "Dance speed"},
+    {"d_star", "AeloDiamondStarSize", "Star size"},
+    {"d_points", "AeloDiamondStarPoints", "Star points"},
 };
 const char* const avatarLabels[] = {"6", "12", "24", "All"};
+constexpr F32 scaleSteps[] = {1.f, .85f, .75f, .67f};
+const char* const scaleLabels[] = {"Full", "85%", "75%", "67%"};
 
 void set(const char* key, const LLSD& value)
 {
@@ -105,6 +110,9 @@ bool LLPanelAeloGraphicsStudio::postBuild()
     for (S32 i = 0; i < 4; ++i)
         getChild<LLButton>("avatars_" + std::to_string(i))->setClickedCallback([i](LLUICtrl*, const LLSD&)
         { gSavedSettings.setU32("RenderAvatarMaxNonImpostors", U32(avatarSteps[i])); });
+    for (S32 i = 0; i < 4; ++i)
+        getChild<LLButton>("scale_" + std::to_string(i))->setClickedCallback([i](LLUICtrl*, const LLSD&)
+        { gSavedSettings.setF32("AeloRenderScale", scaleSteps[i]); });
     getChild<LLButton>("sharp")->setClickedCallback([](LLUICtrl*, const LLSD&) { set("RenderAnisotropic", !gSavedSettings.getBOOL("RenderAnisotropic")); });
     getChild<LLButton>("mirrors")->setClickedCallback([](LLUICtrl*, const LLSD&) { set("RenderMirrors", !gSavedSettings.getBOOL("RenderMirrors")); });
     getChild<LLButton>("diamonds")->setClickedCallback([](LLUICtrl*, const LLSD&)
@@ -132,7 +140,7 @@ void LLPanelAeloGraphicsStudio::draw()
     {
         LLColor4 face = c.surface;
         face.mV[VALPHA] = 1.f;
-        AurexaProfileDraw::rounded(getLocalRect(), 12.f, face, face);
+        AeloRPDraw::rounded(getLocalRect(), 12.f, face, face);
     }
     LLPanel::draw();
 
@@ -155,15 +163,12 @@ void LLPanelAeloGraphicsStudio::draw()
     {
         auto* smooth = getChild<LLButton>("smooth");
         const auto& box = smooth->getRect();
-        AurexaProfileDraw::rounded(box, 12.f, c.accent % .12f, c.accent % .12f);
+        AeloRPDraw::rounded(box, 12.f, c.accent % .12f, c.accent % .12f);
         AeloRPDraw::text("Keep it smooth", box.mLeft + 16, box.getCenterY() + 10, c.text, true, box.getWidth() - 90, 0, false);
         AeloRPDraw::text("When FPS drops, Aelo eases reflections, shadow range and soft corners, then puts them back.",
             box.mLeft + 16, box.getCenterY() - 10, c.muted, false, box.getWidth() - 90);
         const bool on = gSavedSettings.getBOOL("AeloRealismGovernor");
-        const LLRect track(box.mRight - 56, box.getCenterY() + 10, box.mRight - 20, box.getCenterY() - 10);
-        AurexaProfileDraw::rounded(track, 10.f, on ? c.accent : c.track, on ? c.accent : c.track);
-        const S32 knob = on ? track.mRight - 10 : track.mLeft + 10;
-        AurexaProfileDraw::ellipse(LLRect(knob - 8, track.getCenterY() + 8, knob + 8, track.getCenterY() - 8), LLColor4::white);
+        AeloRPDraw::toggle(smooth, LLRect(box.mRight - 56, box.getCenterY() + 10, box.mRight - 20, box.getCenterY() - 10), on);
     }
     // Details
     const auto rowLabel = [&](const char* text, const char* note, LLView* anchor)
@@ -186,17 +191,14 @@ void LLPanelAeloGraphicsStudio::draw()
     const auto toggle = [&](LLButton* button, bool on)
     {
         const auto& box = button->getRect();
-        const LLRect track(box.mRight - 36, box.getCenterY() + 10, box.mRight, box.getCenterY() - 10);
-        AurexaProfileDraw::rounded(track, 10.f, on ? c.accent : c.track, on ? c.accent : c.track);
-        const S32 knob = on ? track.mRight - 10 : track.mLeft + 10;
-        AurexaProfileDraw::ellipse(LLRect(knob - 8, track.getCenterY() + 8, knob + 8, track.getCenterY() - 8), LLColor4::white);
+        AeloRPDraw::toggle(button, LLRect(box.mRight - 36, box.getCenterY() + 10, box.mRight, box.getCenterY() - 10), on);
     };
     const auto cost = [&](LLButton* anchor, const char* text, const LLColor4& tone)
     {
         const auto& box = anchor->getRect();
         const S32 w = AeloRPDraw::textWidth(text, false) + 14;
         const LLRect chip(box.mLeft - 12 - w, box.getCenterY() + 9, box.mLeft - 12, box.getCenterY() - 9);
-        AurexaProfileDraw::rounded(chip, 9.f, tone % .16f, tone % .16f);
+        AeloRPDraw::rounded(chip, 9.f, tone % .16f, tone % .16f);
         AeloRPDraw::text(text, chip.getCenterX(), chip.getCenterY(), tone, false, w, 1);
     };
     AeloRPDraw::text("DETAILS", 20, getChild<LLButton>("shadow_0")->getRect().mTop + 24, c.muted, true, 200);
@@ -215,23 +217,28 @@ void LLPanelAeloGraphicsStudio::draw()
     S32 avatarPick = 3;
     for (S32 i = 0; i < 4; ++i) if (avatars <= U32(avatarSteps[i])) { avatarPick = i; break; }
     seg("avatars_", 4, avatarLabels, avatarPick);
+    rowLabel("Draw size", "smaller is faster, slightly softer", getChild<LLButton>("scale_0"));
+    const F32 drawScale = gSavedSettings.getF32("AeloRenderScale");
+    S32 scalePick = 0;
+    for (S32 i = 1; i < 4; ++i) if (drawScale < (scaleSteps[i - 1] + scaleSteps[i]) * .5f) scalePick = i;
+    seg("scale_", 4, scaleLabels, scalePick);
     rowLabel("Sharper textures", "", getChild<LLButton>("sharp"));
     cost(getChild<LLButton>("sharp"), "low cost", c.good);
     toggle(getChild<LLButton>("sharp"), gSavedSettings.getBOOL("RenderAnisotropic"));
     rowLabel("Mirrors", "", getChild<LLButton>("mirrors"));
     cost(getChild<LLButton>("mirrors"), "high cost", c.bad);
     toggle(getChild<LLButton>("mirrors"), gSavedSettings.getBOOL("RenderMirrors"));
-    rowLabel("Diamond sparkle", "coloured fire on pave and iced jewellery", getChild<LLButton>("diamonds"));
+    rowLabel("Diamond sparkle", "twinkling stars on polished jewellery", getChild<LLButton>("diamonds"));
     cost(getChild<LLButton>("diamonds"), "low cost", c.good);
     toggle(getChild<LLButton>("diamonds"), diamonds);
     if (diamonds)
         for (const auto& spark : sparks)
         {
             const auto& box = getChild<LLUICtrl>(spark.control)->getRect();
-            AeloRPDraw::text(spark.title, 40, box.getCenterY(), c.muted, false, 250);
+            AeloRPDraw::text(spark.title, box.mLeft - 112, box.getCenterY(), c.muted, false, 106);
         }
     else
-        AeloRPDraw::text("Turn it on to fine-tune brightness, colour, stone size and twinkle.", 40,
+        AeloRPDraw::text("Turn it on to set brightness, colour, how diamonds dance and the shape of their stars.", 40,
             getChild<LLButton>("diamonds")->getRect().mBottom - 24, c.muted, false, W - 60);
     AeloRPDraw::text("Changes apply right away \xC2\xB7 colour looks, bloom and camera are on the Cinematic tab", 20, 18, c.muted, false, W - 40);
 }

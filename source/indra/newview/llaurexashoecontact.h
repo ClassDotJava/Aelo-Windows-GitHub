@@ -1,6 +1,7 @@
 /** Mesh contact response, independent of renderer. SPDX-License-Identifier: LGPL-2.1-only */
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -54,17 +55,6 @@ inline bool visibleFace(float legacyAlpha,bool pbr,bool opaque,float materialAlp
  const float alpha=pbr?(opaque?1.f:materialAlpha):legacyAlpha;
  return std::isfinite(alpha)&&alpha>=.15f;
 }
-// Assign each vertex once. Rig weights disambiguate close or crossed feet,
-// while the spatial bounds still reject vertices outside the sole area.
-inline int sampleFoot(float leftDistanceSquared,float rightDistanceSquared,float leftHeight,float rightHeight,int riggedFoot=-1){
- if(!std::isfinite(leftDistanceSquared)||!std::isfinite(rightDistanceSquared)||!std::isfinite(leftHeight)||!std::isfinite(rightHeight))return -1;
- const bool left=leftDistanceSquared<.36f&&leftHeight>-1.f&&leftHeight<.55f;
- const bool right=rightDistanceSquared<.36f&&rightHeight>-1.f&&rightHeight<.55f;
- if(riggedFoot==0&&left&&leftDistanceSquared<=rightDistanceSquared+.04f)return 0;
- if(riggedFoot==1&&right&&rightDistanceSquared<=leftDistanceSquared+.04f)return 1;
- if(leftDistanceSquared<=rightDistanceSquared)return left?0:-1;
- return right?1:-1;
-}
 // Where a mesh meets the floor: the lowest height that several of its vertices
 // share (within 8 mm). A stiletto tip or a thin outsole is a small cluster and
 // counts; one stray vertex below the shoe does not. Without any such cluster
@@ -77,14 +67,6 @@ inline float contactHeight(std::vector<float>& samples){
   if(samples[i+need-1]-samples[i]<=.008f)return samples[i];
  return samples[samples.size()/100];
 }
-// Estimate the sole per mesh so a dense body cannot drown out a separate
-// lower-density outsole.
-inline bool lowerSole(std::vector<float>& samples,float& sole){
- const float height=contactHeight(samples);
- if(!(height<sole))return false;
- sole=height;
- return true;
-}
 // Vertices to read from one face: in proportion to its share of the mesh, but
 // never so few that a small face (a heel tip, an outsole rim) is missed.
 inline int faceSamples(int faceVertices,int meshVertices,int meshBudget){
@@ -92,26 +74,147 @@ inline int faceSamples(int faceVertices,int meshVertices,int meshBudget){
  const double share=double(meshBudget)*double(faceVertices)/double(meshVertices);
  return std::min(faceVertices,std::max(48,int(share)));
 }
-// The height your shoes need, from several measurements taken while you stand:
-// the middle one, so a heel lift or sway in the standing animation never
-// moves you. Empty input gives NaN.
+// ---------------------------------------------------------------------------
+// What you stand on. Everything below is about one click: the soles of whatever
+// is on your feet go on the floor you see, and stay there.
+
+// Only what moves with the foot itself. A hem that hangs from the shin is not a sole.
+inline int soleJoint(std::string_view joint){
+ if(joint=="mAnkleLeft"||joint=="mFootLeft"||joint=="mToeLeft"||joint=="L_FOOT")return 0;
+ if(joint=="mAnkleRight"||joint=="mFootRight"||joint=="mToeRight"||joint=="R_FOOT")return 1;
+ return -1;
+}
+// A place at a foot: how far along it from the ankle and how far across, in
+// foot lengths (ankle to toe), and its height in metres.
+struct FootSpot{float along=0.f,across=0.f,height=0.f;};
+// How far along the ball of the foot and the toes are. Flat: about .5 and 1.
+// On high heels the foot points down and both come closer to the ankle.
+struct FootPlan{float ball=.5f,toe=1.f;};
+inline bool underFoot(const FootPlan& plan,float along,float across){
+ return along>-.5f&&along<plan.toe+.8f&&std::abs(across)<.45f;
+}
+// Does this carry the foot? A sole runs along under the middle of the foot and
+// is there under the heel. The hem of wide trousers only crosses in front of the
+// foot and behind it, an anklet sits above it and toenails only reach the toes.
+template<class Spots> bool carries(const FootPlan& plan,const Spots& spots,float low,float allowance){
+ int middle=0,heel=0;float top=low,from=plan.toe+1.f,to=-1.f;
+ for(const auto& spot:spots){
+  top=std::max(top,spot.height);
+  if(std::abs(spot.across)<.3f&&spot.along>plan.ball-.3f&&spot.along<plan.toe+.15f&&spot.height<=low+allowance){
+   ++middle;from=std::min(from,spot.along);to=std::max(to,spot.along);
+  }
+  if(std::abs(spot.across)<.35f&&spot.along<.25f&&spot.height<=low+.3f)++heel;
+ }
+ return middle>=3&&heel>=3&&to-from>=.3f*std::clamp(plan.toe,.3f,1.f)&&
+  top-low>=.008f; // flatter than that is a shadow or a decal
+}
+// Without a mesh body: how far the sole of the avatar's own foot is under its
+// foot bone, measured on the mesh it comes with (lengths as for FootSpot). The
+// old heel and platform sliders move the bone and the sole by different amounts.
+inline float ownSole(float footLength,float heel,float platform){
+ return footLength*(.054f-.087f*std::clamp(heel,0.f,1.f)-.034f*std::clamp(platform,0.f,1.f));
+}
+// One thing you wear, at one foot.
+struct Carrier{
+ float low=std::numeric_limits<float>::infinity(); // its lowest part
+ bool shoe=false;    // made for the feet, not a body or trousers that reach them
+ bool carries=false;
+ bool seen=true;     // its pictures are loaded, so what is hidden is known
+};
+// Which of them you stand on, or -1: the lowest one that carries the foot. A
+// body whose hidden parts are not known yet does not win from a shoe.
+inline int standingOn(const std::vector<Carrier>& worn){
+ bool shoe=false;
+ for(const auto& w:worn)shoe|=w.shoe&&w.carries&&std::isfinite(w.low);
+ int best=-1;
+ for(int i=0;i<int(worn.size());++i){
+  const auto& w=worn[std::size_t(i)];
+  if(!w.carries||!std::isfinite(w.low)||(shoe&&!w.shoe&&!w.seen))continue;
+  if(best<0||w.low<worn[std::size_t(best)].low)best=i;
+ }
+ if(best>=0)return best;
+ // Nothing with a whole sole (a hoof, a peg): the lowest thing made for the foot.
+ for(int i=0;i<int(worn.size());++i){
+  const auto& w=worn[std::size_t(i)];
+  if(w.shoe&&std::isfinite(w.low)&&(best<0||w.low<worn[std::size_t(best)].low))best=i;
+ }
+ return best;
+}
+// The floor under your left foot, your right foot and you. 'told' is where the
+// region says you stand, which can be a few centimetres out. The floor you see
+// counts, unless it is too far from that to be the one you stand on.
+struct Floors{float left,right;};
+inline float seenFloor(float seen,float told){
+ return std::isfinite(seen)&&seen-told<=.15f&&told-seen<=.35f?seen:told;
+}
+inline Floors floorsUnder(float left,float right,float middle,float told){
+ middle=seenFloor(middle,told);
+ // A foot over an edge or through the front of a step does not decide.
+ left=std::min(std::isfinite(left)?seenFloor(left,told):middle,middle+.04f);
+ right=std::min(std::isfinite(right)?seenFloor(right,told):middle,middle+.04f);
+ if(left<middle-.06f&&right<middle-.06f)left=right=middle;
+ return {left,right};
+}
+// Soles touch the floor and press in by this much, so no light shows under them.
+inline constexpr float press=.003f;
+// How far to go up (or down) until the lowest sole is on its floor. A raised
+// foot never pulls you into the ground. NaN without a sole.
+inline float liftToFloor(float leftSole,float rightSole,const Floors& floors){
+ float lift=-std::numeric_limits<float>::infinity();
+ if(std::isfinite(leftSole))lift=std::max(lift,floors.left-leftSole);
+ if(std::isfinite(rightSole))lift=std::max(lift,floors.right-rightSole);
+ return std::isfinite(lift)?lift-press:std::numeric_limits<float>::quiet_NaN();
+}
+inline float spread(const std::vector<float>& samples){
+ if(samples.empty())return 0.f;
+ const auto [least,most]=std::minmax_element(samples.begin(),samples.end());
+ return *most-*least;
+}
+// How many readings make a height, and how alike they are when you stand.
+inline constexpr std::size_t settleSamples=9;
+inline constexpr float steadyWithin=.03f;
+// The height to keep, from readings taken while you stand: the middle one, so a
+// sway in the standing animation never moves you. When the feet lift, one of the
+// higher readings: those are the moments a foot is down. Empty gives NaN.
 inline float settledHeight(std::vector<float> samples){
-    if(samples.empty())return std::numeric_limits<float>::quiet_NaN();
-    std::sort(samples.begin(),samples.end());
-    const size_t middle=samples.size()/2;
-    return samples.size()%2?samples[middle]:(samples[middle-1]+samples[middle])*.5f;
+ if(samples.empty())return std::numeric_limits<float>::quiet_NaN();
+ const bool lifts=spread(samples)>steadyWithin;
+ std::sort(samples.begin(),samples.end());
+ if(lifts)return samples[(samples.size()-1)*3/4];
+ const std::size_t middle=samples.size()/2;
+ return samples.size()%2?samples[middle]:(samples[middle-1]+samples[middle])*.5f;
 }
-// How many measurements make a settled height.
-inline constexpr size_t settleSamples=7;
-// One step of the glide to a new height; reaches it exactly when close.
-inline float glideTo(float current,float target){
-    const float gap=target-current;
-    return std::abs(gap)<.003f?target:current+gap*.35f;
+// One frame of the glide to a new height; reaches it exactly when close.
+inline float glideTo(float current,float target,float seconds){
+ const float gap=target-current;
+ return std::abs(gap)<.0015f?target:current+gap*(1.f-std::exp(-9.f*std::clamp(seconds,0.f,.1f)));
 }
-inline float advance(float current,float correction,float clearance,float maximum,float smoothing){
- if(!std::isfinite(current)||!std::isfinite(correction)||!std::isfinite(clearance)||!std::isfinite(maximum)||!std::isfinite(smoothing))return std::isfinite(current)?current:0.f;
- const float target=std::clamp(current+correction+std::clamp(clearance,-.05f,.1f),-.3f,std::clamp(maximum,.05f,.5f));
- float result=current+(target-current)*(1.f-std::exp(-.35f/std::clamp(smoothing,.1f,2.f)));
- return std::abs(result-current)<.004f?current:result;
-}
+// Tells when your soles left the floor for good: other feet from your body's
+// HUD, another stand, another floor. A sway or one step does not count, and it
+// gets less particular each time, so a restless stand can't keep moving you.
+class Watch{
+public:
+ void reset(){mCount=0;mSlack=first;mNext=0.;}
+ // 'off' is how far the height you need is from the one you have. Asked twice a second.
+ bool wantsFix(float off,double now){
+  if(!std::isfinite(off))return false;
+  mLast[std::size_t(mCount++)%mLast.size()]=off;
+  if(mCount<int(mLast.size())||now<mNext)return false;
+  std::vector<float> all(mLast.begin(),mLast.end());
+  if(spread(all)>.02f)return false;
+  std::sort(all.begin(),all.end());
+  if(std::abs(all[all.size()/2])<=mSlack)return false;
+  mCount=0;mNext=now+4.;mSlack=std::min(.04f,mSlack*1.6f);
+  return true;
+ }
+private:
+ static constexpr float first=.012f;
+ std::array<float,6> mLast{};
+ int mCount=0;
+ float mSlack=first;
+ double mNext=0.;
+};
+// Moving the hover slider yourself: this much is how you like these shoes, and
+// is kept for them. More than that means you want to be somewhere else.
+inline constexpr float nudgeMost=.12f;
 }

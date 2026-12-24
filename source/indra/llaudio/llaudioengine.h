@@ -129,6 +129,9 @@ public:
     virtual S32 localMusicFrame(F32) { return -1; }
     virtual void stopLocalMusic() {}
 
+    // Short, non-looping mono PCM feedback, independent of music and grid assets.
+    virtual void playLocalUICue(const S16*, S32, S32, F32) {}
+
     virtual void setDopplerFactor(F32 factor);
     virtual F32 getDopplerFactor();
     virtual void setRolloffFactor(F32 factor);

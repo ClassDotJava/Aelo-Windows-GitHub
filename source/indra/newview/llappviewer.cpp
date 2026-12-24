@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaelofullscreen.h"
 #include "llaeloweather.h"
 #include "llaelophotosession.h"
 #include "llaelophotostudio.h"
@@ -3594,6 +3595,7 @@ bool LLAppViewer::initWindow()
 
     LLNotificationsUI::LLNotificationManager::getInstance();
 
+    AeloFullscreen::start(); // before maximizing, which then waits for the ordinary window
     if (gSavedSettings.getBOOL("WindowMaximized"))
     {
         gViewerWindow->getWindow()->maximize();
@@ -4002,7 +4004,7 @@ void LLAppViewer::cleanupSavedSettings()
     if(NULL != gViewerWindow)
     {
         bool maximized = gViewerWindow->getWindow()->getMaximized();
-        if (!maximized)
+        if (!maximized && !AeloFullscreen::on())
         {
             LLCoordScreen window_pos;
 

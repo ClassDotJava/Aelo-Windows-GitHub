@@ -53,6 +53,13 @@ class LLAudioEngine_OpenAL : public LLAudioEngine
         bool startLocalMusic(const S16* pcm, S32 frames, S32 rate, F32 gain) override;
         S32 localMusicFrame(F32 gain) override;
         void stopLocalMusic() override;
+        void playLocalUICue(const S16* samples, S32 count, S32 rate, F32 gain) override;
+        // Short mono loops of one length, one after another in the samples.
+        // They start in the same instant and stay in step. All begin silent.
+        bool startLoops(const S16* samples, S32 frames, S32 count, S32 rate);
+        void setLoopGain(S32 index, F32 gain);
+        S32 loopFrame() const; // where they are, or -1
+        void stopLoops();
 
         LLAudioBuffer* createBuffer();
         LLAudioChannel* createChannel();
@@ -64,6 +71,17 @@ class LLAudioEngine_OpenAL : public LLAudioEngine
     private:
         ALuint mLocalMusicSource = AL_NONE;
         ALuint mLocalMusicBuffer = AL_NONE;
+        static constexpr S32 MaxLoops = 8;
+        ALuint mLoopSources[MaxLoops] = {};
+        ALuint mLoopBuffers[MaxLoops] = {};
+        S32 mLoops = 0;
+        struct UIVoice
+        {
+            ALuint source = AL_NONE;
+            ALuint buffer = AL_NONE;
+        };
+        // Keep the tail of the previous tick intact while turning a control.
+        UIVoice mLocalCues[4];
         typedef F32 WIND_SAMPLE_T;
         LLWindGen<WIND_SAMPLE_T> *mWindGen;
         F32 *mWindBuf;

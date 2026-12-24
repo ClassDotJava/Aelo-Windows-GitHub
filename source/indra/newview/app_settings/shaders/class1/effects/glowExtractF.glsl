@@ -41,6 +41,9 @@ uniform float warmthAmount;
 // bright signs) bleed soft light. 0 keeps only object glow.
 uniform float aelo_bloom;
 uniform float aelo_bloom_threshold;
+// Share of object glow to take away (0: none), so the Object glow slider
+// reaches zero even while bloom keeps the glow pass running.
+uniform float aelo_glow_cut;
 
 in vec2 vary_texcoord0;
 
@@ -61,7 +64,7 @@ void main()
     col.rgb += glow_noise / NOISE_DEPTH;
     col.rgb = max(col.rgb, vec3(0));
 #endif
-    float glow = max(col.a, mix(lum, warmth, warmthAmount) * maxExtractAlpha);
+    float glow = max(col.a, mix(lum, warmth, warmthAmount) * maxExtractAlpha) * (1.0 - clamp(aelo_glow_cut, 0.0, 1.0));
     if (aelo_bloom > 0.0)
     {
         // The picture is already tone mapped, so brightness tops out at 1.

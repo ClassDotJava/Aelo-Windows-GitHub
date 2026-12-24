@@ -119,7 +119,7 @@ inline constexpr Lesson lessons[] = {
      "floater:appearance", "appearance", "", ""},
     {"Your avatar", "Alphas",
      "An alpha hides parts of your body so clothes don't poke through. Many bodies hide sections from their HUD instead.\n\nHide only what the outfit needs. If parts of you vanish, take the last alpha off.",
-     "", "", "Open alpha tool", "aurexa_alpha"},
+     "floater:appearance", "appearance", "", ""},
     {"Your avatar", "Adding things to your body",
      "Right-click jewelry, shoes or hair > Add. Rigged mesh fits by itself.\n\nUnrigged items may need moving: right-click the item on you > Edit, then drag the arrows. Use Attach To to choose a different spot on your body.",
      "", "", "", ""},

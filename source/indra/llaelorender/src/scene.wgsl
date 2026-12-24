@@ -20,7 +20,7 @@ struct Camera {
     // Where the reflection view was taken from.
     probe_at:vec4<f32>,
     // The main view's look. curve: tone curve (0 PBR Neutral, 1 ACES Hill),
-    // curve mix, reserved, vibrance. look: grade strength, contrast,
+    // curve mix, colour of the code on waiting skin (0xRRGGBB), vibrance. look: grade strength, contrast,
     // saturation, warmth. levels: black, white, gamma, fade.
     curve:vec4<f32>, look:vec4<f32>, levels:vec4<f32>,
     // x: sharpen, y: vignette, z: bloom, w: contact shadows.
@@ -460,23 +460,143 @@ fn projected(i: u32, out: vec3<f32>, spot: vec4<f32>, footprint: f32) -> vec3<f3
     return decode(colour.rgb) * inside;
 }
 
-// Match paintWeave at OpenGL texel centres. Broad, periodic highlights
-// stay smooth on close portraits, without drawing edges across the face.
-fn bake_weave(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
-    let tau = 6.2831853;
-    let fine = 1.0 - smoothstep(0.125, 0.5, max(length(dx),length(dy)));
-    let tint = 0.5 + 0.5 * cos(tau * (uv.x - uv.y)) * fine;
-    var pearl = 0.18;
-    if camera.grade.w > 1.5 {
-        let phase = fract(camera.post.w / 3.0);
-        let sweep = tau * (uv.x + uv.y - phase) + 0.72 * sin(tau * uv.x);
-        let wave = 0.5 + 0.5 * cos(sweep);
-        let crest = wave * wave;
-        pearl = mix(0.3459375, 0.32 * wave + 0.68 * crest * crest, fine);
+// Falling code on skin that still waits for its picture: columns of glyphs
+// run down it, each with a bright head, and now and then a strip slips
+// sideways or a block turns to static, as if the body were dropping out of
+// the simulation. The same picture the OpenGL view paints as tiles
+// (llaeloglitchskin.h), in the colour chosen in Preferences.
+fn code_scatter(a: f32, b: f32) -> f32 { return fract(sin(a * 127.1 + b * 311.7) * 43758.5453); }
+
+// One run of code down a column. x: how lit this cell is, y: 1 on its head.
+fn code_trail(column: f32, row: f32, p: f32, salt: f32) -> vec2<f32> {
+    let wraps = select(1.0, 2.0, code_scatter(column, salt) > 0.7);
+    let top = 32.0 * (1.0 - fract(code_scatter(column, salt + 3.0) + wraps * p));
+    let behind = (row - top) - 32.0 * floor((row - top) / 32.0);
+    let reach = 6.0 + 14.0 * code_scatter(column, salt + 7.0);
+    return vec2<f32>(pow(max(1.0 - behind / reach, 0.0), 1.6), select(0.0, 1.0, behind < 1.0));
+}
+
+// x: the light of the glyph, or of its haze, here; y: 1 on the glyph at the head of a run.
+fn code_light(uv: vec2<f32>, p: f32, frame: f32, fine: f32) -> vec2<f32> {
+    let grid = uv * 32.0;
+    let cell = floor(grid) - 32.0 * floor(floor(grid) / 32.0);
+    let inside = fract(grid) * 16.0;
+    var trail = code_trail(cell.x, cell.y, p, 1.0);
+    if code_scatter(cell.x, 41.0) > 0.45 {
+        let second = code_trail(cell.x, cell.y, p, 23.0);
+        trail = vec2<f32>(max(trail.x, second.x * 0.85), max(trail.y, second.y));
     }
-    let srgb = vec3<f32>(101.0, 117.0, 139.0) + tint * vec3<f32>(19.0, 10.0, 14.0)
-        + pearl * vec3<f32>(38.0, 42.0, 44.0);
-    return decode(srgb / 255.0);
+    // Most glyphs keep still; some change a few times a loop, heads every step.
+    var tick = 0.0;
+    if code_scatter(cell.x, cell.y + 100.0) > 0.72 {
+        tick = floor(fract(p + code_scatter(cell.x + 50.0, cell.y)) * 6.0);
+    }
+    if trail.y > 0.5 { tick = frame + 1.0; }
+    let pick = u32(clamp(code_scatter(cell.x + 13.0 * tick, cell.y + 7.0 * tick + 200.0) * 40.0, 0.0, 39.0));
+    let col = floor((inside.x - 3.0) * 0.5);
+    let row = 6.0 - floor((inside.y - 1.0) * 0.5);
+    var ink = 0.0;
+    if col >= 0.0 && col <= 4.0 && row >= 0.0 && row <= 6.0 {
+        // Five dots wide and seven tall: rows 0 to 3 in one number, 4 to 6 in the next.
+        var glyphs = array<u32, 80>(
+            708142u, 14905u, 135556u, 14468u, 67118u, 32004u, 69727u, 14881u,
+            600258u, 2143u, 64031u, 14881u, 999686u, 14897u, 133183u, 8456u,
+            476718u, 14897u, 509486u, 12353u, 201791u, 16644u, 397377u, 4244u,
+            51172u, 8322u, 136160u, 996u, 199650u, 6730u, 305128u, 18985u,
+            1020900u, 4228u, 50479u, 8322u, 84456u, 8322u, 33855u, 31777u,
+            338922u, 8322u, 50480u, 24706u, 133183u, 17962u, 337896u, 7432u,
+            42545u, 8322u, 120111u, 8322u, 1020806u, 8324u, 54965u, 8322u,
+            162830u, 8324u, 401672u, 8458u, 162948u, 16644u, 448u, 992u,
+            556560u, 15888u, 33855u, 8322u, 136164u, 4789u, 328767u, 68u,
+            14350u, 46u, 270468u, 32306u, 162958u, 3204u, 337896u, 8456u
+        );
+        let glyph_row = u32(row);
+        let word = glyphs[pick * 2u + glyph_row / 4u];
+        ink = f32((word >> ((glyph_row % 4u) * 5u + 4u - u32(col))) & 1u);
+    }
+    // Far off the dots are finer than a pixel: they settle to their average.
+    ink = mix(0.3, ink, fine);
+    let lit = ink * max(trail.x, 0.07) + 0.12 * trail.x * trail.x;
+    // The head of a run: a white glyph in a soft glow of the colour.
+    let middle = inside - vec2<f32>(8.0);
+    let halo = 0.34 * max(1.0 - dot(middle, middle) / 64.0, 0.0);
+    return vec2<f32>(mix(lit, mix(halo, 1.0, ink), trail.y), trail.y * ink);
+}
+
+// xyz: its own light; w: how lit this spot is, for the colour under the light.
+fn bake_spell(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    let fine = 1.0 - smoothstep(0.002, 0.006, max(length(dx), length(dy)));
+    var p = 0.0;
+    var frame = 0.0;
+    if camera.grade.w > 1.5 {
+        p = fract(camera.post.w / 2.0);
+        frame = floor(p * 24.0);
+    }
+    // What goes wrong changes twelve times a loop; the first beat is clean.
+    let beat = floor(frame / 2.0);
+    // The colour comes as one number, 0xRRGGBB. None: the green of old screens.
+    var hue = vec3<f32>(0.0, 1.0, 0.255);
+    let chosen = camera.curve.z;
+    if chosen >= 1.0 {
+        let red = floor(chosen / 65536.0);
+        let green = floor((chosen - red * 65536.0) / 256.0);
+        hue = vec3<f32>(red, green, chosen - red * 65536.0 - green * 256.0) / 255.0;
+    }
+    let height = fract(uv.y);
+    var spot = uv;
+    var torn = false;
+    var slab = 0.0;
+    if beat > 0.5 {
+        // A strip or two slips sideways.
+        for (var k = 0u; k < 2u; k++) {
+            let s = f32(k);
+            let low = code_scatter(beat, 20.0 + s);
+            let tall = 0.015 + 0.09 * code_scatter(beat, 30.0 + s);
+            if code_scatter(beat, 10.0 + s) > 0.4 && height >= low && height < low + tall {
+                spot.x = uv.x + (code_scatter(beat, 40.0 + s) - 0.5) * 0.3;
+                torn = true;
+            }
+        }
+        // A block or two turns to static (1) or to its own negative (2).
+        let here = fract(uv) * 32.0;
+        for (var k = 0u; k < 3u; k++) {
+            let s = f32(k);
+            let corner = vec2<f32>(floor(code_scatter(beat, 60.0 + s) * 28.0), floor(code_scatter(beat, 70.0 + s) * 30.0));
+            let extent = vec2<f32>(2.0 + floor(code_scatter(beat, 80.0 + s) * 7.0), 1.0 + floor(code_scatter(beat, 90.0 + s) * 2.0));
+            let inset = here - corner;
+            if code_scatter(beat, 50.0 + s) > 0.45 && inset.x >= 0.0 && inset.y >= 0.0 && inset.x < extent.x && inset.y < extent.y {
+                slab = select(1.0, 2.0, code_scatter(beat, 95.0 + s) > 0.5);
+            }
+        }
+    }
+    let found = code_light(spot, p, frame, fine);
+    var lum = found.x;
+    var head = found.y;
+    if slab > 1.5 {
+        lum = 1.0 - 0.85 * lum;
+        head = 0.0;
+    } else if slab > 0.5 {
+        let grain = floor(fract(uv) * 256.0);
+        lum = mix(0.62, 0.25 + 0.75 * code_scatter(grain.x + beat * 17.0, grain.y), fine);
+        head = 0.0;
+    }
+    // Heads are nearly white; the rest keeps the colour, whiter as it brightens.
+    var light = mix(hue, vec3<f32>(1.0), mix(0.18 * lum * lum, 0.8, head)) * lum;
+    if torn {
+        // A strip that slipped: brighter, with red and blue ghosts to its sides.
+        let left = code_light(spot - vec2<f32>(0.008, 0.0), p, frame, fine).x;
+        let right = code_light(spot + vec2<f32>(0.008, 0.0), p, frame, fine).x;
+        light = light * 1.3 + vec3<f32>(left, 0.0, right) * 0.4;
+    }
+    // A slow bar of brighter picture, as on an old screen, and scan lines
+    // until they are finer than a pixel.
+    let bar = 1.0 - smoothstep(0.0, 0.03, abs(fract(uv.y + p + 0.5) - 0.5));
+    light += hue * (0.1 * bar);
+    let scan_row = floor(height * 512.0);
+    light *= 1.0 - 0.2 * fine * step(2.5, scan_row - 4.0 * floor(scan_row / 4.0));
+    // Now and then the whole picture loses a little power for a moment.
+    light *= select(1.0, 0.8, beat > 0.5 && code_scatter(beat, 99.0) > 0.8);
+    return vec4<f32>(decode(min(light, vec3<f32>(1.5))) * 0.8, clamp(lum, 0.0, 1.0));
 }
 
 @fragment fn fragment_main(input: VertexOutput, @builtin(front_facing) front: bool) -> Shaded {
@@ -511,8 +631,10 @@ fn bake_weave(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
     var base = decode(input.color.rgb) * decode(texel.rgb);
     // Replace only the unavailable colour. Keep normal lighting, shading,
     // fog, motion vectors and the original cutout for the face or garment.
+    var spell = vec4<f32>(0.0);
     if (flags & 256u) != 0u && camera.grade.w > 0.5 && camera.probe.w < 0.5 {
-        base = bake_weave(input.uv, duv_x, duv_y);
+        spell = bake_spell(input.uv, duv_x, duv_y);
+        base = vec3<f32>(0.004) + spell.rgb * 0.25;
     }
     if terrain {
         let w = input.color / max(dot(input.color, vec4<f32>(1.0)), 0.0001);
@@ -521,7 +643,7 @@ fn bake_weave(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
     // Fullbright shows its colours exactly, with no light or exposure; only
     // distance fog still reaches it.
     if (flags & 1u) != 0u && !water {
-        var bright = shaded(fogged(base, input.world), alpha);
+        var bright = shaded(fogged(base + spell.rgb, input.world), alpha);
         bright.motion = carried(input.before, input.still);
         return bright;
     }
@@ -627,6 +749,8 @@ fn bake_weave(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
         result = base * (ambient + sun * ndl + local) + highlight + reflection;
         result += material.emissive.rgb * decode(glow.rgb);
     }
+    // The code on waiting skin shines by itself, in the dark too.
+    result += spell.rgb;
     if water {
         let fresnel = 0.04 + 0.96 * pow(1.0 - abs(dot(v, n)), 5.0);
         let glint = pow(max(dot(reflect(-l, n), v), 0.0), 96.0);

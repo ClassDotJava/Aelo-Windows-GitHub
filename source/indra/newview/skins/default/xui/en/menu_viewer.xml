@@ -22,11 +22,18 @@
     <menu_item_call name="AurexaShapeImport" label="Import shape XML...">
       <menu_item_call.on_click function="Floater.Toggle" parameter="aurexa_shape_import" />
     </menu_item_call>
-    <menu_item_call label="Flycam…" name="AeloFlycam">
+    <menu_item_check label="Fly cam" name="AeloFlycamFly" shortcut="alt|shift|F">
+      <menu_item_check.on_check function="Aelo.Flycam.On" />
+      <menu_item_check.on_click function="Aelo.Flycam.Toggle" />
+    </menu_item_check>
+    <menu_item_call label="Fly cam setup…" name="AeloFlycam">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_flycam" />
     </menu_item_call>
     <menu_item_call label="Wall audio…" name="AeloAcoustics">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_acoustics" />
+    </menu_item_call>
+    <menu_item_call label="Aelo Phone" name="AeloPhone" shortcut="alt|shift|P">
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_phone" />
     </menu_item_call>
     <menu_item_call label="Spotify / Now playing…" name="AeloNowPlaying">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_now_playing" />
@@ -46,8 +53,8 @@
     <menu_item_call label="Cinematic Graphics…" name="AurexaGraphics">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_graphics" />
     </menu_item_call>
-    <menu_item_call label="Decoration Grid…" name="AurexaDecorationGrid">
-      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_decor_grid" />
+    <menu_item_call label="Decorator Mode…" name="AurexaDecorationGrid">
+      <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_decorator" />
     </menu_item_call>
     <menu_item_call label="Creator Workspace…" name="AurexaCreator">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aurexa_creator" />
@@ -182,6 +189,10 @@
     <menu_item_call label="Outfit Catalog" name="Aelo Outfit Catalog">
       <menu_item_call.on_click function="Floater.ToggleOrBringToFront" parameter="aelo_outfit_catalog" />
     </menu_item_call>
+    <menu_item_call label="Fix my height" layout="topleft" name="Aelo Fix Height">
+      <menu_item_call.on_click function="Aelo.FixHeight" />
+      <menu_item_call.on_enable function="Edit.EnableHoverHeight" />
+    </menu_item_call>
     <menu_item_call label="Hover height..." layout="topleft" shortcut="alt|control|H" name="Hover Height">
       <menu_item_call.on_click function="HoverHeight" />
       <menu_item_call.on_enable function="Edit.EnableHoverHeight" />
@@ -275,6 +286,9 @@
     </menu_item_call>
     <menu_item_call label="Stop animations" name="Stop Animating My Avatar" allow_key_repeat="true" shortcut="alt|shift|A">
       <menu_item_call.on_click function="Tools.StopAllAnimations" />
+    </menu_item_call>
+    <menu_item_call label="Sync animations" name="Aelo Sync Animations" shortcut="control|S">
+      <menu_item_call.on_click function="Aelo.Animations.Sync" />
     </menu_item_call>
     <menu_item_check label="Walk / run / fly..." name="WalkRunFly">
       <menu_item_check.on_check function="Floater.Visible" parameter="moveview" />
@@ -863,6 +877,9 @@
     <menu_item_call label="Beginner tour with Aelo..." name="Aelo Beginner Tour" shortcut="control|alt|B">
       <menu_item_call.on_click function="ToggleControl" parameter="AeloTourRun" />
     </menu_item_call>
+    <menu_item_call label="Share with Friends..." name="Aelo Share with Friends">
+      <menu_item_call.on_click function="ToggleControl" parameter="AeloShopInviteShow" />
+    </menu_item_call>
     <menu_item_call label="Aelo Beginner Guide..." name="Aelo Beginner Guide">
       <menu_item_call.on_click function="Floater.Show" parameter="aurexa_help" />
     </menu_item_call>
@@ -1107,7 +1124,7 @@
         <menu_item_call.on_click function="View.Mouselook" />
         <menu_item_call.on_enable function="View.EnableMouselook" />
       </menu_item_call>
-      <menu_item_check label="Joystick Flycam" name="Joystick Flycam" shortcut="alt|shift|F">
+      <menu_item_check label="Joystick Flycam" name="Joystick Flycam">
         <menu_item_check.on_check function="View.CheckJoystickFlycam" />
         <menu_item_check.on_click function="View.JoystickFlycam" />
         <menu_item_check.on_enable function="View.EnableJoystickFlycam" />

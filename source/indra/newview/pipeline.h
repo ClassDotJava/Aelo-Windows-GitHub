@@ -90,6 +90,9 @@ extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_HUD;
 extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_3D;
 extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_2D;
 
+// Aelo material glints: their settings, for any surface or lighting shader just bound.
+void aeloBindMaterialGlints(LLGLSLShader& shader);
+
 class LLPipeline
 {
 public:

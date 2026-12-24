@@ -14,10 +14,10 @@ namespace AeloLook
 {
 namespace
 {
-F32 amount(const char* key)
+F32 amount(const char* key, F32 top = 1.f)
 {
     const F32 value = gSavedSettings.getF32(key);
-    return std::isfinite(value) ? llclamp(value, 0.f, 1.f) : 0.f;
+    return std::isfinite(value) ? llclamp(value, 0.f, top) : 0.f;
 }
 
 // Bounce reach in metres for Near, Room and Wide.
@@ -178,7 +178,8 @@ bool bind(LLGLSLShader& shader, bool permitted)
     sync();
     const bool enabled = permitted && gSavedSettings.getBOOL("AeloRealismEnabled");
     const F32 rays = enabled ? amount("AeloRealismSunRays") : 0.f;
-    const F32 air = enabled ? amount("AeloRealismAtmosphere") : 0.f;
+    // Atmosphere goes up to 2: thick haze that swallows the far side of a region.
+    const F32 air = enabled ? amount("AeloRealismAtmosphere", 2.f) : 0.f;
     const F32 bounce = enabled ? amount("AeloRealismBounce") : 0.f;
     const F32 lens = enabled ? amount("AeloRealismLens") : 0.f;
     const bool agx = enabled && gSavedSettings.getS32("AeloToneCurve") == 2;

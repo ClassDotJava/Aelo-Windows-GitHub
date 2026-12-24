@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-only
-// RIFT keeps the world interactive between the compass and the tool orbit.
+// RIFT is a star atlas laid over the world: its tools are a constellation down the left edge, the heading
+// runs along the top and the star map waits in the corner. The world stays interactive between them.
 namespace Rift
 {
 namespace Finish = AeloNativePremium::SignatureFinish;
@@ -203,6 +204,16 @@ void orbitLine(F32 cx,F32 cy,F32 rx,F32 ry,F32 tilt,F32 start,F32 arc,const LLCo
     gGL.color4f(1.f,1.f,1.f,1.f);
 }
 
+// The star map and the sign both notice a new place. It sounds once.
+void welcome()
+{
+    static F64 last=-9.;
+    const F64 now=LLFrameTimer::getElapsedSeconds();
+    if(now-last>4.)playSignature("arrival");
+    last=now;
+}
+
+#include "llaeloriftkit.inc"
 #include "llaeloriftgalaxy.inc"
 #include "llaelostarfall.inc"
 
@@ -211,6 +222,13 @@ class Hud final : public LLPanel
     Sheet mHorizon{{"aurexa/signature/rift-horizon.png"},8,8};
     Sheet mKeys{{"aurexa/signature/rift-anchors.png"},8,8};
     Sheet mJewels{{"aurexa/signature/rift-collection.png"},8,16};
+    // The winged crystal over the heading, the fracture down the edge, and the painted night, chart and dial.
+    Sheet mNexus{{"aurexa/signature/rift-nexus.png"},4,16};
+    Sheet mFracture{{"aurexa/signature/rift-fracture.png"},16,4};
+    Sheet mVeil{{"aurexa/signature/rift-atlas-veil.png"},1,1};
+    Sheet mCrown{{"aurexa/signature/rift-atlas-crown.png"},1,1};
+    Sheet mChart{{"aurexa/signature/rift-atlas-chart.png"},1,1};
+    Sheet mDial{{"aurexa/signature/rift-atlas-dial.png"},2,1};
     std::array<LLButton*,Count> mKeysHit{};
     std::array<LLRect,Count> mBox{};
     std::array<F32,Count> mHeat{};
@@ -219,7 +237,7 @@ class Hud final : public LLPanel
     bool mFavorites=true,mEditing=false;
     S32 mChanging=world;
     F64 mNextStatus=0.;
-    std::string mClock,mRate;
+    std::string mClock,mRate,mWhere;
     using Launch=std::function<bool(const std::string&,bool)>;
     Launch mRun;
     bool mVoice=false;
@@ -233,8 +251,11 @@ class Hud final : public LLPanel
     std::vector<Entry> mPlaces,mOutfits,mFriends,mChats;
     S32 mW=0,mH=0,mPage=world,mSaved=world,mIndex=0,mSelected=1,mItem=0,mHover=world;
     S32 mSavedIndex=0,mGrab=world,mStartX=0,mStartY=0,mUnread=0;
-    S32 mCx=0,mCy=0,mRadius=0,mAim=world;
-    bool mExpanded=true,mBank=false,mDragged=false;
+    S32 mCx=0,mCy=0,mAim=world;
+    // Where the Atlas stands: the tools' column, the heading's reach and the star map's dial.
+    S32 mRailTop=0,mRailStep=0,mRailWide=0,mTape=0,mDialX=0,mDialY=0,mDialR=0;
+    static constexpr S32 railLabel=124;
+    bool mExpanded=true,mBank=false,mDragged=false,mDock=false;
     F32 mSpread=0.f,mSwap=1.f;
     F64 mLastWheel=-1.,mPressedAt=0.;
     Starfall* mGalaxy=nullptr;
@@ -243,10 +264,14 @@ class Hud final : public LLPanel
     F64 mNow=0.,mConfirmUntil=0.,mHintUntil=0.,mHoverSound=0.;
     bool mMotion=true,mLabels=true,mHolding=false;
     std::string mHint;
+    SignatureRest::Arrival mPlace;
     bool overlay() const {return mPage==Shift || mPage==Quick || mPage==Atlas;}
     bool panel() const {return mPage!=world && !overlay();}
     bool compactTools() const {return mW<450 || mH<430;}
-    bool showLabels() const {return mLabels && mRadius>=110;}
+    bool tight() const {return mW<520 || mH<430;}
+    bool showLabels() const {return mLabels && !tight();}
+    // The pins take the tools' places only where they have no room of their own.
+    bool bank() const {return mBank && !mDock;}
     static bool satellite(S32 id)
     {
         return (id>=Slot && id<Option) || std::find(std::begin(stars),std::end(stars),id)!=std::end(stars);
@@ -300,11 +325,22 @@ class Hud final : public LLPanel
     void paintSatellites();
     void paintQuick();
     void paintPins();
-    void layoutNavigator();
-    void paintNavigator();
-    void layoutSky();
-    void paintOrbit();
-    S32 starId(S32 i) const {return mBank?Slot+i:stars[i];}
+    void layoutTop();
+    void layoutRail();
+    void layoutDial();
+    void paintEdge();
+    void paintTop();
+    void paintTape();
+    void paintRail();
+    void paintDial();
+    S32 railX(S32 i) const;
+    LLRect railBox(S32 i) const;
+    void label(const std::string& words,S32 x,S32 y,S32 width,const LLColor4& color,F32 scale=1.f)
+    {
+        textAt(words,x+1,y-1,width,rgb(0x050414)%color.mV[VALPHA],scale,true);
+        textAt(words,x,y,width,color,scale,true);
+    }
+    S32 starId(S32 i) const {return bank()?Slot+i:stars[i];}
     S32 aim(S32 x,S32 y) const;
     void track(S32 x,S32 y);
     void pinTips();
@@ -339,6 +375,8 @@ public:
         mGalaxy=new Starfall(scene,[this](){choose(world,true);});
         addChild(mGalaxy);
         mKeysHit[Core]->setToolTip(std::string("Hold for Starfall · click to fold · drag to a tool · right-click for pins"));
+        mKeysHit[Atlas]->setToolTip(std::string("Starfall · your star map"));
+        mKeysHit[Location]->setToolTip(std::string("Places"));
         mKeysHit[CatchStar]->setToolTip(std::string("Save the place you just left to Planets"));
         mKeysHit[Quick]->setToolTip(std::string("Quick tools · right-click for pins"));
         mKeysHit[Voice]->setMouseDownCallback([this](LLUICtrl*,const LLSD&){mVoice=mRun("speak",false);});
@@ -358,11 +396,17 @@ public:
         mSaved=mPage=mHover=world;mHolding=false;mTime=0.f;mNow=0.;mNextStatus=0.;
         mFavorites=true;mChanging=world;mEditing=false;
         mExpanded=true;mBank=false;mSpread=0.f;mSwap=1.f;mLastWheel=-1.;
-        mConfirm.setNull();mHint.clear();mHeat.fill(0.f);
+        mConfirm.setNull();mHint.clear();mHeat.fill(0.f);mPlace.reset();
         mPlaces.clear();mOutfits.clear();mFriends.clear();mChats.clear();
     }
     const LLRect& voiceBox() const {return mBox[Voice];}
+    // Where the viewer may put its own windows: right of the tools, and above the star map.
+    S32 railEdge() const {return front() || mBox[starId(0)].isEmpty()?0:mRailWide;}
+    S32 dialTop() const {return mBox[Atlas].isEmpty()?0:mBox[Atlas].mTop;}
     bool front() const {return overlay() || panel();}
+    // Tools dropped on this HUD: where they sit in its artwork, and how each is painted.
+    void toolSeats(S32 places,std::vector<LLRect>& seats) const;
+    void drawToolSeat(const LLRect& seat,const std::string& title,AeloIcons::Icon glyph,const AeloToolSeat::Face& face);
     LLRect allToolsBox() const
     {
         if(front() || mBox[Voice].isEmpty())return {};
@@ -390,7 +434,7 @@ public:
         {
             const S32 id=hit(x,y);
             if(id!=Core && id!=SwitchSet && !satellite(id))return false;
-            if(clicks && mGrab==world && mNow-mLastWheel>.22)activate(SwitchSet);
+            if(clicks && mGrab==world && !mDock && mNow-mLastWheel>.22)activate(SwitchSet);
             if(clicks)mLastWheel=mNow;
             return true;
         }
@@ -527,7 +571,7 @@ void Hud::pinTips()
         mKeysHit[Slot+i]->setToolTip(label+(mEditing?" · replace shortcut":" · right-click to replace"));
     }
     mKeysHit[SwitchSet]->setToolTip(mPage==world?
-        std::string(mBank?"Show world tools":"Show pinned tools"):std::string(mFavorites?"Browse essential tools":"Show pinned tools"));
+        std::string(bank()?"Show world tools":"Show pinned tools"):std::string(mFavorites?"Browse essential tools":"Show pinned tools"));
     mKeysHit[EditPins]->setToolTip(std::string(mEditing?"Finish editing":"Choose a pin to replace"));
 }
 
@@ -810,14 +854,16 @@ bool Hud::key(KEY key,MASK mask,bool repeated)
     return false;
 }
 
-// A drag is directional. It uses the final sectors even while the stars
-// are materialising, so a quick flick works on a collapsed instrument.
+// A drag from the crystal ends on a tool. It uses the places the stars will have,
+// so a quick flick works while they are still flying out.
 S32 Hud::aim(S32 x,S32 y) const
 {
-    const F32 dx=F32(x-mCx),dy=F32(y-mCy);
-    const F32 distance=std::sqrt(dx*dx+dy*dy);
-    if(distance<36.f || distance>mRadius+54.f)return world;
-    return starId(ll_round(std::atan2(dx,dy)*4.f/F_PI)&7);
+    for(S32 i=0;i<8;++i)
+    {
+        const LLRect box=railBox(i);
+        if(x>=box.mLeft-8 && x<=box.mRight+8 && y>=box.mBottom-3 && y<=box.mTop+3)return starId(i);
+    }
+    return world;
 }
 
 void Hud::track(S32 x,S32 y)
@@ -827,32 +873,85 @@ void Hud::track(S32 x,S32 y)
     mAim=aim(x,y);
 }
 
-void Hud::layoutSky()
+// The stars do not hang in a straight line: each stands a little to one side of the last.
+S32 Hud::railX(S32 i) const
 {
-    layoutNavigator();
-    const S32 ceiling=mH-(mW<390 || mH<480?84:120);
-    mRadius=llmin(144,llmin((ceiling-58)/2,(mW-106)/2));
-    mRadius=llmax(1,mRadius);
-    mCx=mW-mRadius-(mRadius>=110?53:38);
-    mCy=llclamp(ll_round(.43f*mH),mRadius+29,llmax(mRadius+29,ceiling-mRadius-29));
-    const auto comet=mGalaxy->cometBox(mW,mH,mCx,mCy,mRadius);
-    if(!comet.isEmpty())mBox[CatchStar]=comet;
-    mBox[Core]=centered(mCx,mCy,64,50);
-    if(!mExpanded && !mDragged)return;
-    mBox[SwitchSet]=centered(mCx,mCy-40,66,26);
-    mBox[Atlas]=centered(mCx,mCy+40,66,26);
-    const S32 width=showLabels()?llmin(92,mRadius*7/10-4):44;
-    for(S32 i=0;i<8;++i)
+    static constexpr S32 sway[]={0,26,8,34,14,38,6,28};
+    return tight()?34:52+sway[i&7];
+}
+
+LLRect Hud::railBox(S32 i) const
+{
+    const S32 x=railX(i),y=mRailTop-i*mRailStep,half=llmin(23,mRailStep/2-1);
+    return LLRect(x-26,y+half,showLabels()?mRailWide-6:x+26,y-half);
+}
+
+// The crystal and the place stand in the top left corner. The mic, the sound and the settings hang under the
+// notices in the top right one, with room at the end of the row for All tools.
+void Hud::layoutTop()
+{
+    const bool compact=tight();
+    mBox[Core]=centered(mCx,mCy,compact?52:64,compact?48:58);
+    const S32 pitch=compact?40:mLabels?54:44,row=mH-(compact?62:68),end=mW-14-pitch/2;
+    mBox[Voice]=centered(end-3*pitch,row,pitch-4,38);
+    mBox[Sounds]=centered(end-2*pitch,row,pitch-4,38);
+    mBox[Preferences]=centered(end-pitch,row,pitch-4,38);
+    S32 edge=mBox[Voice].mLeft-10;
+    const S32 left=mCx+(compact?28:42);
+    if(!compact && edge-204>=left+150)
     {
-        const F32 a=i*F_PI*.25f;
-        mBox[starId(i)]=centered(mCx+ll_round(mRadius*std::sin(a)),mCy+ll_round(mRadius*std::cos(a)),width,46);
+        mBox[Pulse]=centered(edge-38,row,76,26);
+        mBox[Clock]=centered(edge-140,row,112,26);
+        edge-=204;
     }
+    // The heading runs across the top when there is room between the two corners.
+    const S32 half=llmin(230,mW/2-llmax(left+290,mW-edge+16));
+    mTape=half>=110?half:0;
+    const S32 right=llmin(left+(compact?190:270),(mTape?mW/2-mTape:edge)-14);
+    if(right-left>=64)mBox[Location]=LLRect(left,mH-8,right,mH-(compact?56:70));
+}
+
+// The eight tools hang down the left edge as one constellation. The pins stand under them when the window
+// is tall enough, and take their place at a click when it is not.
+void Hud::layoutRail()
+{
+    const bool compact=tight();
+    mRailTop=mH-(compact?100:136);
+    // Where the column would reach the viewer's own stand button, it ends above that button.
+    const S32 reach=showLabels()?244:compact?68:204;
+    const S32 span=mRailTop-(reach>mW/2-96?80:34);
+    mDock=!compact && (span-158)/7>=46;
+    mRailStep=llclamp((span-(mDock?158:46))/7,18,mDock?62:56);
+    mRailWide=showLabels()?244:compact?68:mDock?204:104;
+    if(!mExpanded && !mDragged)return;
+    for(S32 i=0;i<8;++i)mBox[starId(i)]=railBox(i);
+    const S32 foot=mRailTop-7*mRailStep;
+    if(mDock)
+        for(S32 i=0;i<8;++i)mBox[Slot+i]=centered(40+44*(i%4),foot-84-44*(i/4),40,40);
+    else mBox[SwitchSet]=centered(compact?36:64,foot-mRailStep/2-17,compact?60:84,24);
+}
+
+// The star map waits in the bottom right corner. A caught star flies into it.
+void Hud::layoutDial()
+{
+    const bool compact=tight();
+    mDialR=compact?32:58;
+    mDialX=mW-mDialR-(compact?16:34);
+    // In a very narrow window it stands above the viewer's own stand button.
+    mDialY=mDialR+(compact?(mW<352?82:20):50);
+    const LLRect box=centered(mDialX,mDialY,2*mDialR+8,2*mDialR+8);
+    if(panel() && mPanel.mLeft<box.mRight && box.mLeft<mPanel.mRight && mPanel.mBottom<box.mTop && box.mBottom<mPanel.mTop)return;
+    mBox[Atlas]=box;
+    if(mPage!=world)return;
+    const auto comet=mGalaxy->cometBox(mW,mH,mDialX,mDialY,mDialR);
+    if(!comet.isEmpty())mBox[CatchStar]=comet;
 }
 
 void Hud::layout()
 {
     mBox.fill(LLRect());
     const S32 x=mW/2,y=mH/2;
+    mCx=tight()?32:46;mCy=mH-(tight()?32:46);
     if(mPage==Atlas)
     {
         if(mGalaxy->getRect()!=getLocalRect())mGalaxy->setShape(getLocalRect());
@@ -917,14 +1016,18 @@ void Hud::layout()
     }
     else
     {
-        const S32 w=llmin(350,mW-36);
+        const S32 w=llmin(360,mW-36);
         // Spend the unused bottom margin on controls first in short windows.
-        const S32 room=llmin(mH-76,llmax(234,mH-100));
+        const S32 room=llmin(mH-76,llmax(234,mH-128));
         const S32 h=llmin(room,mPage==Inventory?414:mPage==Preferences?290:348);
-        const S32 at=mW<670?x:mW-w/2-28;
-        mPanel=centered(at,llmin(y+4,mH-69-h/2),w,h);
-        if(mPage==world)layoutSky();
-        else if(mPanel.mLeft>=340)layoutNavigator();
+        // A sheet opens beside the tools when the window has room for both, and alone in the middle when it has not.
+        const bool roomy=mPage==world || (mW>=700 && mH>=520);
+        if(roomy){layoutTop();layoutRail();}
+        const bool beside=roomy && mPage!=Preferences;
+        const S32 at=!roomy?x:beside?(mExpanded?mRailWide:64)+34+w/2:mW-w/2-24;
+        // Beside the tools it hangs from the top, level with the first of them.
+        mPanel=centered(at,roomy?llmax(24+h/2,mH-(beside?116:128)-h/2):llmin(y+4,mH-69-h/2),w,h);
+        if(roomy)layoutDial();
         if(panel())
         {
             // Reflow to the page containing the old first row when height changes.
@@ -1016,6 +1119,7 @@ void Hud::tick(const LLCoordGL& mouse,bool covered)
     if(mIndex>=entries())mIndex=0;
     if(mNow>=mConfirmUntil)mConfirm.setNull();
     mGalaxy->tick(mouse,covered,mMotion,dt);
+    if(mPlace.step(now,dt) && mPage==world)welcome();
     if(mGrab==Core && !mDragged && focused && mNow-mPressedAt>=holdTime)
     {
         track(mouse.mX,mouse.mY);
@@ -1036,279 +1140,313 @@ void Hud::tick(const LLCoordGL& mouse,bool covered)
         mHeat[i]+=((hot?1.f:0.f)-mHeat[i])*blend;
     }
 }
-void Hud::layoutNavigator()
+// Night leans in from the top and from the left edge, so the words read over snow as well as over a dark
+// street. The fracture the theme is named for runs down that edge from its crystal.
+void Hud::paintEdge()
 {
-    const bool compact=mW<390 || mH<480;
-    const S32 radius=compact?33:50;
-    mBox[Location]=centered(radius+9,mH-radius-8,radius*2,radius*2);
-    if(!compact)
-    {
-        mBox[Clock]=centered(166,mH-48,112,26);
-        mBox[Pulse]=centered(264,mH-48,80,26);
-    }
-    // Keep a fourth star on the navigator even when the tool orbit folds.
-    const S32 step=compact?llmin(49,(mW-158)/4):50;
-    const S32 lift=mLabels?7:0;
-    const auto star=[&](S32 i){
-        return centered((compact?78:108)+step/2+i*step,
-                        mH-(compact?52:86)+(i==0?(compact?5:6):0)-lift,step-2,compact?34:36);
-    };
-    mBox[Voice]=star(0);
-    mBox[Sounds]=star(1);
-    mBox[Preferences]=star(2);
+    if(mBox[Core].isEmpty())return;
+    const F32 flow=TraceCity::ease(mSpread);
+    const F32 deep=AeloAppearance::tokens.reduceTransparency?1.f:.94f;
+    const F32 crown=tight()?96.f:146.f;
+    mCrown.batch([&](auto quad){quad(0,mW*.5f,mH-crown*.5f,F32(mW),crown,LLColor4::white%deep);});
+    if(flow<=.01f)return;
+    // It reaches as far down as the tools do, and thins away under them.
+    const F32 wide=mRailWide+150.f,foot=llmax(0.f,mRailTop-7.f*mRailStep-(mDock?260.f:170.f));
+    mVeil.batch([&](auto quad){quad(0,wide*.5f-(1.f-flow)*40.f,(mH+foot)*.5f,wide,mH-foot,LLColor4::white%(deep*flow));});
+    const F32 tall=llclamp(7.f*mRailStep+190.f,250.f,700.f),top=mCy-(tight()?18.f:28.f);
+    const S32 cell=S32(std::fmod(mTime,3.2f)*20.f)%64;
+    mFracture.batch([&](auto quad){quad(cell,tall*.125f-(1.f-flow)*50.f,top-tall*.5f,tall*.25f,tall,LLColor4::white%flow);});
 }
 
-void Hud::paintNavigator()
+// The top of the screen: the crystal, the place, the heading, the hour and the three small lenses.
+void Hud::paintTop()
 {
-    const auto& dial=mBox[Location];
-    if(dial.isEmpty())return;
-    const bool compact=dial.getWidth()<100;
-    const S32 cx=dial.getCenterX(),cy=dial.getCenterY();
-    const F32 radius=compact?26.f:41.f,hot=mHeat[Location];
+    if(mBox[Core].isEmpty())return;
+    const bool compact=tight();
     const auto night=rgb(0x0A081E),ice=rgb(0x94E9FF),iris=rgb(0xC9BDFF),dawn=rgb(0xFFBEA4);
-    const S32 span=mBox[Sounds].getCenterX()-mBox[Voice].getCenterX(),mid=mBox[Sounds].getCenterX()+span/2;
-    const F32 band=compact?36.f:52.f;
-    const S32 base=mBox[Sounds].getCenterY()+(mLabels?7:0);
-    const F32 dialX=F32(cx),dialY=F32(cy),controlsX=F32(mid);
-    const F32 haloHeight=compact?41.f:58.f,controlsWidth=compact?132.f:133.f;
-    haze(dialX,dialY,dialX,haloHeight,night);
-    haze(dialX,dialY,dialX,haloHeight,night);
-    haze(controlsX,dialY,controlsWidth,haloHeight,night);
-    haze(controlsX,dialY,controlsWidth,haloHeight,night);
-    if(AeloAppearance::tokens.reduceTransparency)haze(controlsX,dialY,controlsWidth,haloHeight,night);
-    haze(dialX,dialY,radius,radius,rgb(0x623FCD)%(.72f+.25f*hot));
-    // Precess the inclined limb independently of the camera-driven needle.
-    const F32 tilt=.45f+.24f*std::sin(.88f*mTime);
-    const F32 drift=mTime*.69f;
-    orbitLine(dialX,dialY,radius,radius,0,0,F_TWO_PI,iris%.67f);
-    orbitLine(dialX,dialY,radius*.69f,radius*.69f,0,0,F_TWO_PI,ice%.34f);
-    orbitLine(dialX,dialY,radius+4,radius+4,0,drift,1.84f,ice%(.69f+.3f*hot));
-    orbitLine(dialX,dialY,radius+4,radius+4,0,drift+F_PI,1.18f,dawn%.83f);
-    orbitLine(dialX,dialY,radius*1.21f,radius*.43f,tilt,0,F_TWO_PI,iris%.6f);
-    // Leave breaks in the orbit where the three controls cross its path.
-    for(F32 a:{-.99f,-.32f,.16f,.65f})
-        orbitLine(controlsX,F32(base)+band,span*2.1f,band,0,1.5f*F_PI+a,.17f,iris%.66f);
+    const F32 cx=F32(mCx),cy=F32(mCy),hot=mHeat[Core],flow=TraceCity::ease(mSpread);
+    if(mNow>=mNextStatus)
     {
-        CrystalCut jewel(mTime);
-        for(S32 i=0;i<48;++i)
+        mNextStatus=mNow+1.;
+        LLSD substitutions;
+        substitutions["datetime"]=S32(time_corrected());
+        mClock=gSavedSettings.getBOOL("Use24HourClock")?"[hour, datetime, slt]:[min, datetime, slt] SLT":
+            "[hour12, datetime, slt]:[min, datetime, slt] [ampm, datetime, slt] SLT";
+        LLStringUtil::format(mClock,substitutions);
+        const F32 rate=F32(LLTrace::get_frame_recording().getPeriodMeanPerSec(LLStatViewer::FPS));
+        mRate=std::isfinite(rate) && rate>0.f?std::to_string(ll_round(rate))+" FPS":"Flow";
+        mWhere.clear();
+        if(canLocate() && gAgent.getRegion())
         {
-            if(i==12 || i==36 || (compact && i%2))continue;
-            const F32 a=i*F_TWO_PI/48.f,u=std::cos(a),v=std::sin(a);
-            const F32 x=cx+u*radius,y=cy+v*radius,d=i%6?2.6f:6.f;
-            jewel.face(x-v,y+u,x+v,y-u,x-d*u,y-d*v,iris,ice,i%6?iris%.2f:ink);
-        }
-        for(S32 i=0;i<4;++i)
-        {
-            const F32 a=F_PI*.5f-mHeading*DEG+i*F_PI*.5f;
-            const F32 d=radius*(i==0?.65f:i==2?.49f:.34f);
-            jewel.shard(dialX,dialY,dialX+d*std::cos(a),dialY+d*std::sin(a),radius*(i%2?.09f:.15f),F32(i));
-        }
-        jewel.flare(dialX,dialY,radius*.27f);
-        for(S32 i=0;i<3;++i)
-        {
-            const F32 phase=i*2.1f-mTime*1.65f;
-            const F32 x=radius*1.21f*std::cos(phase),y=radius*.43f*std::sin(phase);
-            jewel.flare(cx+x*std::cos(tilt)-y*std::sin(tilt),cy+y*std::cos(tilt)+x*std::sin(tilt),i?3.f:6.f);
-        }
-        jewel.flare(cx+(radius+4)*std::cos(drift),cy+(radius+4)*std::sin(drift),5.f+hot*3.f);
-    }
-    caption("N",cx,cy+(compact?23:34),16,.84f);
-    const S32 bearing=(ll_round(mHeading)%360+360)%360;
-    caption(std::to_string(bearing)+"\xC2\xB0",cx,cy-(compact?22:34),compact?32:38,.84f);
-    const auto region=canLocate() && gAgent.getRegion()?gAgent.getRegion()->getName():std::string("Location hidden");
-    caption(region,mid,mH-(compact?21:24),4*span-12,compact?1.1f:1.3f);
-    if(!mBox[Clock].isEmpty())
-    {
-        if(mNow>=mNextStatus)
-        {
-            mNextStatus=mNow+1.;
-            LLSD substitutions;
-            substitutions["datetime"]=S32(time_corrected());
-            mClock=gSavedSettings.getBOOL("Use24HourClock")?"[hour, datetime, slt]:[min, datetime, slt] SLT":
-                "[hour12, datetime, slt]:[min, datetime, slt] [ampm, datetime, slt] SLT";
-            LLStringUtil::format(mClock,substitutions);
-            const F32 rate=F32(LLTrace::get_frame_recording().getPeriodMeanPerSec(LLStatViewer::FPS));
-            mRate=std::isfinite(rate) && rate>0.f?std::to_string(ll_round(rate))+" FPS":"Flow";
-        }
-        for(S32 id:{Clock,Pulse})
-        {
-            const auto& r=mBox[id];
-            const S32 y=r.getCenterY();
-            haze(F32(r.getCenterX()),F32(y),r.getWidth()*.68f,19.f,night%.86f);
-            const S32 size=gFocusMgr.getMouseCapture()==mKeysHit[id]?13:15;
-            AeloIconDraw::draw(id==Clock?Symbol::Clock:Symbol::Flow,centered(r.mLeft+11,y,size,size),
-                               mHeat[id]>.5f?ink:ice,false,mMotion);
-            caption(id==Clock?mClock:mRate,r.getCenterX()+9,y,r.getWidth()-22,.91f);
+            mWhere=LLViewerParcelMgr::getInstance()->getAgentParcelName();
+            const auto& at=gAgent.getPositionAgent();
+            if(!mWhere.empty())mWhere+=" \xC2\xB7 ";
+            mWhere+=std::to_string(ll_round(at.mV[0]))+", "+std::to_string(ll_round(at.mV[1]))+", "+std::to_string(ll_round(at.mV[2]));
         }
     }
+    // The crystal the whole theme hangs from. It swells a little when its stars are out.
+    haze(cx,cy,compact?44.f:60.f,compact?40.f:54.f,night%.82f);
+    haze(cx,cy,compact?30.f:42.f,compact?30.f:42.f,rgb(0x5B3FCB)%(.3f+.3f*hot));
+    mHorizon.at(S32(std::fmod(mTime,3.2f)*20.f)%64,cx,cy,(compact?96.f:132.f)*(.9f+.1f*flow+.07f*hot),LLColor4::white);
+    if(mGrab==Core && !mDragged)
+    {
+        const F32 progress=llclamp(F32((mNow-mPressedAt)/holdTime),0.f,1.f),ring=compact?27.f:34.f;
+        orbitLine(cx,cy,ring,ring,0,F_PI_BY_TWO,-F_TWO_PI*progress,dawn);
+    }
+    if(!mBox[Location].isEmpty())
+    {
+        const auto& r=mBox[Location];
+        const S32 l=r.mLeft+2,w=r.getWidth()-4;
+        const F32 heat=mHeat[Location];
+        const bool known=canLocate() && gAgent.getRegion();
+        label(known?gAgent.getRegion()->getName():std::string("Location hidden"),l,mH-(compact?21:26),w,ink,compact?1.12f:1.36f);
+        const S32 line=mH-(compact?35:43);
+        Chart::rule(F32(l)+2.f,F32(line),w*(.72f+.28f*heat),AurexaProfileDraw::mix(iris,ice,heat)%.85f,mTime);
+        Chart::starCut(F32(l)+2.f,F32(line),4.5f+2.f*heat,heat,mTime,ice);
+        // Under the rule: where on the land you stand, and which way you face when the heading has no room.
+        std::string detail=mWhere;
+        if(!mTape)
+        {
+            static constexpr const char* winds[]={"N","NE","E","SE","S","SW","W","NW"};
+            const S32 bearing=(ll_round(mHeading)%360+360)%360;
+            const std::string facing=std::to_string(bearing)+"\xC2\xB0 "+winds[((bearing+22)/45)%8];
+            detail=detail.empty()?facing:facing+" \xC2\xB7 "+detail;
+        }
+        label(detail,l+10,line-(compact?12:15),w-10,AurexaProfileDraw::mix(soft,ink,heat),.9f);
+    }
+    for(S32 id:{Clock,Pulse})
+    {
+        const auto& r=mBox[id];
+        if(r.isEmpty())continue;
+        const S32 y=r.getCenterY();
+        Chart::chip(centered(r.getCenterX(),y,r.getWidth()-4,24),mHeat[id],id==Clock?ice:iris);
+        const S32 size=gFocusMgr.getMouseCapture()==mKeysHit[id]?13:15;
+        AeloIconDraw::draw(id==Clock?Symbol::Clock:Symbol::Flow,centered(r.mLeft+15,y,size,size),
+                           mHeat[id]>.5f?ink:id==Clock?ice:iris,false,mMotion);
+        textAt(id==Clock?mClock:mRate,r.getCenterX()+9,y,r.getWidth()-32,ink,.91f,true,true);
+    }
+    const bool worded=mLabels && !compact;
     for(S32 id:{Voice,Sounds,Preferences})
     {
-        const S32 x=mBox[id].getCenterX(),y=mBox[id].getCenterY()+(mLabels?7:0);
+        const S32 x=mBox[id].getCenterX(),y=mBox[id].getCenterY()+(worded?5:0);
         const bool down=gFocusMgr.getMouseCapture()==mKeysHit[id];
-        haze(F32(x),F32(y-4),span*.9f,compact?26.f:33.f,night);
-        haze(F32(x),F32(y),21.f,21.f,iris%(.12f+.42f*mHeat[id]));
-        glyph(id,x,y,(compact?16:18)-(down?2:0),id==Voice && voiceOn()?rgb(0x83FFD4):down?iris:ink);
-        if(mLabels)caption(id==Voice?"Mic":id==Sounds?"Sound":"Settings",x,y-15,span-3,.82f);
+        const bool live=id==Voice && voiceOn();
+        const F32 on=llmax(mHeat[id],id==Preferences && mPage==Preferences?1.f:0.f);
+        Chart::lens(F32(x),F32(y),(compact?14.f:15.f)-(down?1.f:0.f),on,live?Chart::mint:id==Sounds?ice:iris,mTime+id);
+        glyph(id,x,y,(compact?15:17)-(down?2:0),live?rgb(0x83FFD4):down?iris:ink);
+        if(worded)caption(id==Voice?"Mic":id==Sounds?"Sound":"Settings",x,y-25,mBox[id].getWidth()+4,.8f);
     }
+    paintTape();
 }
 
-void Hud::paintOrbit()
+// The heading runs along the top like the scale of an instrument. The winged crystal marks where you face.
+void Hud::paintTape()
 {
-    const auto frost=rgb(0x94E9FF),iris=rgb(0xC9BDFF),dawn=rgb(0xFFBEA4),night=rgb(0x0A081E);
-    const S32 cx=mCx,cy=mCy;
-    const F32 ringX=F32(cx),ringY=F32(cy);
-    const bool labels=showLabels();
-    const F32 flow=TraceCity::ease(mSpread),swap=TraceCity::ease(mSwap);
-    const F32 radius=mRadius*flow;
-    const F32 strength=mHeat[Core];
-    const F32 lift=labels?8.f:0.f;
-    const auto tone=mBank?dawn:frost;
-    const F32 area=radius+69.f;
-    haze(ringX,ringY,area,area,night%.94f);
-    if(AeloAppearance::tokens.reduceTransparency)haze(ringX,ringY,area,area,night);
-    haze(cx-radius*.44f,cy+radius*.41f,area*.65f,area*.54f,rgb(0x5232AB)%.38f);
-    haze(cx+radius*.36f,cy-radius*.4f,area*.59f,area*.52f,rgb(0x205598)%.35f);
-    if(flow>.01f)
+    if(!mTape)return;
+    static constexpr const char* winds[]={"N","NE","E","SE","S","SW","W","NW"};
+    const auto ice=rgb(0x94E9FF),iris=rgb(0xC9BDFF),night=rgb(0x0A081E);
+    const F32 x=mW*.5f,reach=F32(mTape),perDegree=reach/56.f;
+    const S32 line=mH-60;
+    haze(x,mH-72.f,reach+120.f,46.f,night%.32f);
+    Chart::ray(x,F32(line),reach,iris%.9f,mTime);
+    const S32 first=S32(std::floor((mHeading-56.f)/5.f))*5;
+    for(S32 mark=first;mark<=mHeading+56.f;mark+=5)
     {
-        // Two inclined orbital planes travel at different angular speeds.
-        // Only the light travels. The eight controls stay in motor memory.
-        orbitLine(ringX,ringY+lift,radius,radius,0,0,F_TWO_PI,iris%(.42f*flow));
-        orbitLine(ringX,ringY+lift,radius+4,radius+4,0,-mTime*.64f,1.73f,tone%(.58f*flow));
-        orbitLine(ringX,ringY+lift,radius+4,radius+4,0,-mTime*.64f+F_PI,1.1f,iris%(.7f*flow));
-        for(S32 i=0;i<2;++i)
+        const F32 off=(mark-mHeading)*perDegree;
+        const F32 fade=1.f-std::abs(off)/reach;
+        if(fade<=0.f)continue;
+        const F32 light=fade*(2.f-fade);
+        const S32 px=ll_round(x+off);
+        const bool wind=mark%45==0,third=mark%15==0;
+        gl_rect_2d(px,line+(wind?11:third?7:4),px+(wind?2:1),line,(wind?ink:iris)%(light*(wind?1.f:.85f)));
+        if(wind)
         {
-            const F32 tilt=(i?-.79f:.42f)+.13f*std::sin(.67f*mTime+3.f*i);
-            const F32 a=mTime*(i?-1.37f:1.68f)+2.4f*i;
-            const F32 rx=radius*(i?.84f:1.12f),ry=radius*(i?.5f:.36f);
-            const auto c=i?iris:tone;
-            orbitLine(ringX,ringY,rx,ry,tilt,0,F_TWO_PI,c%(.27f*flow));
-            orbitLine(ringX,ringY,rx,ry,tilt,a,i?.73f:-.73f,c%(.88f*flow));
-            const F32 x=rx*std::cos(a),y=ry*std::sin(a);
-            const F32 px=cx+x*std::cos(tilt)-y*std::sin(tilt),py=cy+x*std::sin(tilt)+y*std::cos(tilt);
-            haze(px,py,10,10,c%.73f);
-            CrystalCut star(mTime);
-            star.flare(px,py,6.f*flow);
-        }
-        CrystalCut sky(mTime);
-        for(S32 i=0;i<74;++i)
-        {
-            const F32 a=i*2.4f+mTime*(.036f+.014f*(i%5));
-            const F32 r=radius*(.36f+.79f*((i*37)%79)/79.f);
-            const F32 x=cx+std::cos(a)*r,y=cy+std::sin(a)*r;
-            const F32 light=.5f+.5f*std::sin(mTime*(.93f+.26f*(i%7))+6.4f*i);
-            if(i%12==0)sky.flare(x,y,1.f+light*4.f);
-            else sky.face(x-.95f,y-.65f,x+.95f,y-.65f,x,y+1.35f,iris%.3f,ink%light,tone%light);
+            const S32 name=((mark%360)+360)%360/45;
+            textAt(winds[name],px+1,line-14,30,rgb(0x050414)%light,name%2?.88f:1.06f,true,true);
+            textAt(winds[name],px,line-13,30,(name%2?soft:name?ink:ice)%light,name%2?.88f:1.06f,true,true);
         }
     }
+    // Its tip rests on the scale at the heading, and its wings lie along it.
+    mNexus.batch([&](auto quad){quad(S32(std::fmod(mTime,3.2f)*20.f)%64,x,mH-27.f,248.f,62.f,LLColor4::white);});
+    const S32 bearing=(ll_round(mHeading)%360+360)%360;
+    caption(std::to_string(bearing)+"\xC2\xB0",ll_round(x),line-32,54,.94f);
+}
 
-    // A launch sends a wave across the sky. A new group winds out of the lens.
+// The tools are one constellation down the left edge. Each is a facet of glass with its sign in it and its
+// name beside it. A thread of light joins them, and the one that is open wears a ring.
+void Hud::paintRail()
+{
+    if(mBox[Core].isEmpty())return;
+    const auto ice=rgb(0x94E9FF),iris=rgb(0xC9BDFF),dawn=rgb(0xFFBEA4),night=rgb(0x0A081E);
+    const F32 flow=TraceCity::ease(mSpread),swap=TraceCity::ease(mSwap);
+    const bool worded=showLabels(),pinned=bank();
+    const auto tone=pinned?dawn:ice;
+    if(flow>.02f)
+    {
+        std::array<F32,8> px{},py{},size{};
+        for(S32 i=0;i<8;++i)
+        {
+            const F32 appear=TraceCity::ease((mSpread-.024f*i)/.832f);
+            size[i]=appear*(.48f+.52f*swap);
+            px[i]=mCx+(railX(i)-mCx)*size[i]+(1.f-swap)*(pinned?16.f:-16.f);
+            py[i]=mCy+(mRailTop-i*mRailStep-mCy)*size[i];
+        }
+        const F32 base=llclamp(mRailStep*1.12f,30.f,60.f);
+        // The thread first, so the facets sit on it.
+        for(S32 i=0;i<7;++i)
+            if(size[i]>.3f && size[i+1]>.3f)
+                starThread(ll_round(px[i]),ll_round(py[i]),ll_round(px[i+1]),ll_round(py[i+1]),
+                           mTime*.42f-i*.21f,llmax(mHeat[starId(i)],mHeat[starId(i+1)]));
+        if(mGrab==Core && mDragged && mAim!=world)
+            for(S32 i=0;i<8;++i)
+                if(starId(i)==mAim)starThread(mCx,mCy,ll_round(px[i]),ll_round(py[i]),mTime*1.4f,1.f);
+        for(S32 i=0;i<8;++i)
+        {
+            if(size[i]<.05f)continue;
+            const S32 id=starId(i);
+            const F32 on=llmax(mHeat[id],id==mPage?1.f:0.f);
+            haze(px[i],py[i],base*.58f*size[i],base*.58f*size[i],night%.9f);
+            if(on>.03f)haze(px[i],py[i],base*.82f,base*.82f,(pinned?rgb(0x904875):rgb(0x6443C4))%(.6f*on));
+        }
+        mKeys.batch([&](auto quad){
+            const S32 beat=S32(std::fmod(mTime,4.f)*8.f);
+            for(S32 i=0;i<8;++i)
+            {
+                if(size[i]<.05f)continue;
+                const S32 id=starId(i);
+                const F32 on=llmax(mHeat[id],id==mPage?1.f:0.f);
+                const F32 tall=base*size[i]*(1.f+.14f*on);
+                quad((i%3)*16+(beat+5*i)%16,px[i],py[i],2.f*tall,tall,LLColor4::white);
+            }
+        });
+        for(S32 i=0;i<8;++i)
+        {
+            if(size[i]<.05f)continue;
+            const S32 id=starId(i);
+            const bool open=id==mPage,pressed=gFocusMgr.getMouseCapture()==mKeysHit[id];
+            const F32 heat=mHeat[id],on=llmax(heat,open?1.f:0.f);
+            const S32 x=ll_round(px[i]),y=ll_round(py[i]);
+            const auto c=AurexaProfileDraw::mix(i%2?iris:tone,ink,heat);
+            if(on>.03f)
+            {
+                // The tool you point at, or have open, wears a ring with a star running round it.
+                const F32 ring=base*.47f,start=i*1.91f+mTime*(i%2?-.9f:1.f);
+                orbitLine(px[i],py[i],ring,ring,0,start,open?F_TWO_PI:2.4f+2.2f*on,c%on);
+                CrystalCut head(mTime);
+                head.flare(px[i]+ring*std::cos(start),py[i]+ring*std::sin(start),3.f+4.f*on);
+            }
+            const S32 mark=ll_round((base*.34f+2.f*on-(pressed?2.f:0.f))*size[i]);
+            if(mark>=8)
+            {
+                if(pinned)AeloIconDraw::draw(tools[mPins[i]].icon,centered(x,y,mark,mark),ink,false,mMotion);
+                else glyph(id,x,y,mark);
+            }
+            if(worded && size[i]>.9f)
+            {
+                std::string name=pinned?tools[mPins[i]].label:id==Quick?"Tools":names[id];
+                for(auto& letter:name)letter=char(std::toupper(static_cast<unsigned char>(letter)));
+                // A dotted leader runs from the star to its name.
+                for(S32 dot=x+ll_round(base*.42f);dot<railLabel-7;dot+=5)gl_rect_2d(dot,y+1,dot+2,y,c%(.32f+.6f*on));
+                label(name,railLabel,y,mRailWide-railLabel-6,open?ice:AurexaProfileDraw::mix(soft,ink,.45f+.55f*heat),.88f);
+            }
+        }
+        if(mDock && flow>.9f)
+        {
+            // The pins stand under the tools: eight small lenses, and the name of the one you point at.
+            const S32 head=mRailTop-7*mRailStep-50;
+            S32 pointed=world;
+            for(S32 i=0;i<8;++i)if(mHeat[Slot+i]>.5f)pointed=i;
+            label("PINS",24,head,62,Chart::lilac,.86f);
+            if(pointed==world)Chart::rule(66.f,F32(head),124.f,iris%.6f,mTime);
+            else label(tools[mPins[pointed]].label,70,head,124,ink,.94f);
+            for(S32 i=0;i<8;++i)
+            {
+                const auto& r=mBox[Slot+i];
+                if(r.isEmpty())continue;
+                const F32 heat=mHeat[Slot+i];
+                const bool down=gFocusMgr.getMouseCapture()==mKeysHit[Slot+i];
+                const S32 x=r.getCenterX(),y=r.getCenterY();
+                haze(F32(x),F32(y),24.f,24.f,night%.8f);
+                Chart::lens(F32(x),F32(y),(down?13.5f:14.5f)+1.5f*heat,heat,i%2?iris:dawn,mTime+1.3f*i);
+                const S32 mark=16+ll_round(2.f*heat)-(down?2:0);
+                AeloIconDraw::draw(tools[mPins[i]].icon,centered(x,y,mark,mark),heat>.3f?ink:rgb(0xE4DDF8),false,mMotion);
+            }
+        }
+        if(!mBox[SwitchSet].isEmpty() && flow>.87f)
+        {
+            const auto& r=mBox[SwitchSet];
+            const F32 heat=mHeat[SwitchSet];
+            haze(F32(r.getCenterX()),F32(r.getCenterY()),r.getWidth()*.7f,18.f,night%.8f);
+            Chart::chip(r,heat,tone);
+            textAt(pinned?"‹  Tools":"Pins  ›",r.getCenterX(),r.getCenterY(),r.getWidth()-8,heat>.25f?ink:tone,.95f,true,true);
+        }
+    }
+    // A launch sends a wave out of the crystal. A new set of stars winds out of it.
     const F32 pulse=llmin(mSpread,mSwap);
     if(pulse>0.f && pulse<1.f)
     {
-        const F32 d=mRadius*pulse*1.2f;
-        orbitLine(ringX,ringY,d,d,0,0,F_TWO_PI,tone%(1.f-pulse));
-    }
-    const F32 span=llmin(184.f,mRadius*1.28f)*(.76f+flow*.24f+strength*.08f);
-    const S32 cell=S32(std::fmod(mTime,3.2f)*20.f)%64;
-    mHorizon.at(cell,ringX,ringY,span,LLColor4::white);
-    if(flow>.02f)
-    {
-        for(S32 i=0;i<8;++i)
-        {
-            const S32 id=starId(i);
-            const F32 heat=mHeat[id];
-            const F32 appear=TraceCity::ease((mSpread-.024f*i)/.832f);
-            const F32 grow=appear*(.48f+.52f*swap);
-            if(grow<.05f)continue;
-            const F32 turn=i*F_PI*.25f-(1.f-appear)*1.46f+(1.f-swap)*(mBank?-.91f:.91f);
-            const S32 x=cx+ll_round(mRadius*grow*std::sin(turn));
-            const S32 y=cy+ll_round(mRadius*grow*std::cos(turn));
-            const S32 sy=y+ll_round(lift*grow);
-            const F32 nodeX=F32(x),nodeY=F32(sy);
-            const bool pressed=gFocusMgr.getMouseCapture()==mKeysHit[id];
-            const auto c=AurexaProfileDraw::mix(i%2?iris:tone,ink,heat);
-            if(heat>.025f)
-            {
-                // The active tool draws a curved stream of light out of the lens.
-                const F32 u=std::sin(turn),v=std::cos(turn);
-                CrystalCut beam(mTime);
-                for(S32 k=0;k<25;++k)
-                {
-                    const F32 t=std::fmod(.04f*k+.87f*mTime,1.f);
-                    const F32 d=(.23f+.63f*t)*mRadius*grow,b=std::sin(F_PI*t)*17.f;
-                    beam.flare(cx+d*u+b*v,cy+d*v-b*u+lift*t,(k%6?1.4f:4.8f)*heat);
-                }
-            }
-            const F32 disk=(18.5f+heat*3.f)*grow;
-            haze(nodeX,F32(y),(labels?59.f:38.f)*grow,(labels?43.f:37.f)*grow,night);
-            haze(nodeX,nodeY,disk*1.72f,disk*1.72f,night);
-            haze(nodeX,nodeY,disk*1.26f,disk*1.26f,(mBank?rgb(0x904875):rgb(0x6443C4))%(.47f+heat*.43f));
-            const F32 start=i*1.91f+mTime*(i%2?-.47f:.52f);
-            orbitLine(nodeX,nodeY,disk,disk,0,start,4.45f+heat*1.82f,c%(.72f+.28f*heat));
-            orbitLine(nodeX,nodeY,disk+2,disk+2,0,start-.22f,1.1f,c%.65f);
-            {
-                CrystalCut moon(mTime);
-                moon.flare(x+disk*std::cos(start),sy+disk*std::sin(start),3.6f+heat*3.f);
-            }
-            const S32 size=ll_round((20.f+heat*3.f-(pressed?3.f:0.f))*grow);
-            if(size>=8)
-            {
-                if(mBank)AeloIconDraw::draw(tools[mPins[i]].icon,centered(x,sy,size,size),ink,false,mMotion);
-                else glyph(id,x,sy,size);
-            }
-            if(labels && grow>.91f)
-            {
-                const char* label=mBank?tools[mPins[i]].label:id==Quick?"Tools":names[id];
-                haze(nodeX,F32(y-17),54.f,14.f,night%.91f);
-                caption(label,x,y-17,llmin(92,mRadius*7/10-4),.92f);
-            }
-        }
-    }
-    if(flow>.87f)
-    {
-        const auto& r=mBox[SwitchSet];
-        const F32 heat=mHeat[SwitchSet];
-        haze(ringX,ringY-40.f,51.f,17.f,night);
-        textAt(mBank?"‹  Tools":"Pins  ›",cx,cy-40,66,heat>.25f?ink:tone,.97f,true,true);
-        if(!r.isEmpty() && heat>.02f)
-            orbitLine(ringX,ringY-36.f,31.f,15.f,0,4.19f,1.04f,ink%heat);
-    }
-    if(mGrab==Core && !mDragged)
-    {
-        const F32 progress=llclamp(F32((mNow-mPressedAt)/holdTime),0.f,1.f);
-        orbitLine(ringX,ringY,31.f,31.f,0,F_PI_BY_TWO,-F_TWO_PI*progress,dawn);
-    }
-    if(flow>.87f && !mDragged)
-    {
-        haze(ringX,ringY+40.f,51.f,17.f,night);
-        textAt("Starfall",cx,cy+40,66,mHeat[Atlas]>.2f?ink:dawn,.96f,true,true);
-    }
-    const S32 active=mGrab==Core?mAim:mHover;
-    if(active!=world && (mDragged || !labels || active==Core))
-    {
-        const bool slot=active>=Slot && active<Option;
-        if((active==Core && !mExpanded) || satellite(active))
-        {
-            const char* prompt=active==Core?"Hold · Starfall":slot?tools[mPins[active-Slot]].label:names[active];
-            haze(ringX,ringY+39.f,60.f,19.f,night);
-            caption(prompt,cx,cy+39,104,.87f);
-        }
+        const F32 d=28.f+170.f*pulse;
+        orbitLine(F32(mCx),F32(mCy),d,d,0,0,F_TWO_PI,tone%(1.f-pulse));
     }
     if(mUnread>0)
     {
-        const bool byChat=flow>.94f && !mBank && !mBox[Chat].isEmpty();
-        const S32 x=byChat?mBox[Chat].getCenterX()+16:cx+26;
-        const S32 y=byChat?cy+22:cy+17;
+        S32 x=mCx+24,y=mCy+16;
+        if(flow>.94f && !pinned && !mBox[Chat].isEmpty())
+            for(S32 i=0;i<8;++i)
+                if(stars[i]==Chat){x=railX(i)+18;y=mRailTop-i*mRailStep+14;}
         const S32 w=mUnread>9?28:19;
+        // New messages are a warm star against the cold ones.
+        haze(F32(x),F32(y),w*.95f,16.f,dawn%.45f);
+        AurexaProfileDraw::ellipse(centered(x,y,w+3,21),rgb(0xFFEDE2));
         AurexaProfileDraw::ellipse(centered(x,y,w,18),dawn);
+        {
+            CrystalCut spark(mTime);
+            spark.flare(x+w*.5f-1.f,y+8.f,4.f+1.5f*std::sin(mTime*2.6f));
+        }
         textAt(mUnread>99?"99+":std::to_string(mUnread),x,y,w,midnight,.84f,true,true);
     }
 }
 
+// The star map's own instrument: a planisphere whose sky turns under its glass. It is the door to Starfall.
+void Hud::paintDial()
+{
+    if(mBox[Atlas].isEmpty())return;
+    const auto ice=rgb(0x94E9FF),dawn=rgb(0xFFBEA4),night=rgb(0x0A081E);
+    const F32 x=F32(mDialX),y=F32(mDialY),heat=mHeat[Atlas];
+    const bool down=gFocusMgr.getMouseCapture()==mKeysHit[Atlas];
+    const F32 r=mDialR*(1.f+.05f*heat-(down?.03f:0.f)),size=2.f*r/.8f;
+    haze(x,y,r*1.55f,r*1.55f,night%.72f);
+    {
+        const AurexaProfileDraw::Placed spin(x,y,-mTime*(2.2f+5.f*heat),1.f,1.f,x,y);
+        mDial.batch([&](auto quad){quad(0,x,y,size,size,LLColor4::white);});
+    }
+    mDial.batch([&](auto quad){quad(1,x,y,size,size,LLColor4::white);});
+    // Two arcs of light travel the rim, as they do round the crystal.
+    const F32 turn=-mTime*.52f,orbit=r+5.f;
+    orbitLine(x,y,orbit,orbit,0,turn,1.5f+1.2f*heat,ice%(.7f+.3f*heat));
+    orbitLine(x,y,orbit,orbit,0,turn+F_PI,1.f,dawn%.8f);
+    {
+        CrystalCut head(mTime);
+        head.flare(x+orbit*std::cos(turn),y+orbit*std::sin(turn),5.f+4.f*heat);
+        head.flare(x-orbit*std::cos(turn),y-orbit*std::sin(turn),4.f);
+    }
+    if(tight())return;
+    const S32 base=mDialY-mDialR-26;
+    haze(x,F32(base),74.f,15.f,night%.8f);
+    textAt("S T A R F A L L",mDialX+1,base-1,150,rgb(0x050414),.9f,true,true);
+    textAt("S T A R F A L L",mDialX,base,150,heat>.2f?ink:dawn,.9f,true,true);
+}
+
 void Hud::paintWorld()
 {
-    paintNavigator();
-    paintOrbit();
+    paintEdge();
+    paintTop();
+    // The sign for a new place hangs under the heading, clear of the tools.
+    const S32 y=mH-(mTape?172:mW<960?182:136);
+    const auto spot=PlaceSigns::spot(mW/2,(mExpanded?mRailWide:0)+12,mW-12,720);
+    if(mH>=360)PlaceSigns::rift(mPlace,spot.x,y,spot.wide,mMotion,mTime);
+    paintRail();
+    paintDial();
     mGalaxy->paintComet(mBox[CatchStar],mW,mH,mHeat[CatchStar]);
 }
 
@@ -1316,9 +1454,11 @@ void Hud::button(S32 id,const std::string& words,bool primary)
 {
     const auto& r=mBox[id];
     if(r.isEmpty())return;
-    Finish::button(page,r,primary,false,0.f,mHeat[id],1.f,true);
-    if(words.empty())glyph(id,r.getCenterX(),r.getCenterY(),18);
-    else textAt(words,r.getCenterX(),r.getCenterY(),r.getWidth()-10,primary?midnight:ink,1.f,true,true);
+    const bool down=gFocusMgr.getMouseCapture()==mKeysHit[id];
+    Chart::pill(r,primary,mHeat[id],down,mTime);
+    const S32 y=r.getCenterY()-(down?1:0);
+    if(words.empty())glyph(id,r.getCenterX(),y,18);
+    else textAt(words,r.getCenterX(),y,r.getWidth()-10,primary?midnight:ink,1.f,true,true);
 }
 
 void Hud::preview(const LLRect& r)
@@ -1367,29 +1507,46 @@ void Hud::paintPanel()
     const auto& r=mPanel;
     const S32 l=r.mLeft,t=r.mTop,b=r.mBottom,x=r.getCenterX(),w=r.getWidth();
     const F32 slide=mMotion?1.f-TraceCity::ease((mTime-mOpen)/.29f):0.f;
-    const F32 homeY=r.getCenterY()+(mCy-r.getCenterY())*slide;
-    const F32 homeX=x+(mCx-x)*slide;
-    haze(homeX,homeY,w*.72f,r.getHeight()*.73f,rgb(0x5234C9)%.52f);
-    if(slide>0.f)
+    // The sheet unrolls from the star that opened it.
+    F32 fromX=F32(x),fromY=F32(r.getCenterY());
+    S32 node=world;
+    for(S32 i=0;i<8;++i)if(stars[i]==mPage && !mBox[mPage].isEmpty() && !bank())node=i;
+    if(node!=world){fromX=F32(railX(node));fromY=F32(mRailTop-node*mRailStep);}
+    else if(mPage==Preferences && !mBox[Preferences].isEmpty())
     {
-        const F32 radius=w*(.86f-slide*.52f);
-        orbitLine(homeX,homeY,radius,radius*.52f,.54f,0,F_TWO_PI,glow%slide);
+        fromX=F32(mBox[Preferences].getCenterX());fromY=F32(mBox[Preferences].getCenterY());
+    }
+    const F32 homeY=r.getCenterY()+(fromY-r.getCenterY())*slide;
+    const F32 homeX=x+(fromX-x)*slide;
+    if(node!=world && slide<.5f)
+    {
+        // A thread of light runs from that star to the edge of its sheet.
+        const S32 y=llclamp(ll_round(fromY),b+26,t-26),from=showLabels()?mRailWide-2:ll_round(fromX)+28;
+        if(l-2>from)starThread(from,ll_round(fromY),l-2,y,mTime*.5f,1.f);
+        Finish::diamond(l-2,y,4,Chart::ice);
     }
     AurexaProfileDraw::Placed appear(homeX,homeY,0.f,1.f-.65f*slide,1.f-.65f*slide,F32(x),F32(r.getCenterY()));
-    Finish::plate(page,r,glow,page.face,1.f,23.f);
-    Finish::edge(page,r,mTime,1.f);
-    {
-        CrystalCut glass(mTime);
-        glass.shard(l+24.f,t-31.f,l+24.f,t-17.f,5.f,0.f);
-        glass.shard(r.mRight-96.f,t-67.f,r.mRight-17.f,t-67.f,2.f,1.f);
-        glass.flare(r.mRight-44.f+20.f*std::sin(1.6f*mTime),t-67.f,5.f);
-    }
-    textAt(mPage==Preferences?"R I F T":sections[mPage],l+35,t-25,w-106,soft,.86f,true);
-    textAt(mPage==Preferences?"Settings":names[mPage],l+21,t-49,w-91,ink,1.55f,true);
+    Chart::paper(mChart,r,mTime,glow,.35f);
+    // The winged crystal rests on the head of the sheet for as long as it is open.
+    const F32 crest=llmin(F32(w)-44.f,300.f);
+    if(mH-t>=30)
+        mNexus.batch([&](auto quad){quad(S32(std::fmod(mTime,3.2f)*20.f)%64,F32(x),t+2.f,crest,crest*.25f,LLColor4::white);});
+    textAt(mPage==Preferences?"R I F T":sections[mPage],l+25,t-28,w/2-52,soft,.86f,true);
+    textAt(mPage==Preferences?"Settings":names[mPage],l+24,t-51,w-91,ink,1.55f,true);
     button(Close,"");
-    gl_rect_2d(l+19,t-67,r.mRight-19,t-68,page.rule%.39f);
+    // The rule under the title is a thread between two stars.
+    starThread(l+20,t-69,r.mRight-20,t-69,mTime*.21f,.25f);
+    Finish::diamond(l+20,t-69,3,glow);
+    Finish::diamond(r.mRight-20,t-69,3,Chart::ice);
+    if(entries()>step())
+    {
+        const S32 count=(entries()+step()-1)/step(),at=mIndex/step();
+        if(count<=10)Chart::pages(r.mRight-66,t-44,count,at,mTime);
+        else textAt(std::to_string(at+1)+" / "+std::to_string(count),r.mRight-94,t-44,64,soft,.9f,true,true);
+    }
     if(mPage==Inventory)
     {
+        Chart::well(Chart::inner(mBox[Model],-1),mTime);
         preview(mBox[Model]);
         for(S32 i=0;i<3;++i)button(First+i,labels[i],i==mItem);
         button(Choose,std::string("Browse ")+labels[mItem]);
@@ -1397,7 +1554,9 @@ void Hud::paintPanel()
     else if(mPage==Portals)
     {
         const bool available=mIndex<S32(mPlaces.size()) && canLocate() && canBrowse();
-        destination(LLRect(l+22,t-76,r.mRight-22,b+145),mIndex);
+        const LLRect view(l+22,t-76,r.mRight-22,b+145);
+        Chart::well(view,mTime);
+        destination(Chart::inner(view,3),mIndex);
         textAt(available?mPlaces[mIndex].name:"No saved landmarks",x,b+125,w-44,ink,1.06f,true,true);
         if(available)button(Choose,mConfirm.notNull()?"Confirm teleport":"Travel",true);
         else button(Map,"World map",true);
@@ -1408,11 +1567,9 @@ void Hud::paintPanel()
         {
             const auto& box=mBox[First+i];
             const bool on=gSavedSettings.getBOOL(prefs[i]);
-            Finish::button(page,box,false,false,0.f,mHeat[First+i],1.f,false);
-            textAt(options[i],box.mLeft+12,box.getCenterY(),w-127,ink,1.f,true);
-            const S32 tx=box.mRight-33,ty=box.getCenterY();
-            AeloNativePremium::Isoline::plate(centered(tx,ty,38,22),11.f,page.rule,on?glow:page.raised);
-            AeloNativePremium::Isoline::dot(F32(tx+(on?8:-8)),F32(ty),14,on?midnight:soft);
+            Chart::row(box,mHeat[First+i],false,mTime);
+            textAt(options[i],box.mLeft+24,box.getCenterY(),w-137,ink,1.f,true);
+            Chart::toggle(box.mRight-33,box.getCenterY(),on,mHeat[First+i],mTime);
         }
     }
     else
@@ -1425,12 +1582,18 @@ void Hud::paintPanel()
             const bool chat=mPage==Chat;
             const auto* entry=chat?(index?&mChats[index-1]:nullptr):
                 mPage==Outfits?&mOutfits[index]:&mFriends[index];
-            Finish::button(page,row,false,false,0.f,mHeat[First+i],1.f,false);
+            const F32 heat=mHeat[First+i];
+            Chart::row(row,heat,gFocusMgr.getMouseCapture()==mKeysHit[First+i],mTime);
             const S32 cy=row.getCenterY();
-            glyph(mPage,l+40,cy,18,glow);
+            // The list is one constellation: each row is a star and a thread joins it to the next.
+            // The stars step from side to side, so the thread between them reads as a constellation and not a rule.
+            const S32 sx=l+41+(i%2?5:-4);
+            if(i+1<rows() && index+1<entries())
+                starThread(sx,cy-9,l+41+(i%2?-4:5),mBox[First+i+1].getCenterY()+9,mTime*.4f+i*.3f,.3f+.7f*heat);
+            Chart::star(sx,cy,heat,mTime,i%2?Chart::ice:glow);
             const bool hidden=chat?(index && !showNames()):mPage==People?!showNames():!canBrowse();
             textAt(hidden?"Unavailable":entry?entry->name:"Nearby chat",l+68,cy,w-129,ink,1.f,true);
-            glyph(Next,r.mRight-39,cy,15,soft);
+            glyph(Next,r.mRight-39+ll_round(3.f*heat),cy,15,heat>.3f?ink:soft);
         }
     }
     button(Previous,"");button(Next,"");
@@ -1451,8 +1614,7 @@ void Hud::paintShift()
         const bool selected=i==mSelected;
         if(i)starThread(at-31,y,at-15,y,mTime*.5f+i*.25f,hot);
         const LLRect cut=centered(at,y,30,30);
-        Finish::plate(page,cut,selected?ink:glow%(.42f+.53f*hot),
-            selected?glow:AurexaProfileDraw::mix(midnight,page.raised,hot),1.f,9.f);
+        Chart::pill(cut,selected,hot,gFocusMgr.getMouseCapture()==mKeysHit[ShiftView+i],mTime);
         glyph(layers[i],at,y,16,selected?midnight:ink);
     }
     caption("Reality Shift",x,roof+34,260,1.50f);
@@ -1467,16 +1629,11 @@ void Hud::paintShift()
         const F32 open=mMotion?TraceCity::ease((mTime-mOpen)/.3f):1.f;
         AurexaProfileDraw::Placed tilt(cx+24.f*mSlide-offset*40.f*(1.f-open),cy+rise-16.f*(1.f-open),
             offset*2.3f,1.f,1.f,F32(cx),F32(cy));
-        if(!offset)for(S32 k=1;k<=6;++k)
-        {
-            LLRect aura(r);aura.stretch(2*k);
-            Finish::bevel(aura,19.f,glow%.045f,rgb(0x693CD6)%.045f);
-        }
-        Finish::plate(page,r,offset?page.rule:glow,page.face,1.f,21.f);
+        Chart::paper(mChart,r,mTime+1.7f*offset,offset?rgb(0x8E82BC):glow,offset?0.f:.7f);
         glyph(tool,l+27,t-31,19);
         textAt(names[tool],l+48,t-31,w-69,ink,1.15f,true);
         const LLRect well(l+16,t-56,r.mRight-16,b+46);
-        gl_rect_2d(well,midnight);
+        Chart::well(well,mTime+offset);
         std::string detail;
         if(tool==Inventory)
         {
@@ -1523,8 +1680,7 @@ void Hud::paintShift()
             {
                 const S32 at=well.mLeft+18+10*(i%2),row=y+(count-1-2*i)*20;
                 if(i)starThread(well.mLeft+18+10*((i-1)%2),row+40,at,row,mTime*.48f+i*.3f,.9f);
-                Finish::diamond(at,row,9,glow%.18f);
-                Finish::diamond(at,row,4,rgb(0x9FF3DE));
+                Chart::star(at,row,.35f,mTime+i,Chart::mint);
                 textAt(mFriends[i].name,at+16,row,well.mRight-at-26,ink,1.f,true);
             }
         }
@@ -1536,8 +1692,7 @@ void Hud::paintShift()
             {
                 const S32 y=cy+5+(count-1-2*i)*22;
                 const LLRect bubble=centered(cx+(i?-9:9),y,w-64,36);
-                const auto color=i?page.raised:rgb(0x514478);
-                AeloNativePremium::Isoline::plate(bubble,12.f,color,color);
+                Chart::chip(bubble,i?.1f:.75f,i?glow:Chart::ice);
                 const bool known=i<S32(mChats.size()) && showNames();
                 textAt(known?mChats[i].name:i?"People":"Nearby chat",bubble.getCenterX(),y,w-80,ink,1.f,true,true);
             }
@@ -1655,14 +1810,13 @@ void Hud::paintPins()
             const auto& r=mBox[id];
             const S32 cx=r.getCenterX(),cy=r.getCenterY();
             const bool current=i==mPins[mChanging];
-            Finish::button(page,r,current,mKeysHit[id]->hasFocus(),gFocusMgr.getMouseCapture()==mKeysHit[id]?1.f:0.f,
-                           mHeat[id],1.f,true);
+            Chart::pill(r,current,mHeat[id],gFocusMgr.getMouseCapture()==mKeysHit[id],mTime,mKeysHit[id]->hasFocus());
             const auto color=current?midnight:ink;
             AeloIconDraw::draw(tools[i].icon,centered(cx,cy+9,19,19),color,false,mMotion);
             textAt(tools[i].label,cx,cy-13,r.getWidth()-4,color,.94f,true,true);
             const auto slot=std::find(mPins.begin(),mPins.end(),i);
             if(slot!=mPins.end())
-                textAt(std::to_string(1+(slot-mPins.begin())),r.mRight-10,r.mTop-10,13,current?midnight:glow,.8f,true,true);
+                textAt(std::to_string(1+(slot-mPins.begin())),r.mRight-17,r.mTop-14,13,current?midnight:glow,.8f,true,true);
         }
         return;
     }
@@ -1694,18 +1848,23 @@ void Hud::draw()
         gl_rect_2d(getLocalRect(),midnight%(AeloAppearance::tokens.reduceTransparency?1.f:.83f));
         paintSky();
         if(mPage==Shift)paintShift();else paintQuick();
-        Finish::diamond(mW/2,43,5,glow);
+        Chart::ray(mW*.5f,43.f,74.f,glow%.7f,mTime);
+        Chart::star(mW/2,43,mHeat[Close],mTime,glow);
         caption("B A C K",mW/2,20,110,.9f);
     }
     else
     {
-        if(panel()){paintNavigator();paintPanel();}else paintWorld();
+        if(panel()){paintEdge();paintTop();paintRail();paintDial();paintPanel();}else paintWorld();
     }
     if(!mHint.empty() && mNow<mHintUntil)
     {
         const auto r=centered(mW/2,119,llmin(310,mW-24),38);
-        Finish::plate(page,r,page.rule,midnight,1.f);
-        textAt(mHint,mW/2,119,r.getWidth()-16,ink,1.f,true,true);
+        // A sliver of the same crystal, with a star at each end.
+        haze(mW*.5f,119.f,r.getWidth()*.62f,36.f,midnight%.72f);
+        Chart::paper(mChart,r,mTime,Chart::ice,.4f);
+        Chart::star(r.mLeft+25,119,.5f,mTime,Chart::ice);
+        Chart::star(r.mRight-25,119,.5f,mTime,glow);
+        textAt(mHint,mW/2,119,r.getWidth()-76,ink,1.f,true,true);
     }
     LLPanel::draw();
 }
@@ -1769,8 +1928,10 @@ bool Orbit::updateRift(const LLCoordGL& mouse)
     mManaged.actions={0,0,w,0};
     mManaged.chiclets={llmax(w>=520?336:w-80,w-194),h-43,w-12,h-13};
     mManaged.walk={llmax(4,w/2-92),14,w/2+92,74};
-    mManaged.chat={12,18,llmin(420,w-12),llmin(h-120,386)};
-    mNoticeZone={llmax(8,w-372),llmax(8,h-470),w-12,h-114};
+    const S32 rail=mRift->railEdge();
+    mManaged.chat={rail+12,18,llmin(rail+420,w-12),llmin(h-120,386)};
+    const S32 sill=llmax(8,llmin(h-150,llmax(mRift->dialTop()+12,h-470)));
+    mNoticeZone={llmax(8,w-372),sill,w-12,llmax(sill,h-118)};
     const auto& mic=mRift->voiceBox();
     mVoiceAnchor->setVisible(!mic.isEmpty());
     if(!mic.isEmpty())mVoiceAnchor->setShape(mic);

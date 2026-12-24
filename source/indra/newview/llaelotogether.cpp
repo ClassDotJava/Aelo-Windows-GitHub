@@ -350,7 +350,6 @@ using namespace AeloTogether;
 
 namespace
 {
-LLColor4 onAccent(const AeloRPDraw::Colors& c) { return c.light ? LLColor4::white : LLColor4(.05f, .06f, .08f, 1.f); }
 
 // Splits text into lines that fit the width.
 std::vector<std::string> wrap(const std::string& text, S32 width, bool bold)
@@ -419,17 +418,17 @@ void LLFloaterAeloTogether::button(const LLRect& box, const std::string& label, 
     if (primary)
     {
         const LLColor4 face = enabled ? (over ? AurexaProfileDraw::mix(c.accent, LLColor4::white, .12f) : c.accent) : c.accent % .35f;
-        AurexaProfileDraw::rounded(box, 10.f, face, face);
-        ink = onAccent(c);
+        AeloRPDraw::rounded(box, 10.f, face, face);
+        ink = c.on;
     }
     else
     {
         const LLColor4 edge = c.text % (over ? .3f : .16f);
-        AurexaProfileDraw::rounded(box, 10.f, edge, edge);
+        AeloRPDraw::rounded(box, 10.f, edge, edge);
         LLRect hole = box;
         hole.stretch(-1);
         const LLColor4 inside = over ? AurexaProfileDraw::mix(c.surface, c.text, .06f) : c.surface;
-        AurexaProfileDraw::rounded(hole, 9.f, inside, inside);
+        AeloRPDraw::rounded(hole, 9.f, inside, inside);
     }
     AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), ink, true, box.getWidth() - 12, 1);
     if (enabled && click) mHits.push_back({box, std::move(click)});
@@ -441,11 +440,11 @@ void LLFloaterAeloTogether::chip(const LLRect& box, const std::string& label, bo
     const bool over = box.pointInRect(mMouseX, mMouseY);
     const F32 radius = F32(box.getHeight()) * .5f;
     const LLColor4 edge = on ? c.accent : c.text % (over ? .3f : .16f);
-    AurexaProfileDraw::rounded(box, radius, edge, edge);
+    AeloRPDraw::rounded(box, radius, edge, edge);
     LLRect hole = box;
     hole.stretch(-1);
     const LLColor4 inside = on ? AurexaProfileDraw::mix(c.surface, c.accent, .2f) : over ? AurexaProfileDraw::mix(c.surface, c.text, .06f) : c.surface;
-    AurexaProfileDraw::rounded(hole, radius - 1.f, inside, inside);
+    AeloRPDraw::rounded(hole, radius - 1.f, inside, inside);
     AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), on ? c.text : c.muted, on, box.getWidth() - 12, 1);
     if (click) mHits.push_back({box, std::move(click)});
 }
@@ -454,7 +453,7 @@ void LLFloaterAeloTogether::card(const LLRect& box)
 {
     const auto c = AeloRPDraw::colors();
     const LLColor4 soft = AurexaProfileDraw::mix(c.surface, c.text, .05f);
-    AurexaProfileDraw::rounded(box, 14.f, soft, soft);
+    AeloRPDraw::rounded(box, 14.f, soft, soft);
 }
 
 namespace
@@ -462,7 +461,7 @@ namespace
 void badge(const LLRect& box, S32 icon, const std::string& title)
 {
     const LLColor4 face = kColors[llclamp(icon, 0, 7)];
-    AurexaProfileDraw::rounded(box, F32(box.getHeight()) * .3f, face, face);
+    AeloRPDraw::rounded(box, F32(box.getHeight()) * .3f, face, face);
     const std::string letter = title.empty() ? std::string("A") : title.substr(0, 1);
     AeloRPDraw::text(letter, box.getCenterX(), box.getCenterY(), LLColor4(.08f, .09f, .12f, 1.f), true, box.getWidth(), 1, false);
 }
@@ -481,16 +480,7 @@ void LLFloaterAeloTogether::draw()
     mMouseY = my;
     mHits.clear();
 
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    {
-        LLColor4 face = c.surface, rim = c.rim;
-        face.mV[VALPHA] = .99f;
-        rim.mV[VALPHA] = 1.f;
-        AurexaProfileDraw::rounded(getLocalRect(), 16.f, rim, rim);
-        LLRect inner = getLocalRect();
-        inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner, 15.f, face, face);
-    }
+    AeloRPDraw::window(this, 16.f);
     if (s.party.isNull()) mInviting = false;
     if (mInviting) drawInvite(W, H);
     else if (s.party.notNull()) drawParty(W, H);
@@ -501,7 +491,7 @@ void LLFloaterAeloTogether::draw()
     {
         const S32 width = llmin(W - 48, AeloRPDraw::textWidth(s.notice, false) + 28);
         const LLRect pill(W / 2 - width / 2, 92, W / 2 + width / 2, 62);
-        AurexaProfileDraw::rounded(pill, 12.f, c.text, c.text);
+        AeloRPDraw::rounded(pill, 12.f, c.text, c.text);
         AeloRPDraw::text(s.notice, pill.getCenterX(), pill.getCenterY(), c.surface, false, width - 16, 1);
     }
     LLFloater::draw();
@@ -530,12 +520,12 @@ void LLFloaterAeloTogether::drawStart(S32 W, S32 H)
         {
             LLRect ring = box;
             ring.stretch(3);
-            AurexaProfileDraw::rounded(ring, 14.f, c.accent, c.accent);
+            AeloRPDraw::rounded(ring, 14.f, c.accent, c.accent);
             LLRect gapRing = box;
             gapRing.stretch(1);
-            AurexaProfileDraw::rounded(gapRing, 12.f, c.surface, c.surface);
+            AeloRPDraw::rounded(gapRing, 12.f, c.surface, c.surface);
         }
-        AurexaProfileDraw::rounded(box, 11.f, kColors[i], kColors[i]);
+        AeloRPDraw::rounded(box, 11.f, kColors[i], kColors[i]);
         mHits.push_back({box, [this, i] { mIcon = i; }});
     }
     y -= 74;
@@ -607,17 +597,17 @@ void LLFloaterAeloTogether::drawParty(S32 W, S32 H)
         const LLColor4 ringColor = m.id == mSelected ? c.accent : m.leader ? c.warn : c.text % .16f;
         LLRect ring = circle;
         ring.stretch(4);
-        AurexaProfileDraw::rounded(ring, 28.f, ringColor, ringColor);
+        AeloRPDraw::rounded(ring, 28.f, ringColor, ringColor);
         LLRect gapRing = circle;
         gapRing.stretch(2);
-        AurexaProfileDraw::rounded(gapRing, 26.f, c.surface, c.surface);
+        AeloRPDraw::rounded(gapRing, 26.f, c.surface, c.surface);
         AeloAvatarPortrait::draw(m.id, name(m.id), circle);
         const LLRect dot(circle.mRight - 12, circle.mBottom + 12, circle.mRight + 1, circle.mBottom - 1);
         LLRect dotRing = dot;
         dotRing.stretch(2);
-        AurexaProfileDraw::rounded(dotRing, 8.f, c.surface, c.surface);
+        AeloRPDraw::rounded(dotRing, 8.f, c.surface, c.surface);
         const LLColor4 status = m.away ? c.warn : c.good;
-        AurexaProfileDraw::rounded(dot, 6.5f, status, status);
+        AeloRPDraw::rounded(dot, 6.5f, status, status);
         AeloRPDraw::text((m.leader ? std::string("★ ") : std::string()) + name(m.id), cx, cy - 38, m.leader ? c.text : c.muted, m.leader, cell - 4, 1);
         const LLUUID id = m.id;
         mHits.push_back({LLRect(cx - cell / 2, cy + 28, cx + cell / 2, cy - 46), [this, id] { mSelected = mSelected == id ? LLUUID::null : id; }});
@@ -811,12 +801,12 @@ void LLFloaterAeloTogether::drawInvite(S32 W, S32 H)
         if (waiting) AeloRPDraw::text("Invited", row.mRight - 40, row.getCenterY(), c.muted, false, 80, 2);
         const LLRect box(row.mRight - 30, row.getCenterY() + 9, row.mRight - 12, row.getCenterY() - 9);
         const LLColor4 edge = picked ? c.accent : c.text % .3f;
-        AurexaProfileDraw::rounded(box, 5.f, edge, edge);
+        AeloRPDraw::rounded(box, 5.f, edge, edge);
         if (!picked)
         {
             LLRect hole = box;
             hole.stretch(-2);
-            AurexaProfileDraw::rounded(hole, 3.f, c.surface, c.surface);
+            AeloRPDraw::rounded(hole, 3.f, c.surface, c.surface);
         }
         mHits.push_back({row, [this, id]
         {

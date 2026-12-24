@@ -28,6 +28,9 @@
 #include "rprigpreview/llrplocalbodymask.h"
 #include "llaelophotostudio.h"
 #include "llaelomaterialize.h"
+#include "llaeloloadingring.h"
+#include "llaeloloadingreveal.h"
+#include "llaeloocclusion.h"
 #include "llaurexashop.h"
 #include "llaurexachatfont.h"
 #include "llaurexatools.h"
@@ -38,6 +41,8 @@
 #include "llvoavatar.h"
 #include "rpflow/llrpflow.h"
 #include "llaurexapose.h"
+#include "llaeloface.h"
+#include "llaelotrack.h"
 
 #include <stdio.h>
 #include <ctype.h>
@@ -2892,7 +2897,9 @@ void LLVOAvatar::idleUpdate(LLAgent &agent, const F64 &time)
 
     idleUpdateVoiceVisualizer(voice_enabled, hud_name_pos);
     // Attachment drawables must consume the final local pose, not live animation.
-    const bool posing = AurexaPose::isTarget(*this);
+    // The face tool counts: loose eyes and piercings follow the face it makes.
+    // So does tracking: hair and hats follow the head it turns.
+    const bool posing = AurexaPose::isTarget(*this) || AeloFace::wears(*this) || AeloTrack::wears(*this);
     if (!posing)
     {
         idleUpdateMisc(detailed_update);
@@ -3653,6 +3660,7 @@ void LLVOAvatar::idleUpdateNameTagText(bool new_name)
         static LLUICachedControl<bool> show_usernames("NameTagShowUsernames", true);
         static LLUICachedControl<bool> show_rez_status("NameTagDebugAVRezState", false);
 
+        bool name_known = true;
         if (LLAvatarName::useDisplayNames())
         {
             LLAvatarName av_name;
@@ -3661,6 +3669,7 @@ void LLVOAvatar::idleUpdateNameTagText(bool new_name)
                 // Force a rebuild at next idle
                 // Note: do not connect a callback on idle().
                 clearNameTag();
+                name_known = false;
             }
 
             // Might be blank if name not available yet, that's OK
@@ -3696,6 +3705,9 @@ void LLVOAvatar::idleUpdateNameTagText(bool new_name)
             std::string av_string = LLVOAvatar::rezStatusToString(mLastRezzedStatus);
             addNameTagLine(av_string, name_tag_color, LLFontGL::NORMAL, LLFontGL::getFontSansSerifSmall(), true);
         }
+
+        // A song line alone is not a finished tag: ask again until the name is here.
+        if (!name_known) mNameIsSet = false;
 
         mNameAway = is_away;
         mNameDoNotDisturb = is_do_not_disturb;
@@ -3864,7 +3876,8 @@ LLVector3 LLVOAvatar::idleCalcNameTagPosition(const LLVector3 &root_pos_last)
 
     LLVector3 head_offset = (mHeadp->getLastWorldPosition() - mRoot->getLastWorldPosition()) * inv_root_rot;
 
-    if (dist_vec(head_offset, mTargetRootToHeadOffset) > NAMETAG_UPDATE_THRESHOLD)
+    // Smoothing would keep one broken pose frame, and the tag nowhere, for good.
+    if (head_offset.isFinite() && dist_vec(head_offset, mTargetRootToHeadOffset) > NAMETAG_UPDATE_THRESHOLD)
     {
         mTargetRootToHeadOffset = head_offset;
     }
@@ -4372,7 +4385,8 @@ void LLVOAvatar::updateFootstepSounds()
             if (LLViewerParcelMgr::getInstance()->canHearSound(foot_pos_global)
                 && !LLMuteList::getInstance()->isMuted(getID(), LLMute::flagObjectSounds))
             {
-                gAudiop->triggerSound(step_sound_id, getID(), STEP_VOLUME, LLAudioEngine::AUDIO_TYPE_AMBIENT, foot_pos_global);
+                // Aelo: footsteps behind a wall are muffled like any other sound.
+                AeloWallAudio::trigger(step_sound_id, getID(), STEP_VOLUME, LLAudioEngine::AUDIO_TYPE_AMBIENT, foot_pos_global);
             }
         }
     }
@@ -5265,6 +5279,7 @@ U32 LLVOAvatar::renderSkinned()
 {
     RPRigPreview::LocalBodyMask::Scope localMask(isSelf());
     if(AeloPhoto::hideObject(this))return 0;
+    AeloLoadingReveal::Scope appearing(this); // from its loading ring
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
 
     U32 num_indices = 0;
@@ -5451,6 +5466,7 @@ U32 LLVOAvatar::renderSkinned()
 U32 LLVOAvatar::renderTransparent(bool first_pass)
 {
     if(AeloPhoto::hideObject(this))return 0;
+    AeloLoadingReveal::Scope appearing(this); // from its loading ring
     U32 num_indices = 0;
     if( isWearingWearableType( LLWearableType::WT_SKIRT ) && (isUIAvatar() || isTextureVisible(TEX_SKIRT_BAKED)) )
     {
@@ -5504,6 +5520,7 @@ U32 LLVOAvatar::renderTransparent(bool first_pass)
 U32 LLVOAvatar::renderRigid()
 {
     if(AeloPhoto::hideObject(this))return 0;
+    AeloLoadingReveal::Scope appearing(this); // from its loading ring
     U32 num_indices = 0;
 
     if (!mIsBuilt)
@@ -5536,6 +5553,7 @@ U32 LLVOAvatar::renderRigid()
 U32 LLVOAvatar::renderImpostor(LLColor4U color, S32 diffuse_channel)
 {
     if(AeloPhoto::hideObject(this))return 0;
+    AeloLoadingReveal::Scope appearing(this); // from its loading ring
     if (!mImpostor.isComplete())
     {
         return 0;
@@ -6235,7 +6253,7 @@ bool LLVOAvatar::processSingleAnimationStateChange( const LLUUID& anim_id, bool 
                     {
                         static LLCachedControl<std::string> ui_snd_string(gSavedSettings, "UISndTyping");
                         LLUUID sound_id = LLUUID(ui_snd_string);
-                        gAudiop->triggerSound(sound_id, getID(), 1.0f, LLAudioEngine::AUDIO_TYPE_SFX, char_pos_global);
+                        AeloWallAudio::trigger(sound_id, getID(), 1.0f, LLAudioEngine::AUDIO_TYPE_SFX, char_pos_global);
                     }
                 }
             }
@@ -7543,11 +7561,14 @@ LLPolyMesh* LLVOAvatar::getSelfPreviewMesh(S32 mesh)
 
 LLAvatarJointMesh* LLVOAvatar::getRenderPreviewMesh(S32 mesh)
 {
+    // 256 and up: the same part, hidden under a mesh body or not (the loading ring's glass body).
+    const bool hidden_too = mesh >= 256;
+    if (hidden_too) mesh -= 256;
     if (!isBuilt() || mesh < 0 || static_cast<std::size_t>(mesh) >= mMeshLOD.size()) return nullptr;
     auto* joint = mMeshLOD[mesh];
-    if (!joint || !joint->getVisible() || joint->mMeshParts.empty()) return nullptr;
+    if (!joint || (!hidden_too && !joint->getVisible()) || joint->mMeshParts.empty()) return nullptr;
     auto* part = joint->mMeshParts.front();
-    return part && part->getVisible() ? part : nullptr;
+    return part && (hidden_too || part->getVisible()) ? part : nullptr;
 }
 
 //-----------------------------------------------------------------------------
@@ -8709,6 +8730,9 @@ bool LLVOAvatar::processFullyLoadedChange(bool loading)
     {
         mFullyLoaded = (mFullyLoadedTimer.getElapsedTimeF32() > LOADED_DELAY);
     }
+
+    // The Aelo loading ring gathers and breaks first: the avatar appears from it a moment later.
+    if (mFullyLoaded && !mPreviousFullyLoaded && AeloLoadingRing::hold(*this)) mFullyLoaded = false;
 
     if (!mPreviousFullyLoaded && !loading && mFullyLoaded)
     {

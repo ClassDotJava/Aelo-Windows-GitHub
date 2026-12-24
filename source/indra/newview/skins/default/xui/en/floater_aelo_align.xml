@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Align: lines up the objects picked in Edit, one direction at a time (llaeloalign.cpp). -->
+<floater name="aelo_align" title="Align" width="312" height="206" layout="topleft"
+         single_instance="true" can_resize="false" can_minimize="true" save_rect="true">
+  <text name="axis_0" left="12" top="32" width="70" height="20" layout="topleft" value="East / west" />
+  <button name="align_0_low" left="86" top="28" width="50" height="24" layout="topleft" label="West" tool_tip="Line up their west sides." label_shadow="false" />
+  <button name="align_0_mid" left="140" top="28" width="54" height="24" layout="topleft" label="Middle" tool_tip="Line up their middles, east to west." label_shadow="false" />
+  <button name="align_0_high" left="198" top="28" width="50" height="24" layout="topleft" label="East" tool_tip="Line up their east sides." label_shadow="false" />
+  <button name="align_0_space" left="252" top="28" width="50" height="24" layout="topleft" label="Space" tool_tip="Even gaps from west to east. The two at the ends stay where they are." label_shadow="false" />
+  <text name="axis_1" left="12" top="62" width="70" height="20" layout="topleft" value="North / south" />
+  <button name="align_1_low" left="86" top="58" width="50" height="24" layout="topleft" label="South" tool_tip="Line up their south sides." label_shadow="false" />
+  <button name="align_1_mid" left="140" top="58" width="54" height="24" layout="topleft" label="Middle" tool_tip="Line up their middles, south to north." label_shadow="false" />
+  <button name="align_1_high" left="198" top="58" width="50" height="24" layout="topleft" label="North" tool_tip="Line up their north sides." label_shadow="false" />
+  <button name="align_1_space" left="252" top="58" width="50" height="24" layout="topleft" label="Space" tool_tip="Even gaps from south to north. The two at the ends stay where they are." label_shadow="false" />
+  <text name="axis_2" left="12" top="92" width="70" height="20" layout="topleft" value="Up / down" />
+  <button name="align_2_low" left="86" top="88" width="50" height="24" layout="topleft" label="Bottom" tool_tip="Stand them on the same level." label_shadow="false" />
+  <button name="align_2_mid" left="140" top="88" width="54" height="24" layout="topleft" label="Middle" tool_tip="Line up their middles, bottom to top." label_shadow="false" />
+  <button name="align_2_high" left="198" top="88" width="50" height="24" layout="topleft" label="Top" tool_tip="Line up their tops." label_shadow="false" />
+  <button name="align_2_space" left="252" top="88" width="50" height="24" layout="topleft" label="Space" tool_tip="Even gaps from bottom to top. The two at the ends stay where they are." label_shadow="false" />
+  <check_box name="align_on_key" left="12" top="124" width="288" height="20" layout="topleft" label="Line up on the highlighted object" tool_tip="The object you picked last stays where it is and the others come to it. Off: they line up on the group." />
+  <text name="align_status" left="12" top="152" width="288" height="44" layout="topleft" word_wrap="true" text_color="AurexaMuted" value="Pick two or more objects in Edit, then choose where they line up." />
+</floater>

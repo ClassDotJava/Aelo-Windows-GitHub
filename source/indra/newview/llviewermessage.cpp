@@ -28,6 +28,7 @@
 #include "llaurexarpfood.h"
 #include "llaurexashopservice.h"
 #include "llaelodollhousethings.h"
+#include "llaeloocclusion.h"
 #include "llaurexarlv.h"
 #include "llaurexarlvpolicy.h"
 #include "llviewermessage.h"
@@ -78,6 +79,7 @@
 #include "llimprocessing.h"
 #include "llinventoryfunctions.h"
 #include "llaelogift.h"
+#include "llaelowallet.h"
 #include "llnotificationtemplate.h"
 #include "llinventoryobserver.h"
 #include "llinventorypanel.h"
@@ -3889,7 +3891,8 @@ void process_sound_trigger(LLMessageSystem *msg, void **)
         return;
     }
 
-    gAudiop->triggerSound(sound_id, owner_id, gain, LLAudioEngine::AUDIO_TYPE_SFX, pos_global);
+    // Aelo: a one-shot sound in the world is muffled by walls like any other.
+    AeloWallAudio::trigger(sound_id, owner_id, gain, LLAudioEngine::AUDIO_TYPE_SFX, pos_global);
 }
 
 void process_preload_sound(LLMessageSystem *msg, void **user_data)
@@ -4591,6 +4594,7 @@ void process_money_balance_reply( LLMessageSystem* msg, void** )
     msg->getS32("MoneyData", "SquareMetersCredit", credit);
     msg->getS32("MoneyData", "SquareMetersCommitted", committed);
     msg->getStringFast(_PREHASH_MoneyData, _PREHASH_Description, desc);
+    AeloWallet::heard(msg, balance); // The +/- on the balance and the Transactions tab, with or without popups.
     AurexaShopService::money(msg); // Observe trusted incoming receipts even when money notices are muted.
     LL_INFOS("Messaging") << "L$, credit, committed: " << balance << " " << credit << " "
             << committed << LL_ENDL;
@@ -4742,6 +4746,8 @@ static void process_money_balance_reply_extended(LLMessageSystem* msg)
     msg->getS32("TransactionInfo", "Amount", amount);
     msg->getString("TransactionInfo", "ItemDescription", item_description);
     msg->getBOOL("MoneyData", "TransactionSuccess", success);
+    LLUUID transaction_id;
+    msg->getUUID("MoneyData", "TransactionID", transaction_id);
     LL_INFOS("Money") << "MoneyBalanceReply source " << source_id
         << " dest " << dest_id
         << " type " << transaction_type
@@ -4792,6 +4798,7 @@ static void process_money_balance_reply_extended(LLMessageSystem* msg)
     std::string notification;
     LLSD final_args;
     LLSD payload;
+    payload["transaction"] = transaction_id; // finds it in AeloWallet
 
     bool you_paid_someone = (source_id == gAgentID);
     std::string gift_suffix = (transaction_type == TRANS_GIFT ? "_gift" : "");

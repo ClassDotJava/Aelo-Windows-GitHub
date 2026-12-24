@@ -220,6 +220,8 @@ void LLDragHandleTop::draw()
             const auto ink=AeloReference::active?AeloNativePremium::referenceInk(AeloReference::active->ink):AeloAppearance::tokens.ink;
             mTitleBox->setColor(ink%(getForeground()?1.f:.82f));
         }
+        else if(AeloAtelier::active&&framed)
+            mTitleBox->setColor(AeloAppearance::rgb(AeloAtelier::active->ink)%(getForeground()?1.f:.82f));
         else if(AeloReference::active&&framed)
         {
             mTitleBox->setColor(AeloNativePremium::referenceInk(AeloReference::active->titleInk,getForeground()?1.f:.82f));
@@ -301,9 +303,13 @@ void LLDragHandleTop::reshapeTitleBox()
     const bool editorial=AeloEditorial::active&&floater&&floater->hasArtworkHeader();
     const bool crafted=AeloCrafted::enabled()&&floater&&floater->hasArtworkHeader();
     const bool sample=crafted&&AeloCrafted::active==AeloCrafted::Theme::SampleRoom;
+    const auto* atelier=floater&&floater->hasArtworkHeader()?AeloAtelier::active:nullptr;
+    const bool serif=atelier && (atelier->id=="blush_index" || atelier->id=="archive" ||
+        atelier->id=="milk_and_honey" || atelier->id=="oxblood");
     const bool reference=AeloReference::active&&floater&&floater->hasArtworkHeader();
     const LLFontGL* font=reference&&std::string_view(AeloReference::active->id)=="ink_mischief"?LLFontGL::getFont(LLFontDescriptor("AeloInk","Large",LLFontGL::NORMAL)):
-        editorial||sample||(reference&&AeloReference::active->serif)?LLFontGL::getFont(LLFontDescriptor("AurexaCafe","Large",LLFontGL::BOLD)):
+        editorial||sample||serif||(reference&&AeloReference::active->serif)?LLFontGL::getFont(LLFontDescriptor("AurexaCafe","Large",LLFontGL::BOLD)):
+        atelier?LLFontGL::getFont(LLFontDescriptor("SansSerif","Large",LLFontGL::BOLD)):
         crafted||reference?LLFontGL::getFont(LLFontDescriptor("SansSerif","Medium",LLFontGL::BOLD)):mFont;
     const F32 craftedScale=crafted?AeloCrafted::windowScale(AeloCrafted::active,F32(floater->getRect().getWidth()),F32(floater->getRect().getHeight())):1.f;
     if(sample)
@@ -420,6 +426,22 @@ void LLDragHandleTop::reshapeTitleBox()
         mTitleBox->setHAlign(sample?LLFontGL::LEFT:LLFontGL::HCENTER);
     }
 
+    if(atelier)
+    {
+        const auto buttons=getButtonsRect();
+        const S32 margin=atelier->id=="blush_index"?27:19;
+        title_rect.mLeft=margin;
+        title_rect.mRight=getRect().getWidth()-llmin(205,getRect().getWidth()/2);
+        if(buttons.getWidth()>0)
+        {
+            if(AurexaGlass::leftWindowControls())title_rect.mLeft=llmax(margin,buttons.mRight+5);
+            else title_rect.mRight=llmin(title_rect.mRight,buttons.mLeft-5);
+        }
+        title_rect.mRight=llmax(title_rect.mLeft,title_rect.mRight);
+        title_rect.mTop=getRect().getHeight()-AeloNativePremium::Atelier::titleHeight/2+title_height/2;
+        title_rect.mBottom=title_rect.mTop-title_height;
+        mTitleBox->setHAlign(LLFontGL::LEFT);
+    }
     if(reference)
     {
         const auto buttons=getButtonsRect();

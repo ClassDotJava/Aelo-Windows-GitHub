@@ -39,12 +39,13 @@
 //#include "llframetimer.h"
 #include "llfontgl.h"
 #include "llfontvertexbuffer.h"
+#include <memory>
 #include <set>
 #include <vector>
 
 class LLHUDNameTag;
 class LLUIImage;
-namespace RPSocial { enum class BadgeMark; }
+namespace RPSocial { struct BadgeRow; }
 
 struct llhudnametag_further_away
 {
@@ -173,8 +174,8 @@ private:
     LLColor4        mColor;
 //  LLVector3       mScale;
     AurexaChat::OverheadLayout mOverheadLayout;
-    RPSocial::BadgeMark mAccountBadge{};
-    S32             mAccountBadgePixels=0;
+    std::unique_ptr<RPSocial::BadgeRow> mAccountBadges;
+    bool            mBadgesBelow=false; // on a row of their own, under the plate
     AurexaChat::NameTagRows mNameRows;
     F32             mTagScale=1.f;
     S32             firstVisibleLine(S32 limit) const;

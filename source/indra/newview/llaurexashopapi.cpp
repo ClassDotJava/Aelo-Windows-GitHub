@@ -1,5 +1,6 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaurexashopapi.h"
+#include "llaurexashopperf.h"
 #include "llaurexarp.h"
 #include "llviewercontrol.h"
 #include "llcorehttputil.h"
@@ -74,13 +75,15 @@ void AurexaShopAPI::image(const std::string& hash,Done done){
 LLSD AurexaShopAPI::cachedCatalog(){auto value=AurexaRP::readJSON(cachePath(),4*1024*1024);return validCatalog(value)?value:LLSD();}
 void AurexaShopAPI::previewImage(const std::string& base, const std::string& path, Done done)
 {
-    if (!https(base) || !path.starts_with("/previews/hudpack_") || path.size() > 128 ||
-        path.find_first_not_of("/abcdefghijklmnopqrstuvwxyz0123456789_.?=") != std::string::npos)
+    const bool sheet = AurexaShopPerf::themeSheet(path);
+    const bool pack = path.starts_with("/previews/hudpack_") && path.size() <= 128 &&
+        path.find_first_not_of("/abcdefghijklmnopqrstuvwxyz0123456789_.?=") == std::string::npos;
+    if (!https(base) || (!pack && !sheet))
     {
         done(LLSD());
         return;
     }
-    LLCoros::instance().launch("AeloHUDPreview", [base, path, done]() {
+    LLCoros::instance().launch("AeloHUDPreview", [base, path, done, sheet]() {
         LLSD bytes;
         try
         {
@@ -88,7 +91,7 @@ void AurexaShopAPI::previewImage(const std::string& base, const std::string& pat
             const auto result = adapter->getRawAndSuspend(std::make_shared<LLCore::HttpRequest>(), base + path, options());
             const auto status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
             const auto& raw = result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW].asBinary();
-            if (status && !raw.empty() && raw.size() <= 1024 * 1024) bytes = result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW];
+            if (status && !raw.empty() && raw.size() <= AurexaShopPerf::previewLimit(sheet)) bytes = result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_RAW];
         }
         catch (const LLCoros::Stop&) { throw; }
         catch (const std::exception&) {}

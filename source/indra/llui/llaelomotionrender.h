@@ -4,6 +4,7 @@
 #include "llaeloappearance.h"
 #include "llaelooriginmotion.h"
 #include "llaelouiblend.h"
+#include "llaelovoidshare.h"
 #include "llglslshader.h"
 #include "lllocalcliprect.h"
 #include "llrendertarget.h"
@@ -188,6 +189,123 @@ inline void dissolvePicture(const Frame& frame, const Pose& pose, F32 t)
     gGL.color4f(1.f,1.f,1.f,1.f);
 }
 
+// Void only. A window is a hole in the glass: it breaks open from its middle and
+// heals from its rim, splinter by splinter. When the black hole is feeding, the
+// splinters go round it and down instead. gone: 0 whole, 1 nothing left.
+inline void shatter(const Frame& frame, F32 gone, bool hole)
+{
+    namespace Lent = AeloVoidShare;
+    const F32 left = F32(frame.rect.mLeft), bottom = F32(frame.rect.mBottom);
+    const F32 width = F32(frame.rect.getWidth()), height = F32(frame.rect.getHeight());
+    const F32 fade = LLViewDrawContext::getCurrentContext().mAlpha;
+    if (gone >= 1.f || fade <= 0.f || width < 1.f || height < 1.f) return;
+    gone = llmax(gone, 0.f);
+    const S32 cols = llclamp(S32(width / 66.f), 3, 13), rows = llclamp(S32(height / 58.f), 3, 10);
+    const F32 pixelX = 1.f / F32(frame.target.getWidth()), pixelY = 1.f / F32(frame.target.getHeight());
+    const auto roll = [](S32 i, S32 k) { const F32 v = std::sin(F32(i) * 12.9898f + F32(k) * 78.233f) * 43758.547f; return v - std::floor(v); };
+    struct Point { F32 x, y; };
+    // Corners of the pieces, in parts of the picture. Those on the border stay on it.
+    const auto corner = [&](S32 i, S32 j)
+    {
+        const S32 n = i * 31 + j * 17;
+        return Point{(F32(i) + (i > 0 && i < cols ? (roll(n, 1) - .5f) * .72f : 0.f)) / F32(cols),
+                     (F32(j) + (j > 0 && j < rows ? (roll(n, 2) - .5f) * .72f : 0.f)) / F32(rows)};
+    };
+    F32 reach = 1.f;
+    for (const F32 u : {0.f, 1.f}) for (const F32 v : {0.f, 1.f})
+        reach = llmax(reach, std::hypot(left + u * width - Lent::holeX, bottom + v * height - Lent::holeY));
+    const auto origin = gGL.getUITranslation();
+    struct Piece { std::array<Point, 3> from, to; F32 alpha, light; };
+    std::array<Piece, 13 * 10 * 2> pieces;
+    S32 count = 0;
+    for (S32 j = 0; j < rows; ++j) for (S32 i = 0; i < cols; ++i)
+    {
+        const Point a = corner(i, j), b = corner(i + 1, j), c = corner(i + 1, j + 1), d = corner(i, j + 1);
+        const bool other = roll(i * 7 + j * 29, 3) > .5f;
+        for (S32 half = 0; half < 2; ++half)
+        {
+            Piece& p = pieces[count];
+            if (other) p.from = half ? std::array<Point, 3>{b, c, d} : std::array<Point, 3>{a, b, d};
+            else p.from = half ? std::array<Point, 3>{a, c, d} : std::array<Point, 3>{a, b, c};
+            const S32 n = i * 13 + j * 57 + half * 5;
+            const F32 seed = roll(n, 4);
+            const F32 u = (p.from[0].x + p.from[1].x + p.from[2].x) / 3.f, v = (p.from[0].y + p.from[1].y + p.from[2].y) / 3.f;
+            F32 x = left + u * width, y = bottom + v * height, q, size, turn;
+            const F32 homeX = x, homeY = y;
+            if (hole)
+            {
+                const F32 dx = x - Lent::holeX, dy = y - Lent::holeY, r = std::hypot(dx, dy);
+                q = AeloWindowMotion::smooth((gone - .46f * r / reach - .10f * seed) / .44f);
+                turn = 3.f * q * q;
+                const F32 way = std::atan2(dy, dx) + turn, now = r * std::pow(1.f - q, 1.2f);
+                x = Lent::holeX + now * std::cos(way);
+                y = Lent::holeY + now * std::sin(way);
+                turn += (seed - .5f) * 3.f * q;
+                size = 1.f - .94f * q;
+                p.alpha = llmin(1.f, (1.f - q) * 7.f);
+            }
+            else
+            {
+                const F32 dx = 2.f * u - 1.f, dy = 2.f * v - 1.f, far_ = llmin(1.f, std::hypot(dx, dy) * .75f);
+                q = AeloWindowMotion::smooth((gone - .50f * (1.f - far_) - .12f * seed) / .38f);
+                turn = (seed - .5f) * 1.5f * q;
+                x += dx * (12.f + 30.f * seed) * q;
+                y += dy * (12.f + 30.f * seed) * q;
+                size = 1.f - q;
+                p.alpha = 1.f - q * q * q;
+            }
+            if (q >= .999f) continue;
+            const F32 co = std::cos(turn) * size, si = std::sin(turn) * size;
+            for (S32 k = 0; k < 3; ++k)
+            {
+                const F32 px = left + p.from[k].x * width - homeX, py = bottom + p.from[k].y * height - homeY;
+                p.to[k] = {x + px * co - py * si - origin.mV[VX], y + px * si + py * co - origin.mV[VY]};
+            }
+            p.light = q > .004f ? std::sin(F_PI * std::sqrt(q)) : 0.f;
+            ++count;
+        }
+    }
+    auto* unit = gGL.getTexUnit(0);
+    unit->bindManual(LLTexUnit::TT_TEXTURE, frame.target.getTexture());
+    unit->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);
+    unit->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
+    gGL.blendFunc(LLRender::BF_ONE, LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+    gGL.begin(LLRender::TRIANGLES);
+    for (S32 i = 0; i < count; ++i)
+    {
+        const Piece& p = pieces[i];
+        const F32 a = p.alpha * fade;
+        gGL.color4f(a, a, a, a);
+        for (S32 k = 0; k < 3; ++k)
+        {
+            gGL.texCoord2f((.5f + p.from[k].x * F32(frame.width - 1)) * pixelX, (.5f + p.from[k].y * F32(frame.height - 1)) * pixelY);
+            gGL.vertex2f(p.to[k].x, p.to[k].y);
+        }
+    }
+    gGL.end();
+    unit->unbind(LLTexUnit::TT_TEXTURE);
+    // Their broken edges catch the light while they are loose.
+    gGL.begin(LLRender::TRIANGLES);
+    for (S32 i = 0; i < count; ++i)
+    {
+        const Piece& p = pieces[i];
+        if (p.light < .02f) continue;
+        const F32 a = .85f * p.light * p.alpha * fade;
+        for (S32 k = 0; k < 3; ++k)
+        {
+            const Point &m = p.to[k], &n = p.to[(k + 1) % 3];
+            const F32 dx = n.x - m.x, dy = n.y - m.y, length = llmax(.01f, std::hypot(dx, dy)), nx = -dy / length * .7f, ny = dx / length * .7f;
+            const F32 lit = k == 0 ? a : .45f * a;
+            gGL.color4f(.93f * lit, .87f * lit, lit, lit);
+            gGL.vertex2f(m.x + nx, m.y + ny); gGL.vertex2f(m.x - nx, m.y - ny); gGL.vertex2f(n.x - nx, n.y - ny);
+            gGL.vertex2f(m.x + nx, m.y + ny); gGL.vertex2f(n.x - nx, n.y - ny); gGL.vertex2f(n.x + nx, n.y + ny);
+        }
+    }
+    gGL.end();
+    gGL.color4f(1.f, 1.f, 1.f, 1.f);
+    gGL.setSceneBlendType(LLRender::BT_ALPHA);
+}
+
 inline void composite(const Frame& frame, const Pose& pose, F32 dissolve = 0.f)
 {
     const auto origin = gGL.getUITranslation();
@@ -335,13 +453,15 @@ inline Frame scratch;
 inline F64 scratchUsed = -1.;
 inline constexpr S32 layerLongest = 4096, layerMost = 10485760;
 
+// gone: how much of it is still missing, for Void's splinters.
 template<class Draw>
-void layer(LLView& view, const LLRect& rect, Pose pose, Draw&& draw)
+void layer(LLView& view, const LLRect& rect, Pose pose, Draw&& draw, F32 gone = 0.f)
 {
     if (capture(scratch, view, rect, layerLongest, layerMost, true, draw))
     {
         scratchUsed = LLFrameTimer::getElapsedSeconds();
-        composite(scratch, pose);
+        if (gone > 0.f) shatter(scratch, gone, scratchUsed - AeloVoidShare::gave < 2.5);
+        else composite(scratch, pose);
         return;
     }
     pose.pinch = pose.bend = 0.f;
@@ -363,6 +483,7 @@ struct Ghost
     AeloWindowMotion::Drive drive;
     bool active = false;
     bool dissolve = false;
+    bool splinters = false, pulled = false; // Void: see shatter()
     F64 used = -1.;
 };
 inline std::array<Ghost, 6> ghosts;
@@ -372,7 +493,7 @@ inline void (*betweenFrames)(const std::function<void()>&) = nullptr;
 
 // `from` is how far the window had arrived, if it was still opening.
 inline bool leave(LLView& window, std::string_view name, const LLRect& picture, const Anchor& anchor, Kind kind,
-    const AeloWindowMotion::Drive* from = nullptr, bool dissolve = false, F32 zoom = 1.f)
+    const AeloWindowMotion::Drive* from = nullptr, bool dissolve = false, F32 zoom = 1.f, bool splinters = false)
 {
     if (!betweenFrames || LLView::sIsDrawing || AeloUIBlend::capturing || !available() ||
         !window.getParent() || !window.isInVisibleChain() || (overviewOwns && overviewOwns(&window))) return false;
@@ -404,6 +525,9 @@ inline bool leave(LLView& window, std::string_view name, const LLRect& picture, 
     slot->feel = configuredFeel(AeloAppearance::tokens.reduceMotion);
     slot->dissolve = dissolve && !slot->feel.still;
     if (slot->dissolve) slot->feel.close = llclamp(slot->feel.close * .54f, 11.f, 25.f);
+    slot->splinters = splinters && !slot->feel.still;
+    slot->pulled = slot->splinters && AeloVoidShare::pulling;
+    if (slot->splinters) slot->feel.close = slot->pulled ? 5.2f : 11.f;
     slot->used = LLFrameTimer::getElapsedSeconds();
     if (from)
     {
@@ -440,6 +564,12 @@ inline void drawGhosts(LLView& parent)
     for (auto& ghost : ghosts)
         if (ghost.active && ghost.parent.get() == &parent)
         {
+            if (ghost.splinters)
+            {
+                shatter(ghost.frame, 1.015f - ghost.drive.value, ghost.pulled);
+                parent.dirtyRect();
+                continue;
+            }
             const auto pose = AeloWindowMotion::pose(box(ghost.bounds), box(ghost.anchor.bounds()),
                 ghost.drive.value, ghost.kind, ghost.feel);
             const F32 t = ghost.dissolve && haunt.animated() ?

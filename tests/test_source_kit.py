@@ -80,7 +80,10 @@ class SourceKitTests(unittest.TestCase):
             (kit / 'BUILD_INSTALLER.cmd').write_text('retired command shortcut')
             (kit / 'BUILD_MACOS.command').write_text('retired command shortcut')
             destination = root / 'source.zip'
-            with patch.object(package.subprocess, 'check_output', return_value=b'tracked.cpp\0'):
+            # retired.cpp is an upstream file this update removed, so it isn't in the folder.
+            def listing(command, **_):
+                return b'retired.cpp\0' if '--deleted' in command else b'tracked.cpp\0retired.cpp\0'
+            with patch.object(package.subprocess, 'check_output', side_effect=listing):
                 package.export_source(viewer, kit, destination)
             with zipfile.ZipFile(destination) as archive:
                 names = set(archive.namelist())
@@ -92,6 +95,7 @@ class SourceKitTests(unittest.TestCase):
                 self.assertIn('build-kit/docs/BUILDING.md', names)
                 self.assertIn('build-kit/LICENSE', names)
                 self.assertNotIn('viewer/private.cpp', names)
+                self.assertNotIn('viewer/retired.cpp', names)
                 self.assertNotIn('build-kit/.env', names)
                 self.assertNotIn('build-kit/private-notes.md', names)
                 self.assertFalse(any(name.endswith('.patch') for name in names))

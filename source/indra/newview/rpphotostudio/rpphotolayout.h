@@ -2,151 +2,140 @@
  * Rects are {x, y-from-bottom, width, height}. Root-level parts are relative to
  * the Studio surface; children are relative to the part that contains them.
  *
- * The 2026 camera: floating glass over a full-bleed viewfinder. A round exit
- * and a title capsule top left, Keep view and Classic top right, a rail of
- * round tool keys on the right (a strip under the bar on small windows), and
- * a capture deck at the foot: lens chips, the mode carousel, and a dock with
- * the gallery, the shutter and four quick settings. */
+ * Photo mode: the picture fills the window and smoked glass floats over its
+ * edges. Exit and the place top left, quick keys top right, and short messages
+ * between them. The camera sits in the middle of the foot: the five ways to
+ * shoot over the lens dial, the shutter and the last photos. Looks run on film
+ * to its left, the tools stand down the left side, and their page has the whole
+ * right side. Small windows stack the same parts. */
 #pragma once
 #include <algorithm>
 #include <array>
 namespace RPPhotoStudio
 {
 struct Rect {int x=0,y=0,w=0,h=0;};
-constexpr int kTools=10;
+constexpr int kTools=8;
+constexpr int kModes=5;
+constexpr int kQuick=8;
 struct Layout
 {
-    bool compact=false,narrow=false,rail=false;
-    // Top strip: round exit, title capsule (its widest), Keep view and Classic
-    // inside the right capsule.
-    Rect header,brand,classic,exit,keep,actionsCapsule;
-    // Tools: round keys on a rail at the right, or a strip under the bar.
-    Rect quick;std::array<Rect,kTools> actions{};
-    // Capture deck: dock (gallery, shutter, quick settings), modes and lenses.
-    Rect bottom,dock,shutter,gallery,timer,guides,aspect,quality,modeRow,lensRow;
-    // Head focus: one press locks focus on a head. A labelled key beside the
-    // lens chips, or a round key by the shutter when the deck is too narrow.
-    Rect focus;bool focusLabelled=false;
-    std::array<Rect,4> lenses{};
-    std::array<Rect,5> modes{};
-    // Short status messages float above the deck.
+    bool compact=false,narrow=false,rail=false,labelled=false;
+    // Top: exit and place, ways to shoot, quick keys.
+    Rect title,exit,modeBar,quickBar;
+    std::array<Rect,kModes> modes{};
+    std::array<Rect,kQuick> quicks{};
+    // Tools: a rail at the left, or a strip above the film.
+    Rect tools;std::array<Rect,kTools> actions{};
+    // Looks on a strip of film; no height when the window is too short for it.
+    Rect film;
+    // Lens dial, shutter and last photos.
+    Rect bottom,dial,shutter,gallery;
+    // Short status messages float above the film.
     Rect status;
-    // Glass sheet for poses, Windlight, graphics and the other tool pages.
+    // Glass sheet for every tool's page.
     Rect drawer,drawerTitle,drawerClose,tabs;
     // Gallery: large photo, this session's filmstrip, save options and actions.
-    Rect review,reviewTitle,reviewSurface,filmstrip,folder;
+    Rect review,reviewTitle,reviewVault,reviewSurface,filmstrip,folder;
     std::array<Rect,4> reviewOptions{};
     std::array<Rect,4> reviewActions{};
 };
-inline Layout layout(int w,int h)
+// classic: an older, wider page is open in the drawer.
+inline Layout layout(int w,int h,bool classic=false)
 {
     Layout p;if(w<1||h<1)return p;
-    p.compact=w<900;p.narrow=w<650;p.rail=!p.compact;
-    const int m=p.narrow?10:16,key=44,top=m+key+6;
+    p.compact=w<1040||h<600;p.narrow=w<650;p.rail=!p.compact;p.labelled=false;
+    const int m=p.narrow?10:16,top=h-m;
 
-    // Top strip.
-    p.header={0,h-top,w,top};
-    const int capsuleW=p.narrow?160:212;
-    p.exit={m,6,key,key};
-    p.actionsCapsule={w-m-capsuleW,6,capsuleW,key};
-    const int half=(capsuleW-12)/2;
-    p.keep={p.actionsCapsule.x+6,12,half-2,32};
-    p.classic={p.actionsCapsule.x+6+half+2,12,half-2,32};
-    const int brandX=m+key+8;
-    p.brand={brandX,6,std::max(1,p.actionsCapsule.x-8-brandX),key};
-
-    // Capture deck, centred at the foot.
-    const int deckW=std::max(1,std::min(600,w-2*m)),dockH=92;
-    int y=0;
-    p.dock={0,0,deckW,dockH};
-    p.shutter={(deckW-76)/2,(dockH-76)/2,76,76};
-    p.gallery={18,(dockH-56)/2,56,56};
+    // Quick keys, then whatever is left of the top for exit and place.
+    const int key=std::clamp((w-2*m-46-8-12)/kQuick,30,42),quickW=kQuick*key+12;
+    p.quickBar={w-m-quickW,top-44,quickW,44};
+    for(int i=0;i<kQuick;++i)p.quicks[size_t(i)]={6+i*key,3,key,38};
+    const int barW=std::min(358,w-2*m),seg=(barW-8)/kModes;
+    constexpr int deckH=108,statusH=32;
+    int below;
+    if(p.rail)
     {
-        const int space=p.shutter.x-(p.gallery.x+p.gallery.w),size=std::clamp(space-12,30,48);
-        p.focus={p.gallery.x+p.gallery.w+(space-size)/2,(dockH-size)/2,size,size};
-    }
-    std::array<Rect*,4> tiles{&p.timer,&p.aspect,&p.quality,&p.guides};
-    if(!p.narrow)
-    {
-        // Quick settings sit in the dock, right of the shutter.
-        const int from=p.shutter.x+p.shutter.w+16,avail=std::max(4,deckW-16-from);
-        const int tile=std::clamp((avail-18)/4,20,54),gap=6,used=4*tile+3*gap;
-        int x=from+std::max(0,(avail-used)/2);
-        for(auto* t:tiles){*t={x,(dockH-60)/2,tile,60};x+=tile+gap;}
-        y=dockH+10;
+        // The place leaves the middle of the top free for short messages.
+        p.title={m,top-46,std::max(46,std::min(270,p.quickBar.x-m-12-144)),46};
+        below=top-46;
     }
     else
     {
-        // A row of their own above the dock.
-        const int rowW=std::min(deckW,4*68+18),tile=(rowW-18)/4;
-        int x=(deckW-rowW)/2;
-        for(auto* t:tiles){*t={x,dockH+8,tile,36};x+=tile+6;}
-        y=dockH+8+36+8;
+        p.title={m,top-46,std::max(46,std::min(270,p.quickBar.x-m-8)),46};
+        p.modeBar={(w-barW)/2,top-46-8-40,barW,40};
+        below=p.modeBar.y;
     }
-    // Mode carousel: one row, or three and two when narrow.
-    if(!p.narrow)
+    p.exit={6,6,34,34};
+
+    // The camera: shutter in the middle, the ways to shoot right above it.
+    int above;
+    if(p.rail)
     {
-        const int mw=std::min(110,deckW/5),rowW=5*mw;
-        p.modeRow={(deckW-rowW)/2,y,rowW,28};
-        for(int i=0;i<5;++i)p.modes[i]={p.modeRow.x+i*mw,y,mw,28};
-        y+=28+8;
+        p.bottom={(w-barW)/2,m,barW,deckH};
+        p.dial={16,12,84,84};p.shutter={(barW-84)/2,12,84,84};p.gallery={barW-16-72,12,72,84};
+        p.modeBar={(w-barW)/2,m+deckH+8,barW,40};
+        // Looks on film, from the edge up to the camera.
+        p.film={m,m,std::min(1100,p.bottom.x-12-m),deckH};
+        above=m+deckH;
     }
     else
     {
-        const int mw=std::max(1,std::min(110,(deckW-8)/3));
-        p.modeRow={(deckW-3*mw)/2,y,3*mw,60};
-        for(int i=0;i<5;++i){const int row=i/3,col=i%3,count=row?2:3;const int x0=(deckW-count*mw)/2;p.modes[i]={x0+col*mw,y+(1-row)*32,mw,28};}
-        y+=60+8;
+        const int deckW=std::min(336,w-2*m);
+        p.bottom={(w-deckW)/2,m,deckW,100};
+        p.dial={10,8,84,84};p.shutter={(deckW-76)/2,12,76,76};p.gallery={deckW-12-64,12,64,76};
+        above=m+100;
+        if(h>=620){p.film={m,above+8,w-2*m,88};above+=8+88;}
     }
-    // Lens chips.
-    p.lensRow={(deckW-170)/2,y,170,40};
-    for(int i=0;i<4;++i)p.lenses[i]={p.lensRow.x+8+i*40,y+3,34,34};
-    if(deckW>=500){p.focusLabelled=true;p.focus={p.lensRow.x+p.lensRow.w+8,y,148,40};}
-    y+=40;
-    p.bottom={(w-deckW)/2,m,deckW,y};
-    const int deckTop=p.bottom.y+p.bottom.h;
+    for(int i=0;i<kModes;++i)p.modes[size_t(i)]={4+i*seg,4,seg,p.modeBar.h-8};
 
     // Tools.
     if(p.rail)
     {
-        const int pitch=key+4,railTop=h-top-8;
-        const int railX0=w-m;
-        // The rail may run beside the deck when the deck leaves room for it.
-        const bool clear=p.bottom.x+p.bottom.w+8<=railX0-(key+8);
-        const int railBottom=clear?m:deckTop+8,avail=std::max(0,railTop-railBottom);
-        const int columns=avail>=kTools*pitch+8?1:2,rows=(kTools+columns-1)/columns;
-        const int railW=columns*(key+8),railH=rows*pitch+8;
-        p.quick={w-m-railW,std::max(railBottom,railBottom+(avail-railH)/2),railW,railH};
-        for(int i=0;i<kTools;++i){const int col=i/rows,row=i%rows;p.actions[i]={4+col*(key+8),railH-4-(row+1)*pitch+2,key,key};}
+        const int space=below-10-(above+10),item=std::clamp((space-12)/kTools,34,58);
+        p.labelled=item>=46;
+        const int railW=p.labelled?74:54,railH=item*kTools+12;
+        p.tools={m,above+10+std::max(0,(space-railH)/2),railW,railH};
+        for(int i=0;i<kTools;++i)p.actions[size_t(i)]={6,railH-6-(i+1)*item+1,railW-12,item-2};
     }
     else
     {
-        const int pitch=key+4,perRow=std::max(1,std::min(kTools,(w-2*m-8)/pitch)),rows=(kTools+perRow-1)/perRow;
-        const int stripW=perRow*pitch+8,stripH=rows*pitch+8;
-        p.quick={(w-stripW)/2,h-top-6-stripH,stripW,stripH};
-        for(int i=0;i<kTools;++i){const int row=i/perRow,col=i%perRow;p.actions[i]={4+col*pitch+2,stripH-4-(row+1)*pitch+2,key,key};}
+        // The narrowest windows have no room for a gap between the keys.
+        const int pitch=std::min(52,(w-2*m-8)/kTools),gap=pitch<38?0:1,stripW=pitch*kTools+8;
+        p.tools={(w-stripW)/2,above+8,stripW,48};above+=8+48;
+        for(int i=0;i<kTools;++i)p.actions[size_t(i)]={4+i*pitch+gap,4,pitch-2*gap,40};
     }
 
-    // Status pill above the deck, clear of the rail.
-    const int statusW=p.rail?std::clamp(2*((p.quick.x-12)-w/2),120,520):std::max(1,std::min(520,w-2*m));
-    p.status={(w-statusW)/2,deckTop+8,statusW,32};
-
-    // Glass sheet for tool pages, beside the rail or under the strip.
-    const int drawerY=p.status.y+p.status.h+8;
-    if(p.rail){const int dw=std::clamp(p.quick.x-24,220,460);p.drawer={p.quick.x-12-dw,drawerY,dw,std::max(80,h-top-8-drawerY)};}
-    else{const int dw=std::max(1,std::min(460,w-2*m));p.drawer={w-m-dw,drawerY,dw,std::max(80,p.quick.y-8-drawerY)};}
-    p.drawerTitle={16,p.drawer.h-46,std::max(1,p.drawer.w-72),32};
-    p.drawerClose={p.drawer.w-46,p.drawer.h-44,32,32};
+    // Glass sheet for the tools' pages.
+    const int sheetW=std::min(classic?432:348,w-2*m);
+    if(p.rail)
+    {
+        // The page takes the whole side where it clears the camera, and stops above it where it does not.
+        const int sheetX=w-m-sheetW,foot=sheetX>=p.bottom.x+p.bottom.w+12?m:p.modeBar.y+p.modeBar.h+10;
+        p.drawer={sheetX,foot,sheetW,std::max(80,p.quickBar.y-10-foot)};
+        const int from=p.title.x+p.title.w+12,to=p.quickBar.x-12,sw=std::clamp(to-from,120,520);
+        p.status={std::clamp((w-sw)/2,from,std::max(from,to-sw)),top-44+(44-statusH)/2,sw,statusH};
+    }
+    else
+    {
+        const int sw=std::max(1,std::min(520,w-2*m));
+        p.status={(w-sw)/2,above+8,sw,statusH};
+        const int y=p.status.y+statusH+8;
+        p.drawer={w-m-sheetW,y,sheetW,std::max(80,below-8-y)};
+    }
+    p.drawerTitle={18,p.drawer.h-46,std::max(1,p.drawer.w-76),32};
+    p.drawerClose={p.drawer.w-48,p.drawer.h-46,34,34};
     p.tabs={8,8,std::max(1,p.drawer.w-16),std::max(1,p.drawer.h-60)};
 
     // Gallery sheet.
-    p.review={m,m,std::max(1,w-2*m),std::max(1,h-top-m-4)};
+    p.review={m,m,std::max(1,w-2*m),std::max(1,top-46-10-m)};
     const int rw=p.review.w,rh=p.review.h;const bool slim=rw<560;
-    p.reviewTitle={20,rh-46,std::max(1,rw-40),30};
+    const int vaultW=slim?108:136;
+    p.reviewVault={rw-20-vaultW,rh-46,vaultW,30};
+    p.reviewTitle={20,rh-46,std::max(1,p.reviewVault.x-32),30};
     const int cols=slim?2:4,aw=std::max(1,(rw-40-(cols-1)*10)/cols);
-    for(int i=0;i<4;++i){const int col=i%cols,row=i/cols;p.reviewActions[i]={20+col*(aw+10),18+(slim?(1-row)*48:0),aw,40};}
+    for(int i=0;i<4;++i){const int col=i%cols,row=i/cols;p.reviewActions[size_t(i)]={20+col*(aw+10),18+(slim?(1-row)*48:0),aw,40};}
     const int actionsTop=slim?106:58;
-    for(int i=0;i<4;++i){const int col=i%cols,row=i/cols;p.reviewOptions[i]={20+col*(aw+10),actionsTop+12+(slim?(1-row)*36:0),aw,28};}
+    for(int i=0;i<4;++i){const int col=i%cols,row=i/cols;p.reviewOptions[size_t(i)]={20+col*(aw+10),actionsTop+12+(slim?(1-row)*36:0),aw,28};}
     const int optionsTop=actionsTop+12+(slim?64:28);
     p.folder={20,optionsTop+6,std::max(1,rw-40),20};
     const int strip=std::clamp(rh/8,48,88);
@@ -154,5 +143,23 @@ inline Layout layout(int w,int h)
     const int surfaceY=p.filmstrip.y+strip+10;
     p.reviewSurface={20,surfaceY,std::max(1,rw-40),std::max(1,p.reviewTitle.y-10-surfaceY)};
     return p;
+}
+
+// The lens dial has two parts: the middle sets the lens, and the ring round it
+// turns the camera itself.
+enum class DialPart {None,Lens,Ring};
+inline DialPart dialPart(int dx,int dy,int radius)
+{
+    const int away=dx*dx+dy*dy,lens=radius*2/3,ring=radius+9;
+    return away<=lens*lens?DialPart::Lens:away<=ring*ring?DialPart::Ring:DialPart::None;
+}
+// A drag from the ring, as an angle: about 130 points for a quarter turn.
+inline float dialTurn(int points){return float(points)*.012f;}
+// Tilt moves in steps of five degrees, as far as a picture lying on its side.
+inline float dialTilt(float degrees,int steps)
+{
+    if(!(degrees>=-360.f&&degrees<=360.f))degrees=0.f;
+    const float to=float(int(degrees/5.f+(degrees<0.f?-.5f:.5f))+steps)*5.f;
+    return std::clamp(to,-90.f,90.f);
 }
 }

@@ -47,7 +47,7 @@ template<class Map,class Emit> struct Paint
     }
 };
 
-template<class P> void deepCurrent(const P& paint,float phase,float seconds)
+template<class P> void deepCurrent(const P& paint,float phase,float seconds,float action)
 {
     // The original phosphor ray faces northeast. Tint only the scope glass
     // before redrawing its reticle so the moving ray has a single leading edge.
@@ -78,6 +78,18 @@ template<class P> void deepCurrent(const P& paint,float phase,float seconds)
                    opacity(phosphor,.22f*next),opacity(phosphor,.70f*k*k),opacity(phosphor,.70f*next*next));
     }
     paint.stroke(hub,glass(head,.99f),.016f,{.52f,1.f,.88f,.94f});
+    if(action>.01f)
+    {
+        // A sonar ping expands inside the brass rim. The outer glass and
+        // the pressure gauge stay untouched, even on a compressed end cap.
+        const float radius=.94f-.77f*action;
+        Point last=glass(0,radius);
+        for(int j=1;j<=20;++j)
+        {
+            const auto tip=glass(turn*float(j)/20.f,radius);
+            paint.stroke(last,tip,.014f,{.61f,1.f,.9f,.86f*action});last=tip;
+        }
+    }
     for (int j=0;j<2;++j)
     {
         const float bearing=1.14f+3.28f*float(j);
@@ -101,9 +113,9 @@ template<class P> void deepCurrent(const P& paint,float phase,float seconds)
                {.96f,.60f,1.f,.56f*pulse},{.74f,.41f,1.f,0.f});
 }
 
-template<class P> void velvetHour(const P& paint,float phase)
+template<class P> void velvetHour(const P& paint,float phase,float action)
 {
-    const float focus=.5f+.5f*std::cos(phase*2.f);
+    const float focus=std::max(action,.5f+.5f*std::cos(phase*3.f));
     // Amber light grazes the real velvet beneath the spotlight. Its feathered
     // tip ends before the central buttons, whose labels remain still.
     const Tint warm{1.f,.62f,.22f,1.f};
@@ -131,7 +143,7 @@ template<class P> void velvetHour(const P& paint,float phase)
     {
         const float x=bulbs[j];
         const float chase=.5f+.5f*std::cos(3.f*phase-.88f*float(j));
-        const float lit=chase*chase;
+        const float lit=std::max(chase*chase,action);
         paint.oval({x,.879f},.0054f,.037f,{.36f,.112f,.024f,.80f*(1.f-lit)},
                    {.52f,.20f,.027f,.52f*(1.f-lit)},12);
         paint.glow({x,.879f},.092f,{1.f,.59f,.11f,.63f*lit});
@@ -139,7 +151,7 @@ template<class P> void velvetHour(const P& paint,float phase)
     }
 }
 
-template<class P> void sakuraDaydream(const P& paint,float seconds)
+template<class P> void sakuraDaydream(const P& paint,float seconds,float action)
 {
     // Two faces of a petal roll about their crease. Petals start on the
     // blossom side and settle onto the wood, fading at the ends of each path.
@@ -150,7 +162,7 @@ template<class P> void sakuraDaydream(const P& paint,float seconds)
         const bool right=j==3;
         const float x=(right?.854f:.075f+.021f*float(j))+
                       (right?-.051f:.073f)*k+.013f*std::sin(1.5f*turn*k+float(j));
-        const float y=.20f+.64f*k+.049f*std::sin(turn*k+float(j));
+        const float y=.20f+.64f*k+.049f*std::sin(turn*k+float(j))-.14f*action*fade;
         const float angle=.64f*std::sin(1.7f*turn*k+float(j))+.20f;
         const float fold=.35f+.65f*std::abs(std::cos(1.5f*turn*k+float(j)));
         const float dx=.0078f*std::cos(angle),dy=.050f*std::sin(angle);
@@ -167,7 +179,7 @@ template<class P> void sakuraDaydream(const P& paint,float seconds)
     }
 }
 
-template<class P> void velvetSenpai(const P& paint,float phase)
+template<class P> void velvetSenpai(const P& paint,float phase,float action)
 {
     // The mirror glass is a tilted oval. Clip a broad window reflection to
     // its interior analytically; the surrounding gold filigree stays solid.
@@ -196,19 +208,19 @@ template<class P> void velvetSenpai(const P& paint,float phase)
                           :Point{.935f+.008f*k,.676f+.177f*k};
         paint.oval(p,.012f,.043f,{1.f,.69f,.69f,.60f},{.99f,.63f,.69f,0.f},14);
     }
-    const float sparkle=std::max(0.f,std::sin(2.f*phase-.7f));
+    const float sparkle=std::max(action,std::sin(3.f*phase-.7f));
     const Point jewel{.928f,.481f};
     paint.glow(jewel,.057f,{1.f,.80f,.74f,.80f*sparkle*sparkle});
 }
 
-template<class P> void seasideReverie(const P& paint,float phase)
+template<class P> void seasideReverie(const P& paint,float phase,float action)
 {
     // A travelling wave rolls inside the corked bottle. Both water lines
     // end on its inner walls. No animated quad crosses the front glass rim.
     constexpr int cells=20;
     const auto crest=[&](float k) {
         const float envelope=std::sin(k*turn*.5f);
-        return Point{.126f+.070f*k,.610f+(.088f*std::sin(k*turn-2.f*phase)+
+        return Point{.126f+.070f*k,.610f+((.088f+.035f*action)*std::sin(k*turn-2.f*phase)+
                     .026f*std::sin(2.f*k*turn-4.f*phase))*envelope};
     };
     for (int j=0;j<cells;++j)
@@ -239,7 +251,7 @@ template<class P> void seasideReverie(const P& paint,float phase)
                  {.80f,1.f,.96f,.65f});
 }
 
-template<class P> void arcadeCabinet(const P& paint,float seconds)
+template<class P> void arcadeCabinet(const P& paint,float seconds,float action)
 {
     // Only the LCD runs the game. Its painted bevel, joystick and coin slot
     // stay in place. Follow the slight perspective of the original CRT.
@@ -262,8 +274,13 @@ template<class P> void arcadeCabinet(const P& paint,float seconds)
         pixel(x-.008f,y-.046f,x+.008f,y+.046f,{1.f,.91f,.54f,light});
     }
     const float k=fract(seconds/3.f);
-    const float arc=(k-.6f)/.22f,jump=std::max(0.f,1.f-arc*arc);
+    const float arc=(k-.6f)/.22f,jump=std::max(action,1.f-arc*arc);
     const float x=.31f+.074f*std::sin(seconds*turn/6.f),y=.46f-.29f*jump;
+    if(jump>.04f)
+    {
+        const float span=.116f-.07f*jump;
+        pixel(x+.14f-span,.902f,x+.14f+span,.927f,{.025f,.011f,.096f,.9f-.65f*jump});
+    }
     constexpr std::array<const char*,8> runner{{"00111100","01111110","11102200","00122200","00133000","01333320","00300300","00400040"}};
     constexpr Tint colors[]={{},{1.f,.23f,.59f,1.f},{1.f,.86f,.67f,1.f},{.72f,.44f,.96f,1.f},{.49f,.96f,1.f,1.f}};
     const bool stride=int(seconds*4.f)%2!=0;
@@ -276,7 +293,7 @@ template<class P> void arcadeCabinet(const P& paint,float seconds)
     }
 }
 
-template<class P> void paperDistrict(const P& paint,float phase)
+template<class P> void paperDistrict(const P& paint,float phase,float action)
 {
     // The clock sits in the exposed right-side paper tower. Paper face and
     // hands share one pivot; the printed tower, frame and flag stay put.
@@ -289,7 +306,7 @@ template<class P> void paperDistrict(const P& paint,float phase)
     hand(2.f*phase,.98f,.012f);hand(-1.08f+.18f*std::sin(phase),.72f,.014f);
     for(int j=0;j<4;++j){
         const float x=j%2?.1315f:.0955f,y=j<2?.324f:.420f;
-        const float lit=.5f+.5f*std::cos(phase*2.f-1.16f*float(j));
+        const float lit=std::max(action,.5f+.5f*std::cos(phase*2.f-1.16f*float(j)));
         paint.oval({x,y},.0043f,.019f,{1.f,.79f,.39f,.82f*lit},{1.f,.64f,.21f,.31f*lit},10);
     }
     // A folded cream paper plane leaves the tree, banks over the tiled
@@ -301,7 +318,7 @@ template<class P> void paperDistrict(const P& paint,float phase)
     const bool clockSide=phase>=turn*.5f;
     const float x=(clockSide?.854f+.108f*flight:.175f-.143f*flight);
     const float y=(clockSide?.230f:.303f)-.146f*std::sin(flight*turn*.5f)+.149f*flight;
-    const float bank=std::sin(flight*turn-.9f);
+    const float bank=std::sin(flight*turn-.9f+action*1.3f);
     const float forward=clockSide?-1.f:1.f;
     const Point nose{x-.023f*forward,y+.019f},tail{x+.021f*forward,y+.008f},fold{x+.005f*forward,y+.030f};
     const Point upper{x+.010f*forward,y-.098f+.019f*bank},lower{x+.012f*forward,y+.090f+.032f*bank};
@@ -312,7 +329,7 @@ template<class P> void paperDistrict(const P& paint,float phase)
     paint.stroke(nose,fold,.009f,opacity(shadow,.88f));
 }
 
-template<class P> void prism(const P& paint,float phase)
+template<class P> void prism(const P& paint,float phase,float action)
 {
     // Light rotates through the glass; each real facet goes from cool
     // attenuation to a broad spectral caustic as it meets the light.
@@ -320,30 +337,33 @@ template<class P> void prism(const P& paint,float phase)
     constexpr std::array<Point,4> faces{{{.030f,.582f},{.118f,.096f},{.151f,.594f},{.195f,.826f}}};
     constexpr Tint tint[]={{.26f,.83f,1.f,1.f},{1.f,.26f,.80f,1.f},{.38f,1.f,.77f,1.f}};
     for(int j=0;j<3;++j){
-        const float k=.5f+.5f*std::cos(phase*2.f+float(j)*2.1f);
+        const float k=.5f+.5f*std::cos(phase*3.f+float(j)*2.1f);
         const auto other=faces[std::size_t(j)], edge=faces[std::size_t(j+1)];
         const Point split{other.x+(edge.x-other.x)*(.15f+.60f*k),other.y+(edge.y-other.y)*(.15f+.60f*k)};
         const Tint shade{.10f,.08f,.27f,1.f};
         paint.face(focus,other,edge,opacity(shade,.12f*(1.f-k)),opacity(shade,.59f*(1.f-k)),opacity(shade,.41f*(1.f-k)));
         paint.face(focus,other,split,opacity(tint[j],.83f*k),opacity(tint[j],.13f*k),opacity(tint[j],.55f*k));
         paint.stroke(focus,split,.017f,opacity(tint[j],.96f*k));
+        if(action>.005f)
+            paint.stroke(focus,other,.026f,opacity(tint[j],.78f*action));
     }
 }
 
-template<class P> void dreamOrrery(const P& paint,float phase)
+template<class P> void dreamOrrery(const P& paint,float phase,float action)
 {
     // A changing terminator passes across the porcelain moon. Leave the gold
     // armillary in front of it, including the inclined band across the lunar face.
     constexpr Point moon{.110f,.404f};
     constexpr float rx=.034f,ry=.208f;
     const float angle=2.f*phase+.32f;
+    const float sunX=std::sin(angle),sunZ=std::cos(angle);
     const auto surface=[&](float u,float v){
         const float z=std::sqrt(std::max(0.f,1.f-u*u-v*v));
-        const float exposure=u*std::sin(angle)+v*.16f+z*std::cos(angle);
+        const float exposure=u*sunX+v*.16f+z*sunZ;
         const Point q{moon.x+rx*u,moon.y+ry*v};
         const float ringY=.578f-2.38f*(q.x-.069f);
         const float band=std::clamp((std::abs(q.y-ringY)-.024f)/.024f,0.f,1.f);
-        const float shade=std::clamp(.54f-2.1f*exposure,0.f,1.f)*.82f*band;
+        const float shade=std::clamp(.54f-2.1f*exposure,0.f,1.f)*(.82f-.62f*action)*band;
         return opacity({.31f,.19f,.50f,1.f},shade);
     };
     const auto uv=[](int ring,int edge){
@@ -358,7 +378,7 @@ template<class P> void dreamOrrery(const P& paint,float phase)
     }
 }
 
-template<class P> void solarMeridian(const P& paint,float phase)
+template<class P> void solarMeridian(const P& paint,float phase,float action)
 {
     // The inner meridian turns about the vertical bearings of the orange
     // globe. Its far half vanishes behind the globe. The two copper stays
@@ -390,7 +410,7 @@ template<class P> void solarMeridian(const P& paint,float phase)
         const float clearance=std::min(std::abs(q.y-(.174f+3.18f*(q.x-.085f))),
                                        std::abs(q.y-(.408f+2.27f*(q.x-.080f))));
         const float coverage=std::clamp((clearance-.014f)/.026f,0.f,1.f);
-        const float shine=std::clamp(1.8f*exposure-.30f,0.f,1.f);
+        const float shine=std::clamp(1.8f*exposure-.30f+.85f*action,0.f,1.f);
         return Tint{.38f+.62f*shine,.115f+.75f*shine,.030f+.31f*shine,
                     (.56f+.16f*shine)*coverage};
     };
@@ -417,12 +437,12 @@ template<class P> void solarMeridian(const P& paint,float phase)
     paint.oval({bead.x-.0015f,bead.y-.011f},.0032f,.016f,{1.f,.97f,.79f,beadVisibility},{1.f,.87f,.57f,.26f*beadVisibility},10);
 }
 
-template<class P> void mushroomLanterns(const P& paint,float phase,float seconds)
+template<class P> void mushroomLanterns(const P& paint,float phase,float seconds,float action)
 {
     constexpr Point gills[]={{.817f,.344f},{.861f,.233f},{.918f,.180f}};
     for(int j=0;j<3;++j){
         const auto from=gills[j];
-        const float bright=.48f+.37f*std::sin(2.f*phase+float(j)*1.6f);
+        const float bright=std::max(action,.47f+.44f*std::sin(3.f*phase+float(j)*1.6f));
         paint.oval(from,.017f,.039f,{1.f,.84f,.26f,bright},{.98f,.58f,.08f,0.f});
         for(int s=0;s<2;++s){
             const float k=fract(seconds/3.f+float(j)*.32f+float(s)*.53f);
@@ -433,22 +453,22 @@ template<class P> void mushroomLanterns(const P& paint,float phase,float seconds
     }
 }
 
-template<class Map,class Emit> bool draw(int kind,float phase,float seconds,float height,Map map,Emit emit)
+template<class Map,class Emit> bool draw(int kind,float phase,float seconds,float height,Map map,Emit emit,float action=0.f)
 {
     const Paint<Map,Emit> paint{height,map,emit};
     switch (kind)
     {
-    case 2: deepCurrent(paint,phase,seconds); return true;
-    case 3: velvetHour(paint,phase); return true;
-    case 7: sakuraDaydream(paint,seconds); return true;
-    case 8: velvetSenpai(paint,phase); return true;
-    case 10: seasideReverie(paint,phase); return true;
-    case 12: dreamOrrery(paint,phase); return true;
-    case 14: arcadeCabinet(paint,seconds); return true;
-    case 15: paperDistrict(paint,phase); return true;
-    case 17: prism(paint,phase); return true;
-    case 18: mushroomLanterns(paint,phase,seconds); return true;
-    case 19: solarMeridian(paint,phase); return true;
+    case 2: deepCurrent(paint,phase,seconds,action); return true;
+    case 3: velvetHour(paint,phase,action); return true;
+    case 7: sakuraDaydream(paint,seconds,action); return true;
+    case 8: velvetSenpai(paint,phase,action); return true;
+    case 10: seasideReverie(paint,phase,action); return true;
+    case 12: dreamOrrery(paint,phase,action); return true;
+    case 14: arcadeCabinet(paint,seconds,action); return true;
+    case 15: paperDistrict(paint,phase,action); return true;
+    case 17: prism(paint,phase,action); return true;
+    case 18: mushroomLanterns(paint,phase,seconds,action); return true;
+    case 19: solarMeridian(paint,phase,action); return true;
     default: return false;
     }
 }

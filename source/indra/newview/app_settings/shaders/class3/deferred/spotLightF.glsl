@@ -90,7 +90,7 @@ void pbrPunctual(vec3 diffuseColor, vec3 specularColor,
 
 GBufferInfo getGBuffer(vec2 screenpos);
 uniform float aelo_material_glints;
-vec3 materialGlint(vec3 n, vec3 v, vec3 lightDir, vec3 incident,
+vec3 materialGlint(vec3 pos, vec3 n, vec3 v, vec3 lightDir, vec3 incident,
     vec3 specular, float gloss, float visibility, float footprint);
 
 void main()
@@ -181,7 +181,7 @@ void main()
 
                 final_color += intensity * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
                 if (aelo_material_glints > 0.0)
-                    final_color += materialGlint(n, v, lv, intensity, specularColor, 1.0 - perceptualRoughness, 1.0, footprint);
+                    final_color += materialGlint(pos, n, v, lv, intensity, specularColor, 1.0 - perceptualRoughness, 1.0, footprint);
             }
 
             amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy ) * 3.25; //magic number to balance with legacy ambiance
@@ -238,7 +238,7 @@ void main()
                 speccol = clamp(speccol, vec3(0), vec3(1));
                 final_color += speccol;
                 if (aelo_material_glints > 0.0)
-                    final_color += materialGlint(n, v, l, dlit, spec.rgb, spec.a, shadow * (1.0 - gb.albedo.a), footprint);
+                    final_color += materialGlint(pos, n, v, l, dlit, spec.rgb, spec.a, shadow * (1.0 - gb.albedo.a), footprint);
             }
         }
 

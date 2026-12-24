@@ -2,6 +2,7 @@
 #pragma once
 
 #include "llaurexathemepalette.h"
+#include "llaeloclosekey.h"
 #include "llaurexashop.h"
 #include "llaurexashopaccount.h"
 #include "llaurexashopapi.h"
@@ -49,6 +50,7 @@
 #include "llweb.h"
 #include "workqueue.h"
 
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <map>
@@ -1060,7 +1062,7 @@ private:
     {
         const S32 W = getRect().getWidth(), H = getRect().getHeight();
         const S32 rx0 = 492, rx1 = W - 22, mid = (rx0 + rx1) / 2;
-        if (auto* close = findChild<LLButton>("llfloater_close_btn")) { const LLRect box(W - 44, H - 18, W - 16, H - 46); if (close->getRect() != box) close->setShape(box); }
+        AeloCloseKey::place(this, LLRect(W - 44, H - 18, W - 16, H - 46));
         put("outfit_back", LLRect(14, H - 14, 50, H - 50));
         // Left: the turn view and how to make it
         mStageBox = LLRect(1, H - 65, 470, 150);
@@ -1126,20 +1128,28 @@ private:
         return mAudience == "public" ? "Publish" : mAudience == "friends" ? "Create share link" : "Save to my uploads";
     }
 
+    // The three steps in the header; the first one that is not done is next.
+    struct Step { const char* title; bool done = false, next = false; };
+    static constexpr S32 stepsLeft = 230;
+    std::array<Step, 3> steps() const
+    {
+        const bool any = std::any_of(mPieces.begin(), mPieces.end(), [](const auto& each) { return each.second.included; });
+        std::array<Step, 3> all{{{"Your look", mSpin.isMap() || !mPhoto.empty()}, {"Pieces & where they're from", any && !mLoading},
+            {"Name & who sees it", validCode(mHostedCode)}}};
+        if (const auto at = std::find_if(all.begin(), all.end(), [](const Step& each) { return !each.done; }); at != all.end()) at->next = true;
+        return all;
+    }
+    static S32 stepWidth(const Step& step) { return 34 + AeloRPDraw::textWidth(step.title, step.next); }
+
     void drawChrome()
     {
         const auto c = AeloRPDraw::colors();
         const S32 W = getRect().getWidth(), H = getRect().getHeight();
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        LLColor4 face = c.surface, rim = c.rim;
-        face.mV[VALPHA] = .98f; rim.mV[VALPHA] = 1.f;
-        AurexaProfileDraw::rounded(getLocalRect(), 14.f, rim, rim);
-        LLRect inner = getLocalRect();
-        inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner, 13.f, face, face);
-        gl_rect_2d(1, H - 64, W - 1, H - 65, c.text % .08f);
+        S32 words = stepsLeft - 28;
+        for (const auto& step : steps()) words += stepWidth(step) + 28;
+        if (!AeloRPDraw::window(this, 14.f, {65, words, W - 48})) gl_rect_2d(1, H - 64, W - 1, H - 65, c.text % .08f);
+        AeloRPDraw::ground(this, LLRect(1, H - 65, 470, 1), c.text % .03f);
         gl_rect_2d(470, H - 65, 471, 1, c.text % .08f);
-        gl_rect_2d(1, H - 65, 470, 14, c.text % .03f);
         // Studio glow and a floor ring under the figure.
         const S32 cx = 235;
         AurexaProfileDraw::ellipse(LLRect(cx - 200, H - 150, cx + 200, 180), c.accent % .16f, c.accent % .02f);
@@ -1178,37 +1188,28 @@ private:
         {
             auto* back = getChild<LLButton>("outfit_back");
             const auto& b = back->getRect();
-            if (AeloRPDraw::hovered(this, back)) AurexaProfileDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
+            if (AeloRPDraw::hovered(this, back)) AeloRPDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
             AeloRPDraw::icon("path:15,6 9,12 15,18", LLRect(b.getCenterX() - 8, b.getCenterY() + 8, b.getCenterX() + 8, b.getCenterY() - 8), c.text, 2.f);
             AeloRPDraw::text("Share your look", 60, H - 32, c.text, true, 160, 0, false);
             if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && close->getVisible())
             {
                 const auto& cb = close->getRect();
-                if (AeloRPDraw::hovered(this, close)) AurexaProfileDraw::rounded(cb, 8.f, c.text % .1f, c.text % .1f);
+                if (AeloRPDraw::hovered(this, close)) AeloRPDraw::rounded(cb, 8.f, c.text % .1f, c.text % .1f);
                 AeloRPDraw::icon("close", LLRect(cb.getCenterX() - 8, cb.getCenterY() + 8, cb.getCenterX() + 8, cb.getCenterY() - 8), c.text, 2.f);
             }
             // Steps
-            const bool lookDone = mSpin.isMap() || !mPhoto.empty();
-            bool anyIncluded = false;
-            for (const auto& [id, piece] : mPieces) anyIncluded = anyIncluded || piece.included;
-            const bool piecesDone = anyIncluded && !mLoading;
-            const bool shareDone = validCode(mHostedCode);
-            const std::array<std::pair<const char*, bool>, 3> steps{{
-                {"Your look", lookDone}, {"Pieces & where they're from", piecesDone}, {"Name & who sees it", shareDone}}};
-            S32 x = 230;
-            bool nowShown = false;
-            for (std::size_t i = 0; i < steps.size(); ++i)
+            const auto all = steps();
+            S32 x = stepsLeft;
+            for (std::size_t i = 0; i < all.size(); ++i)
             {
-                const bool done = steps[i].second;
-                const bool now = !done && !nowShown;
-                if (now) nowShown = true;
+                const auto& step = all[i];
                 const LLRect dot(x, H - 20, x + 24, H - 44);
-                const LLColor4 fill = done ? c.bar % .22f : now ? c.accent : c.text % .08f;
+                const LLColor4 fill = step.done ? c.good % .22f : step.next ? c.accent : c.text % .08f;
                 AurexaProfileDraw::ellipse(dot, fill);
-                if (done) AeloRPDraw::icon("path:6,12.5 10,16.5 18,8", LLRect(dot.mLeft + 5, dot.mTop - 5, dot.mRight - 5, dot.mBottom + 5), c.bar, 2.4f);
-                else AeloRPDraw::text(std::to_string(i + 1), dot.getCenterX(), dot.getCenterY(), now ? LLColor4::white : c.muted, true, 24, 1);
-                AeloRPDraw::text(steps[i].first, dot.mRight + 10, dot.getCenterY(), now ? c.text : c.muted, now, 220);
-                x = dot.mRight + 10 + AeloRPDraw::textWidth(steps[i].first, now) + 28;
+                if (step.done) AeloRPDraw::icon("path:6,12.5 10,16.5 18,8", LLRect(dot.mLeft + 5, dot.mTop - 5, dot.mRight - 5, dot.mBottom + 5), c.good, 2.4f);
+                else AeloRPDraw::text(std::to_string(i + 1), dot.getCenterX(), dot.getCenterY(), step.next ? c.on : c.muted, true, 24, 1);
+                AeloRPDraw::text(step.title, dot.mRight + 10, dot.getCenterY(), step.next ? c.text : c.muted, step.next, 220);
+                x += stepWidth(step) + 28;
             }
         }
         // Left: your look
@@ -1238,7 +1239,7 @@ private:
             const S32 w = AeloRPDraw::textWidth(chip, true) + 34;
             const LLRect pill(16, H - 80, 16 + w, H - 106);
             const LLColor4 red(1.f, .23f, .19f, .2f);
-            AurexaProfileDraw::rounded(pill, 13.f, !mFrames.empty() ? red : glass, !mFrames.empty() ? red : glass);
+            AeloRPDraw::rounded(pill, 13.f, !mFrames.empty() ? red : glass, !mFrames.empty() ? red : glass);
             AurexaProfileDraw::ellipse(LLRect(pill.mLeft + 10, pill.getCenterY() + 4, pill.mLeft + 18, pill.getCenterY() - 4),
                 !mFrames.empty() ? LLColor4(1.f, .42f, .38f, 1.f) : c.muted);
             AeloRPDraw::text(chip, pill.mLeft + 24, pill.getCenterY(), !mFrames.empty() ? LLColor4(1.f, .62f, .6f, 1.f) : LLColor4::white, true, w - 28);
@@ -1257,7 +1258,7 @@ private:
                 rx0 + AeloRPDraw::textWidth("What you're wearing", true, false) + 12, H - 90, c.muted, false, rx1 - rx0 - 300);
             auto* refresh = getChild<LLButton>("outfit_load");
             const auto& rb = refresh->getRect();
-            if (AeloRPDraw::hovered(this, refresh)) AurexaProfileDraw::rounded(rb, 8.f, c.text % .1f, c.text % .1f);
+            if (AeloRPDraw::hovered(this, refresh)) AeloRPDraw::rounded(rb, 8.f, c.text % .1f, c.text % .1f);
             AeloRPDraw::icon("path:20,12 19,15.5 16.5,18.5 12,20 7.5,18.5 4.5,15 4,11 6,7 9.5,4.5 14,4.3 18,6.5|18,3 18,6.5 14.5,6.5",
                 LLRect(rb.getCenterX() - 8, rb.getCenterY() + 8, rb.getCenterX() + 8, rb.getCenterY() - 8), c.text, 1.8f);
             scrollBar(mListBox, mListBox.mRight + 8, S32(mOrder.size()) * row - mListBox.getHeight(), mListScroll, c.text);
@@ -1272,12 +1273,12 @@ private:
                 if (rowTop - row > mListBox.mTop) continue;
                 const auto id = mOrder[i];
                 const auto& piece = mPieces[id];
-                if (id == mSelected) AurexaProfileDraw::rounded(LLRect(rx0 - 6, rowTop - 2, rx1 + 6, rowTop - row + 2), 8.f, c.accent % .12f, c.accent % .12f);
+                if (id == mSelected) AeloRPDraw::rounded(LLRect(rx0 - 6, rowTop - 2, rx1 + 6, rowTop - row + 2), 8.f, c.accent % .12f, c.accent % .12f);
                 gl_rect_2d(rx0, rowTop, rx1, rowTop - 1, c.text % .07f);
                 const auto hash = std::hash<std::string>{}(piece.name);
                 const LLColor4 tint(.35f + F32(hash % 7) * .06f, .3f + F32((hash >> 3) % 7) * .05f, .4f + F32((hash >> 6) % 7) * .06f, piece.included ? 1.f : .4f);
                 const LLRect swatch(rx0, rowTop - 8, rx0 + 34, rowTop - 42);
-                AurexaProfileDraw::rounded(swatch, 8.f, tint, tint % .7f);
+                AeloRPDraw::rounded(swatch, 8.f, tint, tint % .7f);
                 AeloRPDraw::icon(piece.bodyPart ? "path:c12,7,3.5|5,21 5.5,16 8.5,13 12,12.5 15.5,13 18.5,16 19,21" : "path:12,7 12,5.5 13.4,4.2 12,3 10.6,4.2|12,7 3,15 3,17 21,17 21,15 12,7",
                     LLRect(swatch.mLeft + 8, swatch.mTop - 8, swatch.mRight - 8, swatch.mBottom + 8), LLColor4(1.f, 1.f, 1.f, piece.included ? .85f : .4f), 1.6f);
                 // Source: store link, the store's landmark, or who made it.
@@ -1298,17 +1299,13 @@ private:
                 const std::string tag = !piece.included ? "Hidden" : !piece.link.empty() ? "Linked" : "Creator";
                 const S32 tagW = AeloRPDraw::textWidth(tag, true) + 18;
                 const LLRect tagBox(rx1 - 52 - tagW, rowTop - 14, rx1 - 52, rowTop - 36);
-                const LLColor4 tagInk = tag == "Linked" ? c.bar : c.muted;
-                AurexaProfileDraw::rounded(tagBox, 11.f, tagInk % .16f, tagInk % .16f);
-                AeloRPDraw::text(tag, tagBox.getCenterX(), tagBox.getCenterY(), tag == "Linked" ? c.bar : c.text, true, tagW, 1);
+                const LLColor4 tagInk = tag == "Linked" ? c.good : c.muted;
+                AeloRPDraw::rounded(tagBox, 11.f, tagInk % .16f, tagInk % .16f);
+                AeloRPDraw::text(tag, tagBox.getCenterX(), tagBox.getCenterY(), tag == "Linked" ? c.good : c.text, true, tagW, 1);
                 const S32 textW = tagBox.mLeft - rx0 - 56;
                 AeloRPDraw::text(piece.name, rx0 + 46, rowTop - 17, piece.included ? c.text : c.muted, false, textW);
                 AeloRPDraw::text(source, rx0 + 46, rowTop - 34, c.muted, false, textW);
-                const auto sw = switchBox(i);
-                const LLColor4 track = piece.included ? c.accent : c.track;
-                AurexaProfileDraw::rounded(sw, 11.f, track, track);
-                const S32 knob = piece.included ? sw.mRight - 11 : sw.mLeft + 11;
-                AurexaProfileDraw::ellipse(LLRect(knob - 8, sw.getCenterY() + 8, knob + 8, sw.getCenterY() - 8), LLColor4::white);
+                AeloRPDraw::toggle(&piece, switchBox(i), piece.included);
             }
         }
         if (selected())
@@ -1332,13 +1329,13 @@ private:
                 auto* chip = getChild<LLButton>("style_" + std::to_string(i));
                 const auto& b = chip->getRect();
                 const bool on = mSection == sections[i].second;
-                if (on) AurexaProfileDraw::rounded(b, 15.f, c.text, c.text);
+                if (on) AeloRPDraw::rounded(b, 15.f, c.text, c.text);
                 else
                 {
                     const LLColor4 line = c.text % (AeloRPDraw::hovered(this, chip) ? .3f : .16f);
-                    AurexaProfileDraw::rounded(b, 15.f, line, line);
+                    AeloRPDraw::rounded(b, 15.f, line, line);
                     LLRect hole(b); hole.stretch(-1);
-                    AurexaProfileDraw::rounded(hole, 14.f, c.surface, c.surface);
+                    AeloRPDraw::rounded(hole, 14.f, c.surface, c.surface);
                 }
                 AeloRPDraw::text(sections[i].first, b.getCenterX(), b.getCenterY(), on ? c.surface : c.muted, on, b.getWidth(), 1);
             }
@@ -1356,10 +1353,10 @@ private:
                 const auto& b = button->getRect();
                 const bool on = mAudience == std::string(seg[0]).substr(4);
                 const LLColor4 line = on ? c.accent : c.text % (AeloRPDraw::hovered(this, button) ? .3f : .14f);
-                AurexaProfileDraw::rounded(b, 10.f, line, line);
+                AeloRPDraw::rounded(b, 10.f, line, line);
                 LLRect hole(b); hole.stretch(on ? -2 : -1);
                 const LLColor4 fill = on ? AurexaProfileDraw::mix(c.surface, c.accent, .1f) : c.surface;
-                AurexaProfileDraw::rounded(hole, on ? 8.f : 9.f, fill, fill);
+                AeloRPDraw::rounded(hole, on ? 8.f : 9.f, fill, fill);
                 AeloRPDraw::text(seg[1], b.mLeft + 12, b.getCenterY() + 9, on ? c.text : c.muted, on, b.getWidth() - 20);
                 AeloRPDraw::text(seg[2], b.mLeft + 12, b.getCenterY() - 9, c.muted, false, b.getWidth() - 20);
             }

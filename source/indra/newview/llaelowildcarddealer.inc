@@ -64,13 +64,15 @@ Dealer::Dealer(const LLPanel::Params& params,Hud& hud):LLPanel(params),h(hud)
 {
     setFollowsAll();
     setFocusRoot(true);
-    const char* tips[]={"Combine","My deck","Hands","Pockets","Sleeve","Return to world","Flip card faces",
-        "Change back","Previous","Next","Save","Play","Delete","Clear choices"};
+    const char* tips[]={"Combine","My deck","Hands","Pockets","Sleeve","Return to world","Clear choices",
+        "Garnet backs","Emerald backs","Onyx backs","Midnight backs","Flip card faces","Keep my look with the card",
+        "Previous","Next","Save","Play","Surprise me","Joker · click to play his trick"};
     static_assert(sizeof(tips)/sizeof(tips[0])==Pick);
     for(S32 i=0;i<Total;++i)
     {
-        const std::string name=i<Pick?tips[i]:i<Quick?names[i-Pick]:
-            i==Quick?"Play saved card · scroll to cycle":i==Trick?"Joker":"Double click to play your Ace";
+        const std::string name=i<Pick?tips[i]:i<Slot?names[i-Pick]:i<Ace?"Card "+std::to_string(i-Slot+1):
+            i==Ace?"Make this your ace":i==Remove?"Delete":i==Quick?"Play saved card · scroll to change · right-click for your deck":
+            i==Hare?"Double-click the hare to play your ace · right-click to change it":"The hare has an idea";
         buttons[i]=headerHitControl(*this,name,[this,i]{press(i);},false);
         buttons[i]->setVisible(false);
     }
@@ -125,7 +127,7 @@ void Dealer::loadLibrary()
             if(pin && std::find(setup.pins.begin(),setup.pins.end(),pin)==setup.pins.end())setup.pins.push_back(pin);
         }
         setup.hand=llclamp(src["hand"].asInteger(),0,(S32(setup.pins.size())+handSize-1)/handSize);
-        setup.back=llclamp(src["back"].asInteger(),0,2);
+        setup.back=llclamp(src["back"].asInteger(),0,Backs-1);
         setup.dark=src["dark"].asBoolean();
         saved.push_back(setup);
     }
@@ -179,6 +181,11 @@ LLSD Dealer::capture(const Picks& ids) const
         look["sharp"]=F64(gSavedSettings.getF32("RenderCASSharpness"));
         look["dof"]=bool(gSavedSettings.getBOOL("RenderDepthOfField"));
     }
+    if(contains(ids,Outfits) && !AurexaRLV::blocked("showinv"))
+    {
+        const auto outfit=LLAppearanceMgr::instance().getBaseOutfitUUID();
+        if(AeloSidekickCollection::Detail::savedFolder(outfit))look["outfit"]=outfit;
+    }
     return look;
 }
 void Dealer::apply(const LLSD& look)
@@ -229,6 +236,14 @@ void Dealer::apply(const LLSD& look)
             gSavedSettings.setBOOL("RenderDepthOfField",look["dof"].asBoolean());
         }
     }
+    if(look["outfit"].isUUID() && !AurexaRLV::blocked("showinv"))
+    {
+        // Your clothes only change after you say yes.
+        const auto outfit=look["outfit"].asUUID();
+        const auto* folder=AeloSidekickCollection::Detail::savedFolder(outfit);
+        if(folder && outfit!=LLAppearanceMgr::instance().getBaseOutfitUUID())
+            AeloSidekickCollection::wear({outfit,folder->getName()});
+    }
 }
 
 void Dealer::launch(Play play)
@@ -246,10 +261,16 @@ void Dealer::launch(Play play)
             return message(std::string(names[id])+" unavailable");
     }
     const S32 style=recipe(play.tools);
+    const bool table=active();
+    const LLVector2 from_(table?bx+heroX*bs:h.mHareAt.mV[VX]+100.f*h.mK,table?by:150.f*h.mK);
     leave();
     h.close(0);h.close(1);
     playSignature("reveal");
-    played=h.mClock;
+    // He throws it up, and everyone on it jumps out.
+    h.pose(3,.8f);
+    for(S32 j=0;j<S32(play.tools.size());++j)
+        h.after(.10f+j*.12f,[this,id=play.tools[j],from_,j]{h.mAir.burst(id,from_.mV[VX]+(j%2?46.f:-46.f)*h.mK,from_.mV[VY]+60.f*h.mK,h.mK,true);});
+    h.after(.34f,[id=play.tools.front()]{playSignature("select",id);});
     const bool restore=play.look.isMap();
     if(style==1)
     {
@@ -315,8 +336,7 @@ void Dealer::launch(Play play)
 S32 Dealer::available() const
 {
     if(page==Library)return S32(library.size());
-    if(page==Hands)return 1+S32(saved.size());
-    if(page==Pockets)return h.mPocket->pocketCount();
+    if(page==Hands)return S32(saved.size());
     if(page==Sleeve)return Tools+1+S32(library.size());
     return 0;
 }
@@ -326,12 +346,23 @@ std::string Dealer::aceName(S32 value) const
     if(value>Tools && value<=Tools+S32(library.size()))return library[value-Tools-1].title;
     return "Photo Studio";
 }
+Dealer::Picks Dealer::aceTools(S32 value) const
+{
+    if(value>=0 && value<Tools)return {value};
+    if(value>Tools && value<=Tools+S32(library.size()))return library[value-Tools-1].tools;
+    return {Camera,Light};
+}
 void Dealer::useAce()
 {
     playSignature("sleeve");
     if(ace<Tools)launch({names[ace],{ace},{}});
     else if(ace==Tools)launch({"Photo Studio",{Camera,Light},{}});
     else if(ace<=Tools+S32(library.size()))launch(library[ace-Tools-1]);
+}
+// Whether a card with these tools has anything of yours to remember.
+bool Dealer::remembers(const Picks& ids)
+{
+    return contains(ids,Camera) || contains(ids,Light) || contains(ids,Graphics) || contains(ids,Outfits);
 }
 void Dealer::saveEntry()
 {
@@ -341,49 +372,56 @@ void Dealer::saveEntry()
     if(page==Combine && chosen.size()>=2)
     {
         if(S32(library.size())>=maxPlays)return message("Deck full · remove a saved card first");
-        library.push_back({title,chosen,capture(chosen)});
+        library.push_back({title,chosen,keep?capture(chosen):LLSD()});
         featured=S32(library.size())-1;
-        draftName.clear();chosen.clear();persist();selectPage(Library,featured);
-        message("Saved · play it from your hand");
+        // Sealed with wax, and off it flies to its place beside the hare.
+        flying=library.back();flyAt=h.mClock;landed=!h.mMotion;
+        h.mAir.puff(Petal,bx+heroX*bs,by,12,bs,[](Flying& f,S32){f.vx=Air::any(-130,130);f.tint=ruby;});
+        draftName.clear();chosen.clear();revealPending=false;join.put(0.f);
+        persist();selectPage(Combine);
+        message("Saved to My deck");
+        playSignature("ink");
+        return;
     }
-    else if(page==Hands && !index)
+    if(page==Hands)
     {
         if(S32(saved.size())>=maxHands)return message("Remove a saved hand first");
         saved.push_back({title,h.mOrder,h.mExtras,h.mBack,h.mHand,h.mDark});
-        persist();selectPage(Hands,S32(saved.size()));
-        message("Hand saved with your pinned tools");
+        persist();selectPage(Hands,S32(saved.size())-1);
+        message("Hand saved with its tools, order and card back");
+        playSignature("ink");
     }
-    else return;
-    playSignature("reveal");
 }
-void Dealer::removeEntry()
+void Dealer::removeEntry(S32 item)
 {
-    if(!confirm || h.mNow>=confirmUntil)
+    if(item<0 || item>=available() || (page!=Library && page!=Hands))return;
+    if(sure!=item || h.mNow>=confirmUntil)
     {
-        confirm=true;confirmUntil=h.mNow+3.;
-        return message("Press Delete again to confirm");
+        sure=item;confirmUntil=h.mNow+3.;playSignature("off");
+        return message("Click × again to delete it");
     }
-    if(page==Library && index<S32(library.size()))
+    if(page==Library)
     {
-        library.erase(library.begin()+index);
-        if(ace==Tools+index+1)ace=Camera;
-        else if(ace>Tools+index+1)--ace;
-        if(featured>index)--featured;
+        library.erase(library.begin()+item);
+        if(ace==Tools+item+1)ace=Camera;
+        else if(ace>Tools+item+1)--ace;
+        if(featured>item)--featured;
         featured=llclamp(featured,0,llmax(0,S32(library.size())-1));
     }
-    else if(page==Hands && index>0 && index<=S32(saved.size()))saved.erase(saved.begin()+index-1);
-    else return;
-    persist();selectPage(page,llmax(0,index-1));playSignature("fold");
+    else saved.erase(saved.begin()+item);
+    persist();selectPage(page,from);playSignature("fold");
 }
-void Dealer::useHand()
+void Dealer::useHand(S32 item)
 {
-    if(index<=0 || index>S32(saved.size()))return;
-    const Setup setup=saved[index-1];
+    if(item<0 || item>=S32(saved.size()))return;
+    const Setup setup=saved[item];
+    const bool same=h.mHand==setup.hand && !h.mFolded;
     h.mOrder=setup.order;h.mExtras=setup.pins;
     h.mBack=setup.back;h.mDark=setup.dark;
     gSavedSettings.setS32("AeloWildCardBack",h.mBack);
-    h.saveHand();h.saveExtras();h.selectHand(setup.hand);
     leave();
+    h.saveHand();h.saveExtras();h.selectHand(setup.hand);
+    if(same)h.redeal(true);
     AurexaThemePalette::setWildCardDark(setup.dark);
 }
 void Dealer::suggest()
@@ -409,25 +447,26 @@ void Dealer::suggest()
     else if((h.mNow<outfitUntil || visible("appearance") || h.open(Outfits)) && AeloSidekickCollection::Detail::savedFolder(previousOutfit))next=Rewear;
     else if(gObjectList.getAvatarCount()>=25)next=Crowd;
     if(next==tip)return;
-    oldTip=tip;tip=next;inkAt=h.mClock;
-    buttons[Trick]->setToolTip(std::string("Joker · ")+suggestions[tip]);
-    if(!active() && shown && h.mMotion && h.mNow>noticeUntil)playSignature("ink");
+    tip=next;inkAt=h.mClock;
+    buttons[Trick]->setToolTip(std::string("The hare has an idea · ")+tricks[tip]);
+    // He writes it on a card and holds it up.
+    if(!active() && shown && tip!=Browse && h.mMotion && h.mNow>h.mHintUntil){playSignature("ink");h.pose(6,1.4f);}
 }
-void Dealer::joker()
+void Dealer::joker(S32 which)
 {
-    if(tip==Mail){h.activate(Inbox);return;}
-    if(tip==Purchases && !AurexaRLV::blocked("showinv") && gInventory.isInventoryUsable())
+    if(which==Mail){leave();h.activate(Inbox);return;}
+    if(which==Purchases && !AurexaRLV::blocked("showinv") && gInventory.isInventoryUsable())
     {
         const auto inbox=gInventory.findCategoryUUIDForType(LLFolderType::FT_INBOX);
-        if(inbox.notNull())return h.openFloater("aelo_inventory_flow",LLSD().with("folder",inbox));
+        if(inbox.notNull()){leave();return h.openFloater("aelo_inventory_flow",LLSD().with("folder",inbox));}
     }
-    if(tip==Rewear)
+    if(which==Rewear)
     {
         if(auto* folder=AeloSidekickCollection::Detail::savedFolder(previousOutfit))
-            if(AeloSidekickCollection::wear({previousOutfit,folder->getName()}))return;
+            if(AeloSidekickCollection::wear({previousOutfit,folder->getName()})){leave();return;}
         return message("Previous outfit unavailable");
     }
-    if(tip==Lighting)
+    if(which==Lighting)
     {
         if(AurexaRLV::blocked("setenv"))return message("Lighting unavailable");
         // Prefer the resident's top card, then the last sky they saved.
@@ -437,59 +476,99 @@ void Dealer::joker()
         if(favorite)
         {
             undo=capture({Light});apply(LLSD().with("sky",favorite->look["sky"]));
-            return message(favorite->title+" · light applied");
+            const auto title=favorite->title;
+            leave();
+            return message(title+" · light applied");
         }
+        leave();
         return h.openFloater("aurexa_environment");
     }
-    if(tip==Crowd)return h.openFloater("aelo_flow");
-    enter();
+    if(which==Crowd){leave();return h.openFloater("aelo_flow");}
+    if(active())selectPage(Combine);else enter();
+}
+// The joker's card spins, and stops at a trick that can be played right now.
+void Dealer::surprise()
+{
+    Picks all{Browse,Mail,Crowd};
+    if(!AurexaRLV::blocked("showinv") && gInventory.isInventoryUsable())all.push_back(Purchases);
+    if(!AurexaRLV::blocked("setenv"))all.push_back(Lighting);
+    if(AeloSidekickCollection::Detail::savedFolder(previousOutfit))all.push_back(Rewear);
+    all.erase(std::remove(all.begin(),all.end(),trick),all.end());
+    trick=all[ll_rand(S32(all.size()))];
+    fool.v+=14.f;spinAt=h.mClock;spun=!h.mMotion;
+    h.pose(5,1.8f);h.mHare.lean.v+=170.f;
+    playSignature("reveal");
 }
 void Dealer::message(const std::string& s)
 {
     if(!active()){h.hint(s);return;}
-    notice=s;noticeUntil=h.mNow+2.35;
-}
-void Dealer::deal()
-{
-    start=h.mClock;rare=h.mMotion && ll_rand(12)==0;
-    confirm=false;noticeUntil=0.;
-    revealPending=h.mMotion && page==Combine && chosen.size()>=2;
+    notice=s;noticeUntil=h.mNow+2.6;
 }
 void Dealer::choose(Picks ids)
 {
     if(chosen.size()>=2 && field->getText()!=scenes[recipe(chosen)])draftName=clean(field->getText());
+    const S32 before=S32(chosen.size());
     chosen=std::move(ids);
+    const S32 count=S32(chosen.size());
     if(chosen.empty())draftName.clear();
-    field->setText(!draftName.empty()?draftName:chosen.size()>=2?std::string(scenes[recipe(chosen)]):std::string());
-    deal();
-    playSignature(chosen.size()>=2?"meld":"flick");
+    field->setText(!draftName.empty()?draftName:count>=2?std::string(scenes[recipe(chosen)]):std::string());
+    join.to=count>1?1.f:0.f;
+    revealPending=false;
+    if(count<2){join.put(0.f);playSignature(count>before?"flick":"fold");}
+    else
+    {
+        playSignature("meld");
+        // The first two slide into each other before the new card turns over.
+        if(before<2 && h.mMotion){revealPending=true;start=h.mClock;}
+        else reveal(false);
+    }
     arrange();
+}
+void Dealer::reveal(bool first)
+{
+    revealPending=false;
+    if(!h.mMotion)return;
+    rare=ll_rand(12)==0;
+    const F32 x=bx+heroX*bs,y=by;
+    bump.v+=9.f;flip.x=first?F_PI:0.f;flip.to=0.f;
+    h.flash(x,y,.45f);
+    h.mAir.sparks(x,y,rare?70:26,bs,60,rare?380.f:260.f);
+    for(S32 j=0;j<2 && j<S32(chosen.size());++j)
+    {
+        const S32 id=chosen[j];
+        h.after(.10f+j*.12f,[this,id,x,y,j]{h.mAir.burst(id,x,y+(j?-52.f:48.f)*bs,bs,rare);});
+    }
+    h.pose(rare?5:6,1.2f);
+    if(rare)playSignature("laugh");
 }
 void Dealer::selectPage(S32 next,S32 position)
 {
     if(page==Combine && chosen.size()>=2 && field->getText()!=scenes[recipe(chosen)])
         draftName=clean(field->getText());
     cancel();
-    page=next;
-    index=llclamp(position,0,llmax(0,available()-1));
-    if(next==Hands && !index)field->setText("Hand "+std::to_string(saved.size()+1));
+    page=seen=next;
+    const S32 sheet=perSheet();
+    from=next==Library || next==Hands?llclamp(position,0,llmax(0,available()-1))/sheet*sheet:0;
+    sure=none;chip=none;
+    if(next==Hands)field->setText("Hand "+std::to_string(saved.size()+1));
     if(next==Combine)field->setText(!draftName.empty()?draftName:chosen.size()>=2?std::string(scenes[recipe(chosen)]):std::string());
-    deal();arrange();
+    if(next==Sleeve)trick=tip;
+    for(S32 i=0;i<Tools;++i)buttons[Pick+i]->setToolTip(next==Hands && i<handSize?"Drag to change the order · click to move it on":std::string(names[i]));
+    arrange();
 }
 void Dealer::enter(S32 next,S32 first,S32 second)
 {
     if(owner.isNull() || owner!=gAgentID)return;
     h.cancelDrag();h.stopVoice();h.close(0);h.close(1);h.mHover=none;
-    assignAt=0.;sleeveAt=-1.f;
     setMouseOpaque(true);
-    draftName.clear();
-    if(first!=none && second!=none && first!=second)chosen={first,second};
-    else chosen={Inventory,Outfits};
-    selectPage(next,next==Sleeve?ace:next==Library?featured:0);
+    draftName.clear();chosen.clear();revealPending=false;join.put(0.f);
+    selectPage(next,next==Library?featured:0);
     h.layout(0.f);
     LLUI::getInstance()->addPopup(this);
     buttons[next]->setFocus(true);
-    playSignature("felt");
+    h.pose(5,.9f);
+    if(first!=none && second!=none && first!=second)choose({first,second});
+    else playSignature("felt");
 }
 void Dealer::cancel()
 {
@@ -503,51 +582,79 @@ void Dealer::leave(bool removePopup)
     page=none;revealPending=false;setMouseOpaque(false);
     if(removePopup)LLUI::getInstance()->removePopup(this);
     if(gFocusMgr.childHasKeyboardFocus(this))gFocusMgr.setKeyboardFocus(nullptr);
+    loose.clear();
     arrange();h.layout(0.f);
 }
 void Dealer::sleep()
 {
     leave();cancel();owner.setNull();previousOutfit.setNull();currentOutfit.setNull();
-    art.texture=nullptr;suits.texture=nullptr;draftName.clear();library.clear();chosen.clear();saved.clear();undo=LLSD();
-    sleeveAt=-1.f;outfitUntil=lightingUntil=assignAt=suggestAt=0.;tip=oldTip=Browse;inkAt=played=flipped=-1.f;
+    draftName.clear();library.clear();chosen.clear();saved.clear();undo=LLSD();
+    outfitUntil=lightingUntil=suggestAt=noticeUntil=0.;tip=trick=Browse;
+    inkAt=flyAt=spinAt=-9.f;landed=spun=true;open.put(0.f);rise.put(0.f);
     field->setText(std::string());
 }
 
 void Dealer::press(S32 id)
 {
     if(id<0 || id>=Total || zones[id].isEmpty() || owner!=gAgentID)return;
-    if(id==Edge){assignAt=LLFrameTimer::getElapsedSeconds()+.52;return;}
-    if(id==Trick){joker();return;}
-    if(id==Quick){if(featured<S32(library.size()))launch(library[featured]);return;}
+    if(id==Hare)
+    {
+        // Poke him and he laughs, or puts a finger to his lips.
+        h.mLaugh=!h.mLaugh;
+        h.pose(h.mLaugh?5:6,1.6f);h.mHare.hop();h.mHare.lean.v+=h.mLaugh?170.f:-90.f;
+        playSignature(h.mLaugh?"laugh":"hush");
+        return;
+    }
+    if(id==Trick){joker(tip);return;}
+    if(id==Quick){if(featured<S32(library.size())){quick.v+=6.f;launch(library[featured]);}return;}
     if(!active())return;
-    if(id==Exit){leave();playSignature("fold");return;}
+    if(id==Exit){leave();playSignature("close");h.pose(6,.9f);return;}
     if(id<Exit)
     {
-        selectPage(id,id==Sleeve?ace:id==Library?featured:0);
+        if(id==page)return;
+        selectPage(id,id==Library?featured:0);
+        h.pose(id==Sleeve?6:1,.8f);
         playSignature("felt");return;
+    }
+    if(id==Clear)
+    {
+        if(page==Library && undo.isMap()){apply(undo);undo=LLSD();leave();h.hint("Previous look restored");playSignature("flick");}
+        else if(page==Combine && !chosen.empty())choose({});
+        return;
+    }
+    if(id>=Back && id<Back+Backs)
+    {
+        h.mBack=id-Back;h.mPack.v+=6.f;
+        gSavedSettings.setS32("AeloWildCardBack",h.mBack);playSignature("flick");return;
     }
     if(id==Faces)
     {
-        h.mDark=!h.mDark;flipped=h.mClock;
+        h.mDark=!h.mDark;h.turnFaces();
         AurexaThemePalette::setWildCardDark(h.mDark);playSignature("flick");return;
     }
-    if(id==Back)
+    if(id==Look){keep=!keep;playSignature(keep?"on":"off");return;}
+    if(id==Previous || id==Next)
     {
-        h.mBack=(h.mBack+1)%3;
-        gSavedSettings.setS32("AeloWildCardBack",h.mBack);playSignature("select",h.mBack);return;
-    }
-    if((id==Previous || id==Next) && available()>1)
-    {
-        selectPage(page,(index+available()+(id==Next?1:-1))%available());playSignature("flick");return;
-    }
-    if(id==Remove){removeEntry();return;}
-    if(id==Clear)
-    {
-        if(page==Library && undo.isMap()){apply(undo);undo=LLSD();leave();h.hint("Previous look restored");}
-        else if(page==Combine)choose({});
+        const S32 way=id==Next?1:-1,count=available();
+        if(page==Sleeve){ace=(ace+count+way)%count;quick.v+=5.f;persist();playSignature("flick");}
+        else if(count>perSheet())
+        {
+            const S32 sheets=(count+perSheet()-1)/perSheet();
+            selectPage(page,(from/perSheet()+sheets+way)%sheets*perSheet());playSignature("flick");
+        }
         return;
     }
-    if(id>=Pick && id<Quick)
+    if(id==Ace)
+    {
+        if(page!=Library || chip==none || from+chip>=S32(library.size()))return;
+        ace=Tools+1+from+chip;persist();
+        message("Your ace · double-click the hare to play it");playSignature("sleeve");
+        return;
+    }
+    if(id==Remove){if(chip!=none)removeEntry(from+chip);return;}
+    if(id==Joker){joker(trick);return;}
+    if(id==Surprise){surprise();return;}
+    if(id>=Pick && id<Slot)
     {
         const S32 value=id-Pick;
         if(page==Combine)
@@ -555,16 +662,26 @@ void Dealer::press(S32 id)
             Picks ids=chosen;
             if(contains(ids,value))ids.erase(std::find(ids.begin(),ids.end(),value));
             else if(ids.size()<handSize)ids.push_back(value);
-            else return message("Five cards selected · remove one first");
+            else {playSignature("off");return message("Five animals fit on one card · take one off first");}
             choose(std::move(ids));
         }
-        else if(page==Hands && !index)
+        else if(page==Hands && value<handSize)h.moveCard(h.mOrder[value],(value+1)%handSize);
+        return;
+    }
+    if(id>=Slot && id<Slot+slots)
+    {
+        const S32 item=id-Slot;
+        if(page==Library && from+item<S32(library.size())){featured=from+item;persist();launch(library[featured]);}
+        else if(page==Hands)useHand(from+item);
+        else if(page==Pockets)
         {
-            const S32 card=h.mOrder[value];
-            h.moveCard(card,(value+1)%handSize);
-            deal();
+            if(item<windowsShown)
+            {
+                if(item<S32(loose.size()) && !h.mPocket->tuck(loose[item].window))
+                    message(h.mPocket->pocketCount()>=perPage?"Both pockets are full · take one out first":"This window cannot go in a pocket");
+            }
+            else if(!h.mPocket->restoreCard(item-windowsShown))message("Window unavailable");
         }
-        else if(page==Sleeve)selectPage(Sleeve,value);
         return;
     }
     if(id!=Primary && id!=Secondary)return;
@@ -573,34 +690,17 @@ void Dealer::press(S32 id)
         if(id==Primary)saveEntry();
         else if(chosen.size()>=2)launch({scenes[recipe(chosen)],chosen,{}});
     }
-    else if(page==Library)
-    {
-        if(library.empty()){selectPage(Combine);return;}
-        if(id==Primary){featured=index;persist();launch(library[index]);}
-        else {ace=Tools+1+index;persist();selectPage(Sleeve,ace);message("Saved to sleeve");playSignature("sleeve");}
-    }
+    else if(page==Library && library.empty()){selectPage(Combine);playSignature("felt");}
     else if(page==Hands)
     {
-        if(index){if(id==Primary)useHand();else selectPage(Hands);}
-        else if(id==Primary)saveEntry();
+        if(id==Primary)saveEntry();
         else {leave();h.show(Deck);}
     }
-    else if(page==Pockets)
-    {
-        if(index>=available()){leave();return;}
-        if(h.mPocket->restoreCard(index))leave();
-        else message("Window unavailable");
-    }
-    else if(page==Sleeve)
-    {
-        ace=index;persist();
-        if(id==Primary){leave();h.hint(aceName(ace)+" · double-click the Ace at the left edge");playSignature("sleeve");}
-        else useAce();
-    }
+    else if(page==Sleeve)useAce();
 }
 S32 Dealer::target(S32 x,S32 y) const
 {
-    for(S32 i=0;i<Total;++i)if(!zones[i].isEmpty() && zones[i].pointInRect(x,y))return i;
+    for(S32 i=Total-1;i>=0;--i)if(!zones[i].isEmpty() && zones[i].pointInRect(x,y))return i;
     return none;
 }
 bool Dealer::key(KEY code,MASK mask,bool repeated)
@@ -608,33 +708,40 @@ bool Dealer::key(KEY code,MASK mask,bool repeated)
     if(!active() || repeated || mask!=MASK_NONE || gFocusMgr.getTopCtrl() || LLModalDialog::activeCount())return false;
     if(code==KEY_ESCAPE){press(Exit);return true;}
     if(field->hasFocus() || !gFocusMgr.childHasKeyboardFocus(this))return false;
-    if(code>='1' && code<='9'){press(Pick+code-'1');return true;}
+    if(code>='1' && code<='9'){press((page==Combine?S32(Pick):S32(Slot))+code-'1');return true;}
     if(code==KEY_RIGHT || code==KEY_LEFT)
     {
         const S32 d=code==KEY_RIGHT?1:-1;
-        press(available()>1?(d>0?S32(Next):S32(Previous)):(page+Pages+d)%Pages);
+        const bool turn=!zones[Next].isEmpty();
+        press(turn?(d>0?S32(Next):S32(Previous)):(page+Pages+d)%Pages);
         return true;
     }
     return false;
 }
 bool Dealer::handleDoubleClick(S32 x,S32 y,MASK mask)
 {
-    if(!active() && target(x,y)==Edge)
-    {
-        assignAt=0.;
-        if(!h.mMotion)useAce();
-        else if(sleeveAt<0.f){sleeveAt=h.mClock;playSignature("felt");}
-        return true;
-    }
+    if(!active() && target(x,y)==Hare){useAce();return true;}
     if(active() && field->getVisible() && field->getRect().pointInRect(x,y))return LLPanel::handleDoubleClick(x,y,mask);
     return handles(x,y);
+}
+bool Dealer::handleRightMouseDown(S32 x,S32 y,MASK mask)
+{
+    if(active())
+    {
+        if(field->getVisible() && field->getRect().pointInRect(x,y))LLPanel::handleRightMouseDown(x,y,mask);
+        return true;
+    }
+    const S32 id=target(x,y);
+    if(id==Hare)enter(Sleeve);
+    else if(id==Quick)enter(Library);
+    return id!=none;
 }
 bool Dealer::handleScrollWheel(S32 x,S32 y,S32 clicks)
 {
     if(!active() && target(x,y)==Quick && !library.empty())
     {
         const S32 count=S32(library.size());featured=(featured+count+(clicks>0?1:-1))%count;
-        playSignature("flick");return true;
+        turned=1.f;persist();playSignature("flick");return true;
     }
     if(active()){press(clicks>0?Next:Previous);return true;}
     return false;
@@ -644,33 +751,36 @@ bool Dealer::handleMouseDown(S32 x,S32 y,MASK mask)
     if(!handles(x,y))return false;
     const S32 id=target(x,y);
     if(id!=none)AurexaAudio::reserveSignatureClick();
-    if(id>=Pick && id<Quick && (page==Combine || page==Hands))
+    if(id>=Pick && id<Slot && (page==Combine || page==Hands))
     {
         dragging=id;px=dragX=x;py=dragY=y;
         buttons[id]->setFocus(true);
-        gFocusMgr.setMouseCapture(this);playSignature("felt");return true;
+        gFocusMgr.setMouseCapture(this);return true;
     }
+    // Anywhere off the table is the way back.
+    if(active() && id==none && !zone(0.f,0.f,848.f,428.f).pointInRect(x,y)){AurexaAudio::reserveSignatureClick();press(Exit);return true;}
     return LLPanel::handleMouseDown(x,y,mask) || active();
 }
 bool Dealer::handleHover(S32 x,S32 y,MASK mask)
 {
     if(dragging!=none){px=x;py=y;return true;}
     if(!handles(x,y))return false;
+    if(target(x,y)!=none)gViewerWindow->setCursor(UI_CURSOR_HAND);
     return LLPanel::handleHover(x,y,mask) || active();
 }
 bool Dealer::handleMouseUp(S32 x,S32 y,MASK mask)
 {
     if(dragging==none)return LLPanel::handleMouseUp(x,y,mask) || active();
-    const S32 from=dragging,to=target(x,y);
+    const S32 picked=dragging,to=target(x,y);
     cancel();
     if(!gFocusMgr.getAppHasFocus() || LLModalDialog::activeCount() || gFocusMgr.getTopCtrl())return true;
-    if(from==to)press(from);
-    else if(to>=Pick && to<Quick)
+    if(picked==to)press(picked);
+    else if(to>=Pick && to<Slot)
     {
-        if(page==Combine)choose({from-Pick,to-Pick});
-        else if(page==Hands && !index){h.moveCard(h.mOrder[from-Pick],to-Pick);deal();}
+        if(page==Combine)choose({picked-Pick,to-Pick});
+        else if(page==Hands){h.moveCard(h.mOrder[picked-Pick],to-Pick);playSignature("flick");}
     }
-    else if(page==Combine && y>rail && y<head && !contains(chosen,from-Pick))press(from);
+    else if(page==Combine && zone(heroX,0.f,250.f,300.f).pointInRect(x,y) && !contains(chosen,picked-Pick))press(picked);
     return true;
 }
 void Dealer::tick(bool fresh,bool covered,F32 elapsed)
@@ -678,112 +788,164 @@ void Dealer::tick(bool fresh,bool covered,F32 elapsed)
     if(fresh || owner!=gAgentID){sleep();loadLibrary();}
     shown=!h.mFolded && !h.overlayOpen();
     const bool focus=gFocusMgr.getAppHasFocus() && !gFocusMgr.getTopCtrl() && !LLModalDialog::activeCount();
-    if(!focus){cancel();assignAt=0.;sleeveAt=-1.f;}
-    if(revealPending && (!h.mMotion || h.mClock-start>=.54f))
+    if(!focus)cancel();
+    open.to=active()?1.f:0.f;rise.to=h.mFolded || h.mRise.x<.5f?0.f:1.f;
+    for(auto* s:{&open,&join,&bump,&flip,&fool,&quick,&rise})s->go(elapsed,h.mMotion);
+    turned=h.mMotion?llmax(0.f,turned-elapsed*4.f):0.f;
+    if(revealPending && (!h.mMotion || h.mClock-start>=.20f))
     {
-        revealPending=false;
-        if(focus && active())playSignature("reveal");
+        if(focus && active())reveal(true);else revealPending=false;
     }
-    if(sleeveAt>=0.f)
-    {
-        if(h.overlayOpen() || h.mDrag!=none || h.mHoldDeck)sleeveAt=-1.f;
-        else if(!h.mMotion || h.mClock-sleeveAt>=.32f)
-        {
-            sleeveAt=-1.f;
-            useAce();
-            return;
-        }
-    }
-    if(assignAt>0. && h.mNow>=assignAt)
-    {
-        assignAt=0.;
-        if(!active() && !h.overlayOpen() && !covered)enter(Sleeve);
-    }
-    if(confirm && h.mNow>=confirmUntil)confirm=false;
+    if(!landed && (!h.mMotion || h.mClock-flyAt>=.45f)){landed=true;quick.v+=8.f;if(focus)playSignature("flick");}
+    if(!spun && (!h.mMotion || h.mClock-spinAt>=.46f)){spun=true;h.mAir.sparks(bx+101.f*bs,by+8.f*bs,30,bs,80,280);}
+    if(sure!=none && h.mNow>=confirmUntil)sure=none;
     if(!active() && focus)suggest();
-    if(active() && index>=available())index=llmax(0,available()-1);
+    if(active() && (page==Library || page==Hands) && from>=llmax(1,available()))from=0;
+    if(page==Pockets)loose=h.mPocket->loose(windowsShown);
     arrange();
+    const S32 last=hoverID;
     hoverID=(!focus || (covered && !active()))?none:target(h.mX,h.mY);
+    if(hoverID==Hare && last!=Hare)h.pose(1,.6f);
     const F32 speed=h.mMotion?1.f-std::exp(-elapsed*19.f):1.f;
     for(S32 i=0;i<Total;++i)heat[i]+=((i==hoverID || buttons[i]->hasFocus()?1.f:0.f)-heat[i])*speed;
 }
+
+Spot Dealer::board() const
+{
+    const F32 q=llmax(0.f,open.x);
+    return {bx,by-(1.f-q)*170.f*bs,0.f,bs*mixed(.8f,1.f,q),bs*mixed(.12f,1.f,q)};
+}
+LLRect Dealer::zone(F32 x,F32 y,F32 w,F32 tall) const
+{
+    return centered(ll_round(bx+x*bs),ll_round(by+y*bs),ll_round(w*bs),ll_round(tall*bs));
+}
+LLVector2 Dealer::pickAt(S32 i) const
+{
+    return seen==Hands?LLVector2(-200.f+66.f*i,86.f):LLVector2(-196.f+70.f*(i%3),81.f-96.f*(i/3));
+}
+LLVector2 Dealer::slotAt(S32 i) const
+{
+    if(seen==Library)
+    {
+        const bool two=S32(library.size())-from>5;
+        return LLVector2(-177.f+112.f*(i%5),two?82.f-144.f*(i/5):24.f);
+    }
+    if(seen==Hands)return LLVector2(-168.f+146.f*i,-16.f);
+    if(i<windowsShown)return LLVector2(-166.f+128.f*i,86.f);
+    const S32 k=i-windowsShown;
+    return LLVector2((k/3?180.f:-120.f)+58.f*(k%3-1),-26.f);
+}
+LLVector2 Dealer::quickAt() const {return LLVector2(.5f*h.mWidth-537.f*h.mK,58.f*h.mK);}
 void Dealer::arrange()
 {
     std::fill_n(zones,S32(Total),LLRect{});
-    const S32 w=h.mWidth,y=h.mHeight,cx=w/2;
-    const bool naming=(page==Combine && chosen.size()>=2) || (page==Hands && !index);
+    const F32 w=F32(h.mWidth),tall=F32(h.mHeight),k=h.mK;
+    // The table lies between the top row and the hand. In a low window it may
+    // reach over the hand, which rests while the table is open.
+    const F32 roof=tall-(tall>520.f?84.f:30.f),floor=llmin(224.f*k+10.f,roof-300.f);
+    bs=llclamp(llmin((w-16.f)/848.f,(roof-llmax(6.f,floor))/428.f),.40f,1.f);
+    bx=.5f*w;by=llmin(roof-214.f*bs,llmax(6.f,floor)+.5f*(roof-llmax(6.f,floor))+20.f);
+    const bool naming=(page==Combine && chosen.size()>=2) || page==Hands;
+    const bool typing=naming && (!h.mMotion || open.x>.8f);
     if(!naming && field->hasFocus())field->setFocus(false);
-    if(field->getVisible()!=naming)field->setVisible(naming);
+    if(field->getVisible()!=typing)field->setVisible(typing);
     if(!active())
     {
-        if(!h.overlayOpen() && y>=340)
+        const bool whole=h.mRoom==Hud::Room::Full;
+        if(h.mHeight>=340 && (whole || !h.overlayOpen()))
         {
-            zones[Edge]=centered(13,y/2,26,70);
+            const F32 cx=.5f*w;
+            if(h.mRoom!=Hud::Room::Small)
+                zones[Hare]=centered(ll_round(cx-425.f*k),ll_round(116.f*k),ll_round(112.f*k),ll_round(164.f*k));
             if(!h.mFolded)
             {
-                // Keep both corners, the center hand selector, and the
-                // pocket rack clear even when the outer cards lift.
-                const bool wide=w>=1360;
-                const S32 cw=wide?100:74;
-                const S32 x=wide?h.mBox[Deck].mRight+58:70;
-                const S32 cy=wide?74:h.mBox[Deck].mTop+51;
-                if(wide || cy+46<y-87)
+                const auto at=quickAt();
+                if(whole && !library.empty())zones[Quick]=centered(ll_round(at.mV[VX]),ll_round(at.mV[VY]),ll_round(84.f*k),ll_round(114.f*k));
+                if(tip!=Browse)
                 {
-                    zones[Trick]=centered(x,cy,cw,wide?119:90);
-                    if(!library.empty() && (wide || x+cw*2+14<cx-135))
-                        zones[Quick]=centered(x+cw+6,cy,cw,wide?119:90);
-                    else if(!library.empty() && cy+138<y-87)zones[Quick]=centered(x,cy+94,cw,90);
+                    if(h.mRoom!=Hud::Room::Small)zones[Trick]=centered(ll_round(cx-425.f*k),ll_round(19.f*k+3.f),ll_round(116.f*k),ll_round(llmax(24.f,26.f*k)));
+                    else if(224.f*k+100.f<tall-140.f)zones[Trick]=centered(ll_round(cx),ll_round(224.f*k)+56,132,26);
                 }
             }
         }
     }
     else
     {
-        const bool compact=y<600 || w<820;
-        const S32 titleY=y-(compact?35:57);
-        head=y-(compact?94:132);
-        const S32 tabs=llmax(47,llmin(128,(w-32)/Pages));
-        for(S32 i=0;i<Pages;++i)zones[i]=centered(cx+(i-2)*tabs,head+18,tabs-2,35);
-        zones[Exit]=centered(w-61,titleY,78,32);
-        zones[Faces]=centered(w<750?72:w-157,titleY,96,32);
-        rail=llmin((y-head/12)*35/100,llmin(300,w*21/100+47));
-        rail=llmax(96,llmin(rail,head-150));
-        mid=(head+rail)/2;
-        face=llmax(35.f,llmin(218.f,llmin((head-rail-20)*.67f,w*.154f)));
-        formW=llmax(130,llmin(268,w/4));
-        form=cx+ll_round(w*.205f)+formW/2;
-        form=llmin(w-27-formW/2,form);
-        const S32 step=llmin(46,(head-rail-12)/4);
-        const S32 bar=llmax(22,step-6),left=form-formW/4,right=form+formW/4;
-        const S32 actions=mid-step;
-        const S32 pair=formW/2-4;
-        if(naming)
+        const auto button=[&](S32 id,F32 x,F32 y,F32 wide){zones[id]=zone(x,y,wide,28.f);};
+        for(S32 i=0;i<Pages;++i)button(i,-309.f,126.f-37.f*i,108.f);
+        button(Exit,-309.f,-59.f,108.f);
+        if((page==Combine && !chosen.empty()) || (page==Library && undo.isMap()))button(Clear,-309.f,-96.f,108.f);
+        const S32 picks=page==Combine?S32(Tools):page==Hands?handSize:0;
+        for(S32 i=0;i<picks;++i)
         {
-            const auto rect=centered(form,mid+step/2,formW,bar);
-            if(field->getRect()!=rect)field->setShape(rect);
+            const auto at=pickAt(i);
+            zones[Pick+i]=zone(at.mV[VX],at.mV[VY],62.f,88.f);
         }
-        const bool both=(page==Combine && naming) || (page==Library && available()) || page==Hands || page==Sleeve;
-        if(page!=Combine || naming)zones[Primary]=centered(both?left:form,actions,both?pair:formW,bar);
-        if(both)zones[Secondary]=centered(right,actions,pair,bar);
-        if((page==Library && available()) || (page==Hands && index))
-            zones[Remove]=centered(form,mid+step+(step/2),formW,bar);
-        if(page==Hands && !index)zones[Back]=centered(form,mid+step+step/2,formW,bar);
-        if(available()>1)
+        if(page==Combine && naming)
         {
-            zones[Previous]=centered(cx-81,rail-22,46,32);
-            zones[Next]=centered(cx+81,rail-22,46,32);
+            if(remembers(chosen))zones[Look]=zone(289.f,-46.f,140.f,22.f);
+            button(Primary,289.f,-76.f,132.f);button(Secondary,289.f,-108.f,112.f);
         }
-        if(page==Combine || (page==Library && undo.isMap()))
-            zones[Clear]=centered(w-(page==Library && w<490?45:84),rail-22,page==Library && w<490?65:116,31);
-        const S32 count=page==Combine || page==Sleeve?S32(Tools):page==Hands && !index?handSize:0;
-        if(count)
+        else if(page==Library)
         {
-            const S32 pitch=llmin(157,(w-38)/count);
+            const S32 count=llmin(slots,S32(library.size())-from);
             for(S32 i=0;i<count;++i)
             {
-                const S32 x=cx+(2*i-count+1)*pitch/2;
-                zones[Pick+i]=centered(x,(rail-28)/2,pitch-4,rail-49);
+                const auto at=slotAt(i);
+                const F32 s=S32(library.size())-from>5?.70f:.80f;
+                zones[Slot+i]=zone(at.mV[VX],at.mV[VY],CW*s+8.f,CH*s);
             }
+            if(library.empty())button(Primary,47.f,-60.f,150.f);
+        }
+        else if(page==Hands)
+        {
+            for(S32 i=0;i<llmin(handsShown,S32(saved.size())-from);++i)
+            {
+                const auto at=slotAt(i);
+                zones[Slot+i]=zone(at.mV[VX],at.mV[VY]-20.f,136.f,104.f);
+            }
+            button(Primary,262.f,78.f,150.f);button(Secondary,262.f,44.f,150.f);
+            for(S32 i=0;i<Backs;++i)zones[Back+i]=zone(-196.f+56.f*i,-122.f,48.f,68.f);
+            button(Faces,92.f,-122.f,128.f);
+        }
+        else if(page==Pockets)
+        {
+            for(S32 i=0;i<S32(loose.size());++i)zones[Slot+i]=zone(slotAt(i).mV[VX],86.f,116.f,82.f);
+            for(S32 i=0;i<llmin(h.mPocket->pocketCount(),slots-windowsShown);++i)
+            {
+                const auto at=slotAt(windowsShown+i);
+                zones[Slot+windowsShown+i]=zone(at.mV[VX],at.mV[VY],54.f,74.f);
+            }
+        }
+        else if(page==Sleeve)
+        {
+            button(Previous,-203.f,-130.f,34.f);button(Primary,-139.f,-130.f,84.f);button(Next,-75.f,-130.f,34.f);
+            zones[Joker]=zone(101.f,-4.f,148.f,214.f);button(Surprise,273.f,12.f,130.f);
+        }
+        if((page==Library || page==Hands) && available()>perSheet())
+        {
+            if(page==Library){button(Previous,344.f,40.f,34.f);button(Next,344.f,-20.f,34.f);}
+            else {button(Previous,186.f,-122.f,34.f);button(Next,262.f,-122.f,34.f);}
+        }
+        // The marks belong to the card under the pointer.
+        if(page==Library || page==Hands)
+        {
+            const S32 on=target(h.mX,h.mY);
+            if(on>=Slot && on<Slot+slots)chip=on-Slot;
+            else if(chip!=none && (zones[Slot+chip].isEmpty() || !(buttons[Slot+chip]->hasFocus() || buttons[Remove]->hasFocus() || buttons[Ace]->hasFocus())))chip=none;
+            for(S32 i=0;i<slots;++i)if(!zones[Slot+i].isEmpty() && buttons[Slot+i]->hasFocus())chip=i;
+            if(chip!=none)
+            {
+                const auto& r=zones[Slot+chip];
+                const S32 d=ll_round(24.f*bs),x=r.mRight-d/2+ll_round(4.f*bs),y=r.mTop-d/2+ll_round(2.f*bs);
+                zones[Remove]=centered(x,y,d,d);
+                if(page==Library)zones[Ace]=centered(x,y-d-2,d,d);
+            }
+        }
+        if(naming)
+        {
+            const auto rect=page==Hands?zone(262.f,112.f,150.f,24.f):zone(289.f,-18.f,140.f,24.f);
+            if(field->getRect()!=rect)field->setShape(rect);
         }
     }
     for(S32 i=0;i<Total;++i)
@@ -794,462 +956,363 @@ void Dealer::arrange()
     }
 }
 
-void Dealer::action(S32 id,const std::string& text,bool primary)
+void Dealer::action(const Spot& p,S32 id,const std::string& text,F32 x,F32 y,F32 w,bool on,F32 size)
 {
-    LLRect r=zones[id];if(r.isEmpty())return;
-    const bool focused=buttons[id]->hasFocus();
-    const F32 t=heat[id];
-    const bool down=gFocusMgr.getMouseCapture()==buttons[id];
-    const auto ink=rgb(0x071c19);
-    if(down && h.mMotion)r.translate(0,-2);
-    plate(r,8.f,focused?cream:primary?gold:gold%(.45f+t*.50f));
-    r.stretch(-1);
-    plate(r,7.f,AurexaProfileDraw::mix(primary?rgb(0xe7bc6d):ink,primary?cream:rgb(0x245747),t));
-    label(text,r.getCenterX(),r.getCenterY(),r.getWidth()-4,primary?ink:cream,.99f);
+    const bool down=active() && gFocusMgr.getMouseCapture()==buttons[id];
+    button(p,text,x,y-(down?1.5f:0.f),w,28.f,heat[id],on,size);
 }
-void Dealer::drawFelt()
+// A star makes it the ace, a cross takes it away.
+void Dealer::chips(const Spot& p,S32 item,F32 x,F32 y,bool star)
 {
-    const S32 w=h.mWidth,y=h.mHeight,cx=w/2;
-    const S32 titleY=zones[Exit].getCenterY();
-    // Layered felt with a soft pool of light around the face-up cards.
-    gl_rect_2d(getLocalRect(),rgb(0x031714));
-    const LLColor4 edge=rgb(0x06241e),center=rgb(0x174c3d);
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    gGL.begin(LLRender::TRIANGLES);
-    for(S32 i=0;i<36;++i)
+    if(!active() || chip==none || from+chip!=item)return;
+    const auto one=[&](S32 id,F32 dy,Icon icon,const LLColor4& fill)
     {
-        gGL.color4fv(center.mV);gGL.vertex2f(w*.49f,F32(mid));
-        gGL.color4fv(edge.mV);
-        for(S32 j=i;j<=i+1;++j)
-        {
-            const F32 a=j*(2.f*F_PI/36.f);
-            gGL.vertex2f(w*(.49f+std::cos(a)*.79f),mid+y*.94f*std::sin(a));
-        }
+        {const Ink ink;ink.round(p,x,y+dy,12.f+heat[id],rgb(0xf0cc7a));ink.round(p,x,y+dy,10.6f+heat[id],fill);}
+        mark(icon,p,x,y+dy,13.f,LLColor4::white,1.9f);
+    };
+    one(Remove,0.f,Icon::Close,sure==item?ruby:AurexaProfileDraw::mix(navy,ruby,heat[Remove]));
+    if(star)one(Ace,-26.f,Icon::Star,AurexaProfileDraw::mix(navy,rgb(0xb9791b),ace==Tools+1+item?1.f:heat[Ace]));
+}
+void Dealer::paintMix(const Spot& p)
+{
+    auto& art=h.mArt;
+    // The nine lie apart, so all rooms go out together, then all animals.
+    {
+    const Hold last;
+    for(const S32 layer:{Theatre::Room,Theatre::Animal,Theatre::Trim})for(S32 i=0;i<Tools;++i)
+    {
+        const auto at=std::find(chosen.begin(),chosen.end(),i);
+        const bool in=at!=chosen.end(),carried=dragging==Pick+i && std::abs(px-dragX)+std::abs(py-dragY)>4;
+        const F32 hot=heat[Pick+i];
+        const auto cell=pickAt(i);
+        Face f;
+        f.animal=i;f.name=names[i];f.live=in || hot>.5f;f.gold=in?1.f:.75f*hot;
+        f.count=in?S32(at-chosen.begin())+1:0;f.dim=carried?.6f:0.f;
+        art.small(p.in(cell.mV[VX],cell.mV[VY]+5.f*hot,.47f*(1.f+.07f*hot)),f,true,layer);
     }
-    gGL.end();
-    gGL.color4f(1.f,1.f,1.f,1.f);
-    for(S32 side:{-1,1})for(S32 end:{-1,1})
+    }
+    const S32 count=S32(chosen.size());
+    const F32 j=unit(join.x);
+    if(!made())for(S32 s=0;s<2;++s)
     {
-        const S32 x=side>0?0:w,yy=end>0?0:y;
-        for(S32 i:{10,14})
+        const F32 x=heroX+mixed(s?60.f:-60.f,0.f,j);
+        if(s>=count){art.empty(p.in(x,0.f),108.f,156.f,s?"+":"?",44.f,.75f);continue;}
+        Face f;
+        f.animal=chosen[s];f.name=names[chosen[s]];f.live=true;f.gold=.5f;
+        art.small(p.in(x,0.f,.84f,mixed(s?-.05f:.05f,s?-.25f:.25f,j)),f,true);
+    }
+    else
+    {
+        const F32 co=std::cos(flip.x),k=1.12f*(1.f+bump.x*.06f);
+        Spot hero=p.in(heroX,0.f,k);
+        art.shade(hero);
+        hero.sx*=llmax(.03f,std::abs(co));
+        if(co<0.f)art.back(hero,h.mBack);
+        else art.pair(hero,chosen,clean(field->getText()).empty()?std::string(scenes[recipe(chosen)]):clean(field->getText()),
+            .55f+(h.mMotion?.25f*std::sin(h.mClock*2.4f):0.f),true);
+    }
+    const Hold last;
+    const auto quiet=rgb(0xe6d6ab),clear=rgb(0xfff3d6);
+    say(count>1?"Opens together":"Your new card",p,289.f,102.f,150.f,17.f,rgb(0xffe7ae));
+    for(S32 i=0;i<count;++i)say(names[chosen[i]],p,289.f,80.f-18.f*i,150.f,15.5f,clear,false);
+    if(count<2)say(count?"Pick one more":"Pick two or more",p,289.f,count?60.f:80.f,150.f,15.f,quiet,false);
+    if(count>1)
+    {
+        if(remembers(chosen))
         {
-            const S32 radius=32-i;
-            const auto line=gold%(i==10?.64f:.29f);
-            gl_line_2d(x+side*32,yy+end*i,cx,yy+end*i,line);
-            gl_line_2d(x+side*i,yy+end*32,x+side*i,y/2,line);
-            for(S32 k=0;k<10;++k)
             {
-                const F32 a=F_PI*k/20.f,b=F_PI*(k+1)/20.f;
-                gl_line_2d(x+side*(32-ll_round(radius*std::cos(a))),yy+end*(32-ll_round(radius*std::sin(a))),
-                           x+side*(32-ll_round(radius*std::cos(b))),yy+end*(32-ll_round(radius*std::sin(b))),line);
+                const Ink ink;
+                ink.plate(p,229.f,-46.f,18.f,18.f,5.f,keep?rgb(0xe9bf68):navy,keep?rgb(0xe9bf68):navy,AurexaProfileDraw::mix(brass,bright,heat[Look]),1.5f);
+                if(keep){ink.box(p.in(226.2f,-48.f,1.f,-.80f),0.f,0.f,6.4f,2.6f,1.2f,sepia);ink.box(p.in(231.2f,-45.6f,1.f,.95f),0.f,0.f,11.f,2.6f,1.2f,sepia);}
             }
+            say("Keep my look",p,244.f,-45.5f,112.f,14.5f,AurexaProfileDraw::mix(clear,LLColor4::white,heat[Look]),false,LLFontGL::LEFT);
         }
-        for(S32 i=0;i<8;++i)
-            gl_line_2d(x+side*(16+4*i),yy+end*16,x+side*16,yy+end*(44-4*i),gold%.25f);
-        label("✦",x+side*25,yy+end*25,17,gold);
+        action(p,Primary,"Seal and save",289.f,-76.f,132.f,true);
+        action(p,Secondary,"Play it",289.f,-108.f,112.f);
     }
-    for(S32 row:{head,rail})gl_line_2d(32,row,w-32,row,gold%.43f);
-    if(w>=800)
-    {
-        drawCard(1,8,Card{69.f,F32(titleY),29.f,39.f,.18f});
-        label("Wild Card",95,titleY,129,gold,1.34f,true,true);
-    }
-    label("Dealer’s Table",cx,titleY,llmax(64,llmin(w-252,w<750?300:w-454)),cream,
-          w<600?1.15f:w<850?1.55f:2.02f,false,true);
-    for(S32 i=0;i<Pages;++i)
-    {
-        const auto& r=zones[i];
-        if(i==page || heat[i]>.03f)
-        {
-            const S32 len=ll_round(llmin(45,r.getWidth()/2-2)*(i==page?1.f:heat[i]));
-            gl_line_2d(r.getCenterX()-len,head,r.getCenterX()+len,head,gold);
-            label("✦",r.getCenterX(),head,16,gold,.86f);
-        }
-        label(pages[i],r.getCenterX(),r.getCenterY()+1,r.getWidth()-3,
-              page==i?gold:cream%(.78f+.22f*heat[i]),w<600?.91f:1.13f);
-    }
-    action(Exit,"Close  ×");action(Faces,h.mDark?"Ivory faces":"Dark faces");
+    if(!chosen.empty())action(p,Clear,"Start over",-309.f,-96.f,108.f);
 }
-// kind 0 = tool, 1 = original illustration, 2 = patterned reverse.
-void Dealer::drawCard(S32 kind,S32 value,Card c,F32 phase,F32 shine)
+void Dealer::paintDeck(const Spot& p)
 {
-    const bool turning=h.mMotion && kind!=2 && flipped>=0.f && h.mClock-flipped<.42f;
-    if(turning)
+    auto& art=h.mArt;
+    if(library.empty())
     {
-        const F32 t=smooth((h.mClock-flipped)/.42f);
-        c.w*=llmax(.02f,std::abs(std::cos(t*F_PI)));
-        if(t<.5f){kind=2;value=h.mBack;}
-    }
-    if(c.w<1.f || c.h<1.f)return;
-    Card shade=c;
-    shade.y-=c.w*.047f+3.f;shade.x+=c.w*.055f*std::sin(c.angle*4.f);
-    h.mArt.image(14,shade,shadow%.37f);
-    if(kind==2)h.mArt.image(10+value,c);
-    else if(kind==0 && value<handSize)h.mArt.image(value+(h.mDark?5:0),c);
-    else
-    {
-        if(kind==0)suits.image(value-handSize+(h.mDark?10:0),c);
-        else art.image(value+(h.mDark?10:0),c,LLColor4::white,phase);
-    }
-    if(h.mMotion && shine>0.f)h.mArt.glint(c,phase<1.f?phase:std::fmod(h.mClock*.47f+c.x*.0013f,1.7f),shine);
-}
-
-void Dealer::flourish(const Card& c,F32 t)
-{
-    // An engraved rose curve, traced behind the card as its corners unfold.
-    const F32 r=c.w*.83f;
-    const F32 clock=h.mMotion?h.mClock:0.f;
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    gGL.begin(LLRender::LINES);
-    for(S32 k=0;k<420;++k)
-    {
-        for(S32 n=k;n<=k+1;++n)
-        {
-            const F32 a=n*(2.f*F_PI/420.f)+clock*.047f;
-            const F32 b=a*21.f-clock*.42f;
-            const F32 len=r*(.82f+.18f*std::cos(b))*smooth(t*2.4f);
-            gGL.color4f(.97f,.78f,.42f,.16f+.08f*std::sin(b));
-            gGL.vertex2f(c.x+len*std::cos(a),c.y+len*std::sin(a));
-        }
-    }
-    gGL.end();gGL.color4f(1.f,1.f,1.f,1.f);
-    for(S32 i=0;i<(rare?26:12);++i)
-    {
-        const F32 a=i*2.39996f+clock*.135f;
-        const F32 d=r*(.83f+.18f*std::sin(i*2.f+clock)+.32f*std::sin(t*F_PI));
-        const F32 k=(.56f+.44f*std::sin(a*2.f+clock*2.1f))*smooth(t*3.f);
-        if(k>.13f)label("✦",ll_round(c.x+d*std::cos(a)),ll_round(c.y+d*std::sin(a)),23,
-                       (i%3?gold:cream)%k,.62f+.6f*k);
-    }
-}
-void Dealer::paintMix()
-{
-    const S32 n=S32(chosen.size());
-    const F32 t=h.mMotion?unit((h.mClock-start)/.83f):1.f;
-    const F32 turn=smooth((t-.36f)/.64f),stack=std::sin(F_PI*smooth(t/.70f));
-    const F32 room=form-formW*.5f;
-    const F32 size=llmin(face*.82f,room*.187f);
-    const F32 left=room*.363f,spread=n<2?0.f:llmin(size*1.22f,room*.399f/(n-1));
-    const F32 result=(form-formW*.5f)*.814f;
-    const F32 reach=llmin(face,(form-formW*.5f-result)*1.69f);
-    Card hero{result,F32(mid),reach,reach*4.f/3.f,h.mMotion?.024f*std::sin(h.mClock*1.25f):0.f};
-    if(n>1)
-    {
-        flourish(hero,t);
-        for(S32 j=0;j<3;++j)
-        {
-            const S32 x=ll_round(left+(n-1)*spread*.5f+size*.45f),y=mid+(j-1)*11,to=ll_round(result-reach*.45f);
-            gl_line_2d(x,y,to,mid,gold%.35f);
-            const F32 p=h.mMotion?std::fmod(h.mClock*.66f+j*.32f,1.f):j*.26f+.2f;
-            label("✦",ll_round(x+p*(to-x)),ll_round(y+p*(mid-y)),18,cream,.85f);
-        }
-    }
-    for(S32 i=0;i<n;++i)
-    {
-        const F32 u=i-(n-1)*.5f;
-        const F32 x=left+spread*u;
-        const F32 spin=i%2==0?1.f:-1.f;
-        const F32 arc=stack*std::sin(F_PI*(t+i*.11f));
-        Card c{x+(left-x)*stack*.86f+stack*spin*size*.11f,mid+arc*size*.14f*spin,
-               size,size*4.f/3.f,-u*.088f+spin*arc*.32f,size*stack*.047f};
-        drawCard(0,chosen[i],c,1.f,.19f);
-    }
-    if(n==2 && stack<.25f && spread-size>9.f)label("+",ll_round(left),mid,22,gold%(1.f-4.f*stack),1.56f);
-    if(n>1)
-    {
-        const F32 fly=smooth(t*1.95f);
-        hero.x=left+(result-left)*fly;hero.y+=std::sin(fly*F_PI)*reach*.13f;
-        hero.w*=llmax(.025f,std::abs(std::cos(F_PI*turn)))*(.75f+.25f*fly);
-        hero.angle+=(1.f-fly)*-.38f;
-        hero.bend=reach*.067f*std::sin(turn*F_PI);
-        drawCard(turn<.5f?2:1,turn<.5f?h.mBack:recipe(chosen),hero,1.f,.34f);
-        if(h.mMotion && turn>.5f && turn<1.f)h.mArt.glint(hero,(turn-.5f)*2.f,.75f);
-        const S32 step=llmin(46,(head-rail-12)/4);
-        label("YOUR NEW CARD",form,mid+step*3/2,formW,gold,.91f);
-        label(summary(chosen),form,mid-step/4,formW,cream,.94f);
-        action(Primary,"Save card",true);action(Secondary,"Play now");
-        if(head-rail>206)
-        {
-            const char* detail=contains(chosen,Graphics)?"Saves your current graphics look":
-                contains(chosen,Light)?(contains(chosen,Camera)?"Saves your sky and lens":"Saves your sky"):
-                contains(chosen,Camera)?"Saves your camera angle":"Opens your tools together";
-            label(detail,form,mid-step*2,formW,cream%.83f,.87f);
-        }
-    }
-    else
-    {
-        drawCard(2,h.mBack,hero);
-        label(n?"Choose one more":"Pick two cards",form,mid,formW,cream,1.16f,false,true);
-        if(!n)label("1  +  2",ll_round(left),mid,ll_round(size*2),gold,1.6f);
-    }
-    action(Clear,"Clear  ·  "+std::to_string(n)+" / 5");
-}
-
-void Dealer::paintPage()
-{
-    const S32 w=h.mWidth,cx=w/2,n=available();
-    const F32 t=h.mMotion?smooth((h.mClock-start)/.42f):1.f;
-    const F32 x=(form-formW*.5f)*.54f;
-    const S32 step=llmin(46,(head-rail-12)/4);
-    Card card{x,F32(mid),face,face*4.f/3.f,(t-1.f)*.26f};
-    card.w*=llmax(.01f,std::abs(std::cos(F_PI*t)));
-    std::string title,sub,main,other,desc;
-    S32 illustration=9;
-    if(page==Library)
-    {
-        if(!n)
-        {
-            title="Your deck is empty";sub="Pair two or more tools";main="Combine";illustration=6;
-        }
-        else
-        {
-            const auto& play=library[index];
-            title=play.title;sub=summary(play.tools);main="Play";other="Set Ace";
-            illustration=recipe(play.tools);
-            desc=play.look.isMap()?"Your look is saved with this card":"Your tools will open together";
-        }
-        action(Clear,w<490?"Undo":"Undo look");
-    }
-    if(page==Hands)
-    {
-        if(!index)
-        {
-            title="Current hand";main="Save hand";other="Pin tools";
-            action(Back,std::string("Back · ")+finishes[h.mBack]);
-        }
-        else
-        {
-            const auto& setup=saved[index-1];
-            title=setup.title;sub=std::to_string(setup.pins.size())+" pinned tools";
-            main="Use hand";other="New hand";
-            desc=std::string(finishes[setup.back])+(setup.dark?" · Midnight":" · Ivory");
-        }
-    }
-    if(page==Pockets)
-    {
-        title=n?h.mPocket->pocketName(index):"No pockets yet";
-        main=n?"Restore":"Return to world";sub=n?"Restore the original window":"Drag a title bar onto your hand";
-        illustration=6;
-    }
-    if(page==Sleeve)
-    {
-        title=aceName(index);sub=ace==index?"Currently in your sleeve":"Double-click the left Ace";
-        illustration=8;main="Set Ace";other="Set + play";
-        desc="Cycle to reach saved cards and Photo Studio";
-    }
-    if(page==Pockets && n)
-    {
-        const LLRect frame=centered(ll_round(x),mid,ll_round(face*2.2f),ll_round(face*1.31f));
-        plate(frame,12.f,gold);auto inner=frame;inner.stretch(-3);plate(inner,10.f,rgb(0x091c1a));
-        inner.stretch(-9);h.mPocket->paintPreview(index,inner);
-    }
-    else
-    {
-        flourish(card,t);
-        for(S32 k=2;k>0;--k)
-        {
-            Card back=card;back.w=face;back.x-=k*face*.24f*t;back.angle+=k*.12f*t;
-            drawCard(2,page==Hands && index?saved[index-1].back:h.mBack,back);
-        }
-        drawCard(t<.5f?2:1,t<.5f?h.mBack:illustration,card,1.f,.48f);
-    }
-    action(Primary,main,true);action(Secondary,other);
-    action(Remove,confirm?"Delete again to confirm":"Delete");
-    if(page!=Hands || index)
-    {
-        label(title,form,mid+step/2,formW,cream,1.37f,false,true);
-        label(sub,form,mid-step/4,formW,gold,.97f);
-    }
-    if(n>1)
-    {
-        action(Previous,"‹");action(Next,"›");
-        label(std::to_string(index+1)+"  /  "+std::to_string(n),cx,rail-22,105,cream);
-    }
-    if(page==Hands && index)
-    {
-        const auto& setup=saved[index-1];
-        const F32 size=llmin((rail-70)*.68f,w*.15f);
-        for(S32 k=0;k<handSize;++k)
-            handCard(k,Card{cx+(k-2)*1.09f*size,(rail-34)*.5f,size,size*4.f/3.f,0.f},&setup);
-    }
-    else if(page==Pockets || page==Library)
-    {
-        if(n && page==Library)
-        {
-            const auto& ids=library[index].tools;
-            const F32 size=llmin((rail-97)*.70f,w*.143f);
-            if(size>14)for(S32 k=0;k<S32(ids.size());++k)
-                drawCard(0,ids[k],Card{cx+(k-(S32(ids.size())-1)*.5f)*size*1.19f,(rail-12)*.5f,size,size*4.f/3.f,0.f});
-        }
-        else desc="Drag a supported window by its title bar onto your open hand. Click or flick the card up to restore it.";
-        if(page==Library && !n)desc="Save your first combination on the Combine tab.";
-        label(desc,cx,n && page==Library?30:rail/2-8,w-70,gold,.95f);
-    }
-    else if(page==Sleeve && head-rail>212)label(desc,form,mid-step*2,formW,cream%.8f,.86f);
-}
-std::string Dealer::handCaption(S32 slot) const
-{
-    if(!h.mHand)return names[h.mOrder[slot]];
-    const auto* item=h.extra(h.mOrder[slot]);
-    return item?std::string(item->title):"Add tool";
-}
-void Dealer::handCard(S32 slot,const Card& card,const Setup* savedHand)
-{
-    const auto& order=savedHand?savedHand->order:h.mOrder;
-    const auto& pins=savedHand?savedHand->pins:h.mExtras;
-    const S32 hand=savedHand?savedHand->hand:h.mHand;
-    const bool dark=savedHand?savedHand->dark:h.mDark;
-    if(!hand)
-    {
-        if(savedHand)h.mArt.image(order[slot]+(dark?5:0),card);
-        else drawCard(0,order[slot],card,1.f,heat[Pick+slot]*.52f);
+        art.empty(p.in(47.f,46.f),112.f,162.f,"?",44.f,.8f);
+        action(p,Primary,"Make a card",47.f,-60.f,150.f,true);
         return;
     }
-    const S32 pos=(hand-1)*handSize+slot;
-    h.paintTool(card,pos<S32(pins.size())?pins[pos]:nullptr,slot,dark,savedHand?0.f:heat[Pick+slot]);
+    const S32 count=llmin(slots,S32(library.size())-from);
+    const F32 s=S32(library.size())-from>5?.70f:.80f;
+    const Hold last;
+    for(const S32 layer:{Theatre::Room,Theatre::Animal,Theatre::Trim})for(S32 i=0;i<count;++i)
+    {
+        const auto& play=library[from+i];
+        const auto at=slotAt(i);
+        const F32 hot=heat[Slot+i];
+        const bool best=ace==Tools+1+from+i;
+        art.pair(p.in(at.mV[VX],at.mV[VY]+5.f*hot,s*(1.f+.06f*hot)),play.tools,play.title,llmax(best?.55f:0.f,.9f*hot),hot>.5f,play.title.size()>11?16.f:18.f,layer);
+        if(layer!=Theatre::Trim)continue;
+        const F32 x=at.mV[VX]+.5f*CW*s,y=at.mV[VY]+.5f*CH*s;
+        if(best && !(active() && chip==i))
+        {
+            const Ink ink;
+            ink.star(p,x-6.f,y-8.f,15.f,rgb(0x5a3a12),5,.45f,h.mMotion?.2f*std::sin(h.mClock*1.4f):0.f);
+            ink.star(p,x-6.f,y-8.f,12.f,rgb(0xffe28a),5,.45f,h.mMotion?.2f*std::sin(h.mClock*1.4f):0.f);
+        }
+        chips(p,from+i,x-4.f,y-10.f,true);
+    }
+    if(undo.isMap())action(p,Clear,"Undo look",-309.f,-96.f,108.f);
 }
-void Dealer::paintRail()
+void Dealer::fan(const Spot& p,F32 x,F32 y,F32 k,const Setup& setup,F32 hot,S32 i,S32 layer)
 {
-    if(zones[Pick].isEmpty())return;
-    const S32 w=h.mWidth;
-    if(w>596)
-    {
-        label(page==Hands?"Reorder hand":"Tool cards",42,rail-22,158,cream,1.32f,true,true);
-        if(page==Combine)label("Tap to add or remove. Drag two cards together to start a pair.",w/2,rail-22,w-402,cream%.83f);
-        else if(w>880)label(page==Sleeve?"Choose an Ace":"Drag to move",w-122,rail-22,178,cream%.87f);
-    }
-    const bool draggingCard=dragging!=none && std::abs(px-dragX)+std::abs(py-dragY)>4;
-    for(S32 id=Pick;id<Quick;++id)
-    {
-        const LLRect& r=zones[id];if(r.isEmpty())continue;
-        const S32 slot=id-Pick,cardID=page==Hands?h.mOrder[slot]:slot;
-        const bool selected=page==Combine?contains(chosen,slot):page==Sleeve && index==slot;
-        const F32 hot=heat[id];
-        const F32 amount=h.mMotion?smooth((h.mClock-start-.022f*slot+.22f)/.35f):1.f;
-        const bool tall=r.getHeight()>103;
-        const F32 size=llmax(13.f,llmin((r.getHeight()-(tall?28:10))*.745f,r.getWidth()*.89f));
-        const F32 cx=F32(r.getCenterX()),cy=F32(r.getCenterY())+(tall?6.f:0.f)+(selected?3.f:0.f);
-        Card c{cx,cy-(1.f-amount)*size*.22f+(h.mMotion?hot*4.f:0.f),size,size*4.f/3.f,0.f};
-        if(h.mMotion)
-        {
-            c.angle=hot*llclamp((h.mX-cx)/size,-.5f,.5f)*.12f+(1.f-amount)*.12f;
-            c.bend=size*hot*.032f;
-        }
-        if(selected || hot>.02f || (draggingCard && hoverID==id))
-        {
-            Card halo=c;halo.w+=6.f;halo.h+=6.f;
-            h.mArt.image(14,halo,gold%(selected?1.f:hot*.85f));
-        }
-        if(page==Hands)handCard(slot,c);else drawCard(0,cardID,c,1.f,hot*.52f);
-        if(tall)label(page==Hands?handCaption(slot):std::string(names[cardID]),r.getCenterX(),r.mBottom+6,r.getWidth()-2,selected?gold:cream,.94f);
-        if(selected)
-        {
-            const S32 x=ll_round(c.x+c.w*.39f),y=ll_round(c.y+c.h*.41f);
-            plate(centered(x,y,21,21),10.f,gold);plate(centered(x,y,19,19),9.f,garnet);
-            label("✓",x,y,18,cream,.91f);
-        }
-    }
-    if(draggingCard)
-    {
-        const F32 size=face*.64f;
-        const S32 slot=dragging-Pick;
-        const Card c{F32(px),F32(py),size,size*4.f/3.f,h.mMotion?llclamp((dragX-px)*.001f,-.21f,.21f):0.f};
-        if(page==Hands)handCard(slot,c);else drawCard(0,slot,c,1.f,.5f);
-    }
+    const S32 pos=(setup.hand-1)*handSize+i;
+    const S32 who=!setup.hand?setup.order[i]:pos<S32(setup.pins.size())?courtier(*setup.pins[pos]):none;
+    const F32 u=i-2.f;
+    const Spot at=p.in(x+u*22.5f*(1.f+.10f*hot),y-u*u*2.f+4.f*hot,k,-u*.13f*(1.f+.15f*hot));
+    if(who==none){if(layer==Theatre::Room)h.mArt.back(at,setup.back);return;}
+    Face f;f.animal=who;f.gold=.4f*hot;f.live=hot>.5f;
+    h.mArt.small(at,f,false,layer);
 }
-
-void Dealer::paintQuick()
+void Dealer::paintHands(const Spot& p)
 {
-    if(!zones[Edge].isEmpty())
+    auto& art=h.mArt;
+    const Hold last;
+    for(const S32 layer:{Theatre::Room,Theatre::Animal,Theatre::Trim})for(S32 i=0;i<handSize;++i)
     {
-        const auto& edge=zones[Edge];
-        const F32 slide=h.mMotion?heat[Edge]:0.f;
-        if(sleeveAt>=0.f)
-        {
-            const F32 p=unit((h.mClock-sleeveAt)/.32f),rise=std::sin(F_PI*p);
-            const F32 x=8.f+llmin(158.f,h.mWidth*.36f)*smooth(p*1.6f);
-            Card aceCard{x,edge.getCenterY()+rise*47.f,46.f+rise*56.f,63.f+rise*74.f,-.25f+p*.45f,9.f*rise};
-            aceCard.w*=llmax(.02f,std::abs(std::cos(p*F_PI)));
-            if(p<.5f)drawCard(1,8,aceCard);
-            else if(ace<Tools)drawCard(0,ace,aceCard);
-            else drawCard(1,ace==Tools?1:recipe(library[ace-Tools-1].tools),aceCard);
-            h.mArt.glint(aceCard,p,.78f);
-            label(aceName(ace),ll_round(x),edge.getCenterY()-49,147,gold);
-        }
-        else drawCard(1,8,Card{2.f+slide*10.f,F32(edge.getCenterY()),46.f,63.f,-.055f},1.f,.38f);
-        if(sleeveAt<0.f && (hoverID==Edge || buttons[Edge]->hasFocus()))
-        {
-            plate(centered(132,edge.getCenterY(),195,31),7.f,shadow%.93f);
-            label("Ace · "+aceName(ace),132,edge.getCenterY(),180,gold);
-        }
+        const S32 id=h.mOrder[i],who=h.animal(h.mHand,id);
+        const auto at=pickAt(i);
+        const F32 hot=heat[Pick+i];
+        const bool carried=dragging==Pick+i && std::abs(px-dragX)+std::abs(py-dragY)>4;
+        const Spot q=p.in(at.mV[VX],at.mV[VY]+4.f*hot,.45f*(1.f+.05f*hot));
+        if(who==none){if(layer==Theatre::Trim)art.empty(q,CW-6.f,CH-6.f,"+",50.f,.6f+.4f*hot);continue;}
+        Face f=h.faceOf(h.mHand,id);
+        f.count=0;f.gold=.75f*hot;f.live=hot>.5f;f.dim=carried?.6f:0.f;
+        art.small(q,f,true,layer);
     }
-    for(S32 id:{S32(Quick),S32(Trick)})
+    const auto quiet=rgb(0xe6d6ab);
+    action(p,Primary,"Save this hand",262.f,78.f,150.f,true);
+    action(p,Secondary,"Pin tools",262.f,44.f,150.f);
+    if(saved.empty())say("Hands you save wait here. One click deals them.",p,51.f,-34.f,460.f,15.f,quiet,false);
+    const S32 shownHands=llmin(handsShown,S32(saved.size())-from);
+    for(S32 card=0;card<handSize;++card)for(const S32 layer:{Theatre::Room,Theatre::Animal,Theatre::Trim})for(S32 i=0;i<shownHands;++i)
+        fan(p,slotAt(i).mV[VX],slotAt(i).mV[VY],.325f,saved[from+i],heat[Slot+i],card,layer);
+    for(S32 i=0;i<shownHands;++i)
     {
-        const LLRect& r=zones[id];if(r.isEmpty())continue;
-        const S32 x=r.getCenterX(),y=r.getCenterY()+10;
-        const F32 size=(r.getHeight()-21.f)*.75f;
-        const F32 hot=h.mMotion?heat[id]:0.f;
-        const F32 shine=h.mMotion?.23f+hot*.36f:0.f;
-        Card c{F32(x),y+hot*5.f,size,size*4.f/3.f,(id==Trick?.062f:-.04f)+hot*.05f,hot*size*.04f};
-        std::string caption;
-        if(id==Trick)
+        const auto& setup=saved[from+i];
+        const auto at=slotAt(i);
+        const F32 hot=heat[Slot+i];
+        button(p,setup.title,at.mV[VX],at.mV[VY]-52.f,130.f,26.f,hot,false,14.f);
+        chips(p,from+i,at.mV[VX]+60.f,at.mV[VY]+22.f,false);
+    }
+    for(S32 i=0;i<Backs;++i)
+    {
+        const F32 x=-196.f+56.f*i,y=-122.f+3.f*heat[Back+i];
+        if(h.mBack==i){const Ink ink;ink.box(p,x,y,53.f,73.f,7.f,rgb(0xffe28a));}
+        art.back(p.in(x,y,.365f),i);
+    }
+    action(p,Faces,h.mDark?"Night faces":"Day faces",92.f,-122.f,128.f,h.mDark);
+}
+void Dealer::paintPockets(const Spot& p)
+{
+    const Hold last;
+    const auto clear=rgb(0xfff3d6),quiet=rgb(0xe6d6ab);
+    const S32 kept=h.mPocket->pocketCount();
+    if(loose.empty())say("Open a window in the viewer, then come back to tuck it in.",p,30.f,86.f,470.f,15.f,quiet,false);
+    for(S32 i=0;i<S32(loose.size());++i)
+    {
+        const F32 x=slotAt(i).mV[VX],hot=heat[Slot+i],y=86.f+4.f*hot;
         {
-            const F32 t=h.mMotion && inkAt>=0.f?smooth((h.mClock-inkAt)/.62f):1.f;
-            if(t<1.f)suits.image(4+oldTip+(h.mDark?10:0),c);
-            suits.image(4+tip+(h.mDark?10:0),c,LLColor4::white,t);
-            if(h.mMotion)art.glint(c,t<1.f?t:std::fmod(h.mClock*.5f,2.4f),shine);
-            caption=suggestions[t<.5f?oldTip:tip];
-            if(tip!=Browse)
+            const Ink ink;
+            ink.box(p,x+2.f,y-5.f,118.f,84.f,9.f,LLColor4(0.f,0.f,.01f,.4f));
+            ink.plate(p,x,y,114.f,80.f,8.f,rgb(0x1d2444),rgb(0x141931),AurexaProfileDraw::mix(rgb(0x8f97c4),bright,hot),1.6f);
+            ink.box(p,x,y+28.f,111.f,21.f,6.f,rgb(0x2b335c));
+            for(S32 j=0;j<3;++j)ink.box(p,x+18.f-6.f*j,y+7.f-13.f*j,60.f-12.f*j,6.f,3.f,LLColor4(1.f,1.f,1.f,.15f));
+        }
+        say(loose[i].name,p,x,y+28.f,104.f,14.f,clear);
+        mark(loose[i].icon,p,x-34.f,y-7.f,26.f,bright,1.7f);
+    }
+    for(S32 s=0;s<2;++s)
+    {
+        const F32 x=s?180.f:-120.f,y=-92.f;
+        const S32 first=s*3,count=llclamp(kept-first,0,3);
+        for(S32 i=0;i<count;++i)
+        {
+            const S32 item=first+i;
+            const auto at=slotAt(windowsShown+item);
+            const F32 hot=heat[Slot+windowsShown+item],cy=at.mV[VY]+6.f*hot;
             {
-                constexpr Icon icons[]={Icon::Sparkles,Icon::Chat,Icon::Shop,Icon::Outfit,Icon::Photo,Icon::Settings};
-                const S32 dx=x+ll_round(size*.37f),dy=y+ll_round(size*.48f);
-                plate(centered(dx,dy,24,24),12.f,gold);plate(centered(dx,dy,22,22),11.f,garnet);
-                AeloRPDraw::icon(icons[tip],centered(dx,dy,15,15),cream,1.35f);
+                const Ink ink;
+                ink.plate(p,at.mV[VX],cy,53.f,74.f,7.f,rgb(0x1a2146),navy,AurexaProfileDraw::mix(brass,bright,hot),1.5f);
+            }
+            say(h.mPocket->pocketName(item),p,at.mV[VX],cy+27.f,48.f,12.f,clear);
+            const auto mid=p.at(at.mV[VX],cy-4.f);
+            h.mPocket->paintPreview(item,centered(ll_round(mid.mV[VX]),ll_round(mid.mV[VY]),ll_round(44.f*p.sx),ll_round(38.f*p.sy)));
+        }
+        // Red velvet with a gold hem and a line of stitches.
+        LLVector2 pts[26],hem[26];
+        S32 n=0;
+        const auto curve=[&](F32 ax,F32 ay,F32 bx_,F32 by_,F32 cx_,F32 cy_)
+        {
+            for(S32 i=0;i<13;++i)
+            {
+                const F32 t=i/12.f,u=1.f-t;
+                pts[n]=LLVector2(x+u*u*ax+2.f*u*t*bx_+t*t*cx_,y+u*u*ay+2.f*u*t*by_+t*t*cy_);
+                hem[n]=LLVector2(x+(pts[n].mV[VX]-x)*1.025f,y+(pts[n].mV[VY]-y)*1.05f);
+                ++n;
+            }
+        };
+        curve(-92.f,40.f,0.f,22.f,92.f,40.f);curve(84.f,-30.f,0.f,-86.f,-84.f,-30.f);
+        {
+            const Ink ink;
+            ink.fan(p,hem,n,rgb(0xf0c86f),rgb(0xa9762c));
+            ink.fan(p,pts,n,rgb(0x8d1730),rgb(0x4b0a1a));
+            for(S32 i=0;i<15;++i)
+            {
+                const F32 t=(i+.5f)/15.f,u=1.f-t;
+                ink.box(p.in(x-84.f*u*u+84.f*t*t,y+29.f*u*u+24.f*u*t+29.f*t*t,1.f,.21f*(2.f*t-1.f)),0.f,0.f,6.f,1.6f,.8f,rgb(0xffe296)%.85f);
             }
         }
-        else if(featured<S32(library.size()))
+        say(count?std::to_string(count)+(count==1?" window":" windows"):s?"Right pocket":"Left pocket",p,x,y-14.f,150.f,16.f,rgb(0xffeec4));
+    }
+}
+void Dealer::paintSleeve(const Spot& p)
+{
+    auto& art=h.mArt;
+    const Hold last;
+    const auto clear=rgb(0xfff3d6),quiet=rgb(0xe6d6ab),warm=rgb(0xffe7ae);
+    {
+        const auto ids=aceTools(ace);
+        Spot at=p.in(-139.f,-2.f,.98f*(1.f+.04f*quick.x));
+        art.shade(at);
+        say("Your ace",p,-139.f,106.f,160.f,17.f,warm);
+        if(ids.size()>1)art.pair(at,ids,aceName(ace),.45f,false,aceName(ace).size()>11?15.f:16.f);
+        else {Face f;f.animal=ids[0];f.name=aceName(ace);f.gold=.45f;f.live=true;art.halo(at,.45f);art.card(at,f);}
+        action(p,Previous,"‹",-203.f,-130.f,34.f,false,18.f);
+        action(p,Primary,"Play it",-139.f,-130.f,84.f,true);
+        action(p,Next,"›",-75.f,-130.f,34.f,false,18.f);
+    }
+    const F32 age=h.mMotion?h.mClock-spinAt:9.f,hot=heat[Joker];
+    const F32 face=age<.46f?std::cos(age/.46f*F_PI*3.f):1.f;
+    Spot at=p.in(101.f,-4.f+3.f*hot,1.16f*(1.f+.04f*fool.x),h.mMotion?hot*.02f*std::sin(h.mClock*14.f)+(age<.46f?.03f*std::sin(h.mClock*60.f):0.f):0.f);
+    art.shade(at);
+    art.halo(at,.6f+(h.mMotion?.3f*std::sin(h.mClock*3.f):0.f));
+    at.sx*=llmax(.03f,std::abs(face));
+    if(face<0.f)art.back(at,h.mBack);
+    else art.joker(at,hot>.4f || age<2.f?5:6,"Joker");
+    say("His trick",p,273.f,82.f,150.f,15.5f,quiet,false);
+    if(age>=.46f)say(tricks[trick],p,273.f,60.f,158.f,17.f,warm);
+    action(p,Surprise,"Surprise me",273.f,12.f,130.f,true);
+    say("Click the joker",p,273.f,-28.f,150.f,14.5f,clear,false);
+    say("to play his trick",p,273.f,-46.f,150.f,14.5f,clear,false);
+}
+void Dealer::paintTable()
+{
+    auto& art=h.mArt;
+    const Spot p=board();
+    const auto& felt=Props::Felt;
+    const F32 k=848.f/felt.w;
+    SignaturePiece::stain(p.x,p.y-14.f*p.sy,560.f*p.sx,250.f*p.sy,0.f,.62f*unit(2.f*open.x));
+    art.prop(felt,p,0.f,0.f,k);
+    if(h.mMotion && open.x>.9f)
+    {
+        // A light runs along the brass now and then.
+        const F32 t=std::fmod(h.mClock*.13f,1.f);
+        if(t<.12f){const Glow glow;glow.add(p,-380.f+t*6300.f,204.f,40.f,rgb(0xffecaa)%.8f);}
+    }
+    // While it unfolds the cards are still coming.
+    if(h.mMotion && open.x<.5f)return;
+    {
+        const Hold last;
+        for(S32 i=0;i<Pages;++i)action(p,i,pages[i],-309.f,126.f-37.f*i,108.f,seen==i);
+        action(p,Exit,"Close",-309.f,-59.f,108.f);
+    }
+    if(seen==Combine)paintMix(p);
+    else if(seen==Library)paintDeck(p);
+    else if(seen==Hands)paintHands(p);
+    else if(seen==Pockets)paintPockets(p);
+    else paintSleeve(p);
+    if((seen==Library || seen==Hands) && active() && available()>perSheet())
+    {
+        const Hold last;
+        const bool deck=seen==Library;
+        action(p,Previous,"‹",deck?344.f:186.f,deck?40.f:-122.f,34.f,false,18.f);action(p,Next,"›",deck?344.f:262.f,deck?-20.f:-122.f,34.f,false,18.f);
+        say(std::to_string(from/perSheet()+1)+" / "+std::to_string((available()+perSheet()-1)/perSheet()),p,deck?344.f:224.f,deck?10.f:-122.f,42.f,14.f,rgb(0xfff3d6));
+    }
+    const bool news=h.mNow<noticeUntil;
+    const std::string hint=news?notice:seen==Combine?"Two or more animals make one card. One click opens them all.":
+        seen==Library?library.empty()?std::string("Cards you make wait here."):std::to_string(library.size())+" of "+std::to_string(maxPlays)+" cards. Click one to play it. The star marks your ace.":
+        seen==Hands?"Drag to change the order. A saved hand keeps its tools and card back.":
+        seen==Pockets?"A window in a pocket keeps running and comes back where it was.":
+        "Your ace waits up the hare’s sleeve. Double-click him to play it.";
+    say(hint,p,13.f,-170.f,560.f,14.5f,news?bright:rgb(0xe6d6ab),news);
+    if(dragging!=none && std::abs(px-dragX)+std::abs(py-dragY)>4)
+    {
+        const S32 slot=dragging-Pick;
+        const Spot at{F32(px),F32(py),h.mMotion?llclamp((dragX-px)*.001f,-.21f,.21f):0.f,.62f*bs,.62f*bs};
+        art.shade(at);
+        Face f;
+        if(seen==Hands)
         {
-            const auto& play=library[featured];
-            drawCard(1,recipe(play.tools),c,1.f,shine);
-            caption=play.title;
+            const S32 id=h.mOrder[llclamp(slot,0,handSize-1)];
+            if(h.animal(h.mHand,id)==none){art.back(at,h.mBack);return;}
+            f=h.faceOf(h.mHand,id);f.count=0;
         }
-        const S32 width=r.getWidth()-1,cy=r.mBottom+10;
-        plate(centered(x,cy,width,21),7.f,shadow%.90f);
-        label(caption,x,cy,width-5,hot>.25f?gold:cream,.91f);
+        else {f.animal=slot;f.name=names[slot];}
+        f.live=true;f.gold=.9f;
+        art.small(at,f,true);
     }
-    if(h.mHoldDeck)
+}
+void Dealer::paintQuick()
+{
+    const F32 k=h.mK;
+    if(h.mRoom==Hud::Room::Full && featured<S32(library.size()) && rise.x>.02f && landed)
     {
-        const auto& r=h.mBox[Deck];
-        const S32 y=r.mTop+8;
-        plate(centered(r.getCenterX(),y,r.getWidth(),5),2.f,shadow%.8f);
-        const S32 n=ll_round(r.getWidth()*unit(F32(h.mNow-h.mDeckDown)/.48f));
-        plate(centered(r.mLeft+n/2,y,n,4),2.f,gold);
+        const auto& play=library[featured];
+        const auto at=quickAt();
+        const F32 hot=heat[Quick];
+        Spot p{at.mV[VX],at.mV[VY]-(1.f-rise.x)*200.f*k+(4.f*quick.x+10.f*hot)*k,.12f-.08f*hot+(h.mMotion?.008f*std::sin(h.mClock*.9f):0.f),.62f*k*(1.f+.10f*hot),.62f*k*(1.f+.10f*hot)};
+        p.sx*=llmax(.03f,std::abs(std::cos(turned*F_PI)));
+        h.mArt.shade(p,.45f);
+        h.mArt.pair(p,play.tools,play.title,.8f*hot,hot>.5f,play.title.size()>11?16.f:18.f);
     }
-    if(h.mMotion && played>=0.f && h.mClock-played<.54f)
+    if(tip!=Browse && !zones[Trick].isEmpty())
     {
-        const F32 p=smooth((h.mClock-played)/.54f);
-        for(S32 i=0;i<9;++i)
-            label("✦",ll_round(h.mWidth*.5f+(i-4)*p*37.f),ll_round(h.mSize*(1.3f+p*(1.4f-.045f*(i-4)*(i-4)))),
-                  23,gold%(1.f-p),1.25f);
+        // A card with his idea on it, held up where you can see it.
+        const auto& r=zones[Trick];
+        const F32 t=h.mMotion?SignaturePiece::land((h.mClock-inkAt)/.6f):1.f,hot=heat[Trick];
+        const Spot p{.5f*(r.mLeft+r.mRight),.5f*(r.mBottom+r.mTop)-(1.f-t)*46.f*k+2.f*hot,h.mMotion?.03f*std::sin(h.mClock*2.2f):0.f,1.f,1.f};
+        const F32 w=F32(r.getWidth()),tall=F32(r.getHeight());
+        const Hold last;
+        constexpr Icon icons[]={Icon::Sparkles,Icon::Chat,Icon::Shop,Icon::Outfit,Icon::Photo,Icon::Settings};
+        {
+            const Ink ink;
+            ink.box(p,1.f,-3.f,w+3.f,tall+2.f,7.f,LLColor4(0.f,0.f,.01f,.45f));
+            ink.plate(p,0.f,0.f,w,tall,6.f,AurexaProfileDraw::mix(rgb(0xfdf4dc),LLColor4::white,hot),rgb(0xecd8ac),rgb(0x9c6f2c),1.6f);
+        }
+        mark(icons[tip],p,-.5f*w+14.f,0.f,15.f,rgb(0x9a1b30),1.9f);
+        say(suggestions[tip],p,9.f,.5f,w-32.f,14.f,rgb(0x2b2014));
     }
+}
+// A newly sealed card on its way to its place.
+void Dealer::paintFlight()
+{
+    if(landed)return;
+    const F32 t=unit((h.mClock-flyAt)/.45f),k=h.mK;
+    const auto to=h.mRoom==Hud::Room::Full?quickAt():LLVector2(h.mDeckAt.mV[VX],h.mDeckAt.mV[VY]+50.f*k);
+    const F32 size=mixed(1.12f*bs,.55f*k,t);
+    Spot p{mixed(bx+heroX*bs,to.mV[VX],t),mixed(by,to.mV[VY],t)+std::sin(t*F_PI)*110.f*bs,t*F_TWO_PI,size,size};
+    p.sx*=.35f+.65f*std::abs(std::cos(t*9.f));
+    h.mArt.pair(p,flying.tools,flying.title,.8f,true);
 }
 void Dealer::draw()
 {
     if(!h.getVisible() || owner!=gAgentID || h.mWidth<=0 || h.mHeight<=0)return;
-    art.bind();suits.bind();
-    if(active())
-    {
-        h.mArt.bind();
-        drawFelt();
-        if(page==Combine)paintMix();else paintPage();
-        paintRail();
-        if(h.mNow<noticeUntil)
-        {
-            const S32 width=llmin(364,h.mWidth-40);
-            plate(centered(h.mWidth/2,head-23,width,35),14.f,shadow%.96f);
-            label(notice,h.mWidth/2,head-23,width-10,gold);
-        }
-    }
-    else paintQuick();
+    // Open, it lies above every window: only the popup layer draws it then.
+    if(active() && h.mSelf)return;
+    if(!active())paintQuick();
+    if(active() || open.x>.03f)paintTable();
+    if(!active()){LLPanel::draw();return;}
+    paintFlight();
     LLPanel::draw();
+    h.paintAir();
 }

@@ -1,6 +1,7 @@
 /** Photo Studio instant capture and background developing. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "rpphotocapture.h"
+#include "rpphotogif.h"
 #include "llframetimer.h"
 #include "llgl.h"
 #include "llglslshader.h"
@@ -102,7 +103,7 @@ bool pad(LLPointer<LLImageRaw>& pixels, const RPPhotoCapturePolicy::Fit& fit)
     return true;
 }
 
-bool writeFile(const LLImageFormatted& image, const std::string& destination, const std::shared_ptr<std::atomic<bool>>& cancel, std::string& error)
+bool writeFile(const U8* data, std::size_t size, const std::string& destination, const std::shared_ptr<std::atomic<bool>>& cancel, std::string& error)
 {
     const fs::path target = fsyspath(destination);
     std::error_code code;
@@ -116,7 +117,7 @@ bool writeFile(const LLImageFormatted& image, const std::string& destination, co
     temporary += ".aelo-" + LLUUID::generateNewID().asString() + ".tmp";
     {
         std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        out.write(reinterpret_cast<const char*>(image.getData()), static_cast<std::streamsize>(image.getDataSize()));
+        out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
         out.close();
         if (!out)
         {
@@ -296,6 +297,50 @@ void release()
     s.resolveWidth = s.resolveHeight = 0;
 }
 
+LLPointer<LLImageRaw> shrink(const LLImageRaw* source, S32 widest)
+{
+    if (!source || source->isBufferInvalid() || source->getComponents() < 3) return nullptr;
+    const S64 sw = source->getWidth(), sh = source->getHeight(), n = source->getComponents();
+    const S64 w = std::max<S64>(2, std::min<S64>(sw, widest)) & ~S64(1), h = std::max<S64>(2, sh * w / sw) & ~S64(1);
+    LLPointer<LLImageRaw> out = new LLImageRaw(static_cast<U16>(w), static_cast<U16>(h), 3);
+    if (out->isBufferInvalid()) return nullptr;
+    const S64 taps = std::clamp<S64>(sw / w, 1, 3);
+    const U8* from = source->getData();
+    U8* to = out->getData();
+    for (S64 y = 0; y < h; ++y) for (S64 x = 0; x < w; ++x, to += 3)
+    {
+        S32 sum[3] = {};
+        for (S64 j = 0; j < taps; ++j)
+        {
+            const U8* row = from + ((y * taps + j) * 2 + 1) * sh / (2 * h * taps) * sw * n;
+            for (S64 i = 0; i < taps; ++i)
+            {
+                const U8* p = row + ((x * taps + i) * 2 + 1) * sw / (2 * w * taps) * n;
+                for (S32 k = 0; k < 3; ++k) sum[k] += p[k];
+            }
+        }
+        for (S32 k = 0; k < 3; ++k) to[k] = static_cast<U8>(sum[k] / S32(taps * taps));
+    }
+    return out;
+}
+
+namespace
+{
+LLPointer<LLImageRaw> picture(const RPPhotoCard::Picture& card)
+{
+    if (!card.valid() || card.w > 65535 || card.h > 65535) return nullptr;
+    LLPointer<LLImageRaw> out = new LLImageRaw(static_cast<U16>(card.w), static_cast<U16>(card.h), 3);
+    if (out->isBufferInvalid() || static_cast<std::size_t>(out->getDataSize()) < card.rgb.size()) return nullptr;
+    std::memcpy(out->getData(), card.rgb.data(), card.rgb.size());
+    return out;
+}
+RPPhotoCard::View seen(const LLPointer<LLImageRaw>& raw)
+{
+    if (raw.isNull() || raw->isBufferInvalid()) return {};
+    return {raw->getData(), raw->getWidth(), raw->getHeight(), raw->getComponents()};
+}
+}
+
 Developed develop(const Job& job)
 {
     using namespace RPPhotoCapturePolicy;
@@ -304,7 +349,13 @@ Developed develop(const Job& job)
     try
     {
         LLPointer<LLImageRaw> photo = job.raw;
-        if (photo.isNull() || photo->isBufferInvalid() || cancelled()) return out;
+        if (!job.loop.empty()) photo = job.loop.front();
+        else if (job.strip.size() == 4)
+        {
+            photo = picture(RPPhotoCard::strip({{seen(job.strip[0]), seen(job.strip[1]), seen(job.strip[2]), seen(job.strip[3])}}, job.labels, job.style));
+            if (photo.isNull()) { out.error = "The strip could not be put together."; return out; }
+        }
+        if (photo.isNull() || photo->isBufferInvalid() || (!job.keepForVault && cancelled())) return out;
         // Only ever downscale the finished frame; larger sizes were rendered at size.
         if (job.width > 0 && job.height > 0 && job.width <= photo->getWidth() && job.height <= photo->getHeight() &&
             (job.width != photo->getWidth() || job.height != photo->getHeight()))
@@ -315,8 +366,16 @@ Developed develop(const Job& job)
                 return out;
             }
         }
-        if (cancelled()) return out;
+        if (!job.keepForVault && cancelled()) return out;
+        if (job.frame != RPPhotoCard::None && photo->getComponents() == 3)
+        {
+            // The frame goes on the photo itself, which keeps its size. Without memory for it, the plain photo is kept.
+            if (auto card = picture(RPPhotoCard::compose(job.frame, seen(photo), job.labels, job.style)); card.notNull()) photo = card;
+        }
+        // Once the shutter has delivered pixels, the vault can keep the final
+        // composed still independently of the session's previews and exports.
         out.photo = photo;
+        if (cancelled()) return out;
 
         // Preview, gallery view and thumbnail, each from the previous smaller image.
         out.previewFit = fit(photo->getWidth(), photo->getHeight(), 2048);
@@ -334,6 +393,19 @@ Developed develop(const Job& job)
         out.ok = true;
         if (!job.save || job.path.empty() || cancelled()) return out;
 
+        if (!job.loop.empty())
+        {
+            std::vector<RPPhotoGif::Frame> frames;
+            for (const auto& one : job.loop)
+                if (one.notNull() && !one->isBufferInvalid() && one->getWidth() == photo->getWidth() && one->getHeight() == photo->getHeight() && one->getComponents() == 3) frames.push_back({one->getData()});
+            const auto file = RPPhotoGif::encode(frames, RPPhotoGif::thereAndBack(static_cast<int>(frames.size())), photo->getWidth(), photo->getHeight(), job.hundredths, job.cancel.get());
+            if (cancelled()) return out;
+            if (file.empty()) { out.error = "This loop could not be made."; return out; }
+            out.saved = writeFile(file.data(), file.size(), job.path, job.cancel, out.error);
+            if (out.saved) out.path = job.path;
+            return out;
+        }
+
         const bool jpeg = photo->getComponents() == 3 && job.path.size() > 4 &&
             (job.path.compare(job.path.size() - 4, 4, ".jpg") == 0 || job.path.compare(job.path.size() - 4, 4, ".JPG") == 0);
         LLPointer<LLImageFormatted> encoded;
@@ -345,7 +417,7 @@ Developed develop(const Job& job)
             return out;
         }
         if (cancelled()) return out;
-        out.saved = writeFile(*encoded, job.path, job.cancel, out.error);
+        out.saved = writeFile(encoded->getData(), static_cast<std::size_t>(encoded->getDataSize()), job.path, job.cancel, out.error);
         if (out.saved) out.path = job.path;
     }
     catch (const std::bad_alloc&)
@@ -358,6 +430,21 @@ Developed develop(const Job& job)
         out.error = "This photo could not be saved.";
     }
     return out;
+}
+
+bool write(const LLImageRaw* picture, const std::string& path)
+{
+    if (!picture || picture->isBufferInvalid() || path.empty()) return false;
+    try
+    {
+        LLPointer<LLImagePNG> file = new LLImagePNG;
+        std::string error;
+        return file->encode(picture, 0.f) && writeFile(file->getData(), static_cast<std::size_t>(file->getDataSize()), path, nullptr, error);
+    }
+    catch (const std::exception&)
+    {
+        return false;
+    }
 }
 
 std::string defaultFolder()

@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaurexaonboarding.h"
 #include "llaelotour.h"
+#include "llaeloshopinvite.h"
 #include "llaurexatheme.h"
 #include "llaurexarp.h"
 #include "llaurexashopaccount.h"
@@ -29,6 +30,7 @@ void AurexaOnboarding::update()
 
     // Personal setup remains available on demand in Aelo Studio.
     AeloTour::update();
+    AeloShopInvite::update();
 }
 void LLFloaterAurexaOnboarding::save(){
  if(mOwner!=gAgentID||mOwner.isNull())return;mState.normalize();LLSD value;value["version"]=1;value["seen"]=true;value["step"]=mState.step;value["completed"]=S32(mState.completed);value["skipped"]=S32(mState.skipped);value["finished"]=mFinished;gSavedPerAccountSettings.setLLSD("AurexaOnboardingProgress",value);

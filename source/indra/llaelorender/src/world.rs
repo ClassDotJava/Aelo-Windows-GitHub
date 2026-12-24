@@ -52,7 +52,9 @@ pub struct Environment {
     pub lights: [[f32; 8]; MAX_LIGHTS],
     /// User exposure, exposure min and max, metering coefficient.
     pub tone: [f32; 4],
-    /// Tone curve (0 PBR Neutral, 1 ACES Hill), curve mix, reserved, vibrance.
+    /// Tone curve (0 PBR Neutral, 1 ACES Hill), curve mix, colour of the code
+    /// on waiting skin (0xRRGGBB as a whole number, 0 for the usual green),
+    /// vibrance.
     pub curve: [f32; 4],
     /// Grade strength, contrast, saturation, warmth.
     pub grade: [f32; 4],
@@ -118,7 +120,7 @@ impl Default for Environment {
 fn validate_look(value: &Environment) -> Result<()> {
     let within = |v: f32, low: f32, high: f32| v.is_finite() && (low..=high).contains(&v);
     let [user, low, high, coefficient] = value.tone;
-    let [curve, mix, reserved, vibrance] = value.curve;
+    let [curve, mix, code_colour, vibrance] = value.curve;
     let [strength, contrast, saturation, warmth] = value.grade;
     let [black, white, gamma, fade] = value.levels;
     let ok = within(user, 0.1, 8.0)
@@ -127,7 +129,8 @@ fn validate_look(value: &Environment) -> Result<()> {
         && within(coefficient, 0.01, 4.0)
         && (curve == 0.0 || curve == 1.0)
         && within(mix, 0.0, 1.0)
-        && reserved == 0.0
+        && within(code_colour, 0.0, 16_777_215.0)
+        && code_colour.fract() == 0.0
         && within(vibrance, -1.0, 1.0)
         && within(strength, 0.0, 1.0)
         && within(contrast, 0.5, 2.0)

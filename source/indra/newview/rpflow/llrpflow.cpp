@@ -35,6 +35,7 @@
 #include "workqueue.h"
 #include "llaeloinventorysearch.h"
 #include <memory>
+#include <unordered_set>
 #include <sstream>
 #include <iomanip>
 #include <filesystem>
@@ -134,6 +135,24 @@ Texture *texture(const LLUUID &id)
     }
     return nullptr;
 }
+// What is selected, gathered once a frame. Searching the selection again for
+// every face of every texture made the viewer lag whenever anything was selected.
+const std::unordered_set<const LLViewerObject*>& selectedObjects()
+{
+    static std::unordered_set<const LLViewerObject*> objects;
+    static U32 gathered = U32_MAX;
+    const U32 frame = LLFrameTimer::getFrameCount();
+    if (gathered != frame)
+    {
+        gathered = frame;
+        objects.clear();
+        auto selection = LLSelectMgr::getInstance()->getSelection();
+        for (auto it = selection->begin(); it != selection->end(); ++it)
+            if (auto *object = (*it)->getObject())
+                objects.insert(object);
+    }
+    return objects;
+}
 Priority classify(LLViewerFetchedTexture &image)
 {
     const auto boost = image.getBoostLevel();
@@ -146,6 +165,7 @@ Priority classify(LLViewerFetchedTexture &image)
         return cached->priority;
     RPFlowPolicy::Demand demand;
     unsigned checked = 0;
+    const auto &selected = selectedObjects();
     for (U32 channel = 0; channel < LLRender::NUM_TEXTURE_CHANNELS && checked < 8; ++channel)
     {
         const S32 count = image.getNumFaces(channel);
@@ -162,8 +182,7 @@ Priority classify(LLViewerFetchedTexture &image)
             auto *avatar = object->getAvatar();
             demand.self |= object->getID() == gAgent.getID() || (avatar && avatar->isSelf());
             auto *root = object->getRootEdit();
-            auto selected = LLSelectMgr::getInstance()->getSelection();
-            demand.focus |= selected->contains(object) || (root && selected->contains(root));
+            demand.focus |= !selected.empty() && (selected.count(object) || (root && selected.count(root)));
             demand.interaction |= runtime && ((object->getID() == runtime->interaction) ||
                                               (root && root->getID() == runtime->interaction));
             if (demand.self)
@@ -194,7 +213,7 @@ bool protect(LLVOAvatar &avatar)
         return true;
     if ((avatar.getPositionAgent() - gAgent.getPositionAgent()).lengthSquared() < 400.f)
         return true;
-    if (LLSelectMgr::getInstance()->getSelection()->contains(&avatar))
+    if (selectedObjects().count(&avatar))
         return true;
     if (runtime && avatar.getID() == runtime->interaction)
         return true;

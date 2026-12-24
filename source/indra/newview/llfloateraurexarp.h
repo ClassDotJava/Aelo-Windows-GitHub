@@ -2,6 +2,7 @@
 #include <functional>
 #include <vector>
 #include "llfloater.h"
+#include "llrect.h"
 #include "llaeloscrollfloater.h"
 #include "llaeloicons.h"
 #include "lluuid.h"
@@ -59,6 +60,8 @@ F64 mFoodDropHighlight=0.,mFoodUndoUntil=0.;
 private:void refreshZones();void selectZone();void bindZones();void refreshObjects();void bindFood();void renderFoodCards();void refreshFood();void selectObject();void selectFood();F64 mNext=0.,mFoodSearchAt=0.;bool mOptionsLoaded=false;LLSD mZoneSnapshot,mTemplates;std::vector<int> mFoodResults;int mFoodPage=0,mFoodSelection=-1;bool mFoodGrid=true;int mDraggedRecipe=-1;LLUUID mDragAvatar;bool mOverServing=false;
 };
 class LLButton;
+class LLTexture;
+class LLViewerFetchedTexture;
 
 // Shared drawing for the life-sim Roleplay windows: theme-coloured glass cards,
 // line icons and flat buttons that match the Aelo redesign.
@@ -74,8 +77,32 @@ struct Colors
 };
 Colors colors();
 void card(const LLRect& box, bool highlight, F32 radius = 14.f, F32 alpha = 1.f);
+// A freestanding sheet can wear the outer seam. Internal cards stay flat.
+void card(LLFloater* owner, bool highlight, F32 radius);
+// The body of a window that paints itself. A Signature theme lends it its own
+// window, with the moving scene of its title bars between the title and the
+// first button. Says whether the line under the header is drawn as well.
+struct Header
+{
+    S32 height = 0, words = 0, buttons = 0; // where the title ends and the buttons begin
+};
+bool window(LLFloater* view, F32 radius, const Header& header = {}, F32 alpha = 1.f);
+// The rounding of that body, for colours that reach its corners.
+F32 corners(const LLRect& box, F32 radius);
+// Rows, keys, fields and pictures inside a window. A Signature theme gives
+// them the corners of its own controls; dots, faces and switches stay round.
+void rounded(const LLRect& box, F32 radius, const LLColor4& top, const LLColor4& bottom,
+    LLTexture* picture = nullptr, const LLRectf& part = LLRectf(0.f, 1.f, 1.f, 0.f));
+// A switch. It glides, and its knob reads on any accent. who is an address
+// that belongs to this switch alone, so it knows where it was a moment ago.
+void toggle(const void* who, const LLRect& track, bool on, F32 alpha = 1.f);
+// The same one for a window that moves it itself: at goes from 0, off, to 1.
+void toggle(const LLRect& track, F32 at, F32 alpha = 1.f);
 // A flat area inside a window that follows the window's own rounded corners.
 void ground(const LLView* view, const LLRect& box, const LLColor4& fill);
+// The band across the top of a window, from one colour to another. It follows
+// the window's own corners and leaves its rim showing.
+void cover(const LLView* view, const LLRect& box, const LLColor4& left, const LLColor4& right);
 void icon(const std::string& key, const LLRect& box, const LLColor4& color, F32 stroke = 1.75f);
 void icon(AeloIcons::Icon key, const LLRect& box, const LLColor4& color, F32 stroke = 1.75f);
 void text(const std::string& value, S32 x, S32 y, const LLColor4& color, bool bold, S32 maxWidth,
@@ -87,6 +114,15 @@ void wash(const LLView* root, const LLButton* button, bool selected, F32 radius 
 // Outlined and accent-filled buttons with their label.
 void outlined(const LLView* root, const LLButton* button, const std::string& label);
 void primary(const LLView* root, const LLButton* button, const std::string& label);
+// How far the pointer lights a button, gliding, for tiles that draw themselves.
+F32 over(const LLView* root, const LLButton* button);
+// A picture that has arrived fades in over what stood there for it: 0 until it
+// is loaded, then 1.
+F32 arrived(LLViewerFetchedTexture* picture);
+// The tabs of a page. The line under the chosen one slides along the row, and a
+// tab under the pointer shows a faint line of its own.
+struct Tab { const LLButton* button; const char* title; };
+void tabs(const LLView* root, const std::vector<Tab>& row, const LLButton* chosen, S32 inset = 12);
 }
 
 class LLFloaterAurexaRPHUD final:public LLFloater {

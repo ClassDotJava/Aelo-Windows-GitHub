@@ -22,7 +22,7 @@
       <panel name="tab_camera" label="Camera" width="500" height="530" layout="topleft">
         <scroll_container name="camera_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
           <panel name="camera_content" left="0" top="0" width="484" height="870" layout="topleft" background_visible="false">
-            <text name="camera_help" left="16" top="16" width="452" height="76" layout="topleft" value="Enable Free camera for WASD movement, mouse look, Q/E roll and R/F height. Tab releases the cursor, Ctrl+Shift+U toggles the interface, and Esc stops free camera." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <text name="camera_help" left="16" top="16" width="452" height="76" layout="topleft" value="Enable Free camera for WASD movement, mouse look, E and C for height, Z and X to tilt. Tab releases the cursor, Ctrl+Shift+U toggles the interface, and Esc stops free camera." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
             <button name="flycam" left="16" top="94" width="216" height="30" layout="topleft" label="Enable free camera" label_shadow="false" />
             <button name="focus_self" left="252" top="94" width="216" height="30" layout="topleft" label="Focus my avatar" label_shadow="false" />
             <text name="orbit_label" left="16" top="142" width="452" height="28" layout="topleft" value="ORBIT · hold a button for smooth movement" word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
@@ -103,6 +103,8 @@
               <combo_box.item value="square" label="Square · 1:1" />
               <combo_box.item value="portrait" label="Portrait · 4:5" />
               <combo_box.item value="tall" label="Portrait · 3:4" />
+              <combo_box.item value="story" label="Story · 9:16" />
+              <combo_box.item value="classic" label="Classic · 4:3" />
               <combo_box.item value="landscape" label="Landscape · 3:2" />
               <combo_box.item value="wide" label="Widescreen · 16:9" />
               <combo_box.item value="custom" label="Custom width and height" />
@@ -122,7 +124,8 @@
             <button name="light_night" left="16" top="144" width="216" height="30" layout="topleft" label="Night" label_shadow="false" />
             <button name="light_shared" left="252" top="144" width="216" height="30" layout="topleft" label="Region lighting" label_shadow="false" />
             <slider name="RenderExposure" left="16" top="204" width="452" height="28" layout="topleft" label="Exposure" label_width="180" min_val=".5" max_val="4" increment=".01" show_text="true" control_name="RenderExposure" />
-            <button name="lighting" left="16" top="256" width="452" height="30" layout="topleft" label="All sky / water presets…" label_shadow="false" />
+            <button name="lighting" left="16" top="256" width="216" height="30" layout="topleft" label="Sky / water presets…" label_shadow="false" />
+            <button name="sky_tune" left="252" top="256" width="216" height="30" layout="topleft" label="Fine-tune sky &amp; water…" tool_tip="Sun, moon, clouds, haze, ambient light and water, one slider at a time." label_shadow="false" />
             <check_box name="keep_look" left="16" top="312" width="452" height="28" layout="topleft" label="Keep my lighting and effects when exiting" />
             <button name="weather_studio" left="16" top="356" width="452" height="32" label="Weather Studio…" layout="topleft" />
           </panel>
@@ -161,7 +164,7 @@
       <panel name="tab_scenes" label="Scenes" width="500" height="530" layout="topleft">
         <scroll_container name="scenes_scroll" left="0" top="0" width="500" height="530" layout="topleft" follows="all" opaque="false">
           <panel name="scenes_content" left="0" top="0" width="484" height="868" layout="topleft" background_visible="false">
-            <text name="scene_help" left="16" top="16" width="452" height="64" layout="topleft" value="Enter free camera to compose a scene angle. WASD moves, Q/E rolls and R/F changes height. Tab releases the cursor so you can save the viewpoint." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
+            <text name="scene_help" left="16" top="16" width="452" height="64" layout="topleft" value="Enter free camera to compose a scene angle. WASD moves, E and C change height, Z and X tilt. Tab releases the cursor so you can save the viewpoint." word_wrap="true" text_color="AurexaText" font="SansSerif" follows="left|top" />
             <line_editor name="scene_name" left="16" top="144" width="452" height="30" layout="topleft" max_length_bytes="96" label="Name a new scene" />
             <combo_box name="scenes" left="16" top="186" width="452" height="30" layout="topleft" label="Choose a saved scene" />
             <line_editor name="frame_name" left="16" top="228" width="452" height="30" layout="topleft" max_length_bytes="96" label="Name this viewpoint" />
@@ -211,7 +214,8 @@
             <button name="reset_subjects" left="252" top="704" width="216" height="30" layout="topleft" label="Reset to my avatar" />
             <text name="subject_status" left="16" top="752" width="452" height="70" layout="topleft" value="Transparency starts empty. Choose categories or individual subjects to retain." word_wrap="true" text_color="AurexaText" />
             <text name="alpha_note" left="16" top="882" width="452" height="84" layout="topleft" value="Only checked categories and retained subjects appear. Names and HUDs are omitted. Changes are local, stay within this session, and reset on relog." word_wrap="true" text_color="AurexaText" />
-            <button name="standard_snapshot" left="16" top="978" width="452" height="30" layout="topleft" label="Standard snapshot / sharing tools…" />
+            <button name="standard_snapshot" left="16" top="978" width="216" height="30" layout="topleft" label="Snapshot and sharing…" />
+            <button name="open_photo_vault" left="252" top="978" width="216" height="30" layout="topleft" label="Photo Vault" tool_tip="Browse photos saved on this computer in Inventory" />
             <panel name="photo_preview" left="16" top="1020" width="452" height="254" layout="topleft" background_visible="false" />
             <button name="show_only" left="16" top="834" width="452" height="32" layout="topleft" label="Show only · render categories" />
           </panel>

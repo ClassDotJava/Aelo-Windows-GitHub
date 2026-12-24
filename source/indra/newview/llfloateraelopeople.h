@@ -105,7 +105,9 @@ public:
 private:
     struct Hit { LLRect box; std::function<void()> click; };
     void setPerson(const LLUUID& person);
+    void showNote();
     void saveNote();
+    F32 over(size_t hit, bool lit); // how far the pointer lights the next place to click
     void drawPerson(S32 left, S32 right, S32& y);
     void drawGroup(S32 left, S32 right, S32& y);
     void drawPeople(S32 left, S32 right, S32& y, const std::string& title, const std::vector<std::pair<LLUUID, std::string>>& people);
@@ -114,10 +116,14 @@ private:
 
     LLUUID mSession, mPerson, mWatched;
     bool mSet = false, mPicked = false, mNoteLoaded = false, mDragging = false;
-    std::string mNote, mBorn;
+    std::string mNote, mNoteAnswer, mBorn;
+    F64 mNoteAt = 0., mNextAsk = 0.; // when the grid told it; asks again until it does
+    unsigned mHeard = 0;
     std::vector<Hit> mHits;
+    char mLit[64]{};                // an address for each of them
     LLRect mVolume;
     AeloMotion::Spring mSwitch[8];
     S32 mScroll = 0, mTall = 0, mMouseX = -1, mMouseY = -1;
+    AeloMotion::Spring mScrollAt;
     LLTextEditor* mNoteBox = nullptr;
 };

@@ -5,34 +5,59 @@
   <text name="avatar_loading_mode_label" left="18" top="55" width="170" height="20" layout="topleft"
         text_color="AurexaText" follows="left|top">Loading effect</text>
   <combo_box name="avatar_loading_effect" control_name="AeloAvatarLoadingEffect" left="190" top="51" width="218"
-             height="26" layout="topleft" follows="left|top" tool_tip="Materialize traces the avatar and worn items with glowing 3D blocks as they load.">
+             height="26" layout="topleft" follows="left|top" tool_tip="Glow ring circles a loading avatar with light and glitches, then bursts as they appear.">
+    <item label="Glow ring" value="4" />
     <item label="Materialize" value="0" />
     <item label="Minimal" value="1" />
     <item label="Classic cloud" value="2" />
     <item label="Off" value="3" />
   </combo_box>
-  <text name="materialize_color_label" left="18" top="96" width="170" height="20" layout="topleft"
+  <text name="loading_ring_style_label" left="18" top="91" width="170" height="20" layout="topleft"
+        text_color="AurexaText" follows="left|top">Ring style</text>
+  <combo_box name="loading_ring_style" control_name="AeloLoadingRingStyle" left="190" top="87" width="218"
+             height="26" layout="topleft" follows="left|top" tool_tip="The shape of the glow ring: one ring, two that cross, or three in a stack.">
+    <item label="One ring" value="0" />
+    <item label="Crossed" value="1" />
+    <item label="Stacked" value="2" />
+  </combo_box>
+  <text name="loading_ring_color_label" left="18" top="127" width="170" height="20" layout="topleft"
+        text_color="AurexaText" follows="left|top">Ring color</text>
+  <combo_box name="loading_ring_color" control_name="AeloLoadingRingColor" left="190" top="123" width="218"
+             height="26" layout="topleft" follows="left|top" tool_tip="The glow ring's colors. My color uses the Materialize color below.">
+    <item label="Aelo" value="0" />
+    <item label="Lime" value="1" />
+    <item label="Ice" value="2" />
+    <item label="Ember" value="3" />
+    <item label="Rose" value="4" />
+    <item label="My color" value="5" />
+  </combo_box>
+  <text name="materialize_color_label" left="18" top="164" width="170" height="20" layout="topleft"
         text_color="AurexaText" follows="left|top">Materialize color</text>
-  <color_swatch name="materialize_color" control_name="AeloMaterializeColor" left="190" top="91"
+  <color_swatch name="materialize_color" control_name="AeloMaterializeColor" left="190" top="159"
                 width="64" height="28" label_height="0" layout="topleft" follows="left|top"
                 can_apply_immediately="false" tool_tip="Blocks on avatars, outfits, skin and objects." />
-  <text name="avatar_loading_description" left="18" top="135" width="458" height="60" layout="topleft"
+  <text name="avatar_loading_description" left="18" top="195" width="458" height="60" layout="topleft"
         text_color="AurexaMuted" word_wrap="true" follows="left|top|right">
-    Materialize traces the avatar, clothing and hair with glowing 3D blocks as each mesh loads. Minimal shows only the progress rings.
+    Glow ring circles a loading avatar with light and glitches, and bursts as they appear. Materialize traces them with glowing 3D blocks instead. Minimal shows only the progress rings.
   </text>
-  <check_box name="avatar_loading_snapshots" label="Include Materialize and Minimal in snapshots"
-             control_name="AeloAvatarLoadingInSnapshots" left="18" top="211" width="470" height="22"
+  <check_box name="avatar_loading_snapshots" label="Include loading effects in snapshots"
+             control_name="AeloAvatarLoadingInSnapshots" left="18" top="263" width="470" height="22"
              layout="topleft" follows="left|top" />
   <check_box name="dissolve_world" label="Glitch blocks for nearby objects"
-             control_name="AeloDissolveWorld" left="18" top="263" width="470" height="22"
+             control_name="AeloDissolveWorld" left="18" top="305" width="470" height="22"
              layout="topleft" follows="left|top"
              tool_tip="Trace nearby objects with glowing 3D blocks while their textures load." />
   <check_box name="dissolve_appearance" label="Glitch blocks for outfits and skin"
-             control_name="AeloDissolveAppearance" left="18" top="297" width="470" height="22"
+             control_name="AeloDissolveAppearance" left="18" top="339" width="470" height="22"
              layout="topleft" follows="left|top"
              tool_tip="Show glowing blocks as clothing, skin and Bakes on Mesh (BOM) textures load." />
-  <text name="dissolve_description" left="18" top="333" width="458" height="56" layout="topleft"
+  <text name="skin_glitch_color_label" left="18" top="376" width="170" height="20" layout="topleft"
+        text_color="AurexaText" follows="left|top">Skin glitch color</text>
+  <color_swatch name="skin_glitch_color" control_name="AeloSkinGlitchColor" left="190" top="371"
+                width="64" height="28" label_height="0" layout="topleft" follows="left|top"
+                can_apply_immediately="false" tool_tip="Falling code on skin while its Bakes on Mesh (BOM) picture loads." />
+  <text name="dissolve_description" left="18" top="409" width="458" height="76" layout="topleft"
         text_color="AurexaMuted" word_wrap="true" follows="left|top|right">
-    The blocks clear as textures arrive. Reduce Motion keeps the blocks still. Snapshots skip the object and outfit effects.
+    With Glow ring, skin that is still loading is dark glass inside the ring. With the other effects it glitches with falling code in this color. Blocks clear as textures arrive. Reduce Motion keeps everything still. Snapshots skip the object and outfit effects.
   </text>
 </panel>

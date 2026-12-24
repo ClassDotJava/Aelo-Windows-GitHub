@@ -42,6 +42,7 @@
 #include "llfocusmgr.h"
 #include "llflashtimer.h"
 #include "llrender2dutils.h"
+#include <algorithm>
 
 // uncomment this and remove the one in llui.cpp when there is an external reference to this translation unit
 // thanks, MSVC!
@@ -1059,6 +1060,20 @@ void LLToolBar::updateDock()
 
     S32 px, py;
     LLUI::getInstance()->getMousePositionLocal(mButtonPanel, &px, &py);
+    // In Classic only the bottom tray owns the end-cap scene. A subsequent
+    // sidebar paint must not cancel it or restart its animation clock.
+    static LLCachedControl<bool> orbit(settings, "RPTopBarEnabled", false);
+    if (!orbit && mSideType==SIDE_BOTTOM && AeloNativePremium::illustratedDockKeys())
+    {
+        const bool enabled = AeloNativePremium::artwork.motion && !reduced && !mDockInteractionActive &&
+            !mDragAndDropTarget && !menu && gFocusMgr.getAppHasFocus();
+        const bool onKey = enabled && over && std::any_of(mButtons.begin(),mButtons.end(),[&](const auto* button)
+        {
+            return button->getVisible() && button->getEnabled() && button->isHighlighted() &&
+                button->mDockBaseRect.pointInRect(px,py);
+        });
+        AeloDockMotion::setHover(AurexaGlass::premiumStyle(),LLFrameTimer::getElapsedSeconds(),onKey,enabled);
+    }
     const bool zoom_enabled = magnify && !reduced && mButtonType == BTNTYPE_ICONS_ONLY &&
                               !mDockInteractionActive && !mDragAndDropTarget && !menu;
     for (auto* button : mButtons)
@@ -1225,7 +1240,15 @@ void LLToolBarButton::draw()
         }
     }
     // Let native code clear a notification on press/focus before drawing its badge.
-    LLButton::draw();
+    const auto* tray = mDockStyle && AeloNativePremium::illustratedDockKeys() ?
+        getParentByType<LLToolBar>() : nullptr;
+    if (tray && !tray->isRadial())
+    {
+        const auto side = tray->getSideType();
+        drawWithDockEdge(side==SIDE_LEFT ? 0 : side==SIDE_RIGHT ? 1 : 2, mDockZoom,
+                         mIsDragged || tray->mDockInteractionActive || tray->mDragAndDropTarget);
+    }
+    else LLButton::draw();
     if (AeloOriginMotion::hasMinimizedWindow(this))
     {
         const S32 center = getLocalRect().getCenterX();

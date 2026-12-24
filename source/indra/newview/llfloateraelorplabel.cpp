@@ -3,6 +3,7 @@
 #include "llfloateraurexarp.h"
 #include "llaelorplabels.h"
 #include "llaeloicondraw.h"
+#include "llaelologindraw.h"
 #include "llaeloappearance.h"
 #include "llaurexarp.h"
 #include "llaurexaglass.h"
@@ -24,6 +25,7 @@
 #include "llviewercontrol.h"
 #include "llviewerobject.h"
 #include "llviewerobjectlist.h"
+#include "llviewertexture.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -85,6 +87,69 @@ const char* path(const std::string& key)
     if (key == "home") return "4,11 12,4 20,11 20,20 15,20 15,14 9,14 9,20 4,20 4,11";
     return "12,5 12,19|5,12 19,12"; // something else
 }
+
+// The Signature theme that windows are drawn from now, or nothing.
+std::string signature()
+{
+    const auto style = AurexaGlass::premiumStyle();
+    return !AurexaGlass::drawPackSurface && AeloNativePremium::isSignature(style) ? std::string(style) : std::string();
+}
+
+// A sheet in that theme's own shape: bevelled, square, cut or softly round.
+void sheet(const std::string& style, const LLRect& box, F32 radius, const LLColor4& line, const LLColor4& fill, F32 alpha)
+{
+    namespace P = AeloNativePremium;
+    radius = llmin(radius, 10.f);
+    if (P::customFinish(style)) P::SignatureFinish::plate(P::SignatureFinish::paper(style), box, line, fill, alpha, radius);
+    else if (P::isTrace(style)) P::TraceStyle::plate(box, line, fill, alpha);
+    else P::Isoline::plate(box, radius, line % alpha, fill % alpha);
+}
+
+// How the theme in use rounds the keys, rows and fields of its windows.
+struct Edges
+{
+    F32 most = 999.f, share = 1.f; // the roundest a corner gets, also as a part of the height
+    F32 cut = 0.f;                 // two corners are cut off instead
+    bool pill = false;             // keys are round at both ends
+};
+
+const Edges& edges()
+{
+    static U32 frame = 0;
+    static bool pack = false;
+    static std::string preview("?");
+    static Edges held;
+    const U32 now = LLFrameTimer::getFrameCount();
+    const bool packed = !!AurexaGlass::drawPackSurface;
+    if (frame == now && pack == packed && preview == AurexaGlass::previewTheme) return held;
+    frame = now;
+    pack = packed;
+    preview = AurexaGlass::previewTheme;
+    held = Edges();
+    namespace P = AeloNativePremium;
+    using World = P::Isoline::Paper::World;
+    const auto style = signature();
+    if (P::isTrace(style)) { held.most = 7.f; held.share = .22f; }
+    if (!P::customFinish(style)) return held;
+    const auto paper = P::SignatureFinish::paper(style);
+    switch (paper.world)
+    {
+        case World::Typeset: held.most = 0.f; break;
+        case World::Papercraft: held.cut = 3.f; break;
+        case World::Graffiti: held.cut = 5.f; break;
+        case World::Switchboard: held.most = 5.f; break;
+        case World::Ghostlight: held.most = 10.f; break;
+        case World::Murmur: held.most = 3.f; break;
+        case World::Thorn: held.cut = 5.f; break;
+        case World::Vesper: held.most = 4.f; break;
+        case World::Seam: held.most = 5.f; break;
+        case World::Void: held.cut = 4.f; break;
+        case World::Frequency: held.most = 11.f; held.share = .34f; break;
+        case World::Mono: case World::Drift: case World::Chroma: held.pill = true; break;
+        default: if (paper.rift) held.cut = 6.f; else held.most = 8.f;
+    }
+    return held;
+}
 }
 
 Colors colors()
@@ -99,17 +164,26 @@ Colors colors()
     const bool meridian = !AurexaGlass::drawPackSurface && AeloNativePremium::isMeridian(AurexaGlass::premiumStyle());
     if (meridian) c.light = AeloNativePremium::Meridian::palette().light;
     c.rim = theme.text % .14f;
-    c.good = c.light ? LLColor4(.10f, .52f, .30f, 1.f) : LLColor4(.56f, .88f, .69f, 1.f);
-    c.warn = c.light ? LLColor4(.72f, .40f, .04f, 1.f) : LLColor4(1.f, .79f, .54f, 1.f);
+    c.good = c.light ? LLColor4(.06f, .44f, .24f, 1.f) : LLColor4(.56f, .88f, .69f, 1.f);
+    c.warn = c.light ? LLColor4(.60f, .32f, .02f, 1.f) : LLColor4(1.f, .79f, .54f, 1.f);
     c.warnFill = LLColor4(1.f, .70f, .34f, 1.f);
-    c.bad = theme.fills[0];
+    // Small red words have to read on every paper. That only changes with the
+    // theme, so it is worked out once.
+    static LLColor4 paper, red, readable;
+    if (paper != c.surface || red != theme.fills[0])
+    {
+        paper = c.surface;
+        red = theme.fills[0];
+        readable = AeloAppearance::readable(red, paper, 4.6f);
+    }
+    c.bad = readable;
     c.bar = c.light ? LLColor4(.20f, .66f, .42f, 1.f) : LLColor4(.435f, .812f, .592f, 1.f);
     c.track = theme.text % .14f;
     using AurexaProfileDraw::mix;
     c.side = c.light ? mix(c.surface, c.text, .045f) : mix(c.surface, LLColor4::black, .22f);
     c.raised = c.light ? mix(c.surface, LLColor4::white, .75f) : mix(c.surface, c.text, .085f);
     c.hover = mix(c.surface, c.text, c.light ? .085f : .13f);
-    c.soft = mix(c.surface, c.accent, c.light ? .13f : .20f);
+    c.soft = mix(c.surface, c.accent, c.light ? .11f : .16f); // light enough for a muted second line
     const LLColor4 ink = c.light ? LLColor4(.067f, .067f, .067f, 1.f) : mix(LLColor4::black, c.surface, .5f);
     c.on = AeloAppearance::contrast(LLColor4::white, c.accent) >= AeloAppearance::contrast(ink, c.accent) ? LLColor4::white : ink;
     if (AurexaGlass::standard() && (AeloStandard::studio() || AeloStandard::desktop()))
@@ -149,6 +223,8 @@ void card(const LLRect& box, bool highlight, F32 radius, F32 alpha)
         else M::plate(box,radius,alpha);
         return;
     }
+    if (const auto style = signature(); !style.empty())
+        return sheet(style, box, radius, highlight ? c.accent : AurexaThemePalette::current().frame, c.surface, alpha);
     const LLColor4 rim = (highlight ? c.accent : c.rim) % alpha;
     AurexaProfileDraw::rounded(box, radius, rim, rim);
     LLRect face(box);
@@ -157,11 +233,124 @@ void card(const LLRect& box, bool highlight, F32 radius, F32 alpha)
     AurexaProfileDraw::rounded(face, radius - 1.f, fill, fill);
 }
 
+F32 corners(const LLRect& box, F32 radius)
+{
+    const auto style = signature();
+    if (style.empty()) return radius;
+    namespace P = AeloNativePremium;
+    if (P::isMeridian(style)) return 15.f;
+    if (P::isTrace(style)) return 7.f;
+    if (P::isSidekick(style)) return 12.f;
+    if (!P::customFinish(style)) return 10.f;
+    using World = P::Isoline::Paper::World;
+    const auto paper = P::SignatureFinish::paper(style);
+    switch (paper.world)
+    {
+        case World::Mono: return llclamp(.06f * llmin(box.getWidth(), box.getHeight()), 9.f, 22.f);
+        case World::Murmur: return 3.f;
+        case World::Thorn: return 9.f; // keep rounded child fills inside the 5 px bevel
+        case World::Vesper: return 4.f;
+        case World::Seam: return 5.f;
+        case World::Void: return 4.f;
+        case World::Frequency: return 14.f;
+        case World::Chroma: return 18.f;
+        case World::Drift: return 16.f;
+        case World::Switchboard: return 5.f;
+        case World::Papercraft: return 2.f;
+        case World::Typeset: return 0.f;
+        case World::Graffiti: return 17.f; // rounds just inside the cut corners
+        default: return paper.rift ? 20.5f : 10.f;
+    }
+}
+
+bool window(LLFloater* view, F32 radius, const Header& header, F32 alpha)
+{
+    const LLRect box = view->getLocalRect();
+    if (box.getWidth() < 4 || box.getHeight() < 4 || alpha <= 0.f) return false;
+    const auto c = colors();
+    const auto style = signature();
+    const bool front = view->isFrontmost() || view->hasFocus();
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    if (!style.empty() || AurexaGlass::standard())
+        AeloStandard::shadow(box, corners(box, radius), alpha * (front ? 1.f : .75f));
+    if (style.empty())
+    {
+        LLColor4 face = c.surface, rim = c.rim;
+        face.mV[VALPHA] = rim.mV[VALPHA] = 1.f;
+        rim = AurexaProfileDraw::mix(face, rim, c.rim.mV[VALPHA]);
+        AurexaProfileDraw::rounded(box, radius, rim % alpha, rim % alpha);
+        LLRect inner(box);
+        inner.stretch(-1);
+        AurexaProfileDraw::rounded(inner, radius - 1.f, face % alpha, face % alpha);
+        return false;
+    }
+    namespace P = AeloNativePremium;
+    P::draw(style, P::Surface::Window, box, alpha, c.surface, c.accent, 0.f, style != "seam" || front);
+    const S32 buttons = header.buttons ? header.buttons : box.mRight - 44;
+    if (header.height <= 0) return false;
+    P::Isoline::horizon(view, box, header.height, 14.f, F32(llmin(header.words, buttons - 8)), F32(buttons), front,
+        P::Isoline::paper(style), alpha);
+    return true;
+}
+
+void card(LLFloater* owner, bool highlight, F32 radius)
+{
+    if (!AurexaGlass::drawPackSurface && AurexaGlass::premiumStyle() == "seam")
+        window(owner, radius);
+    else
+        card(owner->getLocalRect(), highlight, radius);
+}
+
+void rounded(const LLRect& box, F32 radius, const LLColor4& top, const LLColor4& bottom, LLTexture* picture, const LLRectf& part)
+{
+    const auto& own = edges();
+    const F32 high = F32(box.getHeight()), wide = F32(box.getWidth());
+    // Dots, faces, counts and switches.
+    const bool round = radius * 2.f >= llmin(high, wide) - 2.f && (std::abs(wide - high) < 3.f || (wide <= 48.f && high <= 28.f));
+    if (!round && own.cut > 0.f && radius > 2.f)
+    {
+        const F32 l = F32(box.mLeft), t = F32(box.mTop), r = F32(box.mRight), b = F32(box.mBottom);
+        const F32 cut = llmin(own.cut, radius, .35f * llmin(wide, high));
+        const AurexaProfileDraw::EdgePoint corners[] = {
+            {l, b, -.71f, -.71f}, {r - cut, b, .38f, -.92f}, {r, b + cut, .92f, -.38f},
+            {r, t, .71f, .71f}, {l + cut, t, -.38f, .92f}, {l, t - cut, -.92f, .38f}};
+        return AurexaProfileDraw::fillContour(box, top, bottom, 6, [&](S32 i) { return corners[i]; }, picture, part);
+    }
+    // What is left of the straight side says whether it is a key. That does not
+    // change for the face inside a rim, so both get the same shape.
+    if (!round && own.pill && !picture && radius >= 5.f && wide > 1.6f * high && high - 2.f * radius <= 14.f) radius = high * .5f;
+    else if (!round) radius = llmin(radius, own.most, own.share * high);
+    AurexaProfileDraw::rounded(box, radius, top, bottom, picture, part);
+}
+
+void toggle(const void* who, const LLRect& track, bool on, F32 alpha)
+{
+    constexpr auto Switched = AeloFluid::Part(8); // a button keeps the parts before it for itself
+    toggle(track, AeloStandard::glide(who, Switched, on ? 1.f : 0.f), alpha);
+}
+
+void toggle(const LLRect& track, F32 at, F32 alpha)
+{
+    using AurexaProfileDraw::mix;
+    const auto c = colors();
+    at = llclamp(at, 0.f, 1.f);
+    const S32 size = track.getHeight() - 6, left = track.mLeft + 3 + ll_round(at * F32(track.getWidth() - 6 - size));
+    const LLColor4 face = mix(mix(c.surface, c.text, .2f), c.accent, at);
+    // A light knob over a dark track often ends as a dark one over a light
+    // track. Blending the two would hide it half way, so it takes whichever
+    // ink reads on the track as it is now.
+    const LLColor4 knob = AeloAppearance::contrast(c.text, face) >= AeloAppearance::contrast(c.on, face) ? c.text : c.on;
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    AurexaProfileDraw::rounded(track, F32(track.getHeight()) * .5f, face % alpha, face % alpha);
+    AurexaProfileDraw::ellipse(LLRect(left, track.mTop - 3, left + size, track.mBottom + 3), knob % alpha);
+}
+
 void ground(const LLView* view, const LLRect& box, const LLColor4& fill)
 {
     const LLView* window = view;
     while (window && !dynamic_cast<const LLFloater*>(window)) window = window->getParent();
-    const F32 radius = AurexaGlass::standard() ? AeloStandard::look.radius - 1.f : 9.f;
+    const F32 radius = AurexaGlass::standard() ? AeloStandard::look.radius - 1.f :
+        llmax(0.f, corners((window ? window : view)->getLocalRect(), 10.f) - 1.f);
     LLRect placed(box), shape(box);
     if (window && window != view) view->localRectToOtherView(box, &placed, window);
     const S32 reach = llceil(radius);
@@ -173,6 +362,39 @@ void ground(const LLView* view, const LLRect& box, const LLColor4& fill)
     const LLLocalClipRect clip(box);
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     AurexaProfileDraw::rounded(shape, radius, fill, fill);
+}
+
+void cover(const LLView* view, const LLRect& box, const LLColor4& left, const LLColor4& right)
+{
+    const LLRect window = view->getLocalRect();
+    // Away from the edges, inside a frame, it is a plain band.
+    const bool edge = box.mTop >= window.mTop - 1 && box.mLeft <= window.mLeft + 1 && box.mRight >= window.mRight - 1;
+    const F32 radius = edge ? llmax(0.f, corners(window, 14.f) - 1.f) : 0.f;
+    LLRect band(box);
+    if (edge) band.set(window.mLeft + 1, window.mTop - 1, window.mRight - 1, box.mBottom);
+    const S32 reach = llmin(llceil(radius), band.getWidth() / 2);
+    if (band.getWidth() < 2 || band.getHeight() < 1) return;
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    if (reach > 0)
+    {
+        LLRect shape(band);
+        shape.mBottom -= reach;
+        for (const bool end : {false, true})
+        {
+            const LLLocalClipRect clip(end ? LLRect(band.mRight - reach, band.mTop, band.mRight, band.mBottom) :
+                LLRect(band.mLeft, band.mTop, band.mLeft + reach, band.mBottom));
+            AurexaProfileDraw::rounded(shape, radius, end ? right : left, end ? right : left);
+        }
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    }
+    gGL.begin(LLRender::TRIANGLE_STRIP);
+    gGL.color4fv(left.mV);
+    gGL.vertex2i(band.mLeft + reach, band.mBottom);
+    gGL.vertex2i(band.mLeft + reach, band.mTop);
+    gGL.color4fv(right.mV);
+    gGL.vertex2i(band.mRight - reach, band.mBottom);
+    gGL.vertex2i(band.mRight - reach, band.mTop);
+    gGL.end();
 }
 
 void icon(AeloIcons::Icon key, const LLRect& box, const LLColor4& color, F32)
@@ -250,23 +472,40 @@ bool hovered(const LLView* root, const LLView* child)
     return child->getRect().pointInRect(x, y);
 }
 
+// How far a button has answered the pointer and a press. Both glide, from
+// wherever they are. A button keeps the parts before these for itself.
+struct Touched { F32 over, down; };
+static Touched touched(const LLView* root, const LLButton* button)
+{
+    constexpr auto Over = AeloFluid::Part(9), Down = AeloFluid::Part(10);
+    const bool usable = button->getEnabled(), pressed = usable && gFocusMgr.getMouseCapture() == button;
+    const bool hover = usable && (hovered(root, button) || button->hasFocus());
+    return {llclamp(AeloStandard::glide(button, Over, hover ? 1.f : 0.f, AeloFluid::quick), 0.f, 1.f),
+        llclamp(AeloStandard::glide(button, Down, pressed ? 1.f : 0.f, AeloFluid::quick), 0.f, 1.f)};
+}
+
+F32 over(const LLView* root, const LLButton* button) { return button ? touched(root, button).over : 0.f; }
+
+F32 arrived(LLViewerFetchedTexture* picture)
+{
+    return picture ? llclamp(AeloStandard::glide(picture, AeloFluid::Part::Show, picture->getDiscardLevel() >= 0 ? 1.f : 0.f), 0.f, 1.f) : 0.f;
+}
+
 void wash(const LLView* root, const LLButton* button, bool selected, F32 radius)
 {
     if (!button || !button->getVisible()) return;
+    constexpr auto Chosen = AeloFluid::Part(11);
     const auto c = colors();
-    const bool hover = hovered(root, button) || button->hasFocus();
+    const auto [over, down] = touched(root, button);
+    const F32 on = llclamp(AeloStandard::glide(button, Chosen, selected ? 1.f : 0.f, AeloFluid::quick), 0.f, 1.f);
     using Surface=AeloNativePremium::Surface;
-    if(AurexaGlass::nativeSurface(selected?Surface::UtilitySelected:hover?Surface::UtilityHover:Surface::Utility,
-        button->getRect(),button->getEnabled()?1.f:.5f,hover?1.f:0.f))return;
+    if(AurexaGlass::nativeSurface(selected?Surface::UtilitySelected:over>.5f?Surface::UtilityHover:Surface::Utility,
+        button->getRect(),button->getEnabled()?1.f:.5f,over))return;
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    LLColor4 fill = c.text % (hover ? .12f : .06f);
-    if (selected) fill = c.accent % (hover ? .34f : .26f);
+    const LLColor4 fill = AurexaProfileDraw::mix(c.text % (.06f + .06f * over + .05f * down), c.accent % (.26f + .08f * over + .06f * down), on);
     AurexaProfileDraw::rounded(button->getRect(), radius, fill, fill);
-    if (selected)
-    {
-        LLRect ring(button->getRect());
-        gl_rect_2d(ring, c.accent, false);
-    }
+    AeloStandard::ripple(button, button->getRect(), radius, c.accent % .16f);
+    if (on > .01f) AeloLoginDraw::ring(button->getRect(), radius, 1.f, c.accent % on);
 }
 
 // The ISOLINE version of a labelled button; false under every other theme.
@@ -289,11 +528,11 @@ void outlined(const LLView* root, const LLButton* button, const std::string& lab
 {
     if (!button || !button->getVisible()) return;
     const auto c = colors();
-    const bool hoverNative=hovered(root,button)||button->hasFocus();
-    if(isolineButton(button,label,false,hoverNative))return;
+    if(isolineButton(button,label,false,hovered(root,button)||button->hasFocus()))return;
+    const auto [over, down] = touched(root, button);
     using Surface=AeloNativePremium::Surface;
-    if(AurexaGlass::nativeSurface(gFocusMgr.getMouseCapture()==button?Surface::UtilityPressed:hoverNative?Surface::UtilityHover:Surface::Utility,
-        button->getRect(),button->getEnabled()?1.f:.5f,hoverNative?1.f:0.f))
+    if(AurexaGlass::nativeSurface(gFocusMgr.getMouseCapture()==button?Surface::UtilityPressed:over>.5f?Surface::UtilityHover:Surface::Utility,
+        button->getRect(),button->getEnabled()?1.f:.5f,over))
     {
         const auto& box=button->getRect();
         text(label,box.getCenterX(),box.getCenterY(),button->getEnabled()?c.text:c.muted,false,box.getWidth()-16,1);
@@ -305,9 +544,9 @@ void outlined(const LLView* root, const LLButton* button, const std::string& lab
     AurexaProfileDraw::rounded(box, 8.f, rim, rim);
     LLRect face(box);
     face.stretch(-1);
-    const bool hover = hovered(root, button) || button->hasFocus();
-    const LLColor4 fill = AurexaProfileDraw::mix(c.surface, c.text, hover ? .10f : .02f);
+    const LLColor4 fill = AurexaProfileDraw::mix(c.surface, c.text, .02f + .08f * over + .05f * down);
     AurexaProfileDraw::rounded(face, 7.f, fill, fill);
+    AeloStandard::ripple(button, face, 7.f, c.accent % .20f);
     const LLColor4 ink = button->getEnabled() ? c.text : c.muted;
     text(label, box.getCenterX(), box.getCenterY(), ink, false, box.getWidth() - 8, 1);
 }
@@ -316,11 +555,11 @@ void primary(const LLView* root, const LLButton* button, const std::string& labe
 {
     if (!button || !button->getVisible()) return;
     const auto c = colors();
-    const bool hoverNative=hovered(root,button)||button->hasFocus();
-    if(isolineButton(button,label,true,hoverNative))return;
+    if(isolineButton(button,label,true,hovered(root,button)||button->hasFocus()))return;
+    const auto [over, down] = touched(root, button);
     using Surface=AeloNativePremium::Surface;
     if(AurexaGlass::nativeSurface(gFocusMgr.getMouseCapture()==button?Surface::Pressed:Surface::Selected,
-        button->getRect(),button->getEnabled()?1.f:.5f,hoverNative?1.f:0.f))
+        button->getRect(),button->getEnabled()?1.f:.5f,over))
     {
         const auto& box=button->getRect();
         text(label,box.getCenterX(),box.getCenterY(),button->getEnabled()?c.text:c.muted,true,box.getWidth()-16,1);
@@ -328,11 +567,46 @@ void primary(const LLView* root, const LLButton* button, const std::string& labe
     }
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     const auto& box = button->getRect();
-    const bool hover = hovered(root, button) || button->hasFocus();
-    LLColor4 fill = AurexaProfileDraw::mix(c.accent, LLColor4::white, hover ? .12f : 0.f);
+    // Every change moves away from the colour of the words, so they stay readable.
+    const auto away = AeloAppearance::luminance(c.on) > .5f ? LLColor4::black : LLColor4::white;
+    LLColor4 fill = AurexaProfileDraw::mix(c.accent, away, .12f * over + .10f * down);
     if (!button->getEnabled()) fill = fill % .45f;
     AurexaProfileDraw::rounded(box, 9.f, fill, fill);
-    text(label, box.getCenterX(), box.getCenterY(), LLColor4::white, true, box.getWidth() - 8, 1);
+    AeloStandard::ripple(button, box, 9.f, c.on % .22f);
+    text(label, box.getCenterX(), box.getCenterY(), c.on, true, box.getWidth() - 8, 1);
+}
+
+void tabs(const LLView* root, const std::vector<Tab>& row, const LLButton* chosen, S32 inset)
+{
+    std::vector<Tab> shown;
+    size_t current = 0;
+    for (const auto& tab : row)
+    {
+        if (!tab.button || !tab.button->getVisible()) continue;
+        if (tab.button == chosen) current = shown.size();
+        shown.push_back(tab);
+    }
+    if (shown.empty()) return;
+    const auto c = colors();
+    // The line's place is counted in tabs, so it stays under them while the
+    // window is resized.
+    constexpr auto Line = AeloFluid::Part(12);
+    const F32 at = llclamp(AeloStandard::glide(root, Line, F32(current)), 0.f, F32(shown.size() - 1));
+    for (size_t i = 0; i < shown.size(); ++i)
+    {
+        const auto& box = shown[i].button->getRect();
+        const bool on = shown[i].button == chosen;
+        const F32 over = touched(root, shown[i].button).over, under = llclamp(1.f - std::abs(at - F32(i)), 0.f, 1.f);
+        text(shown[i].title, box.getCenterX(), box.getCenterY(), AurexaProfileDraw::mix(c.muted, c.text, llmax(over, under)), on,
+            box.getWidth(), 1, false);
+        if (!on && over > .01f) gl_rect_2d(box.mLeft + inset, box.mBottom + 1, box.mRight - inset, box.mBottom, c.text % (.25f * over));
+    }
+    const size_t before = size_t(llfloor(at)), after = llmin(before + 1, shown.size() - 1);
+    const auto& a = shown[before].button->getRect();
+    const auto& b = shown[after].button->getRect();
+    const F32 part = at - F32(before);
+    const S32 left = ll_round(F32(a.mLeft) + F32(b.mLeft - a.mLeft) * part), right = ll_round(F32(a.mRight) + F32(b.mRight - a.mRight) * part);
+    gl_rect_2d(left + inset, a.mBottom + 2, right - inset, a.mBottom, c.accent);
 }
 }
 
@@ -573,7 +847,7 @@ void LLFloaterAeloRPLabel::draw()
     getChild<LLTextBox>("label_guess")->setText(line);
     getChild<LLButton>("label_save")->setEnabled((object != nullptr || !mEditing.empty()) && AurexaRP::active());
 
-    AeloRPDraw::card(getLocalRect(), false, 14.f);
+    AeloRPDraw::card(this, false, 14.f);
     const auto c = AeloRPDraw::colors();
     for (S32 i = 0; i < tileCount; ++i)
     {
@@ -630,7 +904,7 @@ void LLFloaterAeloRPLabelBanner::draw()
     std::string count = std::to_string(labelled) + " labelled";
     count += toGo ? " \xC2\xB7 " + std::to_string(toGo) + " to go in this room" : std::string(" in this room");
     getChild<LLTextBox>("banner_count")->setText(count);
-    AeloRPDraw::card(getLocalRect(), true, 14.f);
+    AeloRPDraw::card(this, true, 14.f);
     LLFloater::draw();
     AeloRPDraw::primary(this, getChild<LLButton>("banner_done"), "Done");
 }
@@ -710,7 +984,7 @@ void LLFloaterAeloRPLabelHome::draw()
     }
     getChild<LLTextBox>("home_missing")->setText(AeloRPLabels::missing(kinds));
 
-    AeloRPDraw::card(getLocalRect(), false, 14.f);
+    AeloRPDraw::card(this, false, 14.f);
     LLFloater::draw();
     mRowRects.clear();
     const S32 width = getRect().getWidth();
@@ -751,9 +1025,7 @@ void LLFloaterAeloRPLabelHome::draw()
         const bool on = AurexaRPObjects::sharingHome();
         const auto& b = getChild<LLButton>("home_share")->getRect();
         const LLRect track(b.mRight - 40, b.getCenterY() + 11, b.mRight, b.getCenterY() - 11);
-        AurexaProfileDraw::rounded(track, 11.f, on ? c.accent : c.track, on ? c.accent : c.track);
-        const S32 knob = on ? track.mRight - 11 : track.mLeft + 11;
-        AurexaProfileDraw::ellipse(LLRect(knob - 8, track.getCenterY() + 8, knob + 8, track.getCenterY() - 8), LLColor4::white);
+        AeloRPDraw::toggle(getChild<LLButton>("home_share"), track, on);
         AeloRPDraw::text("Share my home", track.mLeft - 8, b.getCenterY(), on ? c.text : c.muted, on, b.getWidth() - 50, 2);
         getChild<LLTextBox>("home_sub")->setText(on ? std::string("Shared: guests using Aelo can use your labelled things.")
                                                     : std::string("Click a row to find it. Labels are saved per home."));

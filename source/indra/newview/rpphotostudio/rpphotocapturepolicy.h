@@ -43,6 +43,8 @@ inline double ratio(const std::string& aspect, double screen)
     if (aspect == "square") return 1.;
     if (aspect == "portrait") return .8;
     if (aspect == "tall") return .75;
+    if (aspect == "story") return 9. / 16.;
+    if (aspect == "classic") return 4. / 3.;
     if (aspect == "landscape") return 1.5;
     if (aspect == "wide") return 16. / 9.;
     return std::isfinite(screen) && screen > 0. ? screen : 16. / 9.;

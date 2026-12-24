@@ -2,6 +2,8 @@
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelorenderpreview.h"
 #include "llaelomaterialize.h"
+#include "llaeloglitchskin.h"
+#include "llaelophotofx.h"
 #include "llrptopbar.h"
 #include "llagent.h"
 #include "llbutton.h"
@@ -2481,7 +2483,8 @@ std::unique_ptr<MainViewState>& mainView()
 bool mainViewWanted()
 {
     static LLCachedControl<bool> wanted(gSavedSettings, "AeloRustMainView", false);
-    return wanted && AeloRenderer::enabled() && !gDisconnected && !LLApp::isExiting() &&
+    // Photo mode's effects and lamps work on the standard picture, so it shows there.
+    return wanted && !AeloPhotoFX::open() && AeloRenderer::enabled() && !gDisconnected && !LLApp::isExiting() &&
         LLStartUp::getStartupState() >= STATE_STARTED && isAgentAvatarValid();
 }
 
@@ -2673,6 +2676,12 @@ void postFrame(MainViewState& v, bool from_draw)
     describeFrame(*scene, in);
     // Main view only. Photo readback and preview leave the weave disabled.
     in.sky.parameters[3] = F32(AeloMaterialize::bakeLoadingMode());
+    {
+        // The colour of the code on skin that waits for its picture.
+        static LLCachedControl<LLColor4> chosen(gSavedSettings, "AeloSkinGlitchColor");
+        const LLColor4 colour = chosen();
+        in.sky.curve[2] = in.sky.parameters[3] > 0.f ? AeloGlitchSkin::packed(colour.mV) : 0.f;
+    }
     in.picture.quality[0] = std::max(.5f, in.picture.quality[0] * v.auto_scale);
     const LLRect world = gViewerWindow->getWorldViewRectRaw();
     const auto side = [](S32 pixels) { return llclamp(U32(std::max(pixels, 1)), PREVIEW_MIN, U32(AELO_RENDERER_MAX_EXTENT)); };

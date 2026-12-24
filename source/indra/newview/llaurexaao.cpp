@@ -4,6 +4,15 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaurexaao.h"
 #include "llaurexaaopolicy.h"
+#include "llaurexaaoview.h"
+#include "llaeloclosekey.h"
+#include "llaelomotion.h"
+#include "llaurexaprofiledraw.h"
+#include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
+#include "lllocalcliprect.h"
+#include "llrender2dutils.h"
+#include "lltooltip.h"
+#include "llui.h"
 #include "llmotion.h"
 #include "llaurexapose.h"
 #include "llaeloposestand.h"
@@ -30,11 +39,21 @@
 #include "llviewerregion.h"
 #include "llvoavatarself.h"
 #include "llrand.h"
+#include <functional>
 #include <limits>
 #include <cmath>
 
 namespace
 {
+// What is playing now, for the window. It is kept beside the engine, so the
+// engine's header, which several large files read, stays as it is.
+struct Now
+{
+    std::string state;
+    LLUUID item;
+    bool playing = false;
+} sNow;
+
 bool hasObjectSource(const LLUUID& asset)
 {
     if (!isAgentAvatarValid()) return false;
@@ -391,6 +410,12 @@ std::string LLAurexaAO::stateForAvatar()
 
 bool LLAurexaAO::tick()
 {
+    // However this leaves, the window is told what plays.
+    struct Tell
+    {
+        const LLAurexaAO& ao;
+        ~Tell() { sNow.state = ao.mState; sNow.item = ao.mActiveItem; sNow.playing = ao.mPlaying; }
+    } tell{*this};
     if (mShutdown) return false;
     if (gDisconnected || LLStartUp::getStartupState() != STATE_STARTED || gAgent.getID().isNull())
     { stopTypingAnimation(); stop(); mState.clear(); mStandSeenAt = -1.; return false; }
@@ -891,152 +916,5 @@ void LLAurexaAO::finishImport(const std::string& error)
     if (imported && !saved) mSaveStatus+=" Saving failed for now; Aelo will retry.";
 }
 
-bool LLFloaterAurexaAO::postBuild()
-{
-    auto refresh_after = [this](LLUICtrl*, const LLSD&) { refresh(); };
-    getChild<LLComboBox>("movement")->setCommitCallback(refresh_after);
-    getChild<LLComboBox>("ao_set")->setCommitCallback([this](LLUICtrl*, const LLSD&) {
-        LLAurexaAO::instance().selectSet(getChild<LLComboBox>("ao_set")->getValue().asString()); refresh();
-    });
-    getChild<LLCheckBoxCtrl>("ao_enabled")->setCommitCallback([this](LLUICtrl*, const LLSD&) {
-        LLAurexaAO::instance().setEnabled(getChild<LLCheckBoxCtrl>("ao_enabled")->get()); refresh();
-    });
-    auto options = [this](LLUICtrl*, const LLSD&) {
-        LLAurexaAO::instance().setOptions(getChild<LLCheckBoxCtrl>("cycle_stands")->get(),
-            F32(getChild<LLSpinCtrl>("stand_seconds")->getValue().asReal()), getChild<LLCheckBoxCtrl>("override_sits")->get(),
-            getChild<LLCheckBoxCtrl>("random_stands")->get());
-        refresh();
-    };
-    getChild<LLCheckBoxCtrl>("cycle_stands")->setCommitCallback(options);
-    getChild<LLCheckBoxCtrl>("random_stands")->setCommitCallback(options);
-    getChild<LLButton>("randomize")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
-        LLAurexaAO::instance().randomize(selectedState()); refresh();
-    });
-    getChild<LLSpinCtrl>("stand_seconds")->setCommitCallback(options);
-    getChild<LLCheckBoxCtrl>("override_sits")->setCommitCallback(options);
-    getChild<LLButton>("previous_stand")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLAurexaAO::instance().nextStand(true); });
-    getChild<LLButton>("next_stand")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLAurexaAO::instance().nextStand(); });
-    getChild<LLButton>("new_set")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
-        LLAurexaAO::instance().createSet(getChild<LLLineEditor>("set_name")->getText()); refresh();
-    });
-    getChild<LLButton>("open_inventory")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("inventory"); });
-    getChild<LLButton>("import_firestorm")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
-        LLAurexaAO::instance().importFirestorm(); refresh();
-    });
-    getChild<LLButton>("remove")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
-        LLAurexaAO::instance().removeAnimation(selectedState(), getChild<LLScrollListCtrl>("animations")->getValue().asUUID()); refresh();
-    });
-    getChild<LLButton>("use_selected")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
-        LLAurexaAO::instance().selectAnimation(selectedState(), getChild<LLScrollListCtrl>("animations")->getValue().asUUID());
-    });
-    getChild<LLButton>("retry_links")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
-        LLAurexaAO::instance().retryLinks(selectedState()); refreshLinks(true);
-    });
-    auto* list = getChild<LLScrollListCtrl>("animations");
-    list->setCommitOnSelectionChange(true);
-    list->setCommitCallback([this](LLUICtrl*, const LLSD&) { updateActions(); });
-    mBuilt = true; refresh(); return true;
-}
-
-std::string LLFloaterAurexaAO::selectedState() const
-{
-    return getChild<LLComboBox>("movement")->getValue().asString();
-}
-
-void LLFloaterAurexaAO::onOpen(const LLSD& key)
-{
-    LLFloater::onOpen(key); LLAurexaAO::instance().tick(); refresh();
-    // Keep saved positions visible after a screen/resolution change.
-    if (gFloaterView) gFloaterView->adjustToFitScreen(this, false);
-}
-
-void LLFloaterAurexaAO::draw()
-{
-    if (mBuilt)
-    {
-        auto& ao = LLAurexaAO::instance();
-        if (ao.revision() != mRevision) refresh();
-        else if (LLFrameTimer::getTotalSeconds() >= mNextLinks) refreshLinks();
-        getChild<LLTextBox>("ao_status")->setText(std::string(ao.status()));
-        getChild<LLTextBox>("ao_status")->setToolTip(ao.status());
-        getChild<LLTextBox>("save_status")->setText(std::string(ao.saveStatus()));
-        getChild<LLTextBox>("save_status")->setToolTip(ao.saveStatus());
-    }
-    LLFloater::draw();
-}
-
-void LLFloaterAurexaAO::refresh()
-{
-    if (!mBuilt) return;
-    auto& ao = LLAurexaAO::instance(); mRevision = ao.revision();
-    auto* sets = getChild<LLComboBox>("ao_set"); sets->removeall();
-    if (ao.sets().isMap()) for (const auto& entry : llsd::inMap(ao.sets())) sets->add(entry.first, entry.first);
-    sets->setValue(ao.setName());
-    getChild<LLCheckBoxCtrl>("ao_enabled")->set(ao.enabled());
-    getChild<LLCheckBoxCtrl>("ao_enabled")->setEnabled(ao.writable());
-    getChild<LLButton>("import_firestorm")->setEnabled(ao.writable() && !ao.importing());
-    getChild<LLCheckBoxCtrl>("cycle_stands")->set(ao.currentSet()["cycle"].asBoolean());
-    getChild<LLCheckBoxCtrl>("random_stands")->set(ao.currentSet()["random"].asBoolean());
-    getChild<LLCheckBoxCtrl>("random_stands")->setEnabled(ao.writable());
-    getChild<LLCheckBoxCtrl>("override_sits")->set(ao.currentSet()["sits"].asBoolean());
-    getChild<LLSpinCtrl>("stand_seconds")->set(llclamp(F32(ao.currentSet()["seconds"].asReal()), 5.f, 300.f));
-    for (const auto* name : {"ao_set", "movement", "cycle_stands", "stand_seconds", "override_sits", "new_set", "set_name"})
-        getChild<LLUICtrl>(name)->setEnabled(ao.writable());
-    refreshLinks(true);
-}
-
-void LLFloaterAurexaAO::refreshLinks(bool force)
-{
-    auto& ao = LLAurexaAO::instance();
-    const auto state = selectedState();
-    ao.refreshLinks(state);
-    mNextLinks = LLFrameTimer::getTotalSeconds() + .5;
-    std::vector<std::string> labels;
-    const auto& rows = ao.rows(state);
-    if (rows.isArray()) for (const auto& row : llsd::inArray(rows)) labels.push_back(ao.linkLabel(row.asUUID()));
-    if (!force && labels == mLinkLabels) return;
-    mLinkLabels = std::move(labels);
-    auto* list = getChild<LLScrollListCtrl>("animations");
-    const LLUUID selection = list->getValue().asUUID();
-    const S32 scroll = list->getScrollPos();
-    list->deleteAllItems();
-    size_t index = 0;
-    if (rows.isArray()) for (const auto& row : llsd::inArray(rows))
-        list->addSimpleElement(mLinkLabels[index++], ADD_BOTTOM, LLSD(row.asUUID()));
-    if (selection.notNull()) list->selectByID(selection);
-    list->setScrollPos(scroll);
-    updateActions();
-}
-
-void LLFloaterAurexaAO::updateActions()
-{
-    auto& ao = LLAurexaAO::instance();
-    auto* list = getChild<LLScrollListCtrl>("animations");
-    getChild<LLButton>("remove")->setEnabled(ao.writable() && list->getFirstSelected());
-    getChild<LLButton>("use_selected")->setEnabled(ao.writable() && ao.resolve(list->getValue().asUUID()));
-    getChild<LLButton>("randomize")->setEnabled(ao.writable() && ao.choiceCount(selectedState()) > 1);
-    getChild<LLButton>("retry_links")->setEnabled(ao.ready() && ao.rows(selectedState()).size() > 0);
-    const bool multiple = ao.writable() && ao.choiceCount("Standing") > 1;
-    getChild<LLButton>("next_stand")->setEnabled(multiple);
-    getChild<LLButton>("previous_stand")->setEnabled(multiple);
-}
-
-bool LLFloaterAurexaAO::handleDragAndDrop(S32 x, S32 y, MASK mask, bool drop, EDragAndDropType cargo_type,
-                                        void* cargo_data, EAcceptance* accept, std::string& tooltip)
-{
-    const LLView* zone = getChild<LLView>("drop_zone");
-    if (!zone->getRect().pointInRect(x, y))
-        return LLFloater::handleDragAndDrop(x, y, mask, drop, cargo_type, cargo_data, accept, tooltip);
-    *accept = ACCEPT_NO;
-    auto& ao = LLAurexaAO::instance();
-    if (cargo_type != DAD_ANIMATION || !cargo_data || !ao.writable())
-    { tooltip = "Drop animation items from your own inventory here."; return true; }
-    const auto* item = static_cast<LLInventoryItem*>(cargo_data);
-    if (const auto* own = gInventory.getItem(item->getUUID()); own && !own->isFinished())
-    { tooltip = "Loading this animation, hold on a moment."; return true; }
-    if (!ao.resolve(item->getUUID())) { tooltip = "Use an animation from your inventory, outside Trash."; return true; }
-    *accept = ACCEPT_YES_COPY_MULTI;
-    tooltip = "Add to " + selectedState() + "; original inventory item stays in place.";
-    if (drop) { ao.addAnimation(selectedState(), item->getUUID()); refresh(); }
-    return true;
-}
+// The window: one page for everything, and a compact strip.
+#include "llaurexaaowindow.inc"

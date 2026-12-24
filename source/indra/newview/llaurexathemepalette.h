@@ -16,6 +16,7 @@ struct Palette {
 void refresh();
 void setWildCardDark(bool dark);
 void setTypesetPaper(bool paper);
+void setMonoFinish(S32 finish);
 LLColor4 chromaColor();
 void setChromaColor(const LLColor4& color);
 // Sets the shared look every free theme is drawn from.

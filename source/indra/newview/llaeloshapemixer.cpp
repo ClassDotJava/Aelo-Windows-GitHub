@@ -1,6 +1,7 @@
 /** Aelo Shape Mixer. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaeloshapemixer.h"
+#include "llaeloclosekey.h"
 
 #include "llagent.h"
 #include "llagentwearables.h"
@@ -573,7 +574,7 @@ void LLFloaterAeloShapeMixer::button(const LLRect& box, const std::string& label
     if (primary && enabled)
     {
         const LLColor4 face = AurexaProfileDraw::mix(c.accent, LLColor4::white, .14f * warm);
-        AurexaProfileDraw::rounded(box, radius, AurexaProfileDraw::mix(face, LLColor4::white, .1f), face);
+        AeloRPDraw::rounded(box, radius, AurexaProfileDraw::mix(face, LLColor4::white, .1f), face);
         ink = c.on;
     }
     else framed(box, radius, c.text % (enabled ? .13f + .16f * warm : .08f),
@@ -637,31 +638,19 @@ void LLFloaterAeloShapeMixer::draw()
         status("Second Life didn't answer. Look in your Body Parts before saving again.");
     }
 
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    {
-        LLColor4 face = c.surface, rim = c.rim;
-        face.mV[VALPHA] = .99f;
-        rim.mV[VALPHA] = 1.f;
-        AurexaProfileDraw::rounded(getLocalRect(), 20.f, rim, rim);
-        LLRect inner = getLocalRect();
-        inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner, 19.f, AurexaProfileDraw::mix(face, c.accent, c.light ? .02f : .035f), face);
-    }
+    const bool talking = !mStatus.empty() && now - mStatusAt < 6.;
+    const std::string line = talking ? mStatus : "Keep your shape and borrow the parts you like from another one.";
+    AeloRPDraw::window(this, 20.f, {header - 5, pad + 6 + AeloRPDraw::textWidth(line, false), W - 162});
     const S32 side = llclamp(W * 27 / 100, 268, 330);
     const LLRect shapes(pad, H - header, pad + side, pad), mix(W - pad - side, H - header, W - pad, pad);
     const LLRect figure(shapes.mRight + 12, H - header, mix.mLeft - 12, pad);
     const LLColor4 plate = AurexaProfileDraw::mix(c.surface, c.text, c.light ? .02f : .035f);
     framed(shapes, 18.f, c.text % .1f, plate);
     framed(mix, 18.f, c.text % .1f, plate);
-    AurexaProfileDraw::rounded(figure, 18.f, AurexaProfileDraw::mix(c.surface, c.accent, c.light ? .24f : .22f),
+    AeloRPDraw::rounded(figure, 18.f, AurexaProfileDraw::mix(c.surface, c.accent, c.light ? .24f : .22f),
         AurexaProfileDraw::mix(c.surface, c.accent, c.light ? .06f : .05f));
 
-    auto* close = findChild<LLButton>("llfloater_close_btn");
-    if (close)
-    {
-        const LLRect box(W - 54, H - 18, W - 18, H - 54);
-        if (close->getRect() != box) close->setShape(box);
-    }
+    auto* close = AeloCloseKey::place(this, LLRect(W - 54, H - 18, W - 18, H - 54));
     auto* name = getChild<LLLineEditor>("shape_name");
     const LLRect nameBox(mix.mLeft + 14, mix.mBottom + saveHeight - 34, mix.mRight - 14, mix.mBottom + saveHeight - 72);
     if (name->getRect() != nameBox) name->setShape(nameBox);
@@ -672,9 +661,7 @@ void LLFloaterAeloShapeMixer::draw()
     LLFloater::draw();
 
     headline("Shape Mixer", pad + 6, H - 30, c.text, 1.65f, 300);
-    const bool talking = !mStatus.empty() && now - mStatusAt < 6.;
-    AeloRPDraw::text(talking ? mStatus : "Keep your shape and borrow the parts you like from another one.",
-        pad + 6, H - 55, talking ? c.text : c.muted, false, W - 200);
+    AeloRPDraw::text(line, pad + 6, H - 55, talking ? c.text : c.muted, false, W - 200);
     if (close && close->getVisible())
     {
         const auto& b = close->getRect();
@@ -698,7 +685,7 @@ void LLFloaterAeloShapeMixer::draw()
         const LLRect box(x, mMouseY + 44, x + w, mMouseY + 18);
         shadow(box, 9.f, .7f);
         const LLColor4 tone = AurexaProfileDraw::mix(c.surface, c.text, c.light ? .9f : .2f);
-        AurexaProfileDraw::rounded(box, 9.f, tone, tone);
+        AeloRPDraw::rounded(box, 9.f, tone, tone);
         AeloRPDraw::text(mTip, box.getCenterX(), box.getCenterY(), c.light ? c.surface : c.text, false, w - 8, 1);
     }
 }
@@ -767,7 +754,7 @@ void LLFloaterAeloShapeMixer::drawShapes(const LLRect& area)
             const bool hot = over(visible);
             const F32 warm = heat("shape" + shape.item.asString(), hot);
             if (picked) framed(row, 12.f, c.accent % .7f, AurexaProfileDraw::mix(c.surface, c.accent, .22f));
-            else if (warm > .01f) AurexaProfileDraw::rounded(row, 12.f, c.text % (.07f * warm), c.text % (.07f * warm));
+            else if (warm > .01f) AeloRPDraw::rounded(row, 12.f, c.text % (.07f * warm), c.text % (.07f * warm));
             const LLRect badge(row.mLeft + 10, row.getCenterY() + 16, row.mLeft + 34, row.getCenterY() - 16);
             if (open) AeloBody::badge(badge, picked || mine ? AeloBody::All : 0u, c.text % .3f, mine ? c.good : c.accent);
             else AeloRPDraw::icon(lockIcon, square(badge, 17), c.muted % .8f, 1.7f);
@@ -795,12 +782,12 @@ void LLFloaterAeloShapeMixer::drawFigure(const LLRect& area)
     const std::array<std::pair<Mode, const char*>, 3> modes{{{Mode::Head, "Head only"}, {Mode::Body, "Body only"}, {Mode::Custom, "Custom parts"}}};
     const S32 wide = llmin(330, area.getWidth() - 28), each = (wide - 8) / 3;
     const LLRect strip(cx - wide / 2, area.mTop - 14, cx - wide / 2 + wide, area.mTop - 50);
-    AurexaProfileDraw::rounded(strip, 18.f, c.surface % .6f, c.surface % .6f);
+    AeloRPDraw::rounded(strip, 18.f, c.surface % .6f, c.surface % .6f);
     AeloMotion::step(mModeShown, F32(S32(mChoice.mode)));
     if (live)
     {
         const S32 x = strip.mLeft + 4 + ll_round(mModeShown.value * F32(each));
-        AurexaProfileDraw::rounded(LLRect(x, strip.mTop - 4, x + each, strip.mBottom + 4), 14.f, c.accent, c.accent);
+        AeloRPDraw::rounded(LLRect(x, strip.mTop - 4, x + each, strip.mBottom + 4), 14.f, c.accent, c.accent);
     }
     for (S32 i = 0; i < 3; ++i)
     {
@@ -895,7 +882,7 @@ void LLFloaterAeloShapeMixer::drawFigure(const LLRect& area)
         const F32 lit = heat("height", on), warm = heat("height near", live && over(hit));
         const LLColor4 ink = AurexaProfileDraw::mix(c.text % (.22f + .25f * warm), c.accent, lit);
         const LLRect ruler(rx - 2, rulerTop, rx + 2, Y(187.f));
-        AurexaProfileDraw::rounded(ruler, 2.f, ink, ink);
+        AeloRPDraw::rounded(ruler, 2.f, ink, ink);
         for (S32 i = 0; i <= 12; ++i)
         {
             const S32 ty = ruler.mTop - 1 - (ruler.getHeight() - 2) * i / 12, length = i % 3 ? 5 : 10;
@@ -915,12 +902,12 @@ void LLFloaterAeloShapeMixer::drawFigure(const LLRect& area)
     {
         const LLRect box(cx - 112, area.mBottom + 50, cx + 112, area.mBottom + 14);
         const bool can = ready();
-        AurexaProfileDraw::rounded(box, 18.f, c.surface % .6f, c.surface % .6f);
+        AeloRPDraw::rounded(box, 18.f, c.surface % .6f, c.surface % .6f);
         AeloMotion::step(mSideShown, mBefore ? 0.f : 1.f);
         if (can)
         {
             const S32 x = box.mLeft + 4 + ll_round(mSideShown.value * 108.f);
-            AurexaProfileDraw::rounded(LLRect(x, box.mTop - 4, x + 108, box.mBottom + 4), 14.f, c.text % .9f, c.text % .9f);
+            AeloRPDraw::rounded(LLRect(x, box.mTop - 4, x + 108, box.mBottom + 4), 14.f, c.text % .9f, c.text % .9f);
         }
         for (const bool before : {true, false})
         {
@@ -937,7 +924,7 @@ void LLFloaterAeloShapeMixer::drawFigure(const LLRect& area)
         const S32 w = llmin(AeloRPDraw::textWidth(hint, true) + 36, area.getWidth() - 20);
         const LLRect note(cx - w / 2, cy + 20, cx + w / 2, cy - 20);
         shadow(note, 20.f, 1.f);
-        AurexaProfileDraw::rounded(note, 20.f, c.accent, c.accent);
+        AeloRPDraw::rounded(note, 20.f, c.accent, c.accent);
         AeloRPDraw::text(hint, cx, cy, c.on, true, w - 20, 1);
     }
 }
@@ -955,9 +942,9 @@ void LLFloaterAeloShapeMixer::slider(const LLRect& row, const std::string& label
     const F32 warm = heat("slider" + label, active && (held || over(reach)));
     AeloRPDraw::text(label, L, row.mTop - 14, c.text, true, R - L - 90);
     AeloRPDraw::text(std::to_string(ll_round(value * 100.f)) + "%", track < partCount ? R - 24 : R, row.mTop - 14, AurexaProfileDraw::mix(c.muted, c.accent, warm), true, 60, 2);
-    AurexaProfileDraw::rounded(line, 3.f, c.text % .15f, c.text % .15f);
+    AeloRPDraw::rounded(line, 3.f, c.text % .15f, c.text % .15f);
     const S32 knob = L + 9 + ll_round(value * F32(R - L - 18));
-    AurexaProfileDraw::rounded(LLRect(L, line.mTop, knob, line.mBottom), 3.f, AurexaProfileDraw::mix(c.accent, c.surface, .25f), c.accent);
+    AeloRPDraw::rounded(LLRect(L, line.mTop, knob, line.mBottom), 3.f, AurexaProfileDraw::mix(c.accent, c.surface, .25f), c.accent);
     const S32 y = line.getCenterY(), size = 8 + ll_round(2.f * warm);
     if (warm > .01f) AurexaProfileDraw::ellipse(LLRect(knob - size - 6, y + size + 6, knob + size + 6, y - size - 6), c.accent % (.22f * warm));
     AurexaProfileDraw::ellipse(LLRect(knob - size, y + size, knob + size, y - size), c.light ? c.accent : LLColor4::white);

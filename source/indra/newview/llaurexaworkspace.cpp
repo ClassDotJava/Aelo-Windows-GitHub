@@ -5,6 +5,7 @@
 #include "lluictrlfactory.h"
 #include "lliconctrl.h"
 #include "llaurexaworkspace.h"
+#include "llaelowallet.h"
 #include "llaelomeridianclock.h"
 #include "llaurexarlv.h"
 #include "llaeloinventoryflow.h"

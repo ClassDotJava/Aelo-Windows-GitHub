@@ -741,7 +741,7 @@ private:
                 amount=std::to_string(gStatusBar->getBalance());
                 for (S32 i=S32(amount.size())-3;i>0;i-=3) amount.insert(size_t(i),",");
             }
-            text("L$ "+amount,notice-28,y,p.ink,true,llmin(89,notice-right-33),2);
+            text(AeloWallet::shown("L$ "+amount),notice-28,y,p.ink,true,llmin(89,notice-right-33),2);
             filigree(right+12,notice-117,y,p);
         }
 

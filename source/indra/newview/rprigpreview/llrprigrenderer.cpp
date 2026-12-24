@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llrprigrenderer.h"
+#include "llrprigsubject.h"
 #include "llrprigsnapshotpolicy.h"
 #include "llagentwearables.h"
 #include "lllocaltextureobject.h"
@@ -52,80 +53,179 @@ bool bodyJoint(std::string_view name)
     };
     return std::any_of(prefixes.begin(), prefixes.end(), [&](auto prefix) { return name.starts_with(prefix); });
 }
+
+// A picture that is moved, turned or repeated on its face, as a matrix for
+// the face's own texture coordinates. Classic faces turn about their middle.
+glm::mat4 classicPlacement(float repeatU, float repeatV, float offsetU, float offsetV, float turn)
+{
+    const float c = std::cos(turn), s = std::sin(turn);
+    glm::mat4 matrix(1.f);
+    matrix[0] = glm::vec4(c * repeatU, -s * repeatV, 0.f, 0.f);
+    matrix[1] = glm::vec4(s * repeatU, c * repeatV, 0.f, 0.f);
+    matrix[3] = glm::vec4(offsetU + .5f - .5f * repeatU * (c + s), offsetV + .5f - .5f * repeatV * (c - s), 0.f, 1.f);
+    return matrix;
+}
+
+// PBR materials place theirs from the picture's top left corner.
+glm::mat4 materialPlacement(float repeatU, float repeatV, float offsetU, float offsetV, float turn)
+{
+    const float c = std::cos(turn), s = std::sin(turn);
+    glm::mat4 matrix(1.f);
+    matrix[0] = glm::vec4(c * repeatU, s * repeatU, 0.f, 0.f);
+    matrix[1] = glm::vec4(-s * repeatV, c * repeatV, 0.f, 0.f);
+    matrix[3] = glm::vec4(s * repeatV + offsetU, 1.f - c * repeatV - offsetV, 0.f, 1.f);
+    return matrix;
+}
+
+// A picture read back from the renderer has its colour multiplied by its
+// alpha; pictures handed on keep the two apart.
+void straighten(LLImageRaw& raw)
+{
+    if (raw.getComponents() != 4 || !raw.getData()) return;
+    U8* pixel = raw.getData();
+    const std::size_t count = std::size_t(raw.getWidth()) * std::size_t(raw.getHeight());
+    for (std::size_t i = 0; i < count; ++i, pixel += 4)
+    {
+        const U32 alpha = pixel[3];
+        if (alpha == 0 || alpha == 255) continue;
+        for (int channel = 0; channel < 3; ++channel)
+            pixel[channel] = static_cast<U8>(std::min<U32>(255u, (U32(pixel[channel]) * 255u + alpha / 2u) / alpha));
+    }
+}
 }
 
 bool Renderer::resolveTexture(DrawSurface& surface)
 {
-    if (surface.skinLayer >= 0 || surface.bakedTexture >= 0)
+    using See = DrawSurface::See;
+    const bool skin = surface.skinLayer >= 0 || surface.bakedTexture >= 0;
+    if (skin)
     {
         // The skin you show in-world first: it has your tattoo layers, which is
         // where many skins keep the actual skin tone, and covers every skin
         // channel (ears and bodies on the extra ones too).
-        if (surface.bakedTexture >= 0 && isAgentAvatarValid() &&
-            gAgentAvatarp->isTextureDefined(static_cast<LLAvatarAppearanceDefines::ETextureIndex>(surface.bakedTexture), 0))
-            if (auto* baked = gAgentAvatarp->getTEImage(static_cast<U8>(surface.bakedTexture)); baked && baked->hasGLTexture())
-            {
-                surface.skinImage = baked;
-                return surface.ready = true;
-            }
-        if (surface.skinLayer < 0)
-        {
-            if (surface.bakedTexture >= 0 && isAgentAvatarValid()) surface.skinImage = gAgentAvatarp->getTEImage(static_cast<U8>(surface.bakedTexture));
-        }
-        else
-        {
-            // Until the in-world skin is ready: the skin layer on its own.
-            const auto* wearable = gAgentWearables.getViewerWearable(LLWearableType::WT_SKIN, 0);
-            const auto* layer = wearable ? wearable->getLocalTextureObject(surface.skinLayer) : nullptr;
-            if (layer) surface.skinImage = layer->getImage();
-        }
-        if (useBakedSkin && surface.skinLayer >= 0 && isAgentAvatarValid())
+        auto* avatar = Subject::avatar();
+        // With useBakedSkin a system body wears the finished skin too: your
+        // tattoos, system clothes and makeup, cut where your alpha layer hides it.
+        int finishedSkin = surface.bakedTexture;
+        if (finishedSkin < 0 && useBakedSkin && surface.skinLayer >= 0)
         {
             using namespace LLAvatarAppearanceDefines;
-            const auto baked = surface.skinLayer == TEX_HEAD_BODYPAINT ? TEX_HEAD_BAKED :
+            finishedSkin = surface.skinLayer == TEX_HEAD_BODYPAINT ? TEX_HEAD_BAKED :
                 surface.skinLayer == TEX_UPPER_BODYPAINT ? TEX_UPPER_BAKED : TEX_LOWER_BAKED;
-            surface.skinImage = gAgentAvatarp->getTEImage(baked);
         }
+        bool finished = false;
+        if (finishedSkin >= 0 && avatar &&
+            avatar->isTextureDefined(static_cast<LLAvatarAppearanceDefines::ETextureIndex>(finishedSkin), 0))
+            if (auto* baked = avatar->getTEImage(static_cast<U8>(finishedSkin)); baked && baked->hasGLTexture())
+            {
+                surface.skinImage = baked;
+                finished = true;
+            }
+        if (!finished)
+        {
+            const auto* wearable = !avatar || avatar->isSelf() ? gAgentWearables.getViewerWearable(LLWearableType::WT_SKIN, 0) : nullptr;
+            const auto* layer = wearable && surface.skinLayer >= 0 ? wearable->getLocalTextureObject(surface.skinLayer) : nullptr;
+            // Until the in-world skin is ready: your skin layer on its own
+            // (only yours is known; someone else's comes from their bakes).
+            if (layer && layer->getImage()) surface.skinImage = layer->getImage();
+            else if (finishedSkin >= 0 && avatar) surface.skinImage = avatar->getTEImage(static_cast<U8>(finishedSkin));
+        }
+        // Skin is cut by its alpha layer, as in-world.
+        surface.see = See::Mask;
+        surface.cutoff = .5f;
     }
-    else if (surface.textureFace >= 0 && surface.textureObject.notNull())
+    else if (surface.textureFace < 0 || surface.textureObject.isNull())
+        return surface.ready = true; // Nothing to load: drawn in the plain colour.
+
+    if (surface.textureFace >= 0 && surface.textureObject.notNull())
     {
         // Mesh bodies, heads and clothes are usually several linked prims:
         // any prim of an attachment counts, not only its root.
         auto* part = gObjectList.findObject(surface.textureObject);
         const auto* root = part ? part->getRootEdit() : nullptr;
-        if (part && !part->isDead() && (part->isAttachment() || (root && root->isAttachment())) && surface.textureFace < part->getNumTEs())
+        const auto* te = part && !part->isDead() && (part->isAttachment() || (root && root->isAttachment())) &&
+            surface.textureFace < part->getNumTEs() ? part->getTE(static_cast<U8>(surface.textureFace)) : nullptr;
+        if (te)
         {
-            surface.skinImage = part->getTEImage(static_cast<U8>(surface.textureFace));
-            if (const auto* te = part->getTE(static_cast<U8>(surface.textureFace)))
+            if (!skin) surface.skinImage = part->getTEImage(static_cast<U8>(surface.textureFace));
+            // The face as it is right now: a HUD changes its colour, how
+            // see-through it is and where its picture sits without the
+            // outfit changing.
+            LLColor4 tint = te->getColor();
+            See see = See::Solid;
+            float cutoff = 0.f;
+            bool unlit = te->getFullbright() != 0, plainAlpha = false;
+            glm::mat4 placement(1.f);
+            bool turned = false;
+            // PBR items keep their picture and colour in the material, not
+            // the face (the face's own texture is a blank placeholder).
+            if (auto* pbr = dynamic_cast<LLFetchedGLTFMaterial*>(te->getGLTFRenderMaterial()))
             {
-                surface.tint = te->getColor();
-                surface.tint.mV[VALPHA] = 1.f;
-                // PBR items keep their picture and colour in the material, not
-                // the face (the face's own texture is a blank placeholder).
-                if (auto* pbr = dynamic_cast<LLFetchedGLTFMaterial*>(te->getGLTFRenderMaterial()))
-                {
-                    if (pbr->mBaseColorTexture.notNull()) surface.skinImage = pbr->mBaseColorTexture;
-                    surface.tint = LLColor4(pbr->mBaseColor.mV[0], pbr->mBaseColor.mV[1], pbr->mBaseColor.mV[2], 1.f);
-                    surface.cutoff = pbr->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_MASK ? pbr->mAlphaCutoff :
-                        pbr->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND ? .35f : 0.f;
-                }
-                else if (const auto& material = te->getMaterialParams(); material.notNull())
-                {
-                    const U8 mode = material->getDiffuseAlphaMode();
-                    surface.cutoff = mode == LLMaterial::DIFFUSE_ALPHA_MODE_MASK ? material->getAlphaMaskCutoff() / 255.f :
-                        mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND ? .35f : 0.f;
-                }
-                // A plain texture with see-through parts (hair, lace) is blended in-world.
-                else if (surface.skinImage.notNull() && surface.skinImage->getComponents() == 4) surface.cutoff = .35f;
+                if (!skin && pbr->mBaseColorTexture.notNull()) surface.skinImage = pbr->mBaseColorTexture;
+                tint = pbr->mBaseColor;
+                unlit = false;
+                if (pbr->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_MASK) { see = See::Mask; cutoff = pbr->mAlphaCutoff; }
+                else if (pbr->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND) see = See::Blend;
+                else plainAlpha = true;
+                const auto& move = pbr->mTextureTransform[LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR];
+                turned = move.mScale.mV[0] != 1.f || move.mScale.mV[1] != 1.f || move.mOffset.mV[0] != 0.f ||
+                    move.mOffset.mV[1] != 0.f || move.mRotation != 0.f;
+                if (turned) placement = materialPlacement(move.mScale.mV[0], move.mScale.mV[1], move.mOffset.mV[0], move.mOffset.mV[1], move.mRotation);
             }
+            else
+            {
+                // The viewer's own rule: a face that is not fully opaque is
+                // blended; otherwise its material says, and without one a
+                // picture with an alpha channel (hair, lashes, lace, the
+                // shading layers of a mesh head) is blended.
+                const bool faded = tint.mV[VALPHA] < .999f;
+                const S8 parts = surface.skinImage.notNull() ? surface.skinImage->getComponents() : 0;
+                const bool alphaPicture = parts == 4 || parts == 2;
+                const auto& material = te->getMaterialParams();
+                const U8 mode = material.notNull() ? material->getDiffuseAlphaMode() :
+                    alphaPicture ? U8(LLMaterial::DIFFUSE_ALPHA_MODE_BLEND) : U8(LLMaterial::DIFFUSE_ALPHA_MODE_NONE);
+                // With no alpha mode, or the alpha used as a glow mask, the picture's alpha hides nothing.
+                plainAlpha = mode == LLMaterial::DIFFUSE_ALPHA_MODE_NONE || mode == LLMaterial::DIFFUSE_ALPHA_MODE_EMISSIVE;
+                if (faded) see = See::Blend;
+                else if (mode == LLMaterial::DIFFUSE_ALPHA_MODE_MASK) { see = See::Mask; cutoff = material->getAlphaMaskCutoff() / 255.f; }
+                else if (mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND && alphaPicture) see = See::Blend;
+                F32 repeatU = 1.f, repeatV = 1.f, offsetU = 0.f, offsetV = 0.f;
+                te->getScale(&repeatU, &repeatV);
+                te->getOffset(&offsetU, &offsetV);
+                const F32 turn = te->getRotation();
+                turned = repeatU != 1.f || repeatV != 1.f || offsetU != 0.f || offsetV != 0.f || turn != 0.f;
+                if (turned) placement = classicPlacement(repeatU, repeatV, offsetU, offsetV, turn);
+            }
+            // Baked skin on a mesh body or head keeps a solid surface: where
+            // your alpha layer hides it, it is cut away, never half shown.
+            if (skin && see == See::Blend && tint.mV[VALPHA] >= .999f) { see = See::Mask; cutoff = .5f; }
+            if (see != See::Blend) tint.mV[VALPHA] = 1.f;
+            surface.tint = tint;
+            surface.see = see;
+            surface.cutoff = cutoff;
+            surface.unlit = unlit;
+            surface.plainAlpha = plainAlpha;
+            surface.turned = turned;
+            surface.textureMatrix = placement;
         }
     }
-    else return surface.ready = true; // Nothing to load: drawn in the plain colour.
     surface.ready = surface.skinImage.notNull() && surface.skinImage->hasGLTexture();
-    // Ask for the picture at a useful size if it is still on its way.
-    if (!surface.ready)
-        if (auto* viewer = dynamic_cast<LLViewerTexture*>(surface.skinImage.get())) viewer->addTextureStats(512.f * 512.f);
+    const auto* fetched = dynamic_cast<LLViewerFetchedTexture*>(surface.skinImage.get());
+    surface.missing = fetched && fetched->isMissingAsset();
+    // Ask for the picture at a useful size, and keep it there while it shows.
+    if (auto* viewer = dynamic_cast<LLViewerTexture*>(surface.skinImage.get())) viewer->addTextureStats(512.f * 512.f);
+    if (surface.ready) surface.askedAt = 0.;
+    else if (surface.askedAt <= 0.) surface.askedAt = LLFrameTimer::getElapsedSeconds();
     return surface.ready;
+}
+
+bool Renderer::picturesArriving() const
+{
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    for (const auto* list : {&mBody, &mWorn})
+        for (const auto& draw : *list)
+            if (!draw.ready && !draw.missing && draw.askedAt > 0. && now - draw.askedAt < 12.) return true;
+    return false;
 }
 
 int Renderer::texturesPending()
@@ -160,7 +260,7 @@ public:
 
 std::shared_ptr<const FrozenRig> Renderer::freezeSelf(const Rig& rig, const LLVector3& origin, std::string& why)
 {
-    if (mBody.empty() || !isAgentAvatarValid() || !gGLManager.mInited)
+    if ((mBody.empty() && mWorn.empty()) || !isAgentAvatarValid() || !gGLManager.mInited)
     {
         why = "Waiting for your avatar.";
         return {};
@@ -211,11 +311,15 @@ std::shared_ptr<const FrozenRig> Renderer::freezeSelf(const Rig& rig, const LLVe
                                     face.skinLayer == TEX_UPPER_BODYPAINT ? TEX_UPPER_BAKED : TEX_LOWER_BAKED;
             }
             if (!resolveTexture(face)) { why = "Waiting for your outfit textures."; return {}; }
+            // A face a HUD has switched off is not part of the double.
+            if (face.see == DrawSurface::See::Blend && face.tint.mV[VALPHA] <= .01f) continue;
             auto& part = result->parts.emplace_back();
             part.geometry = src.buffer;
             part.texture = face.skinImage;
             part.tint = face.tint;
-            part.cutoff = face.skinLayer >= 0 ? .5f : face.cutoff;
+            part.tint.mV[VALPHA] = 1.f;
+            // The double is drawn solid: see-through faces are cut where they are faint.
+            part.cutoff = face.see == DrawSurface::See::Blend ? .35f : face.see == DrawSurface::See::Mask ? face.cutoff : 0.f;
             if (auto* texture = dynamic_cast<LLViewerTexture*>(part.texture.get()); texture && seen.insert(texture).second)
                 result->images.emplace_back(texture);
             part.palette.resize(src.skin.size() * 12);
@@ -396,6 +500,8 @@ bool Renderer::prepare(const ImportedModel& model, std::vector<DrawSurface>& des
         surface.buffer->getTexCoord0Strider(uv);
         surface.buffer->getIndexStrider(indices);
         if (skinned) surface.buffer->getWeight4Strider(weights);
+        glm::vec3 middle(0.f);
+        std::vector<float> pull(source.skin.size(), 0.f);
         for (U32 i = 0; i < vertexCount; ++i)
         {
             const auto& vertex = source.vertices[i];
@@ -403,7 +509,13 @@ bool Renderer::prepare(const ImportedModel& model, std::vector<DrawSurface>& des
             normals[i].setVec(vertex.normal.x, vertex.normal.y, vertex.normal.z);
             uv[i].setVec(vertex.uv.x, vertex.uv.y);
             if (skinned) weights[i] = LLVector4(vertex.weights.data());
+            middle += vertex.position;
+            for (const float packed : vertex.weights)
+                if (const auto slot = static_cast<std::size_t>(std::max(0.f, std::floor(packed))); packed > 0.f && slot < pull.size())
+                    pull[slot] += packed - std::floor(packed);
         }
+        if (vertexCount) surface.center = middle / static_cast<float>(vertexCount);
+        if (!pull.empty()) surface.centerSlot = static_cast<int>(std::max_element(pull.begin(), pull.end()) - pull.begin());
         std::copy(source.indices.begin(), source.indices.end(), indices.get());
         surface.buffer->unmapBuffer();
         if (&destination == &mSurfaces && skinned)
@@ -431,6 +543,7 @@ void Renderer::release()
 {
     cancelPixels();
     mTarget.release();
+    mScene.release();
     mPose.clear();
     mBody.clear();
     mSurfaces.clear();
@@ -622,14 +735,32 @@ bool Renderer::draw(int width, int height, const Rig& rig, Motion motion, Hand h
     };
     if(!LLGLSLShader::sCurBoundShaderPtr)gUIProgram.bind();
     gGL.flush();
-    if (!mTarget.isComplete() || physicalWidth != mWidth || physicalHeight != mHeight)
+    // Twice the size, averaged down: smooth edges. The grid, the skeleton and
+    // the wire view are thin lines that are clearer drawn once at full size.
+    const bool lines = background == Background::Grid || skeleton || wireframe;
+    const int sample = !lines && physicalWidth * 2 <= maxSize && physicalHeight * 2 <= maxSize &&
+        physicalWidth * physicalHeight <= 1600 * 1200 ? 2 : 1;
+    if (!mTarget.isComplete() || !mScene.isComplete() || physicalWidth != mWidth || physicalHeight != mHeight || sample != mSample)
     {
+        cancelPixels();
         mTarget.release();
+        mScene.release();
         mWidth = physicalWidth;
         mHeight = physicalHeight;
-        if (!mTarget.allocate(mWidth, mHeight, GL_RGBA8, true))
+        mSample = sample;
+        bool made = mTarget.allocate(mWidth, mHeight, GL_RGBA8, false);
+        if (made && !mScene.allocate(mWidth * mSample, mHeight * mSample, GL_RGBA8, true))
+        {
+            // Not enough memory for the larger one: drawn once at full size.
+            mScene.release();
+            mSample = 1;
+            made = mScene.allocate(mWidth, mHeight, GL_RGBA8, true);
+        }
+        if (!made)
         {
             mTarget.release();
+            mScene.release();
+            mWidth = mHeight = 0;
             restoreTexture();
             return false;
         }
@@ -637,10 +768,12 @@ bool Renderer::draw(int width, int height, const Rig& rig, Motion motion, Hand h
     }
     if (const F64 now = LLFrameTimer::getElapsedSeconds(); now >= mNextTextureCheck)
     {
+        // Every face is read again twice a second: pictures arrive, and a HUD
+        // changes a face's colour, picture or how see-through it is.
         mNextTextureCheck = now + .5;
         for (auto* list : {&mBody, &mWorn, &mSurfaces})
-            for (auto& draw : *list)
-                if (!draw.ready && resolveTexture(draw)) mDirty = true;
+            for (auto& draw : *list) resolveTexture(draw);
+        if (!mBody.empty() || !mWorn.empty()) mDirty = true;
     }
     if (mDirty || mSurface != surface || mInk != ink || mAccent != accent)
     {
@@ -653,6 +786,9 @@ bool Renderer::draw(int width, int height, const Rig& rig, Motion motion, Hand h
     if (!composite) { restoreTexture(); return true; }
     mTarget.bindTexture(0, 0);
     gGL.color4fv(LLColor4::white.mV);
+    // The picture's colour is already multiplied by its alpha.
+    gGL.flush();
+    gGL.blendFunc(LLRender::BF_ONE, LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
     gGL.begin(LLRender::TRIANGLE_STRIP);
     gGL.texCoord2f(0.f, 0.f); gGL.vertex2f(0.f, 0.f);
     gGL.texCoord2f(1.f, 0.f); gGL.vertex2f(static_cast<F32>(width), 0.f);
@@ -660,6 +796,7 @@ bool Renderer::draw(int width, int height, const Rig& rig, Motion motion, Hand h
     gGL.texCoord2f(1.f, 1.f); gGL.vertex2f(static_cast<F32>(width), static_cast<F32>(height));
     gGL.end();
     gGL.flush();
+    gGL.setSceneBlendType(LLRender::BT_ALPHA);
     restoreTexture();
     return true;
 }
@@ -699,6 +836,7 @@ LLPointer<LLImageRaw> Renderer::pixelsNow()
     glPixelStorei(GL_PACK_ALIGNMENT, alignment);
     glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(pack));
     glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(read));
+    straighten(*raw);
     return raw;
 }
 
@@ -755,6 +893,7 @@ LLPointer<LLImageRaw> Renderer::collectPixels(bool& failed)
     const bool copied = pixels && glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
     glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(pack));
     if (!copied) { failed = true; return {}; }
+    straighten(*raw);
     return raw;
 }
 
@@ -770,14 +909,14 @@ void Renderer::render(const Rig& rig, Motion motion, Hand hand, float phase,
     glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
     glGetIntegerv(GL_VIEWPORT, viewport);
     glGetBooleanv(GL_COLOR_WRITEMASK, colorMask);
-    mTarget.bindTarget();
+    mScene.bindTarget();
     {
         LLGLDisable scissor(GL_SCISSOR_TEST), blend(GL_BLEND), cull(GL_CULL_FACE);
         LLGLDepthTest depth(GL_TRUE, GL_TRUE, GL_LEQUAL);
         gGL.setColorMask(true, true);
         glClearColor(surface.mV[0], surface.mV[1], surface.mV[2], background == Background::Transparent ? 0.f : 1.f);
         if (background == Background::Transparent) glClearColor(0.f, 0.f, 0.f, 0.f);
-        mTarget.clear();
+        mScene.clear();
 
         gGL.pushUIMatrix();
         gGL.loadUIIdentity();
@@ -876,66 +1015,158 @@ void Renderer::render(const Rig& rig, Motion motion, Hand hand, float phase,
         {
             constexpr std::size_t paletteSize = LL_MAX_JOINTS_PER_MESH_OBJECT;
             std::array<GLfloat, paletteSize * 12> palette{};
-            const float key = lighting == Lighting::HighContrast ? 1.f : 0.85f;
-            const float fill = lighting == Lighting::HighContrast ? 0.08f : 0.62f;
-            const float broad = lighting == Lighting::Flat ? 0.9f : fill;
-            const std::array<std::array<float, 4>, 8> lights{{
-                {}, {0.25f, 0.65f, 0.72f, 0.f}, {-0.65f, -0.36f, 0.67f, 0.f},
-                {0.25f, -0.60f, -0.76f, 0.f}, {}, {}, {}, {}
-            }};
-            const float warm = lighting == Lighting::Daylight ? 0.84f : 1.f;
-            const std::array<std::array<float, 3>, 8> intensities{{
-                {}, {key, key * warm, key * warm}, {broad, broad, broad}, {fill, fill, fill}, {}, {}, {}, {}
-            }};
-            const auto drawSurfaces = [&](std::vector<DrawSurface>& surfaces, const LLColor4& material, bool item = false)
+            // The studio, lit per pixel: a soft key light from the upper
+            // right, a fill from the left, ambient light from above and
+            // below, and a rim that lifts the outline off the background.
+            struct Light { float key, fill, rim, sky, ground, warm; };
+            const Light light = lighting == Lighting::HighContrast ? Light{.95f, .04f, .22f, .24f, .10f, 0.f} :
+                                lighting == Lighting::Flat ? Light{.12f, .12f, 0.f, .86f, .80f, 0.f} :
+                                lighting == Lighting::Daylight ? Light{.66f, .16f, .12f, .52f, .36f, 1.f} :
+                                                                 Light{.56f, .22f, .16f, .56f, .40f, 0.f};
+            static const LLStaticHashedString alphaCutoff("aelo_alpha_cutoff"), studioName("aelo_studio"),
+                ambientName("aelo_ambient"), blendName("aelo_blend");
+            using See = DrawSurface::See;
+            // A see-through face is drawn twice: where it is all but solid
+            // (hair strands, the middle of a lash, lipstick) it goes down with
+            // the solid faces and hides what is behind it; its soft parts are
+            // blended on afterwards, farthest first. So makeup, blush and
+            // shading layers on a mesh head keep their real strength, and
+            // hair in front of a face stays in front of it.
+            constexpr float core = .92f;
+            struct Pass { DrawSurface* draw; LLColor4 material; bool item; float depth; };
+            std::vector<Pass> solid, soft;
+            // The weights and wire views show every face whole.
+            const bool plain = weightJoint >= 0 || wireframe;
+            const F64 now = LLFrameTimer::getElapsedSeconds();
+            const auto pictured = [](const DrawSurface& draw) { return draw.skinImage.notNull() && draw.skinImage->hasGLTexture(); };
+            const auto gather = [&](std::vector<DrawSurface>& surfaces, const LLColor4& material, bool item)
             {
                 for (auto& draw : surfaces)
                 {
-                    const bool skinned = !draw.skin.empty();
-                    const bool heat = item && weightJoint >= 0 && mHeatRamp.notNull() && skinned && buildHeat(draw, weightJoint);
-                    auto* active = skinned ? gObjectPreviewProgram.mRiggedVariant : &gObjectPreviewProgram;
-                    if (!active || !active->isComplete()) continue;
-                    active->bind();
-                    gGL.syncMatrices();
-                    const auto savedLightHash = active->mLightHash;
-                    active->uniform4fv(LLShaderMgr::LIGHT_POSITION, 8, lights[0].data());
-                    active->uniform3fv(LLShaderMgr::LIGHT_DIFFUSE, 8, intensities[0].data());
-                    const bool textured = draw.skinImage.notNull() && draw.skinImage->hasGLTexture();
-                    // Untextured or still loading: a neutral tone, never the theme's ink.
-                    LLColor4 colour = textured ? draw.tint : (draw.textureObject.notNull() || draw.skinLayer >= 0 ? LLColor4(.74f, .72f, .7f, 1.f) * draw.tint : material);
-                    if (heat) colour = LLColor4::white;
-                    else if (item && weightJoint >= 0) colour = lerp(material, surface, .55f); // not moved by this joint
-                    else if (!item && weightJoint >= 0) colour = lerp(colour, surface, .6f);   // the body steps back
-                    colour.mV[VALPHA] = 1.f;
-                    gGL.diffuseColor4fv(colour.mV);
-                    tex->bind(heat ? mHeatRamp.get() : textured ? draw.skinImage.get() : LLViewerFetchedTexture::sWhiteImagep.get());
-                    // Skin (baked or BOM) is masked by its alpha layer, as in-world.
-                    static const LLStaticHashedString alphaCutoff("aelo_alpha_cutoff");
-                    active->uniform1f(alphaCutoff, !textured ? 0.f : draw.skinLayer >= 0 ? .5f : draw.cutoff);
-                    for (std::size_t i = 0; i < draw.skin.size(); ++i)
+                    if (draw.buffer.isNull() || !draw.buffer->getNumVerts() || !draw.buffer->getNumIndices()) continue;
+                    const bool textured = pictured(draw);
+                    if (!plain)
                     {
-                        const auto& bone = draw.skin[i];
-                        const auto matrix = bone.joint < 0 ? bone.inverseBind : mPose[bone.joint].matrix * bone.inverseBind;
-                        auto* values = palette.data() + i * 12;
-                        for (int axis = 0; axis < 3; ++axis)
-                        {
-                            std::copy_n(glm::value_ptr(matrix[axis]), 3, values + axis * 4);
-                            values[axis * 4 + 3] = matrix[3][axis];
-                        }
+                        // Switched off by a HUD.
+                        if (draw.see == See::Blend && draw.tint.mV[VALPHA] <= .01f) continue;
+                        // Its picture is still on its way: a grey shell over a
+                        // face is worse than the layer arriving a moment later.
+                        // One that never comes shows in a neutral tone.
+                        if (!textured && draw.textureObject.notNull() && draw.skinLayer < 0 && draw.bakedTexture < 0 &&
+                            !draw.missing && (draw.askedAt <= 0. || now - draw.askedAt < 12.))
+                            continue;
                     }
-                    if (skinned)
-                        active->uniformMatrix3x4fv(LLShaderMgr::AVATAR_MATRIX, static_cast<U32>(draw.skin.size()), false, palette.data());
-                    auto& buffer = heat ? draw.heat : draw.buffer;
-                    if (wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-                    buffer->setBuffer();
-                    buffer->drawRange(LLRender::TRIANGLES, 0, buffer->getNumVerts() - 1, buffer->getNumIndices(), 0);
-                    if (wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-                    active->mLightHash = savedLightHash - 1;
+                    const bool seeThrough = !plain && textured && draw.see == See::Blend;
+                    if (!seeThrough || draw.tint.mV[VALPHA] >= core) solid.push_back({&draw, material, item, 0.f});
+                    if (seeThrough)
+                    {
+                        glm::vec4 middle(draw.center, 1.f);
+                        if (draw.centerSlot >= 0 && std::size_t(draw.centerSlot) < draw.skin.size())
+                        {
+                            const auto& bone = draw.skin[std::size_t(draw.centerSlot)];
+                            middle = (bone.joint < 0 ? bone.inverseBind : mPose[bone.joint].matrix * bone.inverseBind) * middle;
+                        }
+                        // In steps of three centimetres: faces stacked on one
+                        // another count as equally far and keep their own order.
+                        soft.push_back({&draw, material, item, std::floor((view * middle).z / .03f)});
+                    }
                 }
             };
-            if (showBody && (overlayWorn || mWorn.empty())) drawSurfaces(mBody, lerp(surface, ink, 0.56f));
-            drawSurfaces(mWorn, lerp(surface, ink, 0.56f));
-            if (showModel) drawSurfaces(mSurfaces, lerp(ink, accent, 0.50f), true);
+            bool moved = false; // the texture matrix is not the plain one
+            const auto place = [&](const DrawSurface* draw)
+            {
+                if (!draw && !moved) return;
+                gGL.matrixMode(LLRender::MM_TEXTURE);
+                if (draw) gGL.loadMatrix(glm::value_ptr(draw->textureMatrix));
+                else gGL.loadIdentity();
+                gGL.matrixMode(LLRender::MM_MODELVIEW);
+                moved = draw != nullptr;
+            };
+            const auto submit = [&](const Pass& pass, bool fringe)
+            {
+                auto& draw = *pass.draw;
+                const bool skinned = !draw.skin.empty();
+                const bool heat = pass.item && weightJoint >= 0 && mHeatRamp.notNull() && skinned && buildHeat(draw, weightJoint);
+                auto* active = skinned ? gObjectPreviewProgram.mRiggedVariant : &gObjectPreviewProgram;
+                if (!active || !active->isComplete()) return;
+                place(draw.turned && !heat ? &draw : nullptr);
+                active->bind();
+                gGL.syncMatrices();
+                active->uniform4f(studioName, 1.f, light.key, light.fill, light.rim);
+                active->uniform4f(ambientName, light.sky, light.ground, light.warm, draw.unlit && !plain ? 1.f : 0.f);
+                const bool textured = pictured(draw);
+                const bool seeThrough = !plain && textured && draw.see == See::Blend;
+                // Untextured or still loading: a neutral tone, never the theme's ink.
+                LLColor4 colour = textured ? draw.tint :
+                    (draw.textureObject.notNull() || draw.skinLayer >= 0 || draw.bakedTexture >= 0 ? LLColor4(.74f, .72f, .7f, 1.f) * draw.tint : pass.material);
+                if (heat) colour = LLColor4::white;
+                else if (pass.item && weightJoint >= 0) colour = lerp(pass.material, surface, .55f); // not moved by this joint
+                else if (!pass.item && weightJoint >= 0) colour = lerp(colour, surface, .6f);        // the body steps back
+                if (!seeThrough) colour.mV[VALPHA] = 1.f;
+                gGL.diffuseColor4fv(colour.mV);
+                tex->bind(heat ? mHeatRamp.get() : textured ? draw.skinImage.get() : LLViewerFetchedTexture::sWhiteImagep.get());
+                // Below `cutoff` a pixel is cut away; at or above `top` it is
+                // left to the solid pass; `keep` writes its own alpha.
+                float cutoff = 0.f, top = 0.f, keep = 0.f;
+                if (heat || !textured) {}
+                else if (seeThrough)
+                {
+                    cutoff = fringe ? 1.f / 255.f : core;
+                    top = fringe ? core : 0.f;
+                    keep = fringe ? 1.f : 0.f;
+                }
+                // Skin (baked or BOM) is masked by its alpha layer, as in-world.
+                else if (draw.see == See::Mask) cutoff = draw.cutoff;
+                active->uniform1f(alphaCutoff, cutoff);
+                active->uniform3f(blendName, top, keep, draw.plainAlpha && textured && !heat ? 1.f : 0.f);
+                for (std::size_t i = 0; i < draw.skin.size(); ++i)
+                {
+                    const auto& bone = draw.skin[i];
+                    const auto matrix = bone.joint < 0 ? bone.inverseBind : mPose[bone.joint].matrix * bone.inverseBind;
+                    auto* values = palette.data() + i * 12;
+                    for (int axis = 0; axis < 3; ++axis)
+                    {
+                        std::copy_n(glm::value_ptr(matrix[axis]), 3, values + axis * 4);
+                        values[axis * 4 + 3] = matrix[3][axis];
+                    }
+                }
+                if (skinned)
+                    active->uniformMatrix3x4fv(LLShaderMgr::AVATAR_MATRIX, static_cast<U32>(draw.skin.size()), false, palette.data());
+                auto& buffer = heat ? draw.heat : draw.buffer;
+                if (wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+                buffer->setBuffer();
+                buffer->drawRange(LLRender::TRIANGLES, 0, buffer->getNumVerts() - 1, buffer->getNumIndices(), 0);
+                if (wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+            };
+            if (showBody && (overlayWorn || mWorn.empty())) gather(mBody, lerp(surface, ink, 0.56f), false);
+            gather(mWorn, lerp(surface, ink, 0.56f), false);
+            if (showModel) gather(mSurfaces, lerp(ink, accent, 0.50f), true);
+            for (const auto& pass : solid) submit(pass, false);
+            if (!soft.empty())
+            {
+                std::stable_sort(soft.begin(), soft.end(), [](const Pass& a, const Pass& b) { return a.depth < b.depth; });
+                // Blended over what is drawn, hidden by what is in front, and
+                // never hiding one another.
+                LLGLEnable blending(GL_BLEND);
+                LLGLDepthTest behind(GL_TRUE, GL_FALSE, GL_LEQUAL);
+                gGL.flush();
+                gGL.blendFunc(LLRender::BF_ONE, LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+                for (const auto& pass : soft) submit(pass, true);
+                gGL.flush();
+                gGL.setSceneBlendType(LLRender::BT_ALPHA);
+            }
+            place(nullptr);
+            // The model upload preview and the local double share this
+            // shader: leave it the way they expect it.
+            for (auto* program : {&gObjectPreviewProgram, gObjectPreviewProgram.mRiggedVariant})
+                if (program && program->isComplete())
+                {
+                    program->bind();
+                    program->uniform4f(studioName, 0.f, 0.f, 0.f, 0.f);
+                    program->uniform4f(ambientName, 0.f, 0.f, 0.f, 0.f);
+                    program->uniform3f(blendName, 0.f, 0.f, 0.f);
+                    program->uniform1f(alphaCutoff, 0.f);
+                }
         }
         if (skeleton || ((!showModel || mSurfaces.empty()) && (!showBody || mBody.empty()) && mWorn.empty()))
         {
@@ -971,6 +1202,34 @@ void Renderer::render(const Rig& rig, Motion motion, Hand hand, float phase,
         gGL.matrixMode(LLRender::MM_TEXTURE); gGL.popMatrix();
         gGL.matrixMode(LLRender::MM_MODELVIEW); gGL.popMatrix();
         gGL.matrixMode(LLRender::MM_PROJECTION); gGL.popMatrix();
+        gGL.matrixMode(LLRender::MM_MODELVIEW);
+        gGL.popUIMatrix();
+    }
+    mScene.flush();
+    // Averaged down to the picture's own size.
+    mTarget.bindTarget();
+    {
+        LLGLDisable scissor(GL_SCISSOR_TEST), blend(GL_BLEND), cull(GL_CULL_FACE);
+        LLGLDepthTest depth(GL_FALSE, GL_FALSE);
+        gGL.setColorMask(true, true);
+        gGL.pushUIMatrix();
+        gGL.loadUIIdentity();
+        gGL.matrixMode(LLRender::MM_TEXTURE); gGL.pushMatrix(); gGL.loadIdentity();
+        gGL.matrixMode(LLRender::MM_PROJECTION); gGL.pushMatrix(); gGL.loadIdentity();
+        gGL.matrixMode(LLRender::MM_MODELVIEW); gGL.pushMatrix(); gGL.loadIdentity();
+        gUIProgram.bind();
+        mScene.bindTexture(0, 0, LLTexUnit::TFO_BILINEAR);
+        gGL.color4f(1.f, 1.f, 1.f, 1.f);
+        gGL.begin(LLRender::TRIANGLE_STRIP);
+        gGL.texCoord2f(0.f, 0.f); gGL.vertex2f(-1.f, -1.f);
+        gGL.texCoord2f(1.f, 0.f); gGL.vertex2f(1.f, -1.f);
+        gGL.texCoord2f(0.f, 1.f); gGL.vertex2f(-1.f, 1.f);
+        gGL.texCoord2f(1.f, 1.f); gGL.vertex2f(1.f, 1.f);
+        gGL.end();
+        gGL.flush();
+        gGL.matrixMode(LLRender::MM_MODELVIEW); gGL.popMatrix();
+        gGL.matrixMode(LLRender::MM_PROJECTION); gGL.popMatrix();
+        gGL.matrixMode(LLRender::MM_TEXTURE); gGL.popMatrix();
         gGL.matrixMode(LLRender::MM_MODELVIEW);
         gGL.popUIMatrix();
         gGL.setColorMask(colorMask[0], colorMask[1], colorMask[2], colorMask[3]);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only
 #include "llviewerprecompiledheaders.h"
 #include "llaeloinventorysort.h"
+#include "llaeloclosekey.h"
 
 #include "llagent.h"
 #include "llaurexaprofiledraw.h"
@@ -460,19 +461,19 @@ void checkbox(const LLRect& box, bool on, const AeloRPDraw::Colors& c)
 {
     if (on)
     {
-        AurexaProfileDraw::rounded(box, 5.f, c.accent, c.accent);
-        AeloRPDraw::icon("path:6,12 10,16 18,8", LLRect(box.mLeft + 1, box.mTop - 1, box.mRight - 1, box.mBottom + 1), c.light ? LLColor4::white : c.surface, 2.2f);
+        AeloRPDraw::rounded(box, 5.f, c.accent, c.accent);
+        AeloRPDraw::icon("path:6,12 10,16 18,8", LLRect(box.mLeft + 1, box.mTop - 1, box.mRight - 1, box.mBottom + 1), c.on, 2.2f);
         return;
     }
-    AurexaProfileDraw::rounded(box, 5.f, c.text % .35f, c.text % .35f);
+    AeloRPDraw::rounded(box, 5.f, c.text % .35f, c.text % .35f);
     LLRect hole = box;
     hole.stretch(-2);
-    AurexaProfileDraw::rounded(hole, 3.5f, c.surface, c.surface);
+    AeloRPDraw::rounded(hole, 3.5f, c.surface, c.surface);
 }
 
 void pill(const LLRect& box, const std::string& label, const LLColor4& tone, const AeloRPDraw::Colors& c, bool dot = true, S32 room = 0)
 {
-    AurexaProfileDraw::rounded(box, F32(box.getHeight()) * .5f, tone % .17f, tone % .17f);
+    AeloRPDraw::rounded(box, F32(box.getHeight()) * .5f, tone % .17f, tone % .17f);
     S32 x = box.mLeft + 10;
     if (dot)
     {
@@ -642,33 +643,6 @@ void LLFloaterAeloInventorySort::draw()
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
     mList = LLRect(14, H - 104, W - 14, mRulesCard.mTop + 10);
 
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    {
-        LLColor4 face = c.surface, rim = c.rim;
-        face.mV[VALPHA] = .98f;
-        rim.mV[VALPHA] = 1.f;
-        AurexaProfileDraw::rounded(getLocalRect(), 14.f, rim, rim);
-        LLRect inner = getLocalRect();
-        inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner, 13.f, face, face);
-    }
-    gl_rect_2d(1, H - 60, W - 1, H - 61, c.text % .08f);
-    gl_rect_2d(1, footer, W - 1, footer - 1, c.text % .08f);
-    AeloRPDraw::card(mList, false, 12.f);
-    AeloRPDraw::card(mRulesCard, false, 12.f);
-    if (auto* close = findChild<LLButton>("llfloater_close_btn"))
-    {
-        const LLRect box(W - 40, H - 16, W - 12, H - 44);
-        if (close->getRect() != box) close->setShape(box);
-    }
-    LLFloater::draw();
-    mHits.clear();
-    clearScrollBars();
-
-    S32 mx = 0, my = 0;
-    LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
-    const auto hit = [this](const LLRect& box, std::function<void()> fn) { mHits.push_back({box, std::move(fn)}); };
-
     // Header: what it is and what it found (or what just happened).
     size_t sure = 0, unsure = 0, ticked = 0;
     for (size_t i = 0; i < mProposals.size(); ++i)
@@ -676,8 +650,6 @@ void LLFloaterAeloInventorySort::draw()
         (mProposals[i].sure ? sure : unsure) += 1;
         if (mTicked[i]) ++ticked;
     }
-    AeloRPDraw::icon("path:4,6 20,6|4,12 15,12|4,18 10,18|17,15 17,21|14,18 17,21 20,18", LLRect(18, H - 18, 40, H - 40), c.accent);
-    AeloRPDraw::text("Sort inventory", 50, H - 23, c.text, true, W - 120, 0, false);
     std::string sub;
     if (!mStatus.empty() && LLFrameTimer::getTotalSeconds() - mStatusAt < 8.) sub = mStatus;
     else if (mProposals.empty()) sub = "Your top level and Received Items are tidy.";
@@ -688,11 +660,27 @@ void LLFloaterAeloInventorySort::draw()
         if (mSelected.empty() && !mLoading) sub += " \xC2\xB7 click things to change where they go";
         if (mLoading) sub += " \xC2\xB7 " + std::to_string(mLoading) + " folders still loading";
     }
+    if (!AeloRPDraw::window(this, 14.f, {61, 50 + llmax(AeloRPDraw::textWidth("Sort inventory", true, false), AeloRPDraw::textWidth(sub, false)), W - 40}))
+        gl_rect_2d(1, H - 60, W - 1, H - 61, c.text % .08f);
+    gl_rect_2d(1, footer, W - 1, footer - 1, c.text % .08f);
+    AeloRPDraw::card(mList, false, 12.f);
+    AeloRPDraw::card(mRulesCard, false, 12.f);
+    AeloCloseKey::place(this, LLRect(W - 40, H - 16, W - 12, H - 44));
+    LLFloater::draw();
+    mHits.clear();
+    clearScrollBars();
+
+    S32 mx = 0, my = 0;
+    LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
+    const auto hit = [this](const LLRect& box, std::function<void()> fn) { mHits.push_back({box, std::move(fn)}); };
+
+    AeloRPDraw::icon("path:4,6 20,6|4,12 15,12|4,18 10,18|17,15 17,21|14,18 17,21 20,18", LLRect(18, H - 18, 40, H - 40), c.accent);
+    AeloRPDraw::text("Sort inventory", 50, H - 23, c.text, true, W - 120, 0, false);
     AeloRPDraw::text(sub, 50, H - 43, c.muted, false, W - 110);
     if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && close->getVisible())
     {
         const auto& b = close->getRect();
-        if (AeloRPDraw::hovered(this, close)) AurexaProfileDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
+        if (AeloRPDraw::hovered(this, close)) AeloRPDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
         AeloRPDraw::icon("close", LLRect(b.getCenterX() - 8, b.getCenterY() + 8, b.getCenterX() + 8, b.getCenterY() - 8), c.text, 2.f);
     }
 
@@ -720,7 +708,7 @@ void LLFloaterAeloInventorySort::draw()
             const bool on = mFilter == key, over = box.pointInRect(mx, my);
             const LLColor4 tone = key == "?" ? c.warn : c.accent;
             const LLColor4 fill = on ? tone % .22f : c.text % (over ? .1f : .05f);
-            AurexaProfileDraw::rounded(box, 13.f, fill, fill);
+            AeloRPDraw::rounded(box, 13.f, fill, fill);
             AeloRPDraw::text(label, box.getCenterX(), cy, on ? blend(tone, c.text, c.light ? .4f : .1f) : c.text, true, w - 12, 1);
             hit(box, [this, key = key]() { mFilter = key; mScroll = 0; });
             x += w + 6;
@@ -729,7 +717,7 @@ void LLFloaterAeloInventorySort::draw()
         const auto list = shown();
         const bool all = !list.empty() && std::all_of(list.begin(), list.end(), [this](size_t i) { return bool(mTicked[i]); });
         const LLRect box(W - 16 - tickW, cy + 13, W - 16, cy - 13);
-        if (box.pointInRect(mx, my)) AurexaProfileDraw::rounded(box, 13.f, c.text % .07f, c.text % .07f);
+        if (box.pointInRect(mx, my)) AeloRPDraw::rounded(box, 13.f, c.text % .07f, c.text % .07f);
         AeloRPDraw::text(all ? "Untick all" : "Tick all", box.getCenterX(), cy, c.accent, true, tickW - 8, 1);
         hit(box, [this, list, all]() { for (size_t i : list) mTicked[i] = !all; });
     }
@@ -762,10 +750,10 @@ void LLFloaterAeloInventorySort::draw()
             const bool chosen = mSelected.count(p.id) > 0;
             if (chosen)
             {
-                AurexaProfileDraw::rounded(row, 10.f, c.accent % .17f, c.accent % .17f);
-                AurexaProfileDraw::rounded(LLRect(row.mLeft, row.mTop - 8, row.mLeft + 3, row.mBottom + 8), 1.5f, c.accent, c.accent);
+                AeloRPDraw::rounded(row, 10.f, c.accent % .17f, c.accent % .17f);
+                AeloRPDraw::rounded(LLRect(row.mLeft, row.mTop - 8, row.mLeft + 3, row.mBottom + 8), 1.5f, c.accent, c.accent);
             }
-            else if (over) AurexaProfileDraw::rounded(row, 10.f, c.text % .05f, c.text % .05f);
+            else if (over) AeloRPDraw::rounded(row, 10.f, c.text % .05f, c.text % .05f);
             const S32 cy = row.getCenterY();
 
             // Tick: whether it is sorted at all.
@@ -787,7 +775,7 @@ void LLFloaterAeloInventorySort::draw()
             LLRect pillHit = pillBox;
             pillHit.intersectWith(inner);
             const bool overPill = pillHit.pointInRect(mx, my);
-            if (overPill) AurexaProfileDraw::rounded(pillBox, 12.f, tone % .16f, tone % .16f);
+            if (overPill) AeloRPDraw::rounded(pillBox, 12.f, tone % .16f, tone % .16f);
             pill(pillBox, to, tone, c, true, 16);
             AeloRPDraw::icon("path:6,9 12,15 18,9", LLRect(pillBox.mRight - 22, cy + 6, pillBox.mRight - 10, cy - 6), blend(tone, c.text, .3f), 2.2f);
             // The pill changes this one, or everything selected when it is part of that.
@@ -836,7 +824,7 @@ void LLFloaterAeloInventorySort::draw()
             const auto& rule = mRules[index];
             const S32 cy = rowsTop - r * ruleRow - ruleRow / 2;
             const LLRect row(card.mLeft + 8, cy + 13, card.mRight - 8, cy - 13);
-            if (row.pointInRect(mx, my)) AurexaProfileDraw::rounded(row, 8.f, c.text % .05f, c.text % .05f);
+            if (row.pointInRect(mx, my)) AeloRPDraw::rounded(row, 8.f, c.text % .05f, c.text % .05f);
             // The terms as small pills.
             S32 x = card.mLeft + 14;
             const S32 limit = card.getCenterX() + 40;
@@ -850,7 +838,7 @@ void LLFloaterAeloInventorySort::draw()
                 const S32 w = std::min(AeloRPDraw::textWidth(term, true) + 18, limit - x);
                 if (w < 24) break;
                 const LLRect box(x, cy + 11, x + w, cy - 11);
-                AurexaProfileDraw::rounded(box, 11.f, c.accent % .14f, c.accent % .14f);
+                AeloRPDraw::rounded(box, 11.f, c.accent % .14f, c.accent % .14f);
                 AeloRPDraw::text(term, box.getCenterX(), cy, c.text, true, w - 10, 1);
                 x += w + 5;
             }
@@ -863,7 +851,7 @@ void LLFloaterAeloInventorySort::draw()
             AeloRPDraw::text(rule.folder, fx + 22, cy, c.text, true, card.mRight - 70 - fx - 22 - 50);
             if (!count.empty()) AeloRPDraw::text(count, card.mRight - 52, cy, c.muted, false, 60, 2);
             const LLRect remove(card.mRight - 42, cy + 11, card.mRight - 20, cy - 11);
-            if (remove.pointInRect(mx, my)) AurexaProfileDraw::rounded(remove, 6.f, c.bad % .18f, c.bad % .18f);
+            if (remove.pointInRect(mx, my)) AeloRPDraw::rounded(remove, 6.f, c.bad % .18f, c.bad % .18f);
             AeloRPDraw::icon("close", LLRect(remove.getCenterX() - 6, remove.getCenterY() + 6, remove.getCenterX() + 6, remove.getCenterY() - 6),
                 remove.pointInRect(mx, my) ? c.bad : c.muted, 1.75f);
             hit(remove, [this, index]()
@@ -922,7 +910,7 @@ void LLFloaterAeloInventorySort::drawMove(S32 mx, S32 my)
     {
         const S32 w = AeloRPDraw::textWidth(label, true) + 18;
         const LLRect box(right - w, y + 12, right, y - 12);
-        if (box.pointInRect(mx, my)) AurexaProfileDraw::rounded(box, 12.f, c.accent % .14f, c.accent % .14f);
+        if (box.pointInRect(mx, my)) AeloRPDraw::rounded(box, 12.f, c.accent % .14f, c.accent % .14f);
         AeloRPDraw::text(label, box.getCenterX(), y, c.accent, true, w - 8, 1);
         hit(box, std::move(fn));
         right = box.mLeft - 4;
@@ -1026,7 +1014,7 @@ void LLFloaterAeloInventorySort::drawMove(S32 mx, S32 my)
         look.bucket = place.bucket < 0 ? Bucket::Other : Bucket(place.bucket);
         const LLColor4 tone = place.bucket < 0 ? c.accent : toneFor(look, c);
         const F32 fill = box.pointInRect(mx, my) ? .34f : here ? .26f : .13f;
-        AurexaProfileDraw::rounded(box, 12.f, tone % fill, tone % fill);
+        AeloRPDraw::rounded(box, 12.f, tone % fill, tone % fill);
         AurexaProfileDraw::ellipse(LLRect(x + 10, y + 4, x + 18, y - 4), tone);
         AeloRPDraw::text(place.label, x + 24, y, blend(tone, c.text, c.light ? .7f : .35f), true, w - 32);
         if (here) gl_rect_2d(LLRect(x + 24, y - 9, x + w - 12, y - 10), tone % .8f, true);

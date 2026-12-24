@@ -4,6 +4,10 @@
     <file>KaushanScript-Regular.ttf</file>
     <file>DejaVuSans.ttf</file>
   </font>
+  <font name="AeloLight" comment="Inter at a light weight; the Light lettering of a quote in Moments">
+    <file load_collection="true" font_weight="300">InterVariableFont.ttf</file>
+    <file>DejaVuSans.ttf</file>
+  </font>
   <font name="AurexaCafe" comment="DejaVu Serif; cafe headings only">
     <file>DejaVuSerif.ttf</file>
     <file>DejaVuSans.ttf</file>

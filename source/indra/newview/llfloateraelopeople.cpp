@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelopeople.h"
 #include "llaeloavatarportrait.h"
+#include "llaeloprofilesave.h"
 #include "llaeloinventorylist.h" // search words
 #include "llaeloinventoryflow.h"
 #include "llaelofriendsonly.h"
@@ -130,10 +131,10 @@ void groupTile(const LLUUID& id, const std::string& name, const LLRect& box, F32
     if (gAgent.getGroupData(id, data) && data.mInsigniaID.notNull())
         picture = LLViewerTextureManager::getFetchedTexture(data.mInsigniaID, FTT_DEFAULT, true, LLGLTexture::BOOST_UI);
     if (picture) picture->addTextureStats(F32(box.getWidth() * box.getWidth() * 4));
-    if (picture && picture->hasGLTexture()) AurexaProfileDraw::rounded(box, radius, LLColor4::white, LLColor4::white, picture);
+    if (picture && picture->hasGLTexture()) AeloRPDraw::rounded(box, radius, LLColor4::white, LLColor4::white, picture);
     else
     {
-        AurexaProfileDraw::rounded(box, radius, tileColor(id), tileColor(id));
+        AeloRPDraw::rounded(box, radius, tileColor(id), tileColor(id));
         AeloRPDraw::text(initial(name), box.getCenterX(), box.getCenterY(), LLColor4(.08f, .09f, .11f, 1.f), true, box.getWidth(), 1, false);
     }
 }
@@ -551,6 +552,8 @@ void LLPanelAeloPeople::popup(const std::vector<std::pair<std::string, std::func
         entry->setCommitCallback([owner = getHandle(), run = go](LLUICtrl*, const LLSD&) { if (owner.get()) run(); });
         menu->addChild(entry);
     }
+    // A context menu only becomes visible through its own show(); showPopup then puts it in place.
+    menu->show(x, y, this);
     LLMenuGL::showPopup(this, menu, x, y);
 }
 
@@ -614,14 +617,14 @@ void LLPanelAeloPeople::rowMenu(const Row& row, S32 x, S32 y)
 void LLPanelAeloPeople::drawRow(const Row& row, const LLRect& box, bool chosen, bool over)
 {
     const auto c = AeloRPDraw::colors();
-    if (over && !chosen) AurexaProfileDraw::rounded(box, 9.f, c.hover, c.hover);
+    if (over && !chosen) AeloRPDraw::rounded(box, 9.f, c.hover, c.hover);
     const S32 y = box.getCenterY();
     const LLRect picture(box.mLeft + 10, y + 19, box.mLeft + 48, y - 19);
     const LLColor4 ground = chosen ? c.soft : over ? c.hover : c.side;
     if (row.kind == Kind::Nearby || row.kind == Kind::Everyone)
     {
         const LLColor4 tile = AurexaProfileDraw::mix(ground, c.accent, .24f);
-        AurexaProfileDraw::rounded(picture, 11.f, tile, tile);
+        AeloRPDraw::rounded(picture, 11.f, tile, tile);
         LLRect mark(picture);
         mark.stretch(-9);
         AeloRPDraw::icon(row.kind == Kind::Nearby ? peopleIcon : lookIcon, mark, c.accent, 2.f);
@@ -630,7 +633,7 @@ void LLPanelAeloPeople::drawRow(const Row& row, const LLRect& box, bool chosen, 
         AeloAvatarPortrait::draw(row.avatar.notNull() ? row.avatar : row.id, row.name, picture);
     else if (row.kind == Kind::Blocked && row.muteType != LLMute::GROUP)
     {
-        AurexaProfileDraw::rounded(picture, 10.f, c.raised, c.raised);
+        AeloRPDraw::rounded(picture, 10.f, c.raised, c.raised);
         LLRect mark(picture);
         mark.stretch(-8);
         AeloRPDraw::icon(objectIcon, mark, c.text, 1.8f);
@@ -650,7 +653,7 @@ void LLPanelAeloPeople::drawRow(const Row& row, const LLRect& box, bool chosen, 
         const std::string count = row.unread > 99 ? std::string("99+") : std::to_string(row.unread);
         const S32 width = llmax(20, AeloRPDraw::textWidth(count, true) + 12);
         const LLRect pill(right - width, y + 10, right, y - 10);
-        AurexaProfileDraw::rounded(pill, 10.f, c.accent, c.accent);
+        AeloRPDraw::rounded(pill, 10.f, c.accent, c.accent);
         AeloRPDraw::text(count, pill.getCenterX(), y, c.on, true, width, 1);
         right -= width + 8;
     }
@@ -661,7 +664,7 @@ void LLPanelAeloPeople::drawRow(const Row& row, const LLRect& box, bool chosen, 
         LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
         const bool hot = action.pointInRect(mx, my) && mList.pointInRect(mx, my);
         const auto face = hot ? c.accent : c.raised;
-        AurexaProfileDraw::rounded(action, 8.f, face, face);
+        AeloRPDraw::rounded(action, 8.f, face, face);
         AeloRPDraw::text("Unblock", action.getCenterX(), y, hot ? c.on : c.text, true, 70, 1);
         // Drawing is clipped to the scroll area. Hit targets must be too.
         LLRect hit(action);
@@ -700,7 +703,7 @@ void LLPanelAeloPeople::draw()
     const LLRect field(margin, y, link.mLeft - 6, y - 36);
     if (find->getRect() != field) find->setShape(field);
     const LLColor4 linkFace = link.pointInRect(mx, my) ? c.hover : c.raised;
-    AurexaProfileDraw::rounded(link, 8.f, linkFace, linkFace);
+    AeloRPDraw::rounded(link, 8.f, linkFace, linkFace);
     AeloRPDraw::icon(blocks ? "path:15,5 8,12 15,19" : blockedIcon,
         LLRect(link.mLeft + 6, y - 10, link.mLeft + 22, y - 26), c.text, 1.9f);
     AeloRPDraw::text(blocks ? "Back" : "Block list", link.mLeft + 25, link.getCenterY(), c.text, false, link.getWidth() - 29);
@@ -710,7 +713,7 @@ void LLPanelAeloPeople::draw()
     {
         const LLRect box(width - margin - 36, y, width - margin, y - 36);
         const LLColor4 face = box.pointInRect(mx, my) ? c.hover : c.raised;
-        AurexaProfileDraw::rounded(box, 8.f, face, face);
+        AeloRPDraw::rounded(box, 8.f, face, face);
         LLRect mark(box);
         mark.stretch(-9);
         AeloRPDraw::icon(plusIcon, mark, c.text, 2.f);
@@ -731,7 +734,7 @@ void LLPanelAeloPeople::draw()
             const LLRect box(x, y, x + each, y - 30);
             const bool on = mBlockFilter == filter;
             if (on || box.pointInRect(mx, my))
-                AurexaProfileDraw::rounded(box, 8.f, on ? c.soft : c.hover, on ? c.soft : c.hover);
+                AeloRPDraw::rounded(box, 8.f, on ? c.soft : c.hover, on ? c.soft : c.hover);
             AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), c.text, on, each - 4, 1);
             mHits.push_back({box, [this, next = filter]
             {
@@ -753,7 +756,7 @@ void LLPanelAeloPeople::draw()
         {
             const LLRect box(x, y, x + each, y - 30);
             const bool on = mTab == id, over = box.pointInRect(mx, my);
-            if (on || over) AurexaProfileDraw::rounded(box, 8.f, on ? c.soft : c.hover, on ? c.soft : c.hover);
+            if (on || over) AeloRPDraw::rounded(box, 8.f, on ? c.soft : c.hover, on ? c.soft : c.hover);
             AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), c.text, on, each - 6, 1);
             mHits.push_back({box, [this, tab = std::string(id)] { showTab(tab); }, {}});
             x += each + 4;
@@ -769,7 +772,7 @@ void LLPanelAeloPeople::draw()
         const F32 shown = llclamp(mRequestFade.value, 0.f, 1.f);
         const S32 lift = ll_round((1.f - shown) * 8.f);
         const LLRect box(margin, y - lift, width - margin, y - lift - requestHeight);
-        AurexaProfileDraw::rounded(box, 10.f, c.raised % shown, c.raised % shown);
+        AeloRPDraw::rounded(box, 10.f, c.raised % shown, c.raised % shown);
         const LLRect picture(box.mLeft + 12, box.mTop - 10, box.mLeft + 46, box.mTop - 44);
         AeloAvatarPortrait::draw(request.person, request.name, picture);
         AeloRPDraw::text(request.name, picture.mRight + 10, picture.getCenterY() + 8, c.text % shown, true, box.mRight - picture.mRight - 20);
@@ -777,9 +780,9 @@ void LLPanelAeloPeople::draw()
         const S32 half = (box.getWidth() - 24 - 8) / 2;
         const LLRect yes(box.mLeft + 12, box.mBottom + 38, box.mLeft + 12 + half, box.mBottom + 8), no(yes.mRight + 8, yes.mTop, box.mRight - 12, yes.mBottom);
         const LLColor4 fill = AurexaProfileDraw::mix(c.accent, LLColor4::white, yes.pointInRect(mx, my) ? .12f : 0.f) % shown;
-        AurexaProfileDraw::rounded(yes, 8.f, fill, fill);
+        AeloRPDraw::rounded(yes, 8.f, fill, fill);
         AeloRPDraw::text("Accept", yes.getCenterX(), yes.getCenterY(), c.on % shown, true, half - 8, 1);
-        if (no.pointInRect(mx, my)) AurexaProfileDraw::rounded(no, 8.f, c.hover, c.hover);
+        if (no.pointInRect(mx, my)) AeloRPDraw::rounded(no, 8.f, c.hover, c.hover);
         AeloRPDraw::text("Not now", no.getCenterX(), no.getCenterY(), c.text % shown, false, half - 8, 1);
         mHits.push_back({yes, [this, id = request.notice] { answer(id, "Accept"); }, {}});
         mHits.push_back({no, [this, id = request.notice] { answer(id, "Decline"); }, {}});
@@ -799,13 +802,9 @@ void LLPanelAeloPeople::draw()
         const F32 slid = llclamp(mOnlyFriends.value, 0.f, 1.f);
         const LLRect box(margin, 46, width - margin, 8);
         const LLColor4 face = box.pointInRect(mx, my) ? c.hover : AurexaProfileDraw::mix(c.raised, c.soft, slid);
-        AurexaProfileDraw::rounded(box, 10.f, face, face);
+        AeloRPDraw::rounded(box, 10.f, face, face);
         const LLRect track(box.mRight - 46, box.getCenterY() + 10, box.mRight - 10, box.getCenterY() - 10);
-        const LLColor4 fill = AurexaProfileDraw::mix(AurexaProfileDraw::mix(c.raised, c.text, .28f), c.accent, slid);
-        AurexaProfileDraw::rounded(track, 10.f, fill, fill);
-        const S32 knob = track.mLeft + 3 + ll_round(slid * 16.f);
-        const LLColor4 dot = AurexaProfileDraw::mix(c.side, c.on, slid);
-        AurexaProfileDraw::rounded(LLRect(knob, track.mTop - 3, knob + 14, track.mBottom + 3), 7.f, dot, dot);
+        AeloRPDraw::toggle(track, slid);
         AeloRPDraw::text(on ? "Only friends are shown in-world" : "Show only friends in-world", box.mLeft + 12, box.getCenterY(), c.text, on, track.mLeft - box.mLeft - 20);
         mHits.push_back({box, [] { AeloFriendsOnly::toggle(); }, on ? "Click to see everyone again" : "Hides everyone who isn't your friend. They can still see and talk to you"});
     }
@@ -855,7 +854,7 @@ void LLPanelAeloPeople::draw()
                     mSelectPlaced = true;
                     AeloMotion::step(mSelectTop, at, AeloMotion::snappy);
                     const S32 slide = ll_round(mSelectTop.value + mScroll.value);
-                    AurexaProfileDraw::rounded(LLRect(box.mLeft, slide, box.mRight, slide - rowHeight), 9.f, c.soft, c.soft);
+                    AeloRPDraw::rounded(LLRect(box.mLeft, slide, box.mRight, slide - rowHeight), 9.f, c.soft, c.soft);
                     break;
                 }
                 if (box.mBottom > mList.mTop) continue;
@@ -1013,10 +1012,14 @@ void LLPanelAeloAbout::setPerson(const LLUUID& person)
     saveNote();
     mPerson = person;
     mScroll = 0;
+    mScrollAt.snap(0.f);
     mNoteLoaded = false;
     mNote.clear();
+    mNoteAnswer.clear();
     mBorn.clear();
     mNoteBox->setText(LLStringUtil::null);
+    mNoteBox->setEnabled(false); // words written before the note arrives would replace it
+    mNextAsk = LLFrameTimer::getElapsedSeconds() + 4.;
     for (auto& spring : mSwitch) spring.snap(-1.f);
     auto* processor = LLAvatarPropertiesProcessor::getInstance();
     if (mWatched.notNull()) processor->removeObserver(mWatched, this);
@@ -1034,11 +1037,22 @@ void LLPanelAeloAbout::processProperties(void* data, EAvatarProcessorType type)
     const S32 days = S32((LLDate::now().secondsSinceEpoch() - avatar->born_on.secondsSinceEpoch()) / 86400.);
     if (days > 0) mBorn = days < 60 ? countOf(size_t(days), "day old", "days old") : days < 730 ? std::to_string(days / 30) + " months old" :
         std::to_string(days / 365) + " years old";
-    // An answer that arrives while you are writing never replaces your words.
-    if (type != APT_PROPERTIES || mNoteLoaded) return;
+    if (type != APT_PROPERTIES) return;
+    mNoteAnswer = avatar->notes;
+    mNoteAt = LLFrameTimer::getElapsedSeconds();
+    showNote();
     mNoteLoaded = true;
-    mNote = avatar->notes;
-    if (!mNoteBox->hasFocus() || mNoteBox->getText().empty()) mNoteBox->setText(mNote);
+    mNoteBox->setEnabled(true);
+}
+
+// The grid's copy, or what you wrote since, here or on their profile. Nothing
+// that arrives while you are writing ever replaces your words.
+void LLPanelAeloAbout::showNote()
+{
+    const std::string note = AeloProfileSave::latest(mPerson, AeloProfileSave::Notes, mNoteAnswer, mNoteAt).asString();
+    if (mNoteLoaded && (note == mNote || mNoteBox->getText() != mNote)) return;
+    mNoteBox->setText(note);
+    mNote = mNoteBox->getText();
 }
 
 void LLPanelAeloAbout::saveNote()
@@ -1046,27 +1060,24 @@ void LLPanelAeloAbout::saveNote()
     if (!mNoteBox || mPerson.isNull() || !mNoteLoaded) return;
     const std::string text = mNoteBox->getText();
     if (text == mNote) return;
-    const std::string cap = gAgent.getRegionCapability("AgentProfile");
-    if (cap.empty()) return; // it stays in the box, and is saved next time
     mNote = text;
-    LLCoros::instance().launch("aeloNotePut", [url = cap + "/" + mPerson.asString(), text]()
-    {
-        auto adapter = std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>("aeloNotePut", LLCore::HttpRequest::DEFAULT_POLICY_ID);
-        auto request = std::make_shared<LLCore::HttpRequest>();
-        auto options = std::make_shared<LLCore::HttpOptions>();
-        options->setFollowRedirects(true);
-        const LLSD result = adapter->putAndSuspend(request, url, LLSD().with("notes", text), options, LLCore::HttpHeaders::ptr_t());
-        const auto status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
-        if (!status) LL_WARNS("AeloPeople") << "The private note was not saved: " << status.toString() << LL_ENDL;
-    });
+    AeloProfileSave::set(mPerson, AeloProfileSave::Notes, text);
+}
+
+F32 LLPanelAeloAbout::over(size_t hit, bool lit)
+{
+    return llclamp(AeloStandard::glide(&mLit[llmin(hit, std::size(mLit) - 1)], AeloFluid::Part::Show, lit && !isScrolling() ? 1.f : 0.f,
+        AeloFluid::quick), 0.f, 1.f);
 }
 
 void LLPanelAeloAbout::button(const LLRect& box, const std::string& label, S32 look, std::function<void()> click)
 {
     const auto c = AeloRPDraw::colors();
-    const bool over = box.pointInRect(mMouseX, mMouseY);
-    const LLColor4 face = look == Accent ? AurexaProfileDraw::mix(c.accent, LLColor4::white, over ? .12f : 0.f) : over ? c.hover : c.raised;
-    if (look != Plain || over) AurexaProfileDraw::rounded(box, 8.f, face, face);
+    const F32 lit = over(mHits.size(), box.pointInRect(mMouseX, mMouseY));
+    const auto away = AeloAppearance::luminance(c.on) > .5f ? LLColor4::black : LLColor4::white;
+    const LLColor4 face = look == Accent ? AurexaProfileDraw::mix(c.accent, away, .12f * lit) : look == Plain ? c.hover % lit :
+        AurexaProfileDraw::mix(c.raised, c.hover, lit);
+    AeloRPDraw::rounded(box, 8.f, face, face);
     AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), look == Accent ? c.on : look == Raised ? c.text : c.muted, look == Accent, box.getWidth() - 10, 1);
     mHits.push_back({box, std::move(click)});
 }
@@ -1079,11 +1090,7 @@ void LLPanelAeloAbout::toggle(const LLRect& box, const std::string& label, S32 s
     AeloMotion::step(spring, on ? 1.f : 0.f, AeloMotion::snappy);
     const F32 at = llclamp(spring.value, 0.f, 1.f);
     AeloRPDraw::text(label, box.mLeft, box.getCenterY(), c.text, false, box.getWidth() - 50);
-    const LLRect track(box.mRight - 38, box.getCenterY() + 11, box.mRight, box.getCenterY() - 11);
-    const LLColor4 fill = AurexaProfileDraw::mix(AurexaProfileDraw::mix(c.surface, c.text, .22f), c.accent, at);
-    AurexaProfileDraw::rounded(track, 11.f, fill, fill);
-    const S32 knob = track.mLeft + 11 + ll_round(16.f * at), y = track.getCenterY();
-    AurexaProfileDraw::ellipse(LLRect(knob - 8, y + 8, knob + 8, y - 8), AurexaProfileDraw::mix(c.text, c.on, at));
+    AeloRPDraw::toggle(LLRect(box.mRight - 38, box.getCenterY() + 11, box.mRight, box.getCenterY() - 11), at);
     mHits.push_back({box, std::move(click)});
 }
 
@@ -1138,8 +1145,8 @@ void LLPanelAeloAbout::drawPerson(S32 left, S32 right, S32& y)
         const F32 value = llclamp(LLVoiceClient::getInstance()->getUserVolume(id), 0.f, 1.f);
         const S32 middle = mVolume.getCenterY(), at = mVolume.mLeft + 8 + ll_round(F32(mVolume.getWidth() - 16) * value);
         const LLColor4 rail = AurexaProfileDraw::mix(c.surface, c.text, .2f), fill = muted ? c.muted : c.accent;
-        AurexaProfileDraw::rounded(LLRect(mVolume.mLeft, middle + 3, mVolume.mRight, middle - 3), 3.f, rail, rail);
-        AurexaProfileDraw::rounded(LLRect(mVolume.mLeft, middle + 3, at, middle - 3), 3.f, fill, fill);
+        AeloRPDraw::rounded(LLRect(mVolume.mLeft, middle + 3, mVolume.mRight, middle - 3), 3.f, rail, rail);
+        AeloRPDraw::rounded(LLRect(mVolume.mLeft, middle + 3, at, middle - 3), 3.f, fill, fill);
         AurexaProfileDraw::ellipse(LLRect(at - 8, middle + 8, at + 8, middle - 8), fill);
         button(LLRect(right - 64, y, right, y - 28), muted ? "Unmute" : "Mute", Raised, [id] { LLAvatarActions::toggleMuteVoice(id); });
         y -= 34;
@@ -1147,6 +1154,10 @@ void LLPanelAeloAbout::drawPerson(S32 left, S32 right, S32& y)
 
     y -= 8;
     AeloRPDraw::text("Private note", left, y - 8, c.text, true, right - left);
+    using AeloProfileSave::State;
+    const auto saving = AeloProfileSave::state(id, AeloProfileSave::Notes);
+    AeloRPDraw::text(saving == State::Saving ? "Saving\xE2\x80\xA6" : saving == State::Saved ? "Saved" : saving == State::Retrying ? "Trying again soon" :
+        saving == State::Failed ? "Could not be saved" : "", right, y - 8, saving == State::Failed ? c.warn : c.muted, false, (right - left) / 2, 2);
     y -= 22;
     const LLRect note(left, y, right, y - 72);
     const bool fits = note.mTop <= getRect().getHeight() && note.mBottom >= 0;
@@ -1189,7 +1200,8 @@ void LLPanelAeloAbout::drawPeople(S32 left, S32 right, S32& y, const std::string
         const LLRect box(left - 6, y, right + 6, y - 40);
         y -= 40;
         if (box.mBottom > getRect().getHeight() || box.mTop < 0) continue;
-        if (box.pointInRect(mMouseX, mMouseY)) AurexaProfileDraw::rounded(box, 8.f, c.hover, c.hover);
+        const LLColor4 wash = c.hover % over(mHits.size(), box.pointInRect(mMouseX, mMouseY));
+        AeloRPDraw::rounded(box, 8.f, wash, wash);
         const LLRect picture(left, box.getCenterY() + 15, left + 30, box.getCenterY() - 15);
         const std::string name = personName(id);
         AeloAvatarPortrait::draw(id, name, picture);
@@ -1212,8 +1224,22 @@ void LLPanelAeloAbout::draw()
     mHits.clear();
     mVolume.set(0, 0, 0, 0);
     mScroll = llclamp(mScroll, 0, llmax(0, mTall - height));
+    AeloMotion::step(mScrollAt, F32(mScroll), AeloMotion::snappy);
+    const S32 scrolled = ll_round(mScrollAt.value);
     LLLocalClipRect clip(getLocalRect());
-    S32 y = height - 18 + mScroll;
+    S32 y = height - 18 + scrolled;
+
+    // Right after a teleport the region may not be ready to answer yet.
+    if (const F64 now = LLFrameTimer::getElapsedSeconds(); mPerson.notNull() && !mNoteLoaded && now > mNextAsk)
+    {
+        mNextAsk = now + 4.;
+        LLAvatarPropertiesProcessor::getInstance()->sendAvatarPropertiesRequest(mPerson);
+    }
+    if (mNoteLoaded && mHeard != AeloProfileSave::changes())
+    {
+        mHeard = AeloProfileSave::changes();
+        showNote();
+    }
 
     const auto* chat = mSession.notNull() && LLIMModel::instanceExists() ? LLIMModel::getInstance()->findIMSession(mSession) : nullptr;
     const bool person = mPerson.notNull(), group = !person && chat && chat->isGroupSessionType();
@@ -1247,7 +1273,7 @@ void LLPanelAeloAbout::draw()
         const bool here = mSession.isNull();
         name = here ? std::string("Nearby chat") : chat ? chat->mName : std::string("Chat");
         line = here ? LLViewerParcelMgr::getInstance()->getAgentParcelName() : std::string("Group chat");
-        AurexaProfileDraw::rounded(picture, 22.f, c.soft, c.soft);
+        AeloRPDraw::rounded(picture, 22.f, c.soft, c.soft);
         LLRect mark(picture);
         mark.stretch(-22);
         AeloRPDraw::icon(peopleIcon, mark, c.accent, 1.8f);
@@ -1288,8 +1314,8 @@ void LLPanelAeloAbout::draw()
         }
         if (group) { button(LLRect(left, y, right, y - 34), "Leave group", Plain, [id = mSession] { LLGroupActions::leave(id); }); y -= 42; }
     }
-    mTall = height + mScroll - y + 8;
-    scrollBar(getLocalRect(), width - 8, mTall - height, mScroll, c.text);
+    mTall = height + scrolled - y + 8;
+    scrollBar(getLocalRect(), width - 8, mTall - height, mScroll, c.text, &mScrollAt);
     LLPanel::draw();
     if (mNoteBox->getVisible() && !mNoteBox->hasFocus() && mNoteBox->getText().empty())
         AeloRPDraw::text(mNoteLoaded ? std::string("Only you can see this") : std::string("Getting your note\xE2\x80\xA6"), mNoteBox->getRect().mLeft + 10, mNoteBox->getRect().mTop - 14, c.muted, false,

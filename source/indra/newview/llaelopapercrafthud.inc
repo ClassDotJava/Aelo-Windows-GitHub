@@ -848,7 +848,7 @@ class Hud final : public SignaturePanel
         const bool hidden=AurexaRLV::blocked("shownames");
         label(hidden?"My profile":mName,x,y+7,aw*54/100,mHeat[Account]>.3f?gold:cream,aw<139?.87f:1.f,true,true);
         label(gStatusBar && !gSavedSettings.getBOOL("ObscureBalanceInStatusBar")?
-              "L$ "+std::to_string(gStatusBar->getBalance()):"L$ ••••",x,y-7,aw*54/100,gold,.88f,true);
+              AeloWallet::shown("L$ "+std::to_string(gStatusBar->getBalance())):"L$ ••••",x,y-7,aw*54/100,gold,.88f,true);
         lantern(Talk,Icon::Voice,voiceOn());
         if(!overlayOpen())lantern(Alerts,Icon::Bell,true);
         const auto& region=mBoxes[Region];
@@ -1402,6 +1402,8 @@ public:
     bool overlayOpen() const override {return mPage!=Page::World;}
     S32 height() const override {return mBottom;}
     LLRect voiceBox() const override {return overlayOpen() || mSky<.06f?LLRect():mBoxes[Talk];}
+    void toolSeats(S32 places,std::vector<LLRect>& seats) const override;
+    void drawToolSeat(const LLRect& seat,const std::string& title,Icon glyph,const AeloToolSeat::Face& face) override;
     LLRect allToolsBox() const override
     {
         return overlayOpen() || mSky<.06f?LLRect():mTicket;

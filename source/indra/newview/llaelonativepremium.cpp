@@ -3,6 +3,9 @@
 #include "llaelonativepremiumloader.h"
 #include "llaelonativepremium.h"
 #include "llaelonativepixels.h"
+#include "llaeloartdownloads.h"
+#include "llnotificationsutil.h"
+#include "llstartup.h"
 #include "llaelonativecursorpixels.h"
 #include "llaelopixelblushcursor.h"
 #include "llaeloeditorialcursor.h"
@@ -21,6 +24,7 @@
 #include <cstring>
 #include <memory>
 #include <atomic>
+#include <set>
 
 namespace AeloNativePremium
 {
@@ -35,6 +39,7 @@ F64 nextRetry=0.;
 struct Decoded
 {
     struct Original { LLPointer<LLImageRaw> raw;S32 width=0,height=0,fullWidth=0,fullHeight=0;LLColor4 average=LLColor4::black,darkPatch=LLColor4::black,lightPatch=LLColor4::black; };
+    std::array<Original,AeloAtelier::Count> atelier;
     // Motion maps (optional): one per sheet tile, and for the compass and dock originals.
     struct Map { LLPointer<LLImageRaw> raw;S32 width=0,height=0; };
     std::array<Map,16> tileMaps;
@@ -59,6 +64,9 @@ struct Decoded
     AeloCursors::GeneratedArtwork cursor;
     bool valid=false;
     std::string error;
+    // Pictures this theme needs that are not on disk yet, and ones that are
+    // but no longer read as pictures (llaeloartdownloads.h).
+    std::vector<std::string> missing,unreadable;
 };
 struct Upload
 {
@@ -88,26 +96,44 @@ void cancelDecode()
     if(decodeCancelled)decodeCancelled->store(true,std::memory_order_relaxed);
     decodeCancelled.reset();
 }
+// Premium art is not in the installer: it downloads the first time its theme is
+// picked. A worker only looks at the disk. A picture that is not here yet, or
+// that no longer reads, is noted so the main thread can fetch it and decode again.
+struct ArtNotes { std::vector<std::string> missing,unreadable; };
+thread_local ArtNotes* artNotes=nullptr;
+std::string artPath(const std::string& name)
+{
+    auto path=AeloArtDownloads::local(name);
+    if(!path.empty())return path;
+    if(artNotes&&AeloArtDownloads::listed(name))artNotes->missing.push_back(name);
+    return gDirUtilp->getExpandedFilename(LL_PATH_SKINS,"default","textures",name);
+}
+void artUnreadable(const std::string& name)
+{
+    if(artNotes&&AeloArtDownloads::listed(name))artNotes->unreadable.push_back(name);
+}
 Decoded::Original readOriginal(const std::string& name,const std::array<int,4>& crop,bool material,std::string& error,U32 alphaFloor=2,LLPointer<LLImageRaw>* sharedSource=nullptr)
 {
     if(name.empty())return {};
     const auto fail=[&](const char* reason){error=name+": "+reason;return Decoded::Original{};};
+    const auto damaged=[&](const char* reason){artUnreadable(name);return fail(reason);};
     LLPointer<LLImageRaw> decoded=sharedSource?*sharedSource:nullptr;
     if(!decoded)
     {
-    const auto path=gDirUtilp->getExpandedFilename(LL_PATH_SKINS,"default","textures",name);
+    const auto path=artPath(name);
     llifstream input(path,std::ios::binary|std::ios::ate);
     if(!input)return fail("could not open PNG");
     const auto count=input.tellg();
-    if(count<24||count>16*1024*1024)return fail("PNG byte size outside budget");
+    if(count<24||count>16*1024*1024)return damaged("PNG byte size outside budget");
     std::string bytes(size_t(count),'\0');input.seekg(0);
-    if(!input.read(bytes.data(),std::streamsize(count)))return fail("could not read complete PNG");
+    if(!input.read(bytes.data(),std::streamsize(count)))return damaged("could not read complete PNG");
+    AeloArtDownloads::unseal(bytes);
     LLPointer<LLImagePNG> png=new LLImagePNG;
     auto* compressed=png->allocateData(S32(bytes.size()));if(!compressed)return fail("compressed allocation failed");
     std::memcpy(compressed,bytes.data(),bytes.size());
-    if(!png->updateData()||png->getWidth()<8||png->getHeight()<8||png->getWidth()>4096||png->getHeight()>4096)return fail("invalid PNG header or dimensions");
+    if(!png->updateData()||png->getWidth()<8||png->getHeight()<8||png->getWidth()>4096||png->getHeight()>4096)return damaged("invalid PNG header or dimensions");
     decoded=new LLImageRaw;
-    if(!png->decode(decoded.get(),0.f)||(decoded->getComponents()!=3&&decoded->getComponents()!=4))return fail("RGB/RGBA PNG decode failed");
+    if(!png->decode(decoded.get(),0.f)||(decoded->getComponents()!=3&&decoded->getComponents()!=4))return damaged("RGB/RGBA PNG decode failed");
     if(sharedSource)*sharedSource=decoded;
     }
     const S32 components=decoded->getComponents();
@@ -236,7 +262,30 @@ void readHeaderCards(Decoded& result,const std::string& id)
 Decoded read(const std::string& path,const std::string& id,const std::shared_ptr<std::atomic<bool>>& stop)
 {
     const auto fail=[&](const char* reason){Decoded result;result.error=path+": "+reason;return result;};
+    const auto damaged=[&](const char* reason){artUnreadable(path);return fail(reason);};
     if(stop->load(std::memory_order_relaxed))return {};
+    if(AeloAtelier::find(id))
+    {
+        Decoded result;
+        for(std::size_t i=0;i<result.atelier.size();++i)
+        {
+            if(stop->load(std::memory_order_relaxed))return {};
+            const auto& sheet=AeloAtelier::sheets[i];
+            const auto file="aurexa/premium-atelier/"+id+"/"+sheet.file+".png";
+            auto& image=result.atelier[i];
+            image=readOriginal(file,{0,0,0,0},false,result.error);
+            if(!image.raw)return result;
+            if(image.width!=sheet.width || image.height!=sheet.height)
+            {
+                result.error=file+": unexpected animation grid dimensions";
+                return result;
+            }
+        }
+        const auto& badge=result.atelier[AeloAtelier::Badge].raw;
+        result.cursor=AeloNativePixels::atelierCursors(id,badge->getData(),badge->getWidth(),badge->getHeight());
+        result.valid=true;
+        return result;
+    }
     if(const auto* profile=AeloReference::find(id))
     {
         Decoded result;result.referenceTheme=true;LLPointer<LLImageRaw> master,controls;
@@ -345,21 +394,22 @@ Decoded read(const std::string& path,const std::string& id,const std::shared_ptr
         readHeaderCards(result,id);
         result.cursor=AeloPixelBlush::cursors();result.valid=true;return result;
     }
-    llifstream input(path,std::ios::binary|std::ios::ate);
+    llifstream input(artPath(path),std::ios::binary|std::ios::ate);
     if(!input)return fail("could not open master PNG");
     const auto count=input.tellg();
-    if(count<24||count>8*1024*1024)return fail("master PNG byte size outside budget");
+    if(count<24||count>8*1024*1024)return damaged("master PNG byte size outside budget");
     std::string bytes(size_t(count),'\0');
     input.seekg(0);
-    if(!input.read(bytes.data(),std::streamsize(count)))return fail("could not read master PNG");
+    if(!input.read(bytes.data(),std::streamsize(count)))return damaged("could not read master PNG");
+    AeloArtDownloads::unseal(bytes);
     LLPointer<LLImagePNG> png=new LLImagePNG;
     auto* data=png->allocateData(S32(bytes.size()));
     if(!data)return fail("master compressed allocation failed");
     std::memcpy(data,bytes.data(),bytes.size());
     if(!png->updateData()||png->getWidth()<256||png->getWidth()>2048||
-        png->getWidth()!=png->getHeight())return fail("invalid master PNG header or dimensions");
+        png->getWidth()!=png->getHeight())return damaged("invalid master PNG header or dimensions");
     LLPointer<LLImageRaw> master=new LLImageRaw;
-    if(!png->decode(master.get(),0.f)||master->getComponents()!=4)return fail("master RGBA decode failed");
+    if(!png->decode(master.get(),0.f)||master->getComponents()!=4)return damaged("master RGBA decode failed");
     const S32 width=master->getWidth(),height=master->getHeight();
     Decoded result;
     const bool hazy=id=="sakura_daydream"||id=="sample_room"||id=="glasshouse";
@@ -493,6 +543,32 @@ void upload(const std::string& id)
     const U32 frame=LLFrameTimer::getFrameCount();
     if(frame==uploadFrame)return;
     uploadFrame=frame;
+    if(AeloAtelier::find(id))
+    {
+        // Upload one sheet per frame. Never generate mips across animation cells.
+        const auto i=std::size_t(pending->next++);
+        auto& image=pending->decoded.atelier[i];
+        auto texture=LLViewerTextureManager::getLocalTexture(image.raw.get(),false);
+        if(!texture || !texture->hasGLTexture()){failLoad(id,"could not upload Atelier art");return;}
+        texture->setAddressMode(LLTexUnit::TAM_CLAMP);
+        texture->setFilteringOption(LLTexUnit::TFO_BILINEAR);
+        auto& picture=pending->result.atelier[i];
+        picture.texture=texture.get();
+        picture.usedU=F32(image.width)/F32(image.raw->getWidth());
+        picture.usedV=F32(image.height)/F32(image.raw->getHeight());
+        image.raw=nullptr;
+        if(i+1<pending->result.atelier.size())return;
+        pending->result.id=id;
+        pending->result.texture=pending->result.atelier[AeloAtelier::Banner].texture;
+        AeloCursors::publishGenerated(std::move(pending->decoded.cursor));
+        pending->result.motion=artwork.motion;
+        pending->result.readyAt=LLFrameTimer::getElapsedSeconds();
+        artwork=std::move(pending->result);
+        pending.reset();
+        artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;
+        AeloAppearance::premiumArtPainted=true;
+        return;
+    }
     if(pending->decoded.headerCards.raw){
         auto& raw=pending->decoded.headerCards;
         auto texture=LLViewerTextureManager::getLocalTexture(raw.raw.get(),!pending->decoded.pixelBlush);
@@ -729,8 +805,85 @@ void endMotionMap()
     gGL.getTexUnit(1)->unbind(LLTexUnit::TT_TEXTURE);
     gGL.getTexUnit(0)->activate();
 }
+namespace
+{
+// Every picture read() opens for a theme, so the ones not here yet download
+// together before the first decode. read() notes any that this list misses.
+std::vector<std::string> artFor(const std::string& id)
+{
+    std::vector<std::string> files;
+    const auto add=[&files](const char* name){if(name&&name[0])files.emplace_back(name);};
+    const auto headerCards=[&]{if(const auto* header=AeloReferenceHeader::find(id))add(header->file);};
+    if(AeloAtelier::find(id))
+    {
+        files.push_back("aurexa/premium-atelier/"+id+"/backdrop.png");  // the login screen's
+        for(const auto& sheet:AeloAtelier::sheets)files.push_back("aurexa/premium-atelier/"+id+"/"+sheet.file+".png");
+        return files;
+    }
+    if(const auto* profile=AeloReference::find(id))
+    {
+        headerCards();
+        for(int i=0;i<6;++i)add(AeloReference::fileFor(*profile,i));
+        add(profile->file);add(profile->keyAtlas);add(AeloDockMotion::atlas(id).file);
+        if(const auto* original=AeloNativeOriginals::find(id))add(original->compass);
+        return files;
+    }
+    if(const auto material=AeloCrafted::theme(id);material!=AeloCrafted::Theme::None)
+    {
+        for(const auto& art:AeloCrafted::assets(material))add(art.file);
+        headerCards();
+        return files;
+    }
+    if(id=="contact_sheet")
+    {
+        for(const auto& asset:AeloEditorial::assets)add(asset.file);
+        headerCards();
+        return files;
+    }
+    if(id=="pixel_blush"){headerCards();return files;}
+    files.push_back("aurexa/native-premium-gui-v2/"+id+".png");
+    files.push_back("aurexa/native-premium-v1/"+id+".png");
+    if(const auto* original=AeloNativeOriginals::find(id)){add(original->compass);add(original->material);add(original->dock);}
+    return files;
+}
+std::string artAsked,artExtraFor;
+std::vector<std::string> artExtra;
+std::set<std::string> artRepaired;
+bool artStuckTold=false;
+void tellWait(const std::string& id,bool stuck)
+{
+    if(LLStartUp::getStartupState()<STATE_STARTED)return;
+    if(artAsked!=id)
+    {
+        artAsked=id;artStuckTold=false;
+        LLNotificationsUtil::add("SystemMessageTip",LLSD().with("MESSAGE","Getting this theme's artwork. It shows in a moment."));
+    }
+    if(stuck&&!artStuckTold)
+    {
+        artStuckTold=true;
+        LLNotificationsUtil::add("SystemMessageTip",LLSD().with("MESSAGE","This theme's artwork can't download right now. Aelo keeps trying while you're online."));
+    }
+}
+// The theme keeps its plain look and update() asks again in a moment. This is
+// a wait, not a failed load, so it never backs off.
+void waitForArt(const std::string& id,bool stuck)
+{
+    artworkLoadFailed=true;nextRetry=LLFrameTimer::getElapsedSeconds()+.25;
+    tellWait(id,stuck);
+}
+bool artHere(const std::string& id)
+{
+    auto files=artFor(id);
+    if(artExtraFor==id)files.insert(files.end(),artExtra.begin(),artExtra.end());
+    bool stuck=false;
+    if(AeloArtDownloads::have(files,nullptr,&stuck))return true;
+    waitForArt(id,stuck);
+    return false;
+}
+}
 void reload()
 {
+    AeloAtelier::active=nullptr;
     ++generation;requested.clear();cancelDecode();pending.reset();previous={};artwork={};AeloCursors::clearGenerated();
     decoding=false;artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;
 }
@@ -744,6 +897,11 @@ void update()
     if((artwork.texture || isSignature(artwork.id)) && artwork.motion!=motion)AeloAppearance::premiumArtPainted=true;
     artwork.motion=motion;
     const auto id=AurexaGlass::premiumStyle();
+    // The phone's body is one picture. Fetch it early, so it is here before
+    // the phone is first opened.
+    static F64 phoneLook=0.;
+    if(const F64 now=LLFrameTimer::getElapsedSeconds();phoneLook>=0.&&now>=phoneLook&&LLStartUp::getStartupState()>=STATE_STARTED)
+        phoneLook=AeloArtDownloads::find("aurexa/phone/phone.png").empty()?now+3.:-1.;
     AeloCursors::updateDragonfly(LLFrameTimer::getElapsedSeconds(),motion);
     if(id=="koi_garden")
     {
@@ -752,6 +910,7 @@ void update()
         AeloKoiGarden::waterRipples=water;
         AeloKoiGarden::petalDrift=petals;
     }
+    AeloAtelier::active=AeloAtelier::find(id);
     AeloReferenceHeader::active=AeloReferenceHeader::find(id);
     AeloReferenceHeader::animateContent=AeloReferenceHeader::active && artwork.motion;
     AeloPixelBlush::active=id=="pixel_blush";
@@ -771,7 +930,7 @@ void update()
             if(artwork.texture)previous={std::move(artwork),AeloCursors::generatedArtwork};
             artwork={};artwork.id=id;artwork.motion=motion;
             artwork.readyAt=LLFrameTimer::getElapsedSeconds();
-            artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;
+            artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;artAsked.clear();
             if (isMeridian(id)) AeloCursors::publishGenerated(AeloCursors::meridianNeedle());
             else if (isSidekick(id)) AeloCursors::publishGenerated(AeloCursors::sidekickPointer());
             else if (isTrace(id)) AeloCursors::publishGenerated(AeloCursors::tracePointer());
@@ -783,11 +942,21 @@ void update()
             else if (id=="ghostlight") AeloCursors::publishGenerated(AeloCursors::ghostlightPointer());
             else if (id=="typeset") AeloCursors::publishGenerated(AeloCursors::typesetPointer());
             else if (id=="drift") AeloCursors::publishGenerated(AeloCursors::driftPointer());
+            else if (id=="murmur") AeloCursors::publishGenerated(AeloCursors::murmurPointer());
+            else if (id=="thorn") AeloCursors::publishGenerated(AeloCursors::thornPointer());
+            else if (id=="vesper") AeloCursors::publishGenerated(AeloCursors::vesperPointer());
+            else if (id=="seam") AeloCursors::publishGenerated(AeloCursors::seamPointer());
+            else if (id=="void") AeloCursors::publishGenerated(AeloCursors::voidPointer());
+            else if (id=="mono") AeloCursors::publishGenerated(AeloCursors::monoPointer());
             else if (id=="frequency") AeloCursors::publishGenerated(AeloCursors::frequencyPointer());
             else if (id=="chroma") AeloCursors::publishGenerated(AeloCursors::chromaPointer());
             else AeloCursors::clearGenerated();
             AeloAppearance::premiumArtPainted=true;
         }
+        // Its paintings may still have to download. The ordinary dock stays
+        // up until they are all here (Orbit::tick in llrptopbar.cpp).
+        bool stuck=false;
+        if(!AeloArtDownloads::signatureHere(id,&stuck))tellWait(id,stuck);
         return;
     }
     if(id==requested)
@@ -799,6 +968,7 @@ void update()
     {
         if(artwork.texture)AeloAppearance::premiumArtPainted=true;
         artworkLoadFailed=false;failedAttempts=0;nextRetry=0.;
+        artAsked.clear();  // A new pick: say so again if its art has to download.
     }
     if(id.empty()||!find(id))
     {
@@ -822,14 +992,38 @@ void update()
         AeloAppearance::premiumArtPainted=true;
         AeloCursors::publishGenerated(std::move(next.cursor));return;
     }
+    // Art that is not installed downloads the first time its theme is picked
+    // (llaeloartdownloads.h). The theme keeps its plain look until every
+    // picture is here, then decodes as usual.
+    if(!artHere(id))return;
     AeloCursors::beginGenerated(id);
     const auto stop=std::make_shared<std::atomic<bool>>(false);decodeCancelled=stop;
-    const auto path=gDirUtilp->getExpandedFilename(LL_PATH_SKINS,"default","textures",
-        "aurexa/native-premium-gui-v2/"+id+".png");
+    const std::string master="aurexa/native-premium-gui-v2/"+id+".png";
     decoding=true;
-    if(!main->postTo(worker,[path,id,stop]{return read(path,id,stop);},[current,id](Decoded decoded){
+    if(!main->postTo(worker,[master,id,stop]{
+        ArtNotes notes;artNotes=&notes;
+        auto decoded=read(master,id,stop);
+        artNotes=nullptr;decoded.missing=std::move(notes.missing);decoded.unreadable=std::move(notes.unreadable);
+        return decoded;
+    },[current,id](Decoded decoded){
         if(current!=generation||id!=requested||id!=AurexaGlass::premiumStyle())return;
         decoding=false;
+        // A downloaded picture that no longer reads (a damaged disk, say) is
+        // fetched again, once.
+        for(const auto& name:decoded.unreadable)
+            if(artRepaired.insert(name).second)decoded.missing.push_back(name);
+        if(!decoded.missing.empty())
+        {
+            // read() needs a picture that is not on disk: one artFor() did not
+            // name, or one just dropped. Fetch it, wait for it with the rest, and
+            // decode again: never show a theme with a piece missing.
+            if(artExtraFor!=id){artExtraFor=id;artExtra.clear();}
+            artExtra.insert(artExtra.end(),decoded.missing.begin(),decoded.missing.end());
+            for(const auto& name:decoded.missing)AeloArtDownloads::discard(name);
+            AeloArtDownloads::have(decoded.missing);
+            waitForArt(id,false);
+            return;
+        }
         if(!decoded.valid){failLoad(id,decoded.error.empty()?"incomplete artwork decode":decoded.error);return;}
         pending=std::make_unique<Upload>();
         pending->decoded=std::move(decoded);pending->id=id;pending->generation=current;

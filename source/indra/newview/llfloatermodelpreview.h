@@ -79,7 +79,9 @@ public:
     void tickBatchReview();
     void cancelBatchReview(const std::string& reason="Review cancelled");
     bool batchReviewActive() const {return bool(mBatchReady);}
+    const LLUUID& batchReviewTicket() const {return mBatchTicket;}
     static void showModelPreview(const LLUUID& dest_folder = LLUUID::null);
+    static bool wanted(); // somebody asked for this window, so quiet checks wait
 
     bool handleMouseDown(S32 x, S32 y, MASK mask) override;
     bool handleMouseUp(S32 x, S32 y, MASK mask) override;
@@ -214,7 +216,9 @@ private:
     LLUUID mBatchTicket,mBatchAgent,mBatchRegion,mBatchSession;
     U64 mBatchRevision=0,mBatchQuoteRevision=0;
     bool mBatchAuto=false,mBatchOptionsApplied=false,mBatchQuotePending=false;
-    F64 mBatchStableAt=0.,mBatchQuotedAt=0.;
+    // Quiet: Creator Mode shows the progress itself, so this window stays out of sight.
+    bool mBatchQuiet=false,mBatchPermission=false;
+    F64 mBatchStableAt=0.,mBatchQuotedAt=0.,mBatchTroubleAt=0.;
     std::shared_ptr<LLWholeModelFeeObserver> mBatchFeeObserver;
     void onClickCalculateBtn();
     void onJointListSelection();

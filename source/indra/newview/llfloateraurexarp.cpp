@@ -1350,7 +1350,7 @@ void LLFloaterAeloHomeActions::draw()
     }
     const auto c = AeloRPDraw::colors();
     const auto& kind = AeloRPLabels::byKey(mKind);
-    AeloRPDraw::card(getLocalRect(), false, 14.f);
+    AeloRPDraw::card(this, false, 14.f);
     for (S32 i = 0; i < 3; ++i)
         AeloRPDraw::wash(this, getChild<LLButton>("act_" + std::to_string(i)), false, 10.f);
     AeloRPDraw::wash(this, getChild<LLButton>("home_object_relabel"), false, 10.f);

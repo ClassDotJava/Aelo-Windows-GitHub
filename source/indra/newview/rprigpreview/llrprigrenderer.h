@@ -24,6 +24,9 @@ public:
     bool setBody(const ImportedModel& body);
     bool setWorn(const ImportedModel& worn);
     void clearWorn();
+    // A figure whose system body is hidden altogether (a mesh head and body
+    // that show its baked skin) has no body of its own to draw.
+    void clearBody() { mBody.clear(); invalidate(); }
     void clearModel();
     void release();
     void invalidate() { mDirty = true; }
@@ -48,6 +51,8 @@ public:
     bool pixelsPending() const { return mFence != nullptr; }
     // Surfaces whose texture has not arrived yet (checks again and asks for them).
     int texturesPending();
+    // True while a picture some face shows is still on its way. Asks for nothing.
+    bool picturesArriving() const;
 
     // Keep immutable buffers and palette values only. The regular Studio
     // can immediately replace its own outfit and release its render target.
@@ -77,9 +82,22 @@ private:
         LLUUID textureObject;
         S32 textureFace = -1, skinLayer = -1, bakedTexture = -1;
         LLColor4 tint = LLColor4::white;
-        // Pixels below this alpha are cut away, as masked and blended faces look in-world.
+        // How the face lets what is behind it show, as in-world: not at all,
+        // cut away below `cutoff`, or blended by its picture's and its own alpha.
+        enum class See : std::uint8_t { Solid, Mask, Blend };
+        See see = See::Solid;
         float cutoff = 0.f;
         bool ready = false;
+        // Full bright; its picture's alpha is not transparency (a glow mask);
+        // its picture never arrives; its picture is moved, turned or repeated.
+        bool unlit = false, plainAlpha = false, missing = false, turned = false;
+        glm::mat4 textureMatrix{1.f};
+        // When its picture was first asked for: one that never comes is not waited on forever.
+        F64 askedAt = 0.;
+        // Its middle and the palette entry that carries most of it, to draw
+        // see-through faces from the farthest to the nearest.
+        glm::vec3 center{0.f};
+        int centerSlot = -1;
         // Kept for the weights view, which rebuilds its colours per joint.
         std::vector<Vertex> vertices;
         std::vector<std::uint16_t> indices;
@@ -99,7 +117,10 @@ private:
     void render(const Rig& rig, Motion motion, Hand hand, float phase,
                 const LLColor4& surface, const LLColor4& ink, const LLColor4& accent);
 
-    LLRenderTarget mTarget;
+    // Drawn into mScene at mSample times the size, then averaged down into
+    // mTarget: smooth edges on every graphics card, with no jagged outline.
+    LLRenderTarget mTarget, mScene;
+    int mSample = 1;
     std::vector<DrawSurface> mSurfaces;
     std::vector<DrawSurface> mBody;
     std::vector<DrawSurface> mWorn;

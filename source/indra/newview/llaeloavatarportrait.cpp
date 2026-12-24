@@ -72,14 +72,16 @@ LLViewerFetchedTexture* picture(const LLUUID& avatar)
     }
     auto& entry = sEntries[avatar];
     entry.touched = now;
+    // A picture that was changed, yours or one seen on a profile, shows at once.
+    if (const auto* cached = LLAvatarIconIDCache::getInstance()->get(avatar); cached && (!entry.known || *cached != entry.image))
+    {
+        entry.known = true;
+        entry.image = *cached;
+        entry.texture = nullptr;
+    }
     if (!entry.known)
     {
-        if (const auto* cached = LLAvatarIconIDCache::getInstance()->get(avatar))
-        {
-            entry.known = true;
-            entry.image = *cached;
-        }
-        else if (!entry.waiting && now - entry.asked > 30. && waiting() < 8 && LLAvatarPropertiesProcessor::instanceExists())
+        if (!entry.waiting && now - entry.asked > 30. && waiting() < 8 && LLAvatarPropertiesProcessor::instanceExists())
         {
             // A few at a time; replies arrive through the listener.
             entry.asked = now;
@@ -115,44 +117,62 @@ std::string initial(const std::string& name)
 
 namespace AeloAvatarPortrait
 {
+LLColor4 letterInk(const LLColor4& tile)
+{
+    return AeloAppearance::contrast(LLColor4::white, tile) >= 4.f ? LLColor4::white : AurexaProfileDraw::mix(tile, LLColor4::black, .74f);
+}
+
+// Without their own border, for the shop invitation, which puts another around it.
+void plain(const LLUUID& avatar, const std::string& name, const LLRect& circle, F32 alpha)
+{
+    auto* texture = picture(avatar);
+    // The letter stands in until the picture has arrived and fades in over it.
+    const F32 shown = AeloRPDraw::arrived(texture);
+    if (shown < 1.f)
+    {
+        AurexaProfileDraw::ellipse(circle, fallbackColor(avatar) % alpha);
+        AeloRPDraw::text(initial(name), circle.getCenterX(), circle.getCenterY(), letterInk(fallbackColor(avatar)) % alpha, true,
+            circle.getWidth(), 1, false);
+    }
+    if (shown > 0.f)
+        AurexaProfileDraw::rounded(circle, circle.getWidth() * .5f, LLColor4::white % (alpha * shown), LLColor4::white % (alpha * shown), texture);
+}
+
 void draw(const LLUUID& avatar, const std::string& name, const LLRect& circle, F32 alpha)
 {
     auto* texture = picture(avatar);
-    const bool loaded = texture && texture->getDiscardLevel() >= 0;
+    // The letter stands in until the picture has arrived and fades in over it.
+    const F32 shown = AeloRPDraw::arrived(texture);
     const bool border = AurexaShop::profileBorderEquipped(avatar);
     // A border's art sits around the picture: grow its frame so the picture
     // keeps the row's size.
     LLRect outer(circle);
     if (border) outer.stretch(llmax(4, circle.getWidth() / 4));
-    if (border && loaded && AurexaShop::drawProfilePortrait(avatar, outer, texture, alpha))
+    if (border && shown >= 1.f && AurexaShop::drawProfilePortrait(avatar, outer, texture, alpha))
     {
         AurexaShop::drawPortraitBorder(avatar, outer, alpha);
         return;
     }
     const LLRect inner = border ? AurexaShop::profilePortraitRect(avatar, outer) : circle;
-    if (loaded)
-        AurexaProfileDraw::rounded(inner, inner.getWidth() * .5f, LLColor4::white % alpha, LLColor4::white % alpha, texture);
-    else
-    {
-        AurexaProfileDraw::ellipse(inner, fallbackColor(avatar) % alpha);
-        AeloRPDraw::text(initial(name), inner.getCenterX(), inner.getCenterY(), LLColor4::white % alpha, true,
-            inner.getWidth(), 1, false);
-    }
+    plain(avatar, name, inner, alpha);
     if (border) AurexaShop::drawPortraitBorder(avatar, outer, alpha);
 }
 
 S32 name(const LLUUID& avatar, const std::string& text, S32 x, S32 centerY, S32 maxWidth, const LLColor4& color, F32 alpha)
 {
-    const auto badge = avatar.notNull() && AurexaShop::socialAvailable()
-        ? RPSocial::primaryBadge(AurexaShop::accountBadges(avatar, false), RPSocial::BadgePlacement::Friends)
-        : RPSocial::BadgeAppearance{};
+    const S32 words = AeloRPDraw::textWidth(text, true);
+    auto badges = RPSocial::nameBadges(avatar, RPSocial::BadgePlacement::Friends);
+    badges.beside(maxWidth, words);
     LLColor4 ink = color;
-    if (avatar.notNull()) AurexaShop::nameEffect(avatar, ink, AurexaGlass::lightSurface());
+    const auto recipe = AurexaShop::nameEffect(avatar, ink, AurexaGlass::lightSurface());
     ink.mV[VALPHA] = color.mV[VALPHA] * alpha;
-    const S32 room = llmax(10, maxWidth - badge.space());
-    const S32 width = llmin(room, AeloRPDraw::textWidth(text, true));
-    AeloRPDraw::text(text, x, centerY, ink, true, room);
-    if (badge) RPSocial::drawNameBadge(badge, LLRect(x, centerY + 9, x + maxWidth, centerY - 9), width, alpha);
-    return width + badge.space();
+    const S32 room = llmax(10, maxWidth - badges.space());
+    const S32 width = llmin(room, words);
+    {
+        AurexaTextFX::NameInk labelInk(recipe);
+        AeloRPDraw::text(text, x, centerY, ink, true, room);
+    }
+    RPSocial::drawBadges(badges, x + width, centerY, alpha);
+    return width + badges.space();
 }
 }

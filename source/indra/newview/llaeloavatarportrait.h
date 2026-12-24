@@ -14,6 +14,9 @@ namespace AeloAvatarPortrait
 // The picture inside circle, with the border art when one is equipped. A
 // coloured initial shows while the picture loads or when there is none.
 void draw(const LLUUID& avatar, const std::string& name, const LLRect& circle, F32 alpha = 1.f);
+// The ink for a letter on one of those coloured circles: light on a dark one,
+// a deep shade of its own colour on a light one.
+LLColor4 letterInk(const LLColor4& tile);
 // Draws a name (bold, small) in the avatar's name effect colour with their
 // badge after it. Returns the width used.
 S32 name(const LLUUID& avatar, const std::string& text, S32 x, S32 centerY, S32 maxWidth, const LLColor4& color,

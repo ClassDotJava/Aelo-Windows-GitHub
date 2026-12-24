@@ -1,6 +1,7 @@
 /** Aelo area search: find objects around you by name, owner or description. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraeloareasearch.h"
+#include "llaeloclosekey.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaurexacomponents.h"
 #include "llagent.h"
@@ -256,16 +257,13 @@ void LLFloaterAeloAreaSearch::draw()
         mNextRebuild = secondsNow() + .5;
     }
 
-    AeloRPDraw::card(getLocalRect(), false, 16.f);
-    if (auto* close = findChild<LLButton>("llfloater_close_btn"))
-    {
-        const LLRect box(W - 44, H - 10, W - 12, H - 42);
-        if (close->getRect() != box) close->setShape(box);
-    }
+    const std::string found = mTotal ? llformat("%d objects \xC2\xB7 %d named", mTotal, mNamed) : std::string("Looking around\xE2\x80\xA6");
+    const S32 after = 48 + font("Huge", true)->getWidth("Area search") + 14;
+    AeloRPDraw::window(this, 16.f, {53, after + font("Medium", false)->getWidth(found), W - 44});
+    AeloCloseKey::place(this, LLRect(W - 44, H - 10, W - 12, H - 42));
     AeloRPDraw::icon("path:c10.5,10.5,6|15,15 20,20", LLRect(20, H - 16, 40, H - 36), c.text, 2.f);
     write(font("Huge", true), "Area search", 48, H - 26, c.text);
-    write(font("Medium", false), mTotal ? llformat("%d objects \xC2\xB7 %d named", mTotal, mNamed) : std::string("Looking around\xE2\x80\xA6"),
-        48 + font("Huge", true)->getWidth("Area search") + 14, H - 27, c.muted, LLFontGL::LEFT, W - 260);
+    write(font("Medium", false), found, after, H - 27, c.muted, LLFontGL::LEFT, W - 260);
 
     // Search field
     const LLRect field(16, H - 58, W - 16, H - 96);
@@ -281,8 +279,8 @@ void LLFloaterAeloAreaSearch::draw()
         const S32 w = cf->getWidth(label) + 24;
         const LLRect box(x, chipY + 14, x + w, chipY - 14);
         const LLColor4 face = on ? c.accent : c.text % (over(box) ? .12f : .06f);
-        Draw::rounded(box, 14.f, face, face);
-        write(cf, label, box.getCenterX(), chipY, on ? (c.light ? LLColor4::white : LLColor4(.06f, .07f, .12f, 1.f)) : c.text, LLFontGL::HCENTER);
+        AeloRPDraw::rounded(box, 14.f, face, face);
+        write(cf, label, box.getCenterX(), chipY, on ? c.on : c.text, LLFontGL::HCENTER);
         hit(box, std::move(click));
         x += w + 6;
     };
@@ -315,12 +313,12 @@ void LLFloaterAeloAreaSearch::draw()
             const LLRect box(area.mLeft, y, area.mRight, y - h + 4);
             y -= h;
             if (box.mBottom > area.mTop || box.mTop < area.mBottom) continue;
-            if (open) Draw::rounded(box, 12.f, c.accent % .12f, c.accent % .12f);
-            else if (over(box)) Draw::rounded(box, 12.f, c.text % .06f, c.text % .06f);
+            if (open) AeloRPDraw::rounded(box, 12.f, c.accent % .12f, c.accent % .12f);
+            else if (over(box)) AeloRPDraw::rounded(box, 12.f, c.text % .06f, c.text % .06f);
             const S32 cy = box.mTop - rowHeight / 2 + 2;
             const LLRect badge(box.mLeft + 10, cy + 18, box.mLeft + 46, cy - 18);
             const LLColor4 tint = row.forSale ? c.warn : row.scripted ? c.accent : c.muted;
-            Draw::rounded(badge, 10.f, tint % .18f, tint % .18f);
+            AeloRPDraw::rounded(badge, 10.f, tint % .18f, tint % .18f);
             AeloRPDraw::icon(row.scripted ? "path:8,7 3,12 8,17|16,7 21,12 16,17|13.5,5 10.5,19" :
                 "path:12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5 12,3|4,7.5 12,12 20,7.5|12,12 12,21",
                 LLRect(badge.getCenterX() - 9, cy + 9, badge.getCenterX() + 9, cy - 9), tint, 1.7f);
@@ -359,9 +357,9 @@ void LLFloaterAeloAreaSearch::draw()
                     const LLRect b(box.mLeft + 10 + S32(i) * (bw + gap), box.mBottom + 44, box.mLeft + 10 + S32(i) * (bw + gap) + bw, box.mBottom + 12);
                     const bool primary = i == 0;
                     const LLColor4 face = primary ? (over(b) ? Draw::mix(c.accent, LLColor4::white, .12f) : c.accent) : c.text % (over(b) ? .14f : .07f);
-                    Draw::rounded(b, 16.f, face, face);
+                    AeloRPDraw::rounded(b, 16.f, face, face);
                     write(font("Medium", true), actions[i].second, b.getCenterX(), b.getCenterY(),
-                        primary ? (c.light ? LLColor4::white : LLColor4(.06f, .07f, .12f, 1.f)) : c.text, LLFontGL::HCENTER);
+                        primary ? c.on : c.text, LLFontGL::HCENTER);
                     const std::string action = actions[i].first;
                     hit(b, [this, action, copy] { act(action, copy); });
                 }
@@ -372,6 +370,7 @@ void LLFloaterAeloAreaSearch::draw()
                 area.getCenterX(), area.mTop - 50, c.muted, LLFontGL::HCENTER, area.getWidth());
     }
     LLFloater::draw();
+    AeloCloseKey::paint(this);
 }
 
 bool LLFloaterAeloAreaSearch::handleMouseDown(S32 x, S32 y, MASK mask)

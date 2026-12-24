@@ -37,6 +37,7 @@
 #include <map>
 #include "llaelomotionrender.h"
 #include "llaelofrequencyreveal.h"
+#include "llaelomonoreveal.h"
 #include "llaelopocketdrag.h"
 
 #include "llfocusmgr.h"
@@ -2299,6 +2300,17 @@ bool LLFloater::finishOriginOpening()
     return true;
 }
 
+namespace
+{
+// Void: a window is a hole in the glass. It opens and heals splinter by splinter.
+bool voidSplinters(const LLFloater& window)
+{
+    return AurexaGlass::premiumStyle() == "void" && !AurexaGlass::drawPackSurface && !window.getIsChrome() &&
+        AurexaGlass::enabled(&window) && AeloNativePremium::SignatureFinish::worldMotion &&
+        AeloNativePremium::Isoline::lively();
+}
+}
+
 AeloWindowMotion::Pose LLFloater::aeloPose() const
 {
     if (!mAeloArrival.active) return {};
@@ -2326,6 +2338,13 @@ void LLFloater::aeloArrive(AeloWindowMotion::Kind kind)
         AeloOriginMotion::haunt.pulling = LLView::getHandle();
         AeloOriginMotion::haunt.flight = AeloWindowMotion::clock.frame;
     }
+    const bool splinters = kind == AeloWindowMotion::Kind::Arrive && !feel.still && voidSplinters(*this);
+    if (splinters)
+    {
+        // It stands where it belongs from the first frame; only its pieces move.
+        feel.open = LLFrameTimer::getElapsedSeconds() - AeloVoidShare::gave < 2.5 ? 5.f : 9.f;
+        feel.depth = feel.travel = feel.bend = 0.f;
+    }
     // The Genie style pours every window out of its button, not only restored ones.
     if (kind == AeloWindowMotion::Kind::Arrive && feel.bend > 0.f) kind = AeloWindowMotion::Kind::Launch;
     AeloWindowMotion::Drive drive;
@@ -2342,8 +2361,9 @@ bool LLFloater::aeloLeave(AeloWindowMotion::Kind kind, const AeloOriginMotion::A
     const auto& arrival = mAeloArrival;
     const bool dissolve = kind == AeloWindowMotion::Kind::Arrive &&
         AeloOriginMotion::haunt.animated() && spiritWindow(*this);
+    const bool splinters = (kind == AeloWindowMotion::Kind::Arrive || AeloVoidShare::pulling) && voidSplinters(*this);
     auto origin = anchor;
-    if (kind == AeloWindowMotion::Kind::Arrive)
+    if (kind == AeloWindowMotion::Kind::Arrive && !splinters)
     {
         // Back the way it came, when that is still on screen.
         if (const auto* source = mAeloOrigin.view.get(); source && source->isInVisibleChain()) origin = mAeloOrigin;
@@ -2353,7 +2373,7 @@ bool LLFloater::aeloLeave(AeloWindowMotion::Kind kind, const AeloOriginMotion::A
     LLRect picture = calcScreenRect();
     picture.stretch(llmax(16, S32(AeloNativePremium::windowOutset(AurexaGlass::premiumStyle()))));
     return AeloMotionRender::leave(*this, mInstanceName, picture, origin, kind,
-        arrival.active ? &arrival.drive : nullptr, dissolve, aeloWindowScale());
+        arrival.active ? &arrival.drive : nullptr, dissolve, aeloWindowScale(), splinters);
 }
 
 // virtual
@@ -2712,13 +2732,13 @@ bool LLFloater::captionButtonsHighlighted() const
 
 bool LLFloater::hasIllustratedFrame() const
 {
-    return (AeloEditorial::active || AeloCrafted::enabled() || AeloReference::enabled()) &&
+    return (AeloAtelier::active || AeloEditorial::active || AeloCrafted::enabled() || AeloReference::enabled()) &&
         !isMinimized() && !getIsChrome() && !mDragOnLeft && !mHostHandle.get() && !getCurrentTitle().empty();
 }
 
 F32 LLFloater::artworkFrameScale() const
 {
-    const S32 illustratedHeight=AeloReference::enabled()?AeloReference::windowHeader:
+    const S32 illustratedHeight=AeloAtelier::active?AeloNativePremium::Atelier::titleHeight:AeloReference::enabled()?AeloReference::windowHeader:
         AeloCrafted::enabled()?AeloCrafted::windowHeader(AeloCrafted::active):80;
     return llclamp(F32(mHeaderHeight)/F32(illustratedHeight),.18f,1.f);
 }
@@ -2734,7 +2754,8 @@ bool LLFloater::hasArtworkHeader() const
 void LLFloater::updateArtworkHeader(bool eligible)
 {
     const S32 base=mHeaderHeight-mAeloArtworkHeaderExtra;
-    const S32 desired=AeloReference::enabled()?AeloReference::headerExtra(base,eligible):AeloCrafted::enabled()?AeloCrafted::headerExtra(AeloCrafted::active,base,eligible):AeloEditorial::headerExtra(base,eligible);
+    const S32 desired=AeloAtelier::active?(eligible?llmax(0,AeloNativePremium::Atelier::titleHeight-base):0):
+        AeloReference::enabled()?AeloReference::headerExtra(base,eligible):AeloCrafted::enabled()?AeloCrafted::headerExtra(AeloCrafted::active,base,eligible):AeloEditorial::headerExtra(base,eligible);
     const S32 delta=desired-mAeloArtworkHeaderExtra;
     if(!delta)return;
     const LLRect outer=getRect();
@@ -2807,6 +2828,7 @@ void LLFloater::draw()
         (desktopCaption ? DESKTOP_TITLE_LAYOUT : 0) +
         (lights ? DESKTOP_LIGHTS : 0) + (canZoom ? DESKTOP_ZOOM_AVAILABLE : 0) + (desktopZoomed() ? DESKTOP_ZOOMED : 0) +
         (AeloPixelBlush::active ? 4 : 0) + (hasArtworkHeader() ? 8 : 0) + (AeloReference::active?(AeloReference::active->kind+1)*16:0) +
+        (AeloAtelier::active ? 65536*(1+S32(AeloAtelier::active-AeloAtelier::profiles.data())) : 0) +
         (illustratedFrame ? 512 : 0) + (isoline ? ISOLINE_TITLE_LAYOUT : 0) +
         (isoline && AeloNativePremium::isMeridian(nativeStyle) ? MERIDIAN_TITLE_LAYOUT : 0);
     if (titleLayout != mAeloTitleLayout)
@@ -2862,8 +2884,10 @@ void LLFloater::draw()
                 AeloCrafted::titleGrowth=llmax(0.f,F32(title->getRect().mRight)-AeloCrafted::TitleLabel::right*scale);
             }
         if (AurexaGlass::enabled(this) &&
-            (AeloNativePremium::editorialWindow(getLocalRect(),alpha,chat,illustratedFrame,illustratedFrame?artworkFrameScale():1.f)||
-            AurexaGlass::packSurface(AurexaGlass::PackSurface::Window, getLocalRect(), alpha)))
+            (AeloNativePremium::Atelier::window(getLocalRect(),alpha,hasArtworkHeader()?mHeaderHeight:0,AurexaGlass::leftWindowControls())||
+            AeloNativePremium::editorialWindow(getLocalRect(),alpha,chat,illustratedFrame,illustratedFrame?artworkFrameScale():1.f)||
+            AurexaGlass::packSurface(AurexaGlass::PackSurface::Window, getLocalRect(), alpha,
+                                      nativeStyle != "seam" || isFrontmost() || hasFocus())))
         {
             if (isoline)
             {
@@ -2893,7 +2917,7 @@ void LLFloater::draw()
                 }
             }
             // Keep the title clear of bright highlights in a theme's window frame.
-            else if (!getIsChrome() && !getCurrentTitle().empty() && !AeloPixelBlush::active && !AeloEditorial::active && !AeloCrafted::enabled() && !AeloReference::enabled())
+            else if (!AeloAtelier::active && !getIsChrome() && !getCurrentTitle().empty() && !AeloPixelBlush::active && !AeloEditorial::active && !AeloCrafted::enabled() && !AeloReference::enabled())
             {
                 // Native artwork is not a remote HUD pack: its packSurfaceColor
                 // may still be black from startup or the previous theme.
@@ -4143,7 +4167,9 @@ void drawMinimizedPill(LLFloater& window, bool spirit)
     face.mV[VALPHA] = 1.f;
     edge.mV[VALPHA] = .5f;
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    AurexaProfileDraw::rounded(box, F32(box.getHeight()) * .5f, edge, face);
+    if (const auto style = AurexaGlass::premiumStyle(); !spirit && !AurexaGlass::drawPackSurface && AeloNativePremium::isSignature(style))
+        AeloNativePremium::draw(style, AeloNativePremium::Surface::Window, box, 1.f, c.surface, c.accent);
+    else AurexaProfileDraw::rounded(box, F32(box.getHeight()) * .5f, edge, face);
     const LLFontGL* font = LLFontGL::getFontSansSerifSmallBold();
     const bool desktop = AurexaGlass::standard() && (AeloStandard::mac() || AeloStandard::win());
     const auto strip = spirit || desktop ? spiritStrip(window) : box;
@@ -4205,14 +4231,15 @@ void LLFloaterView::drawWindow(LLView* child)
         return;
     }
     if (window) window->refreshScaleGrip(false);
-    const auto paint = [child, window](F32 reveal = 1.f, bool frequency = false)
+    const auto paint = [child, window](F32 reveal = 1.f, std::string_view style = {})
     {
         const F32 zoom = window ? window->aeloWindowScale() : 1.f;
         const LLRect rect = zoom == 1.f ? LLRect::null : child->calcScreenRect();
-        AeloMotionRender::scaled(zoom, F32(rect.mLeft), F32(rect.mTop), [child, reveal, frequency]
+        AeloMotionRender::scaled(zoom, F32(rect.mLeft), F32(rect.mTop), [child, reveal, style]
         {
             child->draw();
-            if (frequency) AeloFrequencyReveal::draw(child->getLocalRect(), reveal);
+            if (style == "frequency") AeloFrequencyReveal::draw(child->getLocalRect(), reveal);
+            else if (style == "mono") AeloMonoReveal::draw(child->getLocalRect(), reveal);
             else if (reveal < 1.f) AeloNativePremium::TraceStyle::assembly(child->getLocalRect(), reveal, .93f);
         });
     };
@@ -4252,14 +4279,16 @@ void LLFloaterView::drawWindow(LLView* child)
     LLRect picture = bounds;
     const auto nativeStyle = AurexaGlass::premiumStyle();
     picture.stretch(llmax(16, S32(AeloNativePremium::windowOutset(nativeStyle))));
-    // Both reveals travel with the live window, including during a resize.
+    // These reveals travel with the live window, including during a resize.
     const bool trace = AeloNativePremium::isTrace(AurexaGlass::premiumStyle()) &&
         AeloNativePremium::TraceStyle::moving && !AeloAppearance::tokens.reduceMotion;
-    const bool frequency = nativeStyle == "frequency" && !arrival.feel.still;
-    const bool assembly = (trace || frequency) && arrival.kind != AeloWindowMotion::Kind::Morph &&
+    const bool own = (nativeStyle == "frequency" || nativeStyle == "mono") && !arrival.feel.still;
+    const bool assembly = (trace || own) && arrival.kind != AeloWindowMotion::Kind::Morph &&
         !window->getIsChrome() && AurexaGlass::enabled(window);
     const F32 reveal = assembly ? llclamp(arrival.drive.value * 1.12f, 0.f, 1.f) : 1.f;
-    AeloMotionRender::layer(*window, picture, arrival.pose, [&paint, reveal, frequency] { paint(reveal, frequency); });
+    AeloMotionRender::layer(*window, picture, arrival.pose, [&paint, reveal, style = own ? nativeStyle : std::string_view()] { paint(reveal, style); },
+        arrival.kind == AeloWindowMotion::Kind::Arrive && !arrival.feel.still && voidSplinters(*window) ?
+            llmax(.001f, 1.f - llclamp(arrival.drive.value, 0.f, 1.f) * 1.07f) : 0.f);
     auto& companion = AeloOriginMotion::haunt;
     if (companion.pulling.get() == window && companion.animated() && spiritWindow(*window) &&
         arrival.active && !arrival.feel.still && arrival.kind != AeloWindowMotion::Kind::Morph)

@@ -2,7 +2,9 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llaelomaterialize.h"
+#include "llaeloloadingring.h"
 #include "llaeloappearance.h"
+#include "llaeloglitchskin.h"
 #include "llaelophotostudio.h"
 #include "llaurexathemepalette.h"
 #include "llaurexashoecontact.h"
@@ -390,6 +392,9 @@ Mode mode()
 {
     static LLCachedControl<S32> value(gSavedSettings, "AeloAvatarLoadingEffect");
     const auto selected = value();
+    // 4 is the loading ring (llaeloloadingring.cpp), which draws avatars itself.
+    // These blocks stand in for it on a computer where it can't be drawn.
+    if (selected == 4) return AeloLoadingRing::active() ? Mode::Off : Mode::Materialize;
     return selected >= 0 && selected <= 3 ? static_cast<Mode>(selected) : Mode::Classic;
 }
 
@@ -456,6 +461,7 @@ void loadShader(int level)
                              { "interface/dissolveF.glsl", GL_FRAGMENT_SHADER }};
     dissolve.mShaderLevel = level;
     if (!dissolve.createShader()) dissolve.unload();
+    AeloLoadingRing::loadShader(level);
 }
 
 namespace
@@ -512,6 +518,61 @@ bool loadingPass()
         !AeloPhoto::hideLoadingEffects() && !AeloPhoto::isolatingSubjects() && !AeloPhoto::mattePass() &&
         !AeloPhoto::gradingCutout();
 }
+
+// Falling code: what baked skin shows while its picture is on the way.
+// Columns of glyphs run down it and now and then it tears or breaks into
+// static, in the colour chosen in Preferences (llaeloglitchskin.h). It is
+// painted once, as a short loop of tiles that repeat without a seam, so
+// nothing is sent to the card while a frame is being drawn. The tiles are
+// let go again when nobody has needed them for a while.
+constexpr S32 SPELL_FRAMES = AeloGlitchSkin::kFrames;
+std::array<LLPointer<LLViewerTexture>, SPELL_FRAMES> spell;
+S32 spellReady = 0;
+double spellAsked = -10.;
+LLColor3 spellHue;
+
+LLColor3 glitchHue()
+{
+    static LLCachedControl<LLColor4> chosen(gSavedSettings, "AeloSkinGlitchColor");
+    LLColor3 hue(chosen());
+    AeloGlitchSkin::visible(hue.mV);
+    return hue;
+}
+
+// A tile a turn, between frames, and only while somebody shows them.
+void prepareSpell()
+{
+    const double now = LLFrameTimer::getElapsedSeconds().value();
+    const LLColor3 hue = glitchHue();
+    if (spellReady && (now - spellAsked > 30. || hue != spellHue || !(spell[0] && spell[0]->getTexName())))
+    {
+        for (auto& tile : spell) tile = nullptr;
+        spellReady = 0;
+    }
+    spellHue = hue;
+    if (spellReady >= SPELL_FRAMES || now - spellAsked > 2.) return;
+    LLPointer<LLImageRaw> pixels = new LLImageRaw(AeloGlitchSkin::kSide, AeloGlitchSkin::kSide, 3);
+    AeloGlitchSkin::paint(spellReady, hue.mV, pixels->getData());
+    // With smaller copies of itself, so it stays calm on somebody far away.
+    spell[spellReady] = LLViewerTextureManager::getLocalTexture(pixels.get(), true);
+    ++spellReady;
+}
+
+// The tile for now; the quiet colour until the first one is painted.
+LLViewerTexture* conjured()
+{
+    const double now = LLFrameTimer::getElapsedSeconds().value();
+    spellAsked = now;
+    if (!spellReady) return loadingBase.get();
+    S32 frame = 0;
+    if (motion())
+    {
+        frame = S32(std::fmod(now, AeloGlitchSkin::kLoop) / AeloGlitchSkin::kLoop * SPELL_FRAMES) % SPELL_FRAMES;
+        if (frame >= spellReady) frame %= spellReady; // still being painted: what there is so far
+    }
+    auto* tile = spell[frame].get();
+    return tile && tile->getTexName() ? tile : loadingBase.get();
+}
 }
 
 int bakeLoadingMode()
@@ -541,6 +602,7 @@ void updateLoadingSurface()
 {
     if (gGLManager.mIsDisabled || gCubeSnapshot || gSnapshot) return;
     updateLoadingSheets();
+    prepareSpell();
     // Keep a single dim texel under objects and pending bakes. Only a color
     // change or lost texture needs a new upload.
     static LLColor4 lastTint;
@@ -564,8 +626,10 @@ bool bindLoadingSurface(LLViewerTexture& image, int stage)
     // Called by the missing-image bind only. Preserve all real pixels,
     // including tiny cached previews, and never tint material data maps.
     if (!on_main_thread() || !loadingBase || !loadingBase->getTexName()) return false;
+    // The loading ring covers skin that is on its way with glass of its own: the quiet colour lies under it.
+    const bool ring = AeloLoadingRing::active();
     if (&image == pendingBake.get())
-        return bakeLoadingMode() && gGL.getTexUnit(stage)->bind(loadingBase.get());
+        return bakeLoadingMode() && gGL.getTexUnit(stage)->bind(ring ? loadingBase.get() : conjured());
     auto* fetched = LLViewerTextureManager::staticCastToFetchedTexture(&image);
     if (!fetched || image.getTextureListType() != TEX_LIST_STANDARD) return false;
     const auto kind = fetched->getFTType();
@@ -597,6 +661,8 @@ bool bindLoadingSurface(LLViewerTexture& image, int stage)
                                        (owner && owner->isSelf()));
     }
     if (!primary || !(worn ? wearEnabled() : worldEnabled())) return false;
+    // Baked skin gets the falling code; everything else keeps the quiet colour.
+    if (baked && !ring) return gGL.getTexUnit(stage)->bind(conjured());
     return gGL.getTexUnit(stage)->bind(loadingBase.get());
 }
 
@@ -726,6 +792,8 @@ void releaseLoadingSurface()
     releaseLoadingSheets();
     loadingBase = nullptr;
     pendingBake = nullptr;
+    for (auto& tile : spell) tile = nullptr;
+    spellReady = 0;
     for (auto& entry : worldArrivals) entry = WorldArrival{};
 }
 

@@ -434,7 +434,7 @@ void Hud::paintWorld()
         if(!cash.isEmpty())
         {
             const auto money=!gStatusBar || gSavedSettings.getBOOL("ObscureBalanceInStatusBar")?"L$ ••••":
-                "L$ "+std::to_string(gStatusBar->getBalance());
+                AeloWallet::shown("L$ "+std::to_string(gStatusBar->getBalance()));
             word(money,cash.getCenterX(),y,cash.getWidth()-12,cash.getWidth()<90?12.f:16.f,white%said);
         }
         for(S32 i=Talk;i<=Alerts;++i)

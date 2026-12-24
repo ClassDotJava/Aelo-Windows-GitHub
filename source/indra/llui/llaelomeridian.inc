@@ -559,7 +559,9 @@ inline void horizon(const LLRect& box,S32 header,F32 wordsTo,F32 keys,F32 shown,
     if (wide>44.f && tall>9.f)
     {
         sunX=from+wide*.63f;
-        const auto seen=[&](F32 x){ return soft((x-from)/llmin(70.f,wide*.42f))*soft((to-x)/llmin(26.f,wide*.2f)); };
+        // A taller bar lets its sky go more slowly.
+        const F32 out=llmin(llmax(26.f,tall*.9f),wide*.24f);
+        const auto seen=[&](F32 x){ return soft((x-from)/llmin(70.f,wide*.42f))*soft((to-x)/out); };
         const F32 strength=alpha*(.50f+.50f*shown)*rise;
         const S32 count=llclamp(S32(wide/5.f),10,90)+1;
         const auto xAt=[&](S32 i){ return from+wide*F32(i)/F32(count-1); };

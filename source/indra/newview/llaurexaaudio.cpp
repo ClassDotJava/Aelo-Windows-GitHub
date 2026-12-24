@@ -1,6 +1,7 @@
 /** Local Aelo audio. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexaaudio.h"
+#include "llaelomonolustre.h"
 #include "llaurexasound.h"
 #include "llaurexathemeclicks.h"
 #include "llui.h"
@@ -16,7 +17,9 @@
 #include "llframetimer.h"
 #include "lldir.h"
 #include "llfile.h"
+#include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace
 {
@@ -58,6 +61,21 @@ constexpr auto typesetCues = std::to_array<HudCue>({
 constexpr auto driftCues = std::to_array<HudCue>({
 #include "llaelodriftsounds.inc"
 });
+constexpr auto murmurCues = std::to_array<HudCue>({
+#include "llaelomurmursounds.inc"
+});
+constexpr auto thornCues = std::to_array<HudCue>({
+#include "llaelothornsounds.inc"
+});
+constexpr auto vesperCues = std::to_array<HudCue>({
+#include "llaelovespersounds.inc"
+});
+constexpr auto seamCues = std::to_array<HudCue>({
+#include "llaeloseamsounds.inc"
+});
+constexpr auto voidCues = std::to_array<HudCue>({
+#include "llaelovoidsounds.inc"
+});
 constexpr auto frequencyCues = std::to_array<HudCue>({
 #include "llaelofrequencysounds.inc"
 });
@@ -66,6 +84,12 @@ constexpr auto chromaCues = std::to_array<HudCue>({
 });
 constexpr auto sidekickCues = std::to_array<HudCue>({
 #include "llaelosidekicksounds.inc"
+});
+constexpr auto isolineCues = std::to_array<HudCue>({
+#include "llaeloisolinesounds.inc"
+});
+constexpr auto meridianCues = std::to_array<HudCue>({
+#include "llaelomeridiansounds.inc"
 });
 
 // Decode-ready files are staged by the worker once per bank, never during
@@ -88,9 +112,17 @@ CueBank<papercraftCues> papercraftAudio;
 CueBank<ghostlightCues> ghostlightAudio;
 CueBank<typesetCues> typesetAudio;
 CueBank<driftCues> driftAudio;
+CueBank<murmurCues> murmurAudio;
+CueBank<thornCues> thornAudio;
+CueBank<vesperCues> vesperAudio;
+CueBank<seamCues> seamAudio;
+CueBank<voidCues> voidAudio;
 CueBank<frequencyCues> frequencyAudio;
 CueBank<chromaCues> chromaAudio;
 CueBank<sidekickCues> sidekickAudio;
+CueBank<isolineCues> isolineAudio;
+CueBank<meridianCues> meridianAudio;
+bool isIsoline(std::string_view theme) { return theme == "isoline" || theme == "isoline_dark"; }
 
 template<const auto& Sounds>
 void CueBank<Sounds>::prepare()
@@ -171,7 +203,19 @@ bool AurexaAudio::prepareClick(const LLUUID& id)
         return ids;
     }();
     for (size_t i = 0; i < bundledIds.size(); ++i)
-        if (id == bundledIds[i]) return install(id, AurexaThemeClicks::sounds[i].file);
+    {
+        if (id != bundledIds[i]) continue;
+        const auto& sound = AurexaThemeClicks::sounds[i];
+        // The inherited MONO click follows its live synthesis controls. Keep
+        // the fixed recording for explicit picker choices in all themes.
+        if (std::string_view(sound.theme) == "mono" && AurexaGlass::premiumStyle() == "mono" &&
+            gSavedSettings.getBOOL("AurexaThemeClicks") && gSavedSettings.getString("AurexaSoundButtons").empty())
+        {
+            AeloMono::cue(AeloMono::Tap);
+            return false;
+        }
+        return install(id, sound.file);
+    }
     return id != clickID || install(clickID, "soft-pop.wav");
 }
 namespace
@@ -180,6 +224,10 @@ bool useHudCues()
 {
     return gSavedSettings.getBOOL("AurexaThemeClicks") && gSavedSettings.getString("AurexaSoundButtons").empty();
 }
+
+// A theme often opens before its recordings have reached the sound cache.
+// Its opening cue then plays when they arrive, as long as that is soon.
+struct { std::string theme; F64 until = 0.; } opening;
 
 template<const auto& Sounds>
 void playHudCue(const CueBank<Sounds>& bank, std::string_view theme, std::string_view cue, int index)
@@ -193,11 +241,20 @@ void playHudCue(const CueBank<Sounds>& bank, std::string_view theme, std::string
     if (cue == "send" && !gSavedSettings.getString("AurexaSoundChat").empty()) return;
     const auto callback = LLUI::getInstance()->mAudioCallback;
     if (!callback) return;
-    index = cue == "select" ? llclamp(index, 0, 5) : 0;
+    // Every tool a theme has speaks with its own voice.
+    constexpr int last = std::max_element(Sounds.begin(), Sounds.end(), [](const auto& a, const auto& b) { return a.index < b.index; })->index;
+    // Other cues have one recording each, unless the theme gives them more.
+    const bool own = std::any_of(Sounds.begin(), Sounds.end(), [&](const auto& s) { return cue == s.key && index == s.index; });
+    index = cue == "select" ? llclamp(index, 0, last) : own ? index : 0;
     for (size_t i = 0; i < Sounds.size(); ++i)
     {
         const auto& sound = Sounds[i];
         if (cue != sound.key || index != sound.index) continue;
+        if (cue == "arrive" && !bank.ready[i])
+        {
+            opening = {std::string(theme), LLFrameTimer::getElapsedSeconds() + 1.5};
+            return;
+        }
         // The HUD reserves the gesture on press and resolves on
         // release. A normal chat send button may already have clicked.
         if (!AurexaSound::claimClick() && cue == "send") return;
@@ -206,9 +263,11 @@ void playHudCue(const CueBank<Sounds>& bank, std::string_view theme, std::string
         static std::array<F64, Sounds.size()> nextCue{};
         const F64 now = LLFrameTimer::getElapsedSeconds();
         if (now < nextCue[i] || (cue == "select" && now < nextSelection)) return;
-        if (cue == "select") nextSelection = now + .055;
+        if (cue == "select") nextSelection = now + (last > 7 ? .12 : .055); // a whole cast has longer voices
         const F64 interval = (cue == "travel" || cue == "shuffle") ? .46 :
-                             ((theme == "frequency" || theme == "chroma" || theme == "sidekick") && cue == "focus") ? .19 : .085;
+                             ((theme == "murmur" || theme == "thorn" || theme == "vesper" || theme == "seam" || theme == "void" ||
+                               theme == "frequency" || theme == "chroma" || theme == "sidekick" || theme == "meridian" || isIsoline(theme)) &&
+                              cue == "focus") ? .19 : .085;
         nextCue[i] = now + interval;
         callback(LLUUID(sound.id));
         return;
@@ -231,7 +290,8 @@ void AurexaAudio::reserveSignatureClick()
     const auto theme = AurexaGlass::premiumStyle();
     if ((theme == "rift" || theme == "wildcard" ||
          theme == "graffiti" || theme == "switchboard" || theme == "papercraft" || theme == "ghostlight" ||
-         theme == "typeset" || theme == "drift" || theme == "frequency" || theme == "chroma" || theme == "sidekick") && useHudCues()) AurexaSound::claimClick();
+         theme == "murmur" || theme == "thorn" || theme == "vesper" || theme == "seam" || theme == "void" ||
+         theme == "typeset" || theme == "drift" || theme == "frequency" || theme == "mono" || theme == "chroma" || theme == "sidekick") && useHudCues()) AurexaSound::claimClick();
 }
 
 void AurexaAudio::playSignature(std::string_view cue, int index)
@@ -245,9 +305,27 @@ void AurexaAudio::playSignature(std::string_view cue, int index)
     else if (theme == "ghostlight") playHudCue(ghostlightAudio, theme, cue, index);
     else if (theme == "typeset") playHudCue(typesetAudio, theme, cue, index);
     else if (theme == "drift") playHudCue(driftAudio, theme, cue, index);
+    else if (theme == "murmur") playHudCue(murmurAudio, theme, cue, index);
+    else if (theme == "thorn") playHudCue(thornAudio, theme, cue, index);
+    else if (theme == "vesper") playHudCue(vesperAudio, theme, cue, index);
+    else if (theme == "seam") playHudCue(seamAudio, theme, cue, index);
+    else if (theme == "void") playHudCue(voidAudio, theme, cue, index);
     else if (theme == "frequency") playHudCue(frequencyAudio, theme, cue, index);
+    else if (theme == "mono")
+    {
+        static constexpr std::pair<std::string_view, S32> cues[] = {
+            {"snap", AeloMono::Shutter}, {"shutter", AeloMono::Shutter}, {"send", AeloMono::Send},
+            {"select", AeloMono::Adjust}, {"focus", AeloMono::Hover}, {"open", AeloMono::Open},
+            {"wake", AeloMono::Open}, {"close", AeloMono::Close}, {"arrive", AeloMono::Arrive},
+            {"on", AeloMono::On}, {"off", AeloMono::Off}};
+        S32 note = AeloMono::Tap;
+        for (const auto& [name, index_] : cues) if (name == cue) note = index_;
+        AeloMono::cue(note);
+    }
     else if (theme == "chroma") playHudCue(chromaAudio, theme, cue, index);
     else if (theme == "sidekick") playHudCue(sidekickAudio, theme, cue, index);
+    else if (theme == "meridian") playHudCue(meridianAudio, theme, cue, index);
+    else if (isIsoline(theme)) playHudCue(isolineAudio, theme, cue, index);
 }
 
 void AurexaAudio::updateLogin()
@@ -264,9 +342,25 @@ void AurexaAudio::updateLogin()
     else if (theme == "ghostlight" && gSavedSettings.getBOOL("AeloGhostlightSounds")) ghostlightAudio.prepare();
     else if (theme == "typeset" && gSavedSettings.getBOOL("AeloTypesetSounds")) typesetAudio.prepare();
     else if (theme == "drift" && gSavedSettings.getBOOL("AeloDriftSounds")) driftAudio.prepare();
+    else if (theme == "murmur" && gSavedSettings.getBOOL("AeloMurmurSounds")) murmurAudio.prepare();
+    else if (theme == "thorn" && gSavedSettings.getBOOL("AeloThornSounds")) thornAudio.prepare();
+    else if (theme == "vesper" && gSavedSettings.getBOOL("AeloVesperSounds")) vesperAudio.prepare();
+    else if (theme == "seam" && gSavedSettings.getBOOL("AeloSeamSounds")) seamAudio.prepare();
+    else if (theme == "void" && gSavedSettings.getBOOL("AeloVoidSounds")) voidAudio.prepare();
     else if (theme == "frequency" && gSavedSettings.getBOOL("AeloFrequencySounds")) frequencyAudio.prepare();
     else if (theme == "chroma" && gSavedSettings.getBOOL("AeloChromaSounds")) chromaAudio.prepare();
     else if (theme == "sidekick" && gSavedSettings.getBOOL("AeloSidekickSounds")) sidekickAudio.prepare();
+    else if (theme == "meridian" && gSavedSettings.getBOOL("AeloMeridianSounds")) meridianAudio.prepare();
+    else if (isIsoline(theme) && gSavedSettings.getBOOL("AeloIsolineSounds")) isolineAudio.prepare();
+    if (opening.until > 0.)
+    {
+        const F64 until = std::exchange(opening.until, 0.);
+        if (opening.theme == theme && LLFrameTimer::getElapsedSeconds() < until)
+        {
+            playSignature("arrive");
+            if (opening.until > 0.) opening.until = until; // not here yet
+        }
+    }
     const bool login = LLStartUp::getStartupState() == STATE_LOGIN_WAIT;
     auto* source = gAudiop->findAudioSource(sourceID);
     const bool muted = gSavedSettings.getBOOL("MuteAudio") || gSavedSettings.getBOOL("MuteMusic") ||

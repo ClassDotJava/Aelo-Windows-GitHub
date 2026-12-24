@@ -582,6 +582,11 @@ bool Orbit::handleScrollWheel(S32 x,S32 y,S32 clicks)
 {
     if(signatureHUD() && mPage==Page::Tools)return true;
     if(signatureHUD())return LLPanel::handleScrollWheel(x,y,clicks);
+    if (mPage==Page::Notifications && mNoticeTab==1 && haloLayout() && mDrawer.pointInRect(x,y))
+    {
+        mMoneyScroll = llmax(0, mMoneyScroll+clicks);
+        return true;
+    }
     if (!mSidekick || !mBuddy->getVisible() || !mBuddy->getRect().pointInRect(x,y))
         return LLPanel::handleScrollWheel(x,y,clicks);
     const F32 current = gSavedSettings.getF32("AeloSidekickSize");

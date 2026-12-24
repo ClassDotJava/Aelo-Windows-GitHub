@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Controller settings: what each game pad button does and how its sticks feel (llaeloflycampad.cpp). -->
+<floater name="aelo_flycam_pad" title="Controller settings" width="760" height="582" layout="topleft"
+         single_instance="true" can_resize="false" can_minimize="true" save_rect="true">
+  <text name="pad_found" left="14" top="30" width="420" height="18" value="Looking for a controller..." text_color="AurexaMuted" layout="topleft" />
+  <check_box name="pad_avatar" control_name="AeloPadAvatar" left="14" top="52" width="240" height="20" label="Move my avatar with the controller" tool_tip="Left stick walks, right stick turns and looks, and the buttons below jump, fly and run. Off: the controller is for the fly cam only." layout="topleft" />
+  <check_box name="pad_level" control_name="AeloPadAutoLevel" left="262" top="52" width="236" height="20" label="Level the fly cam after a tilt" tool_tip="Let go of a tilt button and the horizon comes back. Off: the tilt stays where you left it." layout="topleft" />
+  <check_box name="pad_invert" control_name="AeloFlycamInvertY" left="506" top="52" width="240" height="20" label="Stick up looks down" tool_tip="Turns looking up and down around, in the fly cam and for your avatar." layout="topleft" />
+  <check_box name="pad_game" control_name="AeloPadGameCamera" enabled_control="AeloPadAvatar" left="14" top="78" width="240" height="20" label="Game camera" tool_tip="The right stick swings the camera around you and you walk where it looks. Push all the way to run. The D-pad sides put it over a shoulder." layout="topleft" />
+  <check_box name="pad_buzz" control_name="AeloPadVibration" left="262" top="78" width="236" height="20" label="Vibration" tool_tip="The controller buzzes when you land, bump into something, take off, cross into another region or get a message." layout="topleft" />
+  <check_box name="pad_prompts" control_name="AeloPadPrompts" left="506" top="78" width="240" height="20" label="Button prompts" tool_tip="Shows what Y would use, and the controls the first time you play, with buttons drawn like your controller." layout="topleft" />
+  <text name="pad_buttons_title" left="14" top="110" width="300" height="18" value="What each button and trigger does" layout="topleft" />
+  <text name="label_jump" left="14" top="135" width="132" height="18" value="Jump" tool_tip="Hold it to rise while you fly." layout="topleft" />
+  <combo_box name="button_jump" left="150" top="132" width="212" height="22" tool_tip="Hold it to rise while you fly." layout="topleft" />
+  <text name="label_crouch" left="14" top="160" width="132" height="18" value="Crouch" tool_tip="Hold it to sink while you fly." layout="topleft" />
+  <combo_box name="button_crouch" left="150" top="157" width="212" height="22" tool_tip="Hold it to sink while you fly." layout="topleft" />
+  <text name="label_fly" left="14" top="185" width="132" height="18" value="Fly on and off" layout="topleft" />
+  <combo_box name="button_fly" left="150" top="182" width="212" height="22" layout="topleft" />
+  <text name="label_run" left="14" top="210" width="132" height="18" value="Run on and off" layout="topleft" />
+  <combo_box name="button_run" left="150" top="207" width="212" height="22" layout="topleft" />
+  <text name="label_mouselook" left="14" top="235" width="132" height="18" value="Mouselook" tool_tip="On foot: in and out of mouselook. In the fly cam: lets the mouse look around." layout="topleft" />
+  <combo_box name="button_mouselook" left="150" top="232" width="212" height="22" tool_tip="On foot: in and out of mouselook. In the fly cam: lets the mouse look around." layout="topleft" />
+  <text name="label_flycam" left="14" top="260" width="132" height="18" value="Fly cam on and off" tool_tip="Starts the fly cam from anywhere and leaves it again." layout="topleft" />
+  <combo_box name="button_flycam" left="150" top="257" width="212" height="22" tool_tip="Starts the fly cam from anywhere and leaves it again." layout="topleft" />
+  <text name="label_zoom_out" left="14" top="285" width="132" height="18" value="Zoom out" tool_tip="Hold it: the fly cam lens widens. On a trigger, squeeze harder to go faster." layout="topleft" />
+  <combo_box name="button_zoom_out" left="150" top="282" width="212" height="22" tool_tip="Hold it: the fly cam lens widens. On a trigger, squeeze harder to go faster." layout="topleft" />
+  <text name="label_zoom_in" left="14" top="310" width="132" height="18" value="Zoom in" tool_tip="Hold it: the fly cam lens closes in. On a trigger, squeeze harder to go faster." layout="topleft" />
+  <combo_box name="button_zoom_in" left="150" top="307" width="212" height="22" tool_tip="Hold it: the fly cam lens closes in. On a trigger, squeeze harder to go faster." layout="topleft" />
+  <text name="label_zoom_default" left="14" top="335" width="132" height="18" value="Zoom back to normal" layout="topleft" />
+  <combo_box name="button_zoom_default" left="150" top="332" width="212" height="22" layout="topleft" />
+  <text name="label_roll_left" left="14" top="360" width="132" height="18" value="Tilt left" tool_tip="Hold it: the fly cam leans over. On a trigger, squeeze harder to lean faster." layout="topleft" />
+  <combo_box name="button_roll_left" left="150" top="357" width="212" height="22" tool_tip="Hold it: the fly cam leans over. On a trigger, squeeze harder to lean faster." layout="topleft" />
+  <text name="label_roll_right" left="14" top="385" width="132" height="18" value="Tilt right" tool_tip="Hold it: the fly cam leans over. On a trigger, squeeze harder to lean faster." layout="topleft" />
+  <combo_box name="button_roll_right" left="150" top="382" width="212" height="22" tool_tip="Hold it: the fly cam leans over. On a trigger, squeeze harder to lean faster." layout="topleft" />
+  <text name="label_roll_default" left="14" top="410" width="132" height="18" value="Level the horizon" layout="topleft" />
+  <combo_box name="button_roll_default" left="150" top="407" width="212" height="22" layout="topleft" />
+  <text name="pad_says_title" left="14" top="440" width="300" height="18" value="What the controller says now" text_color="AurexaMuted" layout="topleft" />
+  <text name="pad_axis_0" left="14" top="460" width="170" height="18" value="" layout="topleft" />
+  <text name="pad_axis_1" left="190" top="460" width="170" height="18" value="" layout="topleft" />
+  <text name="pad_axis_2" left="14" top="478" width="170" height="18" value="" layout="topleft" />
+  <text name="pad_axis_3" left="190" top="478" width="170" height="18" value="" layout="topleft" />
+  <text name="pad_axis_4" left="14" top="496" width="170" height="18" value="" layout="topleft" />
+  <text name="pad_axis_5" left="190" top="496" width="170" height="18" value="" layout="topleft" />
+  <text name="pad_down" left="14" top="516" width="350" height="18" value="" text_color="AurexaMuted" layout="topleft" />
+  <text name="pad_sticks_title" left="388" top="110" width="136" height="18" value="Sticks and triggers" layout="topleft" />
+  <text name="pad_col_fly" left="530" top="110" width="84" height="18" value="Fly cam" layout="topleft" />
+  <text name="pad_col_avatar" left="640" top="110" width="84" height="18" value="Avatar" layout="topleft" />
+  <text name="pad_scale_title" left="388" top="130" width="358" height="18" value="Strength. Below zero turns it the other way." text_color="AurexaMuted" layout="topleft" />
+  <text name="scale_label_x" left="388" top="152" width="136" height="18" value="Sideways" tool_tip="Left stick, left and right." layout="topleft" />
+  <spinner name="scale_fly_x" left="530" top="150" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="Left stick, left and right." layout="topleft" />
+  <spinner name="scale_avatar_x" left="640" top="150" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="Left stick, left and right." layout="topleft" />
+  <text name="scale_label_y" left="388" top="175" width="136" height="18" value="Forward and back" tool_tip="Left stick, up and down." layout="topleft" />
+  <spinner name="scale_fly_y" left="530" top="173" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="Left stick, up and down." layout="topleft" />
+  <spinner name="scale_avatar_y" left="640" top="173" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="Left stick, up and down." layout="topleft" />
+  <text name="scale_label_z" left="388" top="198" width="136" height="18" value="Up and down" tool_tip="The two triggers. One you give a job of its own stops going up and down there." layout="topleft" />
+  <spinner name="scale_fly_z" left="530" top="196" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="The two triggers. One you give a job of its own stops going up and down there." layout="topleft" />
+  <spinner name="scale_avatar_z" left="640" top="196" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="The two triggers. One you give a job of its own stops going up and down there." layout="topleft" />
+  <text name="scale_label_pitch" left="388" top="221" width="136" height="18" value="Look up and down" tool_tip="Right stick, up and down." layout="topleft" />
+  <spinner name="scale_fly_pitch" left="530" top="219" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="Right stick, up and down." layout="topleft" />
+  <spinner name="scale_avatar_pitch" left="640" top="219" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="Right stick, up and down." layout="topleft" />
+  <text name="scale_label_yaw" left="388" top="244" width="136" height="18" value="Turn" tool_tip="Right stick, left and right." layout="topleft" />
+  <spinner name="scale_fly_yaw" left="530" top="242" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="Right stick, left and right." layout="topleft" />
+  <spinner name="scale_avatar_yaw" left="640" top="242" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="Right stick, left and right." layout="topleft" />
+  <text name="scale_label_roll" left="388" top="267" width="136" height="18" value="Tilt" tool_tip="How fast the tilt buttons lean the fly cam." layout="topleft" />
+  <spinner name="scale_fly_roll" left="530" top="265" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="How fast the tilt buttons lean the fly cam." layout="topleft" />
+  <text name="scale_label_zoom" left="388" top="290" width="136" height="18" value="Zoom" tool_tip="How fast the zoom buttons move the fly cam lens." layout="topleft" />
+  <spinner name="scale_fly_zoom" left="530" top="288" width="84" height="20" decimal_digits="2" increment="0.05" min_val="-10" max_val="10" initial_value="1" label_width="0" tool_tip="How fast the zoom buttons move the fly cam lens." layout="topleft" />
+  <text name="pad_rest_title" left="388" top="317" width="358" height="18" value="Where it rests. Nothing happens inside this much of a push." text_color="AurexaMuted" layout="topleft" />
+  <text name="rest_label_x" left="388" top="339" width="136" height="18" value="Sideways" tool_tip="Left stick, left and right." layout="topleft" />
+  <spinner name="rest_fly_x" left="530" top="337" width="84" height="20" decimal_digits="2" increment="0.01" min_val="0" max_val="0.8" initial_value="0.15" label_width="0" tool_tip="Raise this if the camera drifts when you let go." layout="topleft" />
+  <spinner name="rest_avatar_x" left="640" top="337" width="84" height="20" decimal_digits="2" increment="0.01" min_val="0" max_val="0.8" initial_value="0.3" label_width="0" tool_tip="Raise this if your avatar moves when you let go." layout="topleft" />
+  <text name="rest_label_y" left="388" top="362" width="136" height="18" value="Forward and back" tool_tip="Left stick, up and down." layout="topleft" />
+  <spinner name="rest_fly_y" left="530" top="360" width="84" height="20" decimal_digits="2" increment="0.01" min_val="0" max_val="0.8" initial_value="0.15" label_width="0" tool_tip="Raise this if the camera drifts when you let go." layout="topleft" />
+  <spinner name="rest_avatar_y" left="640" top="360" width="84" height="20" decimal_digits="2" increment="0.01" min_val="0" max_val="0.8" initial_value="0.3" label_width="0" tool_tip="Raise this if your avatar moves when you let go." layout="topleft" />
+  <text name="rest_label_z" left="388" top="385" width="136" height="18" value="Up and down" tool_tip="The two triggers. One you give a job of its own stops going up and down there." layout="topleft" />
+  <spinner name="rest_fly_z" left="530" top="383" width="84" height="20" decimal_digits="2" increment="0.01" min_val="0" max_val="0.8" initial_value="0.15" label_width="0" tool_tip="Raise this if the camera drifts when you let go." layout="topleft" />
+  <spinner name="rest_avatar_z" left="640" top="383" width="84" height="20" decimal_digits="2" increment="0.01" min_val="0" max_val="0.8" initial_value="0.3" label_width="0" tool_tip="Raise this if your avatar moves when you let go." layout="topleft" />
+  <text name="rest_label_pitch" left="388" top="408" width="136" height="18" value="Look up and down" tool_tip="Right stick, up and down." layout="topleft" />
+  <spinner name="rest_fly_pitch" left="530" top="406" width="84" height="20" decimal_digits="2" increment="0.01" min_val="0" max_val="0.8" initial_value="0.15" label_width="0" tool_tip="Raise this if the camera drifts when you let go." layout="topleft" />
+  <spinner name="rest_avatar_pitch" left="640" top="406" width="84" height="20" decimal_digits="2" increment="0.01" min_val="0" max_val="0.8" initial_value="0.3" label_width="0" tool_tip="Raise this if your avatar moves when you let go." layout="topleft" />
+  <text name="rest_label_yaw" left="388" top="431" width="136" height="18" value="Turn" tool_tip="Right stick, left and right." layout="topleft" />
+  <spinner name="rest_fly_yaw" left="530" top="429" width="84" height="20" decimal_digits="2" increment="0.01" min_val="0" max_val="0.8" initial_value="0.15" label_width="0" tool_tip="Raise this if the camera drifts when you let go." layout="topleft" />
+  <spinner name="rest_avatar_yaw" left="640" top="429" width="84" height="20" decimal_digits="2" increment="0.01" min_val="0" max_val="0.8" initial_value="0.3" label_width="0" tool_tip="Raise this if your avatar moves when you let go." layout="topleft" />
+  <text name="feather_label" left="388" top="462" width="136" height="18" value="Follows your hand" tool_tip="How quickly it follows your hand. 1 is slow and smooth, 32 is at once." layout="topleft" />
+  <spinner name="feather_fly" left="530" top="460" width="84" height="20" decimal_digits="0" increment="1" min_val="1" max_val="32" initial_value="32" label_width="0" tool_tip="How quickly it follows your hand. 1 is slow and smooth, 32 is at once." layout="topleft" />
+  <spinner name="feather_avatar" left="640" top="460" width="84" height="20" decimal_digits="0" increment="1" min_val="1" max_val="32" initial_value="20" label_width="0" tool_tip="How quickly it follows your hand. 1 is slow and smooth, 32 is at once." layout="topleft" />
+  <check_box name="pad_menus" control_name="AeloPadMenus" enabled_control="AeloPadAvatar" left="388" top="500" width="358" height="20" label="Game menu and wheels" tool_tip="Menu opens the game menu. Hold LB for emotes and RB for the quick wheel. D-pad down brings out your phone. In a window the controller works it." layout="topleft" />
+  <button name="pad_defaults" left="14" top="546" width="160" height="24" label="Controller defaults" label_shadow="false" tool_tip="Every button, stick and switch back to the way a controller comes." layout="topleft" />
+  <button name="pad_done" left="646" top="546" width="100" height="24" label="Done" label_shadow="false" layout="topleft" />
+</floater>

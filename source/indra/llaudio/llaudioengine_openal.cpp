@@ -250,6 +250,16 @@ void LLAudioEngine_OpenAL::shutdown()
     }
 
     stopLocalMusic();
+    stopLoops();
+    for (auto& voice : mLocalCues)
+    {
+        if (alcGetCurrentContext())
+        {
+            if (voice.source) alDeleteSources(1, &voice.source);
+            if (voice.buffer) alDeleteBuffers(1, &voice.buffer);
+        }
+        voice = {};
+    }
     LLAudioEngine::shutdown();
 
     // If a subsequent error occurs while there is still an error recorded
@@ -306,6 +316,113 @@ void LLAudioEngine_OpenAL::setInternalGain(F32 gain)
 {
     //LL_INFOS() << "LLAudioEngine_OpenAL::setInternalGain() Gain: " << gain << LL_ENDL;
     alListenerf(AL_GAIN, gain);
+}
+
+void LLAudioEngine_OpenAL::playLocalUICue(const S16* samples, S32 count, S32 rate, F32 gain)
+{
+    if (!samples || count < 1 || rate < 8000 || rate > 96000 || count > rate / 2 ||
+        getMuted() || gain <= 0.f || !alcGetCurrentContext()) return;
+
+    const F32 volume = llclamp(gain * getSecondaryGain(AUDIO_TYPE_UI), 0.f, 1.f);
+    if (volume <= 0.f) return;
+    alGetError();
+    for (auto& voice : mLocalCues)
+    {
+        if (voice.source)
+        {
+            ALint state = AL_STOPPED;
+            alGetSourcei(voice.source, AL_SOURCE_STATE, &state);
+            if (state == AL_PLAYING) continue;
+            alSourcei(voice.source, AL_BUFFER, AL_NONE);
+        }
+        else
+        {
+            alGenSources(1, &voice.source);
+            if (alGetError() != AL_NO_ERROR) return;
+            alSourcei(voice.source, AL_SOURCE_RELATIVE, AL_TRUE);
+            alSourcef(voice.source, AL_ROLLOFF_FACTOR, 0.f);
+        }
+        if (!voice.buffer) alGenBuffers(1, &voice.buffer);
+        if (alGetError() != AL_NO_ERROR) return;
+        alBufferData(voice.buffer, AL_FORMAT_MONO16, samples, count * 2, rate);
+        if (alGetError() != AL_NO_ERROR) return;
+        alSourcei(voice.source, AL_BUFFER, static_cast<ALint>(voice.buffer));
+        alSourcef(voice.source, AL_GAIN, volume);
+        alSourcePlay(voice.source);
+        alGetError();
+        return;
+    }
+}
+
+bool LLAudioEngine_OpenAL::startLoops(const S16* samples, S32 frames, S32 count, S32 rate)
+{
+    stopLoops();
+    if (!samples || frames <= 0 || frames > 4 * 1024 * 1024 || count <= 0 || count > MaxLoops || rate <= 0 ||
+        !alcGetCurrentContext())
+        return false;
+    alGetError();
+    alGenBuffers(count, mLoopBuffers);
+    if (alGetError() != AL_NO_ERROR)
+    {
+        std::fill(std::begin(mLoopBuffers), std::end(mLoopBuffers), ALuint(AL_NONE));
+        return false;
+    }
+    mLoops = count;
+    alGenSources(count, mLoopSources);
+    if (alGetError() != AL_NO_ERROR)
+    {
+        std::fill(std::begin(mLoopSources), std::end(mLoopSources), ALuint(AL_NONE));
+        stopLoops();
+        return false;
+    }
+    for (S32 i = 0; i < count; ++i)
+    {
+        alBufferData(mLoopBuffers[i], AL_FORMAT_MONO16, samples + S64(i) * frames, frames * 2, rate);
+        alSourcei(mLoopSources[i], AL_BUFFER, static_cast<ALint>(mLoopBuffers[i]));
+        alSourcei(mLoopSources[i], AL_LOOPING, AL_TRUE);
+        alSourcei(mLoopSources[i], AL_SOURCE_RELATIVE, AL_TRUE);
+        alSourcef(mLoopSources[i], AL_ROLLOFF_FACTOR, 0.f);
+        alSourcef(mLoopSources[i], AL_GAIN, 0.f);
+    }
+    if (alGetError() == AL_NO_ERROR)
+    {
+        alSourcePlayv(count, mLoopSources);
+        if (alGetError() == AL_NO_ERROR) return true;
+    }
+    stopLoops();
+    return false;
+}
+
+void LLAudioEngine_OpenAL::setLoopGain(S32 index, F32 gain)
+{
+    if (index >= 0 && index < mLoops && mLoopSources[index] && alcGetCurrentContext())
+        alSourcef(mLoopSources[index], AL_GAIN, llclamp(gain * getSecondaryGain(AUDIO_TYPE_UI), 0.f, 1.f));
+}
+
+S32 LLAudioEngine_OpenAL::loopFrame() const
+{
+    if (!mLoops || !mLoopSources[0] || !alcGetCurrentContext()) return -1;
+    ALint state = AL_STOPPED, frame = -1;
+    alGetSourcei(mLoopSources[0], AL_SOURCE_STATE, &state);
+    if (state == AL_PLAYING) alGetSourcei(mLoopSources[0], AL_SAMPLE_OFFSET, &frame);
+    return frame;
+}
+
+void LLAudioEngine_OpenAL::stopLoops()
+{
+    if (mLoops && alcGetCurrentContext())
+    {
+        if (mLoopSources[0])
+        {
+            alSourceStopv(mLoops, mLoopSources);
+            alDeleteSources(mLoops, mLoopSources);
+        }
+        if (mLoopBuffers[0]) alDeleteBuffers(mLoops, mLoopBuffers);
+        alGetError();
+    }
+    std::fill(std::begin(mLoopSources), std::end(mLoopSources), ALuint(AL_NONE));
+    std::fill(std::begin(mLoopBuffers), std::end(mLoopBuffers), ALuint(AL_NONE));
+    mLoops = 0;
 }
 
 bool LLAudioEngine_OpenAL::startLocalMusic(const S16* pcm, S32 frames, S32 rate, F32 gain)
@@ -440,11 +557,17 @@ bool LLAudioChannelOpenAL::isPlaying()
 void LLAudioChannelOpenAL::updateOcclusion()
 {
  const F32 amount=mCurrentSourcep?llclamp(mCurrentSourcep->getOcclusion(),0.f,1.f):0.f;
- // Walls take the treble first and only some of the level: through one
- // wall a sound is dull but clear, through a building it is a soft thud.
- mOcclusionGain=1.f-.38f*amount;
- if(amount<=.001f && mOcclusionFilter==AL_NONE)return;
- auto& api=aeloEFX();if(!api.ready())return;
+ // Nothing in the way, and never was: nothing to do.
+ if(amount<=.001f && mOcclusionFilter==AL_NONE){mOcclusionGain=1.f;return;}
+ // What stands in the way takes most of the level and nearly all of the
+ // treble: through one wall a sound is quiet and dull, through a building
+ // it is all but gone. The numbers are those of llaelowallaudiopolicy.h:
+ // 28 dB of level and a further 40 dB of treble when fully shut in.
+ const F32 level=std::pow(10.f,-28.f*amount/20.f),treble=llmax(.01f,std::pow(10.f,-40.f*amount/20.f));
+ auto& api=aeloEFX();
+ // Without the filter, half of the treble that cannot be taken off comes off the level.
+ mOcclusionGain=api.ready()?level:level*std::sqrt(treble);
+ if(!api.ready())return;
  if(mOcclusionFilter==AL_NONE)
  {
   alGetError();
@@ -454,7 +577,7 @@ void LLAudioChannelOpenAL::updateOcclusion()
   if(alGetError()!=AL_NO_ERROR){api.del(1,&mOcclusionFilter);mOcclusionFilter=AL_NONE;return;}
  }
  api.scalar(mOcclusionFilter,AL_LOWPASS_GAIN,1.f);
- api.scalar(mOcclusionFilter,AL_LOWPASS_GAINHF,llmax(.03f,1.f-.97f*std::sqrt(amount)));
+ api.scalar(mOcclusionFilter,AL_LOWPASS_GAINHF,treble);
  alSourcei(mALSource,AL_DIRECT_FILTER,amount>.001f?ALint(mOcclusionFilter):AL_FILTER_NULL);
 }
 

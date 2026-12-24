@@ -149,26 +149,30 @@ bool LLAvatarListItem::postBuild()
 
 void LLAvatarListItem::draw()
 {
-    const auto badge = mBadgeEligible ? RPSocial::primaryBadge(mAvatarId,RPSocial::BadgePlacement::Friends)
-        : RPSocial::BadgeAppearance{};
     const bool watching = mBadgeEligible && RPSocial::watchInPeople(mAvatarId);
-    const S32 space = badge.space() + (watching ? 16 : 0);
+    const S32 sign = watching ? 16 : 0;
+    RPSocial::BadgeRow badges;
+    if (mBadgeEligible)
+    {
+        // The name has made way for mBadgeSpace: together they have the whole room.
+        badges = RPSocial::nameBadges(mAvatarId, RPSocial::BadgePlacement::Friends);
+        badges.beside(mAvatarName->getRect().getWidth() + mBadgeSpace - sign,
+            mAvatarName->getTextPixelWidth() + mAvatarName->getHPad());
+    }
+    const S32 space = badges.space() + sign;
     if (mBadgeSpace != space)
     {
         mBadgeSpace = space;
         updateChildren();
     }
     LLPanel::draw();
-    if (badge && mAvatarName->getVisible())
-        RPSocial::drawNameBadge(badge, mAvatarName->getRect(),
-            mAvatarName->getTextPixelWidth() + mAvatarName->getHPad(), getDrawContext().mAlpha);
-    if (watching && mAvatarName->getVisible())
+    if (space && mAvatarName->getVisible())
     {
         const auto rect = mAvatarName->getRect();
         const S32 left = llmin(rect.mRight, rect.mLeft + mAvatarName->getTextPixelWidth() + mAvatarName->getHPad());
-        const S32 x = left + badge.space() + 4;
-        const auto image = LLUI::getUIImage("Play_Off");
-        if (image) image->draw(x, rect.getCenterY() - 5, 10, 10, LLColor4(1.f, 1.f, 1.f, getDrawContext().mAlpha));
+        RPSocial::drawBadges(badges, left, rect.getCenterY(), getDrawContext().mAlpha);
+        const auto image = watching ? LLUI::getUIImage("Play_Off") : LLUIImagePtr();
+        if (image) image->draw(left + badges.space() + 4, rect.getCenterY() - 5, 10, 10, LLColor4(1.f, 1.f, 1.f, getDrawContext().mAlpha));
     }
 }
 

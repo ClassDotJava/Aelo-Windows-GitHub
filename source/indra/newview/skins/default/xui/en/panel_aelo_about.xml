@@ -2,6 +2,6 @@
 <panel name="aelo_about" width="280" height="560" layout="topleft" background_visible="false" follows="all">
   <!-- Drawn in code around the note (llfloateraelopeople.cpp). -->
   <text_editor name="note" left="16" top="440" width="248" height="72" layout="topleft" follows="left|top|right"
-               max_length="1000" word_wrap="true" commit_on_focus_lost="true" visible="false"
+               max_length="65530" word_wrap="true" commit_on_focus_lost="true" visible="false"
                tool_tip="Only you can see this. It saves by itself." />
 </panel>

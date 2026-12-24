@@ -1049,6 +1049,7 @@ void LLPanelRPRigPreview::layout()
             button(name, row);
             getChild<LLButton>(name)->setEnabled(enabled);
             Item item{ItemKind::Switch, row, label};
+            item.button = name;
             item.on = on;
             item.enabled = enabled;
             push(std::move(item));
@@ -1109,13 +1110,13 @@ void LLPanelRPRigPreview::drawPanel()
         const std::string name = fileName(mSourcePath);
         const S32 chipLeft = 142, nameWidth = AeloRPDraw::textWidth(name, false);
         const LLRect chip(chipLeft, titleY + 16, chipLeft + nameWidth + 150, titleY - 16);
-        AurexaProfileDraw::rounded(chip, 10.f, c.text % .08f, c.text % .05f);
+        AeloRPDraw::rounded(chip, 10.f, c.text % .08f, c.text % .05f);
         AeloRPDraw::text(name, chipLeft + 12, titleY, c.text, false, nameWidth + 4);
         S32 bx = chipLeft + 20 + nameWidth;
         const auto badge = [&](const std::string& text, const LLColor4& tone)
         {
             const S32 w = AeloRPDraw::textWidth(text, true) + 12;
-            AurexaProfileDraw::rounded(LLRect(bx, titleY + 9, bx + w, titleY - 9), 5.f, tone % .2f, tone % .2f);
+            AeloRPDraw::rounded(LLRect(bx, titleY + 9, bx + w, titleY - 9), 5.f, tone % .2f, tone % .2f);
             AeloRPDraw::text(text, bx + w / 2, titleY, tone, true, w, 1);
             bx += w + 6;
         };
@@ -1133,11 +1134,11 @@ void LLPanelRPRigPreview::drawPanel()
         auto* you = getChild<LLButton>("body_you");
         auto* standard = getChild<LLButton>("body_standard");
         LLRect track(you->getRect().mLeft - 3, you->getRect().mTop + 3, standard->getRect().mRight + 3, you->getRect().mBottom - 3);
-        AurexaProfileDraw::rounded(track, 10.f, c.text % .06f, c.text % .06f);
+        AeloRPDraw::rounded(track, 10.f, c.text % .06f, c.text % .06f);
         for (const auto& [button, label, on] : std::array<std::tuple<LLButton*, const char*, bool>, 2>{{{you, "My avatar", mSelf}, {standard, "Standard", !mSelf}}})
         {
             const auto& b = button->getRect();
-            if (on) AurexaProfileDraw::rounded(b, 8.f, c.text, c.text);
+            if (on) AeloRPDraw::rounded(b, 8.f, c.text, c.text);
             AeloRPDraw::text(label, b.getCenterX(), b.getCenterY(), on ? c.surface : c.muted, on, b.getWidth(), 1);
         }
     }
@@ -1156,7 +1157,7 @@ void LLPanelRPRigPreview::drawPanel()
         auto* button = getChild<LLButton>(name);
         const auto& b = button->getRect();
         const bool hover = AeloRPDraw::hovered(this, button);
-        if (on || hover) AurexaProfileDraw::rounded(b, 11.f, (on ? c.accent : c.text) % (on ? .2f : .07f), (on ? c.accent : c.text) % (on ? .2f : .07f));
+        if (on || hover) AeloRPDraw::rounded(b, 11.f, (on ? c.accent : c.text) % (on ? .2f : .07f), (on ? c.accent : c.text) % (on ? .2f : .07f));
         AeloRPDraw::icon(icon, LLRect(b.getCenterX() - 10, b.getCenterY() + 10, b.getCenterX() + 10, b.getCenterY() - 10),
             !button->getEnabled() ? c.muted % .4f : on ? c.accent : c.muted, 1.8f);
     }
@@ -1167,13 +1168,13 @@ void LLPanelRPRigPreview::drawPanel()
         LLRect group = getChild<LLView>("cam_0")->getRect();
         group.mRight = getChild<LLView>("cam_4")->getRect().mRight;
         group.stretch(4);
-        AurexaProfileDraw::rounded(group, 12.f, glass, glass);
+        AeloRPDraw::rounded(group, 12.f, glass, glass);
         for (std::size_t i = 0; i < cameraChips.size(); ++i)
         {
             auto* button = getChild<LLButton>("cam_" + std::to_string(i));
             const auto& b = button->getRect();
             const bool on = mView == cameraChips[i].second || (cameraChips[i].second == View::Hands && (mView == View::LeftHand || mView == View::RightHand));
-            if (on || AeloRPDraw::hovered(this, button)) AurexaProfileDraw::rounded(b, 8.f, LLColor4::white % (on ? .16f : .08f), LLColor4::white % (on ? .16f : .08f));
+            if (on || AeloRPDraw::hovered(this, button)) AeloRPDraw::rounded(b, 8.f, LLColor4::white % (on ? .16f : .08f), LLColor4::white % (on ? .16f : .08f));
             AeloRPDraw::text(cameraChips[i].first, b.getCenterX(), b.getCenterY(), LLColor4::white % (on ? 1.f : .72f), on, b.getWidth(), 1);
         }
     }
@@ -1185,19 +1186,19 @@ void LLPanelRPRigPreview::drawPanel()
         const S32 w = llmin(stage.getWidth() - 260, AeloRPDraw::textWidth(text, false) + 30);
         const LLRect box(stage.mLeft + 16, stage.mTop - 16, stage.mLeft + 16 + w, stage.mTop - 50);
         const LLColor4 tone = mToastGood ? c.good : c.text;
-        AurexaProfileDraw::rounded(box, 10.f, (mToastGood ? c.good % .16f : glass) % alpha, (mToastGood ? c.good % .16f : glass) % alpha);
+        AeloRPDraw::rounded(box, 10.f, (mToastGood ? c.good % .16f : glass) % alpha, (mToastGood ? c.good % .16f : glass) % alpha);
         AeloRPDraw::text(text, box.mLeft + 14, box.getCenterY(), tone % alpha, false, w - 24);
     }
     // Empty state.
     if (dropCard.notEmpty())
     {
-        AurexaProfileDraw::rounded(dropCard, 20.f, c.accent % .45f, c.accent % .45f);
+        AeloRPDraw::rounded(dropCard, 20.f, c.accent % .45f, c.accent % .45f);
         LLRect inner(dropCard);
         inner.stretch(-2);
-        AurexaProfileDraw::rounded(inner, 18.f, c.surface % .96f, c.surface % .96f);
+        AeloRPDraw::rounded(inner, 18.f, c.surface % .96f, c.surface % .96f);
         const S32 cx = dropCard.getCenterX();
         const LLRect badge(cx - 30, dropCard.mTop - 34, cx + 30, dropCard.mTop - 94);
-        AurexaProfileDraw::rounded(badge, 16.f, c.accent % .16f, c.accent % .16f);
+        AeloRPDraw::rounded(badge, 16.f, c.accent % .16f, c.accent % .16f);
         AeloRPDraw::icon("path:12,15 12,4|7,9 12,4 17,9|4,15 4,18 6,20 18,20 20,18 20,15", LLRect(cx - 14, badge.getCenterY() + 14, cx + 14, badge.getCenterY() - 14), c.accent, 1.9f);
         AeloRPDraw::text("Drop a model to try it on", cx, dropCard.mTop - 124, c.text, true, dropCard.getWidth() - 40, 1, false);
         const auto lines = wrap("It appears on your avatar straight away, read the way Upload Model reads it. Nothing is uploaded.", dropCard.getWidth() - 80);
@@ -1210,7 +1211,7 @@ void LLPanelRPRigPreview::drawPanel()
         for (const char* f : formats)
         {
             const S32 w = AeloRPDraw::textWidth(f, true) + 20;
-            AurexaProfileDraw::rounded(LLRect(fx, ty - 2, fx + w, ty - 26), 7.f, c.text % .08f, c.text % .08f);
+            AeloRPDraw::rounded(LLRect(fx, ty - 2, fx + w, ty - 26), 7.f, c.text % .08f, c.text % .08f);
             AeloRPDraw::text(f, fx + w / 2, ty - 14, c.text, true, w, 1);
             fx += w + 8;
         }
@@ -1226,10 +1227,10 @@ void LLPanelRPRigPreview::drawPanel()
                 if (!row->getVisible()) continue;
                 const auto& b = row->getRect();
                 const bool hover = AeloRPDraw::hovered(this, row);
-                AurexaProfileDraw::rounded(b, 12.f, c.text % (hover ? .09f : .05f), c.text % (hover ? .09f : .05f));
+                AeloRPDraw::rounded(b, 12.f, c.text % (hover ? .09f : .05f), c.text % (hover ? .09f : .05f));
                 const auto format = formatOf(files[i]);
                 const LLRect icon(b.mLeft + 10, b.getCenterY() + 16, b.mLeft + 42, b.getCenterY() - 16);
-                AurexaProfileDraw::rounded(icon, 9.f, c.accent % .18f, c.accent % .18f);
+                AeloRPDraw::rounded(icon, 9.f, c.accent % .18f, c.accent % .18f);
                 AeloRPDraw::text(format, icon.getCenterX(), icon.getCenterY(), c.accent, true, 32, 1);
                 AeloRPDraw::text(fileName(files[i]), b.mLeft + 52, b.getCenterY() + 8, c.text, false, b.getWidth() - 60);
                 AeloRPDraw::text(format == "OBJ" ? "Static piece" : "Opens on your avatar", b.mLeft + 52, b.getCenterY() - 9, c.muted, false, b.getWidth() - 60);
@@ -1242,21 +1243,21 @@ void LLPanelRPRigPreview::drawPanel()
         const auto& play = getChild<LLView>("play")->getRect();
         const auto& speed = getChild<LLView>("speed")->getRect();
         LLRect dock(play.mLeft - 14, getChild<LLView>("motion_0")->getRect().mTop + 12, speed.mRight + 14, play.mBottom - 12);
-        AurexaProfileDraw::rounded(dock, 16.f, glass, glass);
+        AeloRPDraw::rounded(dock, 16.f, glass, glass);
         for (std::size_t i = 0; i < motionChips.size(); ++i)
         {
             auto* button = getChild<LLButton>("motion_" + std::to_string(i));
             if (!button->getVisible()) continue;
             const auto& b = button->getRect();
             const bool on = mMotion == motionChips[i].motion;
-            if (on) AurexaProfileDraw::rounded(b, 9.f, LLColor4::white % .92f, LLColor4::white % .92f);
+            if (on) AeloRPDraw::rounded(b, 9.f, LLColor4::white % .92f, LLColor4::white % .92f);
             else
             {
                 const LLColor4 line = LLColor4::white % (AeloRPDraw::hovered(this, button) ? .32f : .16f);
-                AurexaProfileDraw::rounded(b, 9.f, line, line);
+                AeloRPDraw::rounded(b, 9.f, line, line);
                 LLRect hole(b);
                 hole.stretch(-1);
-                AurexaProfileDraw::rounded(hole, 8.f, LLColor4(.07f, .08f, .1f, 1.f), LLColor4(.07f, .08f, .1f, 1.f));
+                AeloRPDraw::rounded(hole, 8.f, LLColor4(.07f, .08f, .1f, 1.f), LLColor4(.07f, .08f, .1f, 1.f));
             }
             AeloRPDraw::text(motionChips[i].label, b.getCenterX(), b.getCenterY(), on ? LLColor4(.08f, .09f, .11f, 1.f) : LLColor4::white % .75f, on, b.getWidth(), 1);
         }
@@ -1266,31 +1267,31 @@ void LLPanelRPRigPreview::drawPanel()
             if (!button->getVisible()) continue;
             const auto& b = button->getRect();
             const bool on = int(mHand) == i;
-            AurexaProfileDraw::rounded(b, 9.f, on ? c.accent : glass, on ? c.accent : glass);
+            AeloRPDraw::rounded(b, 9.f, on ? c.accent : glass, on ? c.accent : glass);
             const char* labels[] = {"Both hands", "Left", "Right"};
-            AeloRPDraw::text(labels[i], b.getCenterX(), b.getCenterY(), LLColor4::white, on, b.getWidth(), 1);
+            AeloRPDraw::text(labels[i], b.getCenterX(), b.getCenterY(), on ? c.on : LLColor4::white, on, b.getWidth(), 1);
         }
         const bool moving = animated(mMotion);
         AurexaProfileDraw::ellipse(play, c.accent);
         if (moving && mPlaying)
-            AeloRPDraw::icon("path:9,6 9,18|15,6 15,18", LLRect(play.getCenterX() - 8, play.getCenterY() + 8, play.getCenterX() + 8, play.getCenterY() - 8), LLColor4::white, 2.6f);
+            AeloRPDraw::icon("path:9,6 9,18|15,6 15,18", LLRect(play.getCenterX() - 8, play.getCenterY() + 8, play.getCenterX() + 8, play.getCenterY() - 8), c.on, 2.6f);
         else
-            AeloRPDraw::icon("path:9,6 18,12 9,18 9,6", LLRect(play.getCenterX() - 7, play.getCenterY() + 8, play.getCenterX() + 9, play.getCenterY() - 8), LLColor4::white, 2.2f);
+            AeloRPDraw::icon("path:9,6 18,12 9,18 9,6", LLRect(play.getCenterX() - 7, play.getCenterY() + 8, play.getCenterX() + 9, play.getCenterY() - 8), c.on, 2.2f);
         if (scrubTrack.notEmpty())
         {
-            AurexaProfileDraw::rounded(scrubTrack, 3.f, LLColor4::white % .14f, LLColor4::white % .14f);
+            AeloRPDraw::rounded(scrubTrack, 3.f, LLColor4::white % .14f, LLColor4::white % .14f);
             const S32 at = scrubTrack.mLeft + ll_round(F32(scrubTrack.getWidth()) * (moving ? mPhase : 0.f));
-            if (moving) AurexaProfileDraw::rounded(LLRect(scrubTrack.mLeft, scrubTrack.mTop, at, scrubTrack.mBottom), 3.f, c.accent, c.accent);
+            if (moving) AeloRPDraw::rounded(LLRect(scrubTrack.mLeft, scrubTrack.mTop, at, scrubTrack.mBottom), 3.f, c.accent, c.accent);
             AurexaProfileDraw::ellipse(LLRect(at - 8, scrubTrack.getCenterY() + 8, at + 8, scrubTrack.getCenterY() - 8), LLColor4::white % (moving ? 1.f : .4f));
             const std::string time = moving ? llformat("%.2f / %.2f s", mPhase * duration(mMotion), duration(mMotion)) : std::string("Holds still");
             AeloRPDraw::text(time, scrubTrack.mRight + 12, scrubTrack.getCenterY(), LLColor4::white % .7f, false, 90);
         }
         auto* speedButton = getChild<LLButton>("speed");
         const LLColor4 line = LLColor4::white % (AeloRPDraw::hovered(this, speedButton) ? .32f : .16f);
-        AurexaProfileDraw::rounded(speed, 8.f, line, line);
+        AeloRPDraw::rounded(speed, 8.f, line, line);
         LLRect hole(speed);
         hole.stretch(-1);
-        AurexaProfileDraw::rounded(hole, 7.f, LLColor4(.07f, .08f, .1f, 1.f), LLColor4(.07f, .08f, .1f, 1.f));
+        AeloRPDraw::rounded(hole, 7.f, LLColor4(.07f, .08f, .1f, 1.f), LLColor4(.07f, .08f, .1f, 1.f));
         AeloRPDraw::text(mSpeed < .75f ? "\xC2\xBD\xC3\x97" : mSpeed < 1.5f ? "1\xC3\x97" : "2\xC3\x97", speed.getCenterX(), speed.getCenterY(), LLColor4::white, false, speed.getWidth(), 1);
     }
     if (hasModel && mMode == Mode::Weights)
@@ -1325,28 +1326,28 @@ void LLPanelRPRigPreview::drawPanel()
                 AeloRPDraw::text(item.text, b.mLeft, b.getCenterY(), c.muted, true, b.getWidth());
                 break;
             case ItemKind::Tile:
-                AurexaProfileDraw::rounded(b, 11.f, c.text % .045f, c.text % .045f);
+                AeloRPDraw::rounded(b, 11.f, c.text % .045f, c.text % .045f);
                 AeloRPDraw::text(item.text, b.mLeft + 12, b.mTop - 16, c.muted, false, b.getWidth() - 20);
                 AeloRPDraw::text(item.value, b.mLeft + 12, b.mBottom + 16, c.text, true, b.getWidth() - 20, 0, false);
                 break;
             case ItemKind::Bar:
             {
-                AurexaProfileDraw::rounded(b, 11.f, c.text % .045f, c.text % .045f);
+                AeloRPDraw::rounded(b, 11.f, c.text % .045f, c.text % .045f);
                 AeloRPDraw::text(item.text, b.mLeft + 12, b.mTop - 15, c.muted, false, b.getWidth() - 90);
                 AeloRPDraw::text(item.value, b.mRight - 12, b.mTop - 15, item.tone == 3 ? c.bad : c.text, true, 80, 2);
                 const LLRect track(b.mLeft + 12, b.mBottom + 16, b.mRight - 12, b.mBottom + 10);
-                AurexaProfileDraw::rounded(track, 3.f, c.text % .1f, c.text % .1f);
+                AeloRPDraw::rounded(track, 3.f, c.text % .1f, c.text % .1f);
                 const S32 fill = track.mLeft + ll_round(F32(track.getWidth()) * llclamp(item.fraction, 0.f, 1.f));
-                AurexaProfileDraw::rounded(LLRect(track.mLeft, track.mTop, fill, track.mBottom), 3.f, item.tone == 3 ? c.bad : c.accent, item.tone == 3 ? c.bad : c.accent);
+                AeloRPDraw::rounded(LLRect(track.mLeft, track.mTop, fill, track.mBottom), 3.f, item.tone == 3 ? c.bad : c.accent, item.tone == 3 ? c.bad : c.accent);
                 break;
             }
             case ItemKind::Card:
             {
                 const LLColor4 tone = item.tone == 3 ? c.bad : c.warn;
-                AurexaProfileDraw::rounded(b, 12.f, tone % .35f, tone % .35f);
+                AeloRPDraw::rounded(b, 12.f, tone % .35f, tone % .35f);
                 LLRect inner(b);
                 inner.stretch(-1);
-                AurexaProfileDraw::rounded(inner, 11.f, lerp(c.surface, tone, .1f), lerp(c.surface, tone, .1f));
+                AeloRPDraw::rounded(inner, 11.f, lerp(c.surface, tone, .1f), lerp(c.surface, tone, .1f));
                 S32 ty = b.mTop - 18;
                 for (const auto& line : item.lines) { AeloRPDraw::text(line, b.mLeft + 12, ty, c.text, false, b.getWidth() - 24); ty -= 17; }
                 break;
@@ -1368,10 +1369,7 @@ void LLPanelRPRigPreview::drawPanel()
             case ItemKind::Switch:
             {
                 const LLRect sw(b.mRight - 40, b.getCenterY() + 11, b.mRight, b.getCenterY() - 11);
-                const LLColor4 track = (item.on ? c.accent : c.track) % (item.enabled ? 1.f : .45f);
-                AurexaProfileDraw::rounded(sw, 11.f, track, track);
-                const S32 knob = item.on ? sw.mRight - 11 : sw.mLeft + 11;
-                AurexaProfileDraw::ellipse(LLRect(knob - 8, sw.getCenterY() + 8, knob + 8, sw.getCenterY() - 8), LLColor4::white % (item.enabled ? 1.f : .6f));
+                AeloRPDraw::toggle(getChild<LLView>(item.button), sw, item.on, item.enabled ? 1.f : .45f);
                 AeloRPDraw::text(item.text, b.mLeft, b.getCenterY(), item.enabled ? c.text : c.muted, false, b.getWidth() - 50);
                 break;
             }
@@ -1380,15 +1378,15 @@ void LLPanelRPRigPreview::drawPanel()
                 break;
             case ItemKind::Chip:
             {
-                if (item.on) AurexaProfileDraw::rounded(b, 9.f, c.accent, c.accent);
+                if (item.on) AeloRPDraw::rounded(b, 9.f, c.accent, c.accent);
                 else
                 {
-                    AurexaProfileDraw::rounded(b, 9.f, c.text % .14f, c.text % .14f);
+                    AeloRPDraw::rounded(b, 9.f, c.text % .14f, c.text % .14f);
                     LLRect hole(b);
                     hole.stretch(-1);
-                    AurexaProfileDraw::rounded(hole, 8.f, c.surface, c.surface);
+                    AeloRPDraw::rounded(hole, 8.f, c.surface, c.surface);
                 }
-                AeloRPDraw::text(item.text, b.getCenterX(), b.getCenterY(), item.on ? LLColor4::white : c.text, item.on, b.getWidth() - 6, 1);
+                AeloRPDraw::text(item.text, b.getCenterX(), b.getCenterY(), item.on ? c.on : c.text, item.on, b.getWidth() - 6, 1);
                 break;
             }
             case ItemKind::Label:
@@ -1398,7 +1396,7 @@ void LLPanelRPRigPreview::drawPanel()
             {
                 if (item.tone == 1)
                 {
-                    AurexaProfileDraw::rounded(b, 12.f, c.accent % .1f, c.accent % .1f);
+                    AeloRPDraw::rounded(b, 12.f, c.accent % .1f, c.accent % .1f);
                     S32 ty = b.mTop - 18;
                     for (const auto& line : item.lines) { AeloRPDraw::text(line, b.mLeft + 12, ty, c.text, false, b.getWidth() - 24); ty -= 17; }
                 }
@@ -1415,8 +1413,8 @@ void LLPanelRPRigPreview::drawPanel()
                 S32 mx = 0, my = 0;
                 LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
                 const bool hover = b.pointInRect(mx, my);
-                if (item.on) AurexaProfileDraw::rounded(b, 9.f, c.warn % .18f, c.warn % .18f);
-                else if (hover) AurexaProfileDraw::rounded(b, 9.f, c.text % .06f, c.text % .06f);
+                if (item.on) AeloRPDraw::rounded(b, 9.f, c.warn % .18f, c.warn % .18f);
+                else if (hover) AeloRPDraw::rounded(b, 9.f, c.text % .06f, c.text % .06f);
                 AeloRPDraw::text(item.text, b.mLeft + 10, b.getCenterY(), item.on ? c.text : c.text, item.on, b.getWidth() - 80);
                 AeloRPDraw::text(item.value, b.mRight - 10, b.getCenterY(), c.muted, false, 70, 2);
                 break;

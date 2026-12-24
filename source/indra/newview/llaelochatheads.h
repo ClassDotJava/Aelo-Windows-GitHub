@@ -19,4 +19,6 @@ void update();
 // the upper right is not needed (AeloChatHeadsHideToasts; right-click a bubble
 // to change it).
 bool replacesToasts();
+// How much of that side of the screen the bubbles take now; 0 without any.
+int width(bool left);
 }

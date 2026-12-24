@@ -305,6 +305,7 @@ void Orbit::calmMeridian()
     const S32 width=getRect().getWidth(),top=getRect().getHeight(),half=llmin(176,width/2-12);
     if (half<40) return;
     MeridianScene::sliver(width/2,top,half,MeridianHUD::phase());
+    PlaceSigns::meridianCalm(mLiving.place,width/2,top,half,AeloNativePremium::Meridian::motionEnabled());
     print(mRegionCaption.wide,width/2,top-16,MeridianScene::M::palette().ink,half*5/4,1.f,LLFontGL::HCENTER,MeridianScene::M::titleFace(22));
 }
 
@@ -407,6 +408,8 @@ void Orbit::drawMeridianHeader()
     Scene::medal(bell[0],bell[1],mGauges[3]->getRect().getWidth()*.42f,Scene::Cut::Round,touch(mGauges[3],over(mGauges[3]),mPage==Page::Notifications),t);
 
     const auto arch=Scene::arch(w,top,percent);
+    // The name of a place you have just come to is let down from behind it.
+    if (mPage==Page::None) PlaceSigns::meridian(mLiving.place,arch,F32(mKeyStrip.mBottom)-8.f,F32(w)-60.f,M::motionEnabled(),t);
     Scene::canopy(arch,shown,t);
     const F32 words=M::soft(shown*2.f-.5f);
     const S32 y=mCompass.getCenterY(),read=mCompass.getWidth()-4;

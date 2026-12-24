@@ -259,10 +259,14 @@ set(viewer_SOURCE_FILES
     llfloaterinspect.cpp
     llaurexashopapi.cpp
     llaeloreplay.cpp
+    llaeloalign.cpp
+    llaeloanimsync.cpp
     llaeloweather.cpp
     llaeloclouds.cpp
+    llaelophotofx.cpp
     llaelorealweather.cpp
     llaelophotosession.cpp
+    llaelophotovault.cpp
     llaelosurfaceplacement.cpp
     llaelolookat.cpp
     llaelologinhome.cpp
@@ -271,13 +275,22 @@ set(viewer_SOURCE_FILES
     llaelolook.cpp
     llaeloholo.cpp
     llaeloloading.cpp
+    llaeloshopinvite.cpp
     llaelotour.cpp
     llaeloinventorysort.cpp
     llaelochatheads.cpp
+    llaelochattext.cpp
     llaelochatswitcher.cpp
+    llaelomoments.cpp
+    llaelophone.cpp
+    llaelofacecam.cpp
     llaelooutfits.cpp
     llaeloaccessorymotion.cpp
+    llaelobeat.cpp
     llaelofrequencybeat.cpp
+    llaelovesper.cpp
+    llaelomonoglide.cpp
+    llaelomonolustre.cpp
     llaelomotionshare.cpp
     llaelochainmodel.cpp
     llaelochainpreview.cpp
@@ -301,6 +314,7 @@ set(viewer_SOURCE_FILES
     llaeloupdater.cpp
     llaeloartdownloads.cpp
     llaelonearbyribbon.cpp
+    llaelowallet.cpp
     llfloateraelogroup.cpp
     llfloateraelosettings.cpp
     llfloateraelovolumemixer.cpp
@@ -320,6 +334,15 @@ set(viewer_SOURCE_FILES
     llaurexarp.cpp
     rpmodemanager/llrpmodemanager.cpp
     rpcreatormode/llrpcreatormode.cpp
+    rpcreatormode/llrpcreatorcamera.cpp
+    rpcreatormode/llrpcreatorphotos.cpp
+    rpcreatormode/llrpcreatordraw.cpp
+    rpcreatormode/llrpcreatorlibrary.cpp
+    rpcreatormode/llrpcreatorpack.cpp
+    rpcreatormode/llrpcreatorpanel.cpp
+    rpcreatormode/llrpcreatorrack.cpp
+    rpcreatormode/llrpcreatorstage.cpp
+    rpcreatormode/llrpcreatorupload.cpp
     rpspaces/llrpspaces.cpp
     rpspaces/llrpspacesstate.cpp
     rpspaces/llrpspacesproviders.cpp
@@ -351,6 +374,10 @@ set(viewer_SOURCE_FILES
     llaeloavatarportrait.cpp
     llfloateraeloprofile.cpp
     llfloateraeloprofileedit.cpp
+    llaeloclosekey.cpp
+    llaelodecorator.cpp
+    llaelodecoratorpanel.cpp
+    llaelodecoratorworld.cpp
     llfloateraelodecorgrid.cpp
     llaelorpbuild.cpp
     llfloateraelorpadvanced.cpp
@@ -359,6 +386,9 @@ set(viewer_SOURCE_FILES
     llaurexapacker.cpp
     llaurexalivepreview.cpp
     llaurexapose.cpp
+    llaeloface.cpp
+    llaelotrack.cpp
+    llaelocamerafollow.cpp
     llaeloposestand.cpp
     llfloateraurexapose.cpp
     llaurexatools.cpp
@@ -379,19 +409,37 @@ set(viewer_SOURCE_FILES
     rprigpreview/llrprigrenderer.cpp
     llaurexaaudio.cpp
     llaurexahelp.cpp
-    llaurexaalpha.cpp
     llaelobulkmesh.cpp
     llaelobulkmeshqueue.cpp
     llaelobulkmeshcards.cpp
     llaelophotostudio.cpp
     llaelopaywindow.cpp
+    llaelounpack.cpp
+    llaeloavatareditor.cpp
+    llaelopersoncard.cpp
+    llaeloprofilesave.cpp
+    llaelorez.cpp
     rpphotostudio/rpphotostudio.cpp
     rpphotostudio/rpphotochrome.cpp
+    rpphotostudio/rpphotopages.cpp
+    rpphotostudio/rpphotoface.cpp
+    rpphotostudio/rpphotosky.cpp
+    rpphotostudio/rpphotoskydraw.cpp
     rpphotostudio/rpphotosheet.cpp
     rpphotostudio/rpphotorestore.cpp
     rpphotostudio/rpphotocapture.cpp
     llaelomaterialize.cpp
+    llaeloloadingring.cpp
+    llaelovoid.cpp
+    llaelovoidaside.cpp
     llaeloflycam.cpp
+    llaeloflycambar.cpp
+    llaeloflycampad.cpp
+    llaelopadgame.cpp
+    llaelopadmenu.cpp
+    llaelowallaudio.cpp
+    llaelowearfavorites.cpp
+    llaelorightlook.cpp
     llrptopbar.cpp
     llaelohudpack.cpp
     llaelonativepremium.cpp
@@ -436,7 +484,6 @@ set(viewer_SOURCE_FILES
     llfloaterpay.cpp
     llfloaterperformance.cpp
     llfloaterperms.cpp
-    llfloaterprofile.cpp
     llfloaterpreference.cpp
     llfloaterpreferencesgraphicsadvanced.cpp
     llfloaterpreferenceviewadvanced.cpp
@@ -922,13 +969,24 @@ set(viewer_HEADER_FILES
     llfloateraelorenderpreview.h
     llaurexashopapi.h
     llaeloreplay.h
+    llaeloalign.h
+    llaeloalignpolicy.h
+    llaeloanimsync.h
     llaeloweather.h
     llaeloclouds.h
+    llaelophotofx.h
+    llaeloloadingring.h
+    llaeloloadingreveal.h
+    llaeloloadingringpolicy.h
+    llaeloglassbody.h
+    llaeloglassbodyshade.inc
     llaelorealweather.h
     llaeloskyplan.h
     llaelocities.inc
     llaelonametagscenes.h
     llaelophotosession.h
+    llaelophotovault.h
+    llaelophotovaultstorage.inc
     llaelosurfaceplacement.h
     llaelolookat.h
     llaelologinhome.h
@@ -944,17 +1002,75 @@ set(viewer_HEADER_FILES
     llaeloprofileframedata.h
     llaelowhiteleoparddata.h
     llaeloloading.h
+    llaeloshopinvite.h
+    llaeloshopinvitepolicy.h
     llaelotour.h
     llaeloinventorysort.h
     llaeloinventorysortpolicy.h
     llaelochatheads.h
+    llaelochattext.h
+    llaelochattextpolicy.h
     llaelochatswitcher.h
+    llaelomoments.h
+    llaelophone.h
+    llaelophonemoments.inc
+    llaelophonecall.h
+    llaelofacecam.h
     llaelobodyart.h
     llaelowindowart.h
     llaeloscrollfloater.h
     llaelooutfits.h
     llaeloaccessorymotion.h
+    llaelobeat.h
     llaelofrequencybeat.h
+    llaelomurmurhud.inc
+    llaelomurmurart.inc
+    llaelomurmurraven.inc
+    llaelosignaturepiece.inc
+    llaelomurmurink.inc
+    llaelomurmursounds.inc
+    llaelomurmurview.h
+    llaelothorncamera.h
+    llaelothorncamera.inc
+    llaelothorncontrols.inc
+    llaelothorncrown.inc
+    llaelothornhud.inc
+    llaelothornart.inc
+    llaelothornlayout.inc
+    llaelothornpaint.inc
+    llaelothornsequence.inc
+    llaelothornsounds.inc
+    llaelovesper.h
+    llaelovesperactions.inc
+    llaelovesperhud.inc
+    llaelovesperart.inc
+    llaelovespermoth.inc
+    llaelovesperpaint.inc
+    llaelovespersounds.inc
+    llaeloseamactions.inc
+    llaeloseamhud.inc
+    llaeloseamart.inc
+    llaeloseambeing.inc
+    llaeloseampaint.inc
+    llaeloseamsounds.inc
+    llaelovoid.h
+    llaelovoidactions.inc
+    llaelovoidart.inc
+    llaelovoidaside.h
+    llaelovoidhud.inc
+    llaelovoidpaint.inc
+    llaelovoidscene.h
+    llaelovoidsounds.inc
+    llaelomonoglide.h
+    llaelomonolustre.h
+    llaelomonohud.inc
+    llaelomonoliving.inc
+    llaeloplacesigns.inc
+    llaeloorbitliving.inc
+    llrptoolabout.h
+    llaelomonocontrols.inc
+    llaelomonopaint.inc
+    llaelomonobrowser.inc
     llaelofrequencyscene.h
     llaelochainmodel.h
     llaelochainphysics.h
@@ -963,6 +1079,7 @@ set(viewer_HEADER_FILES
     llaelotryon.h
     llaeloshapemixer.h
     llaelosmartcamera.h
+    llaelosmartcamerapolicy.h
     llaelodiscord.h
     llaelodiscordpipe.h
     llaelodollhouse.h
@@ -976,6 +1093,7 @@ set(viewer_HEADER_FILES
     llaelobodymath.h
     llaelotogether.h
     llaeloportal.h
+    llaeloavatarlive.h
     llaeloavatarphoto.h
     llaelobend.h
     llaelobendcard.h
@@ -1004,14 +1122,25 @@ set(viewer_HEADER_FILES
     llaeloupdater.h
     llaeloartdownloads.h
     llaelonearbyribbon.h
+    llaelowallet.h
+    llaelowalletpolicy.h
     llaelomotion.h
     llaelonametagscale.h
+    llaeloshopbot.h
     llaelohaloicons.h
     llaelomotionmath.h
     llaelomotionshare.h
     llaelophotomatch.h
     llaelopaymath.h
     llaelopaywindow.h
+    llaelounpack.h
+    llaelounpackmath.h
+    llaeloavatareditor.h
+    llaeloavatareditormath.h
+    llaelopersoncard.h
+    llaeloprofilesave.h
+    llaeloquietlanding.h
+    llaelorez.h
     llaelowhatsnew.h
     llaelochatheadspolicy.h
     llaelotourscript.h
@@ -1059,6 +1188,38 @@ set(viewer_HEADER_FILES
     llaeloavatarportrait.h
     llfloateraeloprofile.h
     llfloateraeloprofileedit.h
+    llaeloflycambar.h
+    llaeloflycamfocus.h
+    llaeloflycamfocuspolicy.h
+    llaeloflycampad.h
+    llaeloflycampadpolicy.h
+    llaelopadgame.h
+    llaelopadgamepolicy.h
+    llaelopadmenu.h
+    llaelopadmenupolicy.h
+    llaeloactivitypage.h
+    llaeloactivityrules.h
+    llaelomediareader.h
+    llaeloglitchskin.h
+    llaeloprofileportrait.h
+    llaelowallaudiopolicy.h
+    llaeloworldline.h
+    llaelowearfavorites.h
+    llaelowearfavoritespolicy.h
+    llaelorightlook.h
+    llaelorightlookpolicy.h
+    llaelolodpolicy.h
+    llaeloface.h
+    llaelofacepolicy.h
+    llaelotrack.h
+    llaelocamerafollow.h
+    llaelocamerafollowpolicy.h
+    llaelotrackpolicy.h
+    llaeloclosekey.h
+    llaelodecorator.h
+    llaelodecoratorpanel.h
+    llaelodecoratorstore.h
+    llaelodecoratorworld.h
     llfloateraelodecorgrid.h
     llaelorpbuild.h
     llfloateraelorpadvanced.h
@@ -1254,11 +1415,16 @@ set(viewer_HEADER_FILES
     rpphotostudio/rpphotostudio.h
     rpphotostudio/rpphotostudiostate.h
     rpphotostudio/rpphotolayout.h
+    rpphotostudio/rpphotodraw.h
+    rpphotostudio/rpphotolooks.h
+    rpphotostudio/rpphotocard.h
+    rpphotostudio/rpphotogif.h
     rpphotostudio/rpphotosheet.h
+    rpphotostudio/rpphotosky.h
+    rpphotostudio/rpphotoskypolicy.h
     rpphotostudio/rpphotorestore.h
     rpphotostudio/rpphotocapture.h
     rpphotostudio/rpphotocapturepolicy.h
-    llaurexaalpha.h
     llfloateraurexapose.h
     rpsocial.h
     rpspaces/llrpspaces.h
@@ -1295,6 +1461,7 @@ set(viewer_HEADER_FILES
     rprigpreview/llrprigimport.h
     rprigpreview/llrprigmodel.h
     rprigpreview/llrprigrenderer.h
+    rprigpreview/llrprigsubject.h
     llaurexaaudio.h
     llaurexahelp.h
     llaurexaguidepolicy.h

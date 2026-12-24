@@ -484,8 +484,8 @@ S32 LLFloaterAeloAccessoryMotion::slider(S32 y, const std::string& label, const 
     else
     {
         const LLRect rail(left, middle + 2, right, middle - 2);
-        Draw::rounded(rail, 2.f, c.track % alpha, c.track % alpha);
-        Draw::rounded(LLRect(left, middle + 2, S32(x), middle - 2), 2.f, c.accent % alpha, c.accent % alpha);
+        AeloRPDraw::rounded(rail, 2.f, c.track % alpha, c.track % alpha);
+        AeloRPDraw::rounded(LLRect(left, middle + 2, S32(x), middle - 2), 2.f, c.accent % alpha, c.accent % alpha);
         const S32 size = held ? 8 : 7;
         Draw::ellipse(LLRect(S32(x) - size - 1, middle + size + 1, S32(x) + size + 1, middle - size - 1), c.text % (.2f * alpha));
         Draw::ellipse(LLRect(S32(x) - size, middle + size, S32(x) + size, middle - size), usable ? LLColor4::white : Draw::mix(c.surface, LLColor4::white, .4f));
@@ -508,19 +508,14 @@ F32 LLFloaterAeloAccessoryMotion::glide(const std::string& key, F32 to)
 
 void LLFloaterAeloAccessoryMotion::knob(const LLRect& track, const std::string& key, bool on)
 {
-    const auto c = AeloRPDraw::colors();
-    const F32 round = F32(track.getHeight()) * .5f, along = llclamp(glide(key, on ? 1.f : 0.f), 0.f, 1.f);
-    const LLColor4 face = Draw::mix(c.track, c.accent, along);
-    Draw::rounded(track, round, face, face);
-    const S32 size = track.getHeight() - 6, at = track.mLeft + 3 + ll_round(along * F32(track.getWidth() - 6 - size));
-    Draw::ellipse(LLRect(at, track.mTop - 3, at + size, track.mBottom + 3), Draw::mix(c.text, c.on, along));
+    AeloRPDraw::toggle(track, glide(key, on ? 1.f : 0.f));
 }
 
 S32 LLFloaterAeloAccessoryMotion::toggle(S32 y, const std::string& label, bool on, std::function<void()> flip)
 {
     const auto c = AeloRPDraw::colors();
     const LLRect row(mBody.mLeft - 8, y, mBody.mRight + 8, y - 36);
-    if (over(row)) Draw::rounded(row, 8.f, c.text % .05f, c.text % .05f);
+    if (over(row)) AeloRPDraw::rounded(row, 8.f, c.text % .05f, c.text % .05f);
     write(font("Medium", true), label, mBody.mLeft, row.getCenterY(), c.text, LLFontGL::LEFT, mBody.getWidth() - 56);
     knob(LLRect(mBody.mRight - 40, row.getCenterY() + 11, mBody.mRight, row.getCenterY() - 11), label, on);
     hit(row, std::move(flip));
@@ -534,7 +529,7 @@ bool LLFloaterAeloAccessoryMotion::chip(const LLRect& box, const std::string& la
     const bool hot = over(box);
     const F32 lit = glide("chip " + label, on ? 1.f : 0.f), warm = glide("over " + label, hot ? 1.f : 0.f);
     const LLColor4 face = Draw::mix(Draw::mix(c.surface, c.hover, warm) % .92f, c.accent, lit);
-    Draw::rounded(box, 8.f, face, face);
+    AeloRPDraw::rounded(box, 8.f, face, face);
     write(font("Medium", on), label, box.getCenterX(), box.getCenterY(), on ? c.on : c.text, LLFontGL::HCENTER, box.getWidth() - 8);
     hit(box, std::move(click));
     return hot;
@@ -733,7 +728,7 @@ void LLFloaterAeloAccessoryMotion::drawStage()
             else if (!cloth.ready) found = "Finding what hangs loose...";
             else
             {
-                static const char* names[AeloCloth::areas] = {"tails", "body", "sleeves", "hood", "strings", "legs"};
+                static const char* names[AeloCloth::areas] = {"tails", "body", "sleeves", "hood", "strings", "pant legs"};
                 if (cloth.cape) found = "A cape, from the shoulders down";
                 else for (S32 i = 0; i < AeloCloth::areas; ++i) if (cloth.has[i]) found += (found.empty() ? "Moves: " : ", ") + std::string(names[i]);
             }
@@ -752,7 +747,7 @@ void LLFloaterAeloAccessoryMotion::drawStage()
         const S32 taken = !mLive ? 0 : mTab == Hair ? 210 : mTab == Clothes ? 180 : 90; // the buttons beside it
         const S32 width = llmin(font("Medium")->getWidth(found) + 24, mStage.getWidth() - 24 - taken);
         const LLRect tag(mStage.mLeft + 12, top, mStage.mLeft + 12 + width, top - 28);
-        Draw::rounded(tag, 8.f, c.surface % .92f, c.surface % .92f);
+        AeloRPDraw::rounded(tag, 8.f, c.surface % .92f, c.surface % .92f);
         write(font("Medium"), found, tag.mLeft + 11, tag.getCenterY(), c.text, LLFontGL::LEFT, width - 20);
     }
     // Everything you can do to it sits along the bottom.
@@ -805,13 +800,13 @@ void LLFloaterAeloAccessoryMotion::drawTabs()
     {
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
         gl_rect_2d(left, base + 1, mBody.mRight, base, c.rim);
-        Draw::rounded(LLRect(ll_round(from) + 14, base + 3, ll_round(from) + width - 14, base), 1.5f, c.accent, c.accent);
+        AeloRPDraw::rounded(LLRect(ll_round(from) + 14, base + 3, ll_round(from) + width - 14, base), 1.5f, c.accent, c.accent);
     }
     for (S32 i = 0; i < 4; ++i)
     {
         const LLRect box(left + width * i, top, left + width * (i + 1), base + 1);
         const bool on = mTab == i;
-        if (!on && over(box)) Draw::rounded(LLRect(box.mLeft + 8, box.mTop - 3, box.mRight - 8, box.mBottom + 4), 8.f, c.text % .06f, c.text % .06f);
+        if (!on && over(box)) AeloRPDraw::rounded(LLRect(box.mLeft + 8, box.mTop - 3, box.mRight - 8, box.mBottom + 4), 8.f, c.text % .06f, c.text % .06f);
         write(font("Medium", on), names[i], box.getCenterX(), box.getCenterY(), on || over(box) ? c.text : c.muted, LLFontGL::HCENTER);
         hit(box, [this, i]
         {
@@ -840,7 +835,7 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
         const bool picked = id == mPicked[mTab], on = mDrafts[id].settings.enabled;
         const LLRect row(mBody.mLeft - 8, y, mBody.mRight + 8, y - 36);
         if (paper) AeloNativePremium::Isoline::row(row, *paper, over(row) ? 1.f : 0.f, picked ? 1.f : 0.f, 1.f);
-        else if (picked || over(row)) Draw::rounded(row, 8.f, picked ? c.soft : c.text % .05f, picked ? c.soft : c.text % .05f);
+        else if (picked || over(row)) AeloRPDraw::rounded(row, 8.f, picked ? c.soft : c.text % .05f, picked ? c.soft : c.text % .05f);
         write(font("Medium", picked), one->name, mBody.mLeft + 4, row.getCenterY(), on ? c.text : c.muted, LLFontGL::LEFT, mBody.getWidth() - 88);
         hit(LLRect(row.mLeft, row.mTop, mBody.mRight - 76, row.mBottom), [this, id] { mPicked[mTab] = id; });
         const LLRect off(mBody.mRight - 74, row.getCenterY() + 12, mBody.mRight - 50, row.getCenterY() - 12);
@@ -860,12 +855,12 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
     }
     if (list.empty())
     {
-        write(font("Medium"), mTab == Hair ? "No hair added yet." : mTab == Clothes ? "Add a coat, a dress, a hoodie or a skirt." : "Nothing added yet.", mBody.mLeft, y - 16, c.muted);
+        write(font("Medium"), mTab == Hair ? "No hair added yet." : mTab == Clothes ? "Add a coat, a dress, a hoodie, a skirt or pants." : "Nothing added yet.", mBody.mLeft, y - 16, c.muted);
         y -= 34;
     }
     const LLRect more(mBody.mLeft, y - 4, mBody.mRight, y - 38);
     const LLColor4 face = c.text % (mAdding || over(more) ? .11f : .06f);
-    Draw::rounded(more, 8.f, face, face);
+    AeloRPDraw::rounded(more, 8.f, face, face);
     write(font("Medium", true), mAdding ? "Close" : "+ Add what you're wearing", more.getCenterX(), more.getCenterY(), c.text, LLFontGL::HCENTER);
     hit(more, [this] { mAdding = !mAdding; });
     y -= 46;
@@ -891,7 +886,7 @@ S32 LLFloaterAeloAccessoryMotion::drawList(S32 y)
         const LLRect row(mBody.mLeft - 8, y, mBody.mRight + 8, y - tall);
         if (!problem)
         {
-            if (over(row)) Draw::rounded(row, 8.f, c.text % .07f, c.text % .07f);
+            if (over(row)) AeloRPDraw::rounded(row, 8.f, c.text % .07f, c.text % .07f);
             write(font("Medium"), one->name, mBody.mLeft + 4, row.getCenterY(), c.text, LLFontGL::LEFT, mBody.getWidth() - 36);
             write(font("Medium", true), "+", mBody.mRight - 8, row.getCenterY(), c.accent, LLFontGL::RIGHT);
             const LLUUID id = one->id;
@@ -982,7 +977,7 @@ S32 LLFloaterAeloAccessoryMotion::drawHair(S32 y)
         const bool picked = p.strands.kind == i;
         const LLRect row(mBody.mLeft - 8, y, mBody.mRight + 8, y - 54);
         if (paper) AeloNativePremium::Isoline::row(row, *paper, over(row) ? 1.f : 0.f, picked ? 1.f : 0.f, 1.f);
-        else if (picked || over(row)) Draw::rounded(row, 10.f, picked ? c.soft : c.text % .05f, picked ? c.soft : c.text % .05f);
+        else if (picked || over(row)) AeloRPDraw::rounded(row, 10.f, picked ? c.soft : c.text % .05f, picked ? c.soft : c.text % .05f);
         AeloRPDraw::icon(kindIcons[i], LLRect(row.mLeft + 14, y - 14, row.mLeft + 40, y - 40), picked ? c.text : c.muted, i == 0 ? 2.8f : 1.6f);
         write(font("Medium", true), nature.name, row.mLeft + 54, y - 13, c.text);
         write2(font("Small"), nature.says, row.mLeft + 54, y - 35, c.muted, row.getWidth() - 64);
@@ -1027,7 +1022,7 @@ S32 LLFloaterAeloAccessoryMotion::drawClothes(S32 y)
         const bool picked = p.sheet.fabric == i;
         const LLRect row(mBody.mLeft - 8, y, mBody.mRight + 8, y - 54);
         if (paper) AeloNativePremium::Isoline::row(row, *paper, over(row) ? 1.f : 0.f, picked ? 1.f : 0.f, 1.f);
-        else if (picked || over(row)) Draw::rounded(row, 10.f, picked ? c.soft : c.text % .05f, picked ? c.soft : c.text % .05f);
+        else if (picked || over(row)) AeloRPDraw::rounded(row, 10.f, picked ? c.soft : c.text % .05f, picked ? c.soft : c.text % .05f);
         AeloRPDraw::icon(fabricIcons[i], LLRect(row.mLeft + 14, y - 14, row.mLeft + 40, y - 40), picked ? c.text : c.muted, 1.6f);
         write(font("Medium", true), nature.name, row.mLeft + 54, y - 13, c.text);
         write2(font("Small"), nature.says, row.mLeft + 54, y - 35, c.muted, row.getWidth() - 64);
@@ -1078,23 +1073,28 @@ S32 LLFloaterAeloAccessoryMotion::drawClothes(S32 y)
     if (live && cloth.ready)
     {
         title("What moves", "50% is how it was made");
-        const auto all = [this, id](F32 tails, F32 rest)
+        // What it is made for, by itself: a skirt's tails or the legs of pants.
+        const S32 part = cloth.has[AeloCloth::Tails] ? AeloCloth::Tails : AeloCloth::Legs;
+        const auto all = [this, id, part](F32 alone, F32 rest)
         {
-            return [this, id, tails, rest]
+            return [this, id, part, alone, rest]
             {
                 auto& areas = mDrafts[id].sheet.areas;
                 areas.fill(rest);
-                areas[AeloCloth::Tails] = tails;
+                areas[part] = alone;
                 touched(id);
             };
         };
-        const auto is = [&](F32 tails, F32 rest)
+        const auto is = [&](F32 alone, F32 rest)
         {
-            for (S32 i = 0; i < AeloCloth::areas; ++i) if (s.areas[i] != (i == AeloCloth::Tails ? tails : rest)) return false;
+            for (S32 i = 0; i < AeloCloth::areas; ++i) if (s.areas[i] != (i == part ? alone : rest)) return false;
             return true;
         };
-        row({{"Tails only", is(50.f, 0.f), all(50.f, 0.f)}, {"Loose parts", is(50.f, 50.f), all(50.f, 50.f)}, {"All of it", is(80.f, 80.f), all(80.f, 80.f)}});
-        const char* const names[AeloCloth::areas] = {cloth.cape ? "Cape" : "Skirt and tails", "Front and back", "Sleeves", "Hood and collar", "Strings", "Trouser legs"};
+        if (cloth.has[part])
+            row({{part == AeloCloth::Tails ? "Tails only" : "Legs only", is(50.f, 0.f), all(50.f, 0.f)}, {"Loose parts", is(50.f, 50.f), all(50.f, 50.f)}, {"All of it", is(80.f, 80.f), all(80.f, 80.f)}});
+        else row({{"Loose parts", is(50.f, 50.f), all(50.f, 50.f)}, {"All of it", is(80.f, 80.f), all(80.f, 80.f)}});
+        const bool pants = cloth.has[AeloCloth::Legs] && !cloth.has[AeloCloth::Tails] && !cloth.has[AeloCloth::Sleeves] && !cloth.has[AeloCloth::Hood];
+        const char* const names[AeloCloth::areas] = {cloth.cape ? "Cape" : "Skirt and tails", pants ? "Seat and waist" : "Front and back", "Sleeves", "Hood and collar", "Strings", "Pant legs"};
         for (S32 i = 0; i < AeloCloth::areas; ++i)
         {
             if (!cloth.has[i]) continue;
@@ -1115,11 +1115,15 @@ S32 LLFloaterAeloAccessoryMotion::drawClothes(S32 y)
                 [this](F32 at) { mBrushSize = .03f + std::round(at * 22.f) * .01f; });
         title("How it moves", AeloCloth::nature(AeloCloth::Fabric(s.fabric)).name);
     }
-    if (live && cloth.ready)
+    // What the wind does with a skirt or a cape.
+    if (live && cloth.ready && cloth.has[AeloCloth::Tails])
     {
-        // What the wind does with it, and where it starts.
         const F32 flow = s.flow < 0.f ? AeloCloth::flowOf(s, AeloCloth::nature(AeloCloth::Fabric(s.fabric)), [&] { AeloCloth::Net net; net.flow = cloth.cape ? cloth.flow * .01f : 0.f; return net; }()) * 100.f : s.flow;
         y = slider(y, "Flows in the wind", flow < .5f ? "Stays down" : percent(flow), flow * .01f, put(&AeloCloth::Settings::flow), live);
+    }
+    // Where it starts. Pants start at the waist.
+    if (live && cloth.ready && (cloth.has[AeloCloth::Tails] || !cloth.has[AeloCloth::Legs]))
+    {
         const auto from = [this, id](S32 which) { return [this, id, which] { mDrafts[id].sheet.from = which; touched(id); }; };
         title("Hangs from", s.from ? "Chosen by you" : cloth.cape ? "Found: the shoulders, like a cape" : "Found: the waist");
         row({{"Automatic", s.from == 0, from(0)}, {"Waist", s.from == 1, from(1)}, {"Shoulders", s.from == 2, from(2)}});
@@ -1155,7 +1159,7 @@ S32 LLFloaterAeloAccessoryMotion::drawWind(S32 y)
             const bool on = chosen == look.id;
             const F32 alpha = follow ? 1.f : .4f;
             const LLColor4 face = on ? c.soft : c.text % ((follow && over(box) ? .10f : .05f) * alpha);
-            Draw::rounded(box, 10.f, face, face);
+            AeloRPDraw::rounded(box, 10.f, face, face);
             const LLColor4 ink = (on ? c.accent : c.text) % alpha;
             AeloRPDraw::icon(look.icon, LLRect(box.getCenterX() - 11, box.mTop - 8, box.getCenterX() + 11, box.mTop - 30), ink, 1.6f);
             write(font("Medium", on), look.name, box.getCenterX(), box.mBottom + 13, ink, LLFontGL::HCENTER, wide - 8);
@@ -1170,7 +1174,7 @@ S32 LLFloaterAeloAccessoryMotion::drawWind(S32 y)
     const auto& air = AeloWeather::air();
     {
         const LLRect box(mBody.mLeft, y, mBody.mRight, y - 66);
-        Draw::rounded(box, 8.f, c.text % .05f, c.text % .05f);
+        AeloRPDraw::rounded(box, 8.f, c.text % .05f, c.text % .05f);
         write(font("Medium"), air.sheltered ? "Wind now, under a roof" : "Wind now", box.mLeft + 12, box.mTop - 15, c.muted);
         write(font("Medium", true), llformat("%.0f mph", air.wind.length() * 2.237f), box.mRight - 12, box.mTop - 15, c.text, LLFontGL::RIGHT);
         const S32 count = S32(mPast.size());
@@ -1268,7 +1272,7 @@ void LLFloaterAeloAccessoryMotion::drawFoot()
     const bool wind = mTab == Wind;
     const LLRect again(mBody.mLeft, top, wind ? mBody.mRight : mBody.mLeft + 96, bottom);
     const LLColor4 face = c.text % (over(again) ? .12f : .07f);
-    Draw::rounded(again, 8.f, face, face);
+    AeloRPDraw::rounded(again, 8.f, face, face);
     write(font("Medium", true), wind ? "Reset wind" : "Reset", again.getCenterX(), again.getCenterY(), c.text, LLFontGL::HCENTER);
     hit(again, [this] { reset(); });
     if (wind) return; // Wind is kept as you set it.
@@ -1279,7 +1283,7 @@ void LLFloaterAeloAccessoryMotion::drawFoot()
     });
     const LLRect keep(again.mRight + 10, top, mBody.mRight, bottom);
     const LLColor4 fill = waiting ? (over(keep) ? Draw::mix(c.accent, LLColor4::white, .12f) : c.accent) : c.text % .07f;
-    Draw::rounded(keep, 8.f, fill, fill);
+    AeloRPDraw::rounded(keep, 8.f, fill, fill);
     write(font("Medium", true), list.empty() ? "Nothing to save" : !waiting ? "Saved" : mTab == Hair ? "Save for this hair" : mTab == Clothes ? "Save for this" : "Save all jewelry",
         keep.getCenterX(), keep.getCenterY(), waiting ? c.on : c.muted, LLFontGL::HCENTER);
     if (waiting) hit(keep, [this] { save(); });

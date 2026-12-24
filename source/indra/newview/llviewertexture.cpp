@@ -28,6 +28,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewertexture.h"
+#include "llaeloartdownloads.h"
 #include "llaelomaterialize.h"
 #include "rpflow/llrpflow.h"
 #include <cmath>
@@ -480,11 +481,15 @@ void LLViewerTextureManager::init()
     }
 }
 
+// Aelo: what art that is still downloading shows, so no gray square stands in for it.
+static LLPointer<LLViewerTexture> sNothingYet;
+
 void LLViewerTextureManager::cleanup()
 {
     stop_glerror();
 
     AeloMaterialize::releaseLoadingSurface();
+    sNothingYet = NULL;
     delete gTextureManagerBridgep;
     LLImageGL::sDefaultGLTexture = NULL;
     LLViewerTexture::sNullImagep = NULL;
@@ -863,6 +868,16 @@ bool LLViewerTexture::bindDefaultImage(S32 stage)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     if (stage < 0) return false;
 
+    if (getType() == FETCHED_TEXTURE && AeloArtDownloads::downloaded(static_cast<LLViewerFetchedTexture*>(this)->getUrl()))
+    {
+        if (sNothingYet.isNull())
+        {
+            LLPointer<LLImageRaw> clear = new LLImageRaw(1, 1, 4);
+            clear->clear(0, 0, 0, 0);
+            sNothingYet = LLViewerTextureManager::getLocalTexture(clear.get(), false);
+        }
+        if (sNothingYet.notNull() && sNothingYet->hasGLTexture() && gGL.getTexUnit(stage)->bind(sNothingYet)) return true;
+    }
     bool res = AeloMaterialize::bindLoadingSurface(*this, stage);
     if (!res && LLViewerFetchedTexture::sDefaultImagep.notNull() && (this != LLViewerFetchedTexture::sDefaultImagep.get()))
     {
@@ -2006,6 +2021,13 @@ bool LLViewerFetchedTexture::updateFetch()
         LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("vftuf - missing asset");
         llassert(!mHasFetcher);
         return false; // skip
+    }
+    if (mFTType == FTT_LOCAL_FILE && AeloArtDownloads::awaiting(mUrl))
+    {
+        // Aelo: still downloading, so there is no file to read yet. Whoever
+        // waits for this picture is kept: unheard for long, they are dropped.
+        mLastCallBackActiveTime = sCurrentTime;
+        return false;
     }
     if (!mLoadedCallbackList.empty() && mRawImage.notNull())
     {

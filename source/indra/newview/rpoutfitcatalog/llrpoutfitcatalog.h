@@ -21,9 +21,10 @@ void openMyUploads(const std::string& reference = {});
 // Startup hook: call only after LLFontGL::loadCommonFonts(), before building the main view.
 void registerLinks();
 
-// The Outfit Catalog: collections on the left, a grid of looks, and the
-// chosen look on the right with its 360-degree turn, pieces and where each
-// piece comes from.
+// The Outfit Catalog: collections as tabs over a window full of looks. A look
+// opens as its own page: it turns on a stage, and beside it is the shop of
+// that look, every piece with a button to wear it, to its store or to a
+// Marketplace search. The search also finds products across all looks.
 class Catalog final : public LLFloater
 {
 public:
@@ -49,6 +50,15 @@ public:
 
     const std::map<int, LLUUID>& ownedPieces() const { return mOwned; }
     const LLSD& detail() const { return mDetail; }
+
+    // The shop of the open look, and the products found across looks.
+    int shopFilter() const { return mShop; }
+    std::string pieceFilter() const;
+    void findLooksWith(const std::string& piece);
+    const LLSD& products() const { return mProducts; }
+    bool productOwned(int index) const { return mProductOwned.count(index) > 0; }
+    void productAction(int index, int what);
+    void moreProducts();
 
 private:
     struct Tile { LLPanel* panel{}; LLIconCtrl* photo{}; LLSD card; };
@@ -83,6 +93,12 @@ private:
     int filterCount() const;
     void drawChrome();
     void drawDetail();
+    void closeLook();
+    void refresh();
+    void setScope(bool on);
+    void browseProducts(bool append);
+    void findOwnedProducts();
+    void shop(const LLSD& piece, const LLUUID& owned);
 
     std::vector<Tile> mTiles;
     std::map<std::string, Image> mImages;
@@ -103,6 +119,13 @@ private:
     std::string mStatus;
     std::vector<std::string> mBack;
     LLView* mPieces = nullptr;
+    LLView* mProductList = nullptr;
+    LLSD mProducts;
+    std::map<int, LLUUID> mProductOwned;
+    std::string mProductCursor;
+    S32 mGridRight = 0;
+    int mShop = 0; // 0 all, 1 to buy, 2 owned, 3 free
+    bool mLookOpen = false, mProductScope = false;
     U64 mRevision = 0, mSelection = 0, mAuth = 0;
     U64 mLifetime = 0;
     F64 mNextPoll = 0., mExpires = 0., mNextImages = 0.;

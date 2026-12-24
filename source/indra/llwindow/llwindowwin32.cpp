@@ -30,6 +30,7 @@
 
 #include "llwindowwin32.h"
 #include "llaelocursors.h"
+#include "llaelowindowmode.h"
 #include <map>
 #include <tuple>
 
@@ -89,6 +90,7 @@
 #pragma comment(lib, "Dwmapi.lib")
 #include <Uxtheme.h>
 #include <dwmapi.h> // needed for DwmSetWindowAttribute to set window theme
+#include <shobjidl.h> // ITaskbarList2: tells the taskbar about windowed fullscreen
 
 const S32   MAX_MESSAGE_PER_UPDATE = 20;
 const S32   BITS_PER_PIXEL = 32;
@@ -106,11 +108,122 @@ const F32   ICON_FLASH_TIME = 0.5f;
 // Claim a couple unused GetMessage() message IDs
 const UINT WM_DUMMY_(WM_USER + 0x0017);
 const UINT WM_POST_FUNCTION_(WM_USER + 0x0018);
+const UINT WM_AELO_WINDOW_MODE_(WM_APP + 0x0A10); // w_param: AeloWindowMode::Mode
+const UINT WM_AELO_WINDOW_FIT_(WM_APP + 0x0A11);  // w_param: 1 when the screen itself changed
 
 extern bool gDebugWindowProc;
 
 static std::thread::id sWindowThreadId;
 static std::thread::id sMainThreadId;
+
+// Aelo: windowed fullscreen and fullscreen. Only the window thread moves or restyles the
+// window; the main thread just reads which mode is on.
+namespace
+{
+std::atomic<AeloWindowMode::Mode> aeloWindowMode{AeloWindowMode::Mode::Window};
+std::atomic<int> aeloHiddenRows{0};
+std::atomic<void (*)()> aeloLeftFullscreen{nullptr};
+
+struct AeloWindowBefore
+{
+    LONG_PTR style = 0;
+    WINDOWPLACEMENT placement{};
+    RECT fitted{};
+} aeloBefore; // window thread only
+
+bool aeloFillsScreen() { return aeloWindowMode.load() != AeloWindowMode::Mode::Window; }
+
+// Taskbars look for windows that match the screen exactly, so say it outright.
+void aeloMarkFullscreen(HWND window, bool on)
+{
+    const HRESULT ready = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    ITaskbarList2* taskbar = nullptr;
+    if (SUCCEEDED(CoCreateInstance(__uuidof(TaskbarList), nullptr, CLSCTX_INPROC_SERVER,
+            __uuidof(ITaskbarList2), reinterpret_cast<void**>(&taskbar))) && taskbar)
+    {
+        if (SUCCEEDED(taskbar->HrInit())) taskbar->MarkFullscreenWindow(window, on);
+        taskbar->Release();
+    }
+    if (SUCCEEDED(ready)) CoUninitialize();
+}
+
+// Where the window belongs on this screen. False when Windows cannot say.
+bool aeloScreenBox(HMONITOR screen, AeloWindowMode::Mode mode, RECT& box, int& hidden)
+{
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    if (!screen || !GetMonitorInfo(screen, &info)) return false;
+    const RECT& full = info.rcMonitor;
+    const RECT above{full.left, full.top - 1, full.right, full.top};
+    hidden = AeloWindowMode::hiddenRows(mode, MonitorFromRect(&above, MONITOR_DEFAULTTONULL) != nullptr);
+    const auto placed = AeloWindowMode::placed({full.left, full.top, full.right, full.bottom}, hidden);
+    box = {placed.left, placed.top, placed.right, placed.bottom};
+    return true;
+}
+
+// Fills a screen. Without `changed`, a screen already filled once is left alone, so a
+// window tool that insists on another size cannot start a tug of war.
+void aeloFitScreen(HWND window, HMONITOR screen, bool changed)
+{
+    RECT box;
+    int hidden = 0;
+    if (!aeloScreenBox(screen, aeloWindowMode.load(), box, hidden)) return;
+    if (!changed && EqualRect(&box, &aeloBefore.fitted)) return;
+    aeloBefore.fitted = box;
+    aeloHiddenRows.store(hidden);
+    SetWindowPos(window, nullptr, box.left, box.top, box.right - box.left, box.bottom - box.top,
+        SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+void aeloSetWindowMode(HWND window, AeloWindowMode::Mode mode)
+{
+    using AeloWindowMode::Mode;
+    const Mode was = aeloWindowMode.load();
+    if (mode == was) return;
+    if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+    const HMONITOR screen = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    RECT box;
+    int hidden = 0;
+    if (mode != Mode::Window && !aeloScreenBox(screen, mode, box, hidden)) return;
+    if (was == Mode::Window)
+    {
+        aeloBefore.placement.length = sizeof(WINDOWPLACEMENT);
+        if (!GetWindowPlacement(window, &aeloBefore.placement)) return;
+        aeloBefore.style = GetWindowLongPtr(window, GWL_STYLE);
+    }
+    const LONG_PTR plain = aeloBefore.style & ~LONG_PTR(WS_MAXIMIZE | WS_MINIMIZE | WS_VISIBLE);
+    const LONG_PTR shown = GetWindowLongPtr(window, GWL_STYLE) & WS_VISIBLE;
+    aeloWindowMode.store(mode);
+    if (mode == Mode::Window)
+    {
+        aeloHiddenRows.store(0);
+        SetWindowLongPtr(window, GWL_STYLE, plain | shown);
+        SetWindowPlacement(window, &aeloBefore.placement); // the old spot, maximized again if it was
+        SetWindowPos(window, nullptr, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+    else
+    {
+        // Keeps the minimize key, so a click on the taskbar still tucks the viewer away.
+        SetWindowLongPtr(window, GWL_STYLE, (plain & ~LONG_PTR(WS_OVERLAPPEDWINDOW)) | WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | shown);
+        aeloFitScreen(window, screen, true);
+    }
+    aeloMarkFullscreen(window, mode != Mode::Window);
+}
+}
+
+bool AeloWindowMode::set(LLWindow* window, Mode mode)
+{
+    if (!window || window->getFullscreen()) return false; // the old exclusive mode runs its own window
+    const HWND handle = static_cast<HWND>(window->getPlatformWindow());
+    if (!handle) return false;
+    DWORD_PTR done = 0;
+    SendMessageTimeout(handle, WM_AELO_WINDOW_MODE_, WPARAM(mode), 0, SMTO_NORMAL, 3000, &done);
+    return current() == mode;
+}
+
+AeloWindowMode::Mode AeloWindowMode::current() { return aeloWindowMode.load(); }
+void AeloWindowMode::onLeft(void (*callback)()) { aeloLeftFullscreen.store(callback); }
 
 #if 1 // flip to zero to enable assertions for functions being called from wrong thread
 #define ASSERT_MAIN_THREAD()
@@ -1152,6 +1265,12 @@ bool LLWindowWin32::maximize()
 
     mWindowThread->post([=]
         {
+            if (aeloFillsScreen())
+            {
+                // Aelo: maximized is how it comes back when fullscreen ends.
+                aeloBefore.placement.showCmd = SW_SHOWMAXIMIZED;
+                return;
+            }
             WINDOWPLACEMENT placement;
             placement.length = sizeof(WINDOWPLACEMENT);
 
@@ -1211,6 +1330,12 @@ bool LLWindowWin32::setSizeImpl(const LLCoordScreen size)
 
     mWindowThread->post([=]()
         {
+            if (aeloFillsScreen())
+            {
+                // Aelo: a set size needs an ordinary window.
+                aeloSetWindowMode(mWindowHandle, AeloWindowMode::Mode::Window);
+                post([]() { if (auto* left = aeloLeftFullscreen.load()) left(); });
+            }
             WINDOWPLACEMENT placement;
             placement.length = sizeof(WINDOWPLACEMENT);
 
@@ -2590,6 +2715,28 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
             S32     update_width;
             S32     update_height;
 
+        case WM_AELO_WINDOW_MODE_:
+        {
+            window_imp->mWindowThread->pingWindowTimeout("WM_AELO_WINDOW_MODE");
+            aeloSetWindowMode(h_wnd, AeloWindowMode::fromSetting(int(w_param)));
+            // Mouselook holds the pointer inside the window: hold it inside the new one.
+            window_imp->post([=]()
+                {
+                    RECT inside;
+                    if (window_imp->mIsMouseClipping && window_imp->getClientRectInScreenSpace(&inside)) ClipCursor(&inside);
+                });
+            return 0;
+        }
+        case WM_AELO_WINDOW_FIT_:
+        {
+            if (aeloFillsScreen() && !IsIconic(h_wnd))
+            {
+                aeloFitScreen(h_wnd, MonitorFromWindow(h_wnd, MONITOR_DEFAULTTONEAREST), w_param != 0);
+                aeloMarkFullscreen(h_wnd, true);
+            }
+            return 0;
+        }
+
         case WM_TIMER:
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("mwp - WM_TIMER");
@@ -2694,6 +2841,7 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
         case WM_ACTIVATEAPP:
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("mwp - WM_ACTIVATEAPP");
+            if (w_param && aeloFillsScreen()) PostMessage(h_wnd, WM_AELO_WINDOW_FIT_, 0, 0);
             // Resolve ownership before deferring the work because thread IDs can
             // be reused after a thread exits.
             const bool activating_same_process_thread =
@@ -2769,6 +2917,12 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
                 // If we don't get this message before WM_CLOSE, we are likely getting
                 // a kill from some external program. Win11 task manager Does cause SC_CLOSE.
                 window_imp->mReceivedSCClose = true;
+                break;
+            case SC_MOVE:
+            case SC_SIZE:
+            case SC_MAXIMIZE:
+                // Aelo: there is nothing to move or stretch while it fills the screen.
+                if (aeloFillsScreen()) return 0;
                 break;
             case SC_KEYMENU:
                 // Disallow the ALT key from triggering the default system menu.
@@ -3555,6 +3709,8 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
         case WM_MOVE:
         {
             window_imp->updateWindowRect();
+            // Aelo: Win+Shift+arrow takes it to another screen; fill that one.
+            if (aeloFillsScreen() && !IsIconic(h_wnd)) PostMessage(h_wnd, WM_AELO_WINDOW_FIT_, 0, 0);
             return 0;
         }
         case WM_SIZE:
@@ -3604,9 +3760,10 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
             if (w_param != SIZE_MINIMIZED)
             {
                 // Ignore updates for minimizing and minimized "windows"
+                const S32 seen_height = llmax(S32(HIWORD(l_param)) - aeloHiddenRows.load(), 0);
                 WINDOW_IMP_POST(window_imp->mCallbacks->handleResize(window_imp,
                     LOWORD(l_param),
-                    HIWORD(l_param)));
+                    seen_height));
             }
 
             window_imp->mLastSizeWParam = w_param;
@@ -3623,6 +3780,21 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
             lprc_new_scale = (LPRECT)l_param;
             S32 new_width = lprc_new_scale->right - lprc_new_scale->left;
             S32 new_height = lprc_new_scale->bottom - lprc_new_scale->top;
+            if (aeloFillsScreen())
+            {
+                // Aelo: fill the screen it is on now, not the size Windows suggests.
+                const HMONITOR screen = MonitorFromRect(lprc_new_scale, MONITOR_DEFAULTTONEAREST);
+                RECT box;
+                int hidden = 0;
+                if (aeloScreenBox(screen, aeloWindowMode.load(), box, hidden))
+                {
+                    new_width = box.right - box.left;
+                    new_height = box.bottom - box.top - hidden;
+                    WINDOW_IMP_POST(window_imp->mCallbacks->handleDPIChanged(window_imp, new_scale, new_width, new_height));
+                    aeloFitScreen(h_wnd, screen, true);
+                    return 0;
+                }
+            }
             WINDOW_IMP_POST(window_imp->mCallbacks->handleDPIChanged(window_imp, new_scale, new_width, new_height));
 
             SetWindowPos(h_wnd,
@@ -3640,6 +3812,7 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("mwp - WM_DISPLAYCHANGE");
             window_imp->mWindowThread->pingWindowTimeout("WM_DISPLAYCHANGE");
+            if (aeloFillsScreen()) PostMessage(h_wnd, WM_AELO_WINDOW_FIT_, 1, 0);
             window_imp->post([=]() {
                 window_imp->mCallbacks->handleDisplayChanged();
                 // Note: WM_DISPLAYCHANGE was passing to WM_SETFOCUS
@@ -5896,6 +6069,8 @@ void LLWindowWin32::updateWindowRect()
     if (GetWindowRect(mWindowHandle, &rect) &&
         GetClientRect(mWindowHandle, &client_rect))
     {
+        // Aelo: the hidden row at the top is not part of the picture.
+        client_rect.top = llmin(client_rect.top + LONG(aeloHiddenRows.load()), client_rect.bottom);
         post([=]
             {
                 mRect = rect;

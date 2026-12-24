@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<panel name="panel_pick_info" top="0" left="0" width="560" height="360" follows="all" layout="topleft" help_topic="profile_pick_info">
+  <panel.string name="location_notice">(will update after save)</panel.string>
+  <texture_picker name="pick_snapshot" top="6" left="10" width="220" height="180" follows="left|top" layout="topleft" fallback_image="default_land_picture.j2c" />
+  <text name="title_label" top="6" left="244" width="200" height="15" follows="left|top" layout="topleft" font="SansSerifSmall" font.style="BOLD" text_color="AurexaMuted" type="string" length="1">Title</text>
+  <line_editor name="pick_name" enabled="false" top="23" left="244" right="-8" height="24" follows="left|right|top" layout="topleft" />
+  <text name="description_label" top="55" left="244" width="200" height="15" follows="left|top" layout="topleft" font="SansSerifSmall" font.style="BOLD" text_color="AurexaMuted" type="string" length="1">Description</text>
+  <text_editor name="pick_desc" trusted_content="false" always_show_icons="true" enabled="false" top="72" left="244" right="-8" bottom="-100" follows="all" layout="topleft" allow_html="true" border_visible="true" h_pad="4" v_pad="3" max_length="1023" word_wrap="true" />
+  <line_editor name="pick_location" enabled="false" bottom="-68" left="10" right="-8" height="24" follows="left|right|bottom" layout="topleft">Loading...</line_editor>
+  <button name="teleport_btn" label="Teleport" bottom="-36" left="10" width="100" height="24" follows="left|bottom" layout="topleft" />
+  <button name="show_on_map_btn" label="Show on map" bottom="-36" left="116" width="110" height="24" follows="left|bottom" layout="topleft" />
+  <button name="set_to_curr_location_btn" label="Use where I am" tool_tip="Move this pick to where you are standing" bottom="-36" left="232" width="120" height="24" follows="left|bottom" layout="topleft" />
+  <panel name="save_changes_lp" bottom="-4" left="0" right="-1" height="28" follows="left|right|bottom" layout="topleft" visible="false" background_visible="false">
+    <panel name="create_btn_lp" top="2" left="10" width="120" height="24" follows="left|top" layout="topleft" visible="false" background_visible="false">
+      <button name="create_changes_btn" label="Make this pick" top="0" left="0" width="120" height="24" follows="left|top" layout="topleft" />
+    </panel>
+    <panel name="save_btn_lp" top="2" left="10" width="100" height="24" follows="left|top" layout="topleft" visible="false" background_visible="false">
+      <button name="save_changes_btn" label="Save pick" top="0" left="0" width="100" height="24" follows="left|top" layout="topleft" />
+    </panel>
+    <panel name="cancel_btn_lp" top="2" left="116" width="100" height="24" follows="left|top" layout="topleft" visible="false" background_visible="false">
+      <button name="cancel_changes_btn" label="Cancel" top="0" left="0" width="100" height="24" follows="left|top" layout="topleft" />
+    </panel>
+  </panel>
+</panel>

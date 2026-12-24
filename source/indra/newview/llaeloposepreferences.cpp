@@ -32,7 +32,7 @@ public:
             AeloRPDraw::card(card, on, 12.f);
             const LLRect badge(card.mLeft + 14, card.getCenterY() + 18, card.mLeft + 50, card.getCenterY() - 18);
             const LLColor4 tone = on ? c.accent : c.muted;
-            AurexaProfileDraw::rounded(badge, 10.f, tone % .16f, tone % .16f);
+            AeloRPDraw::rounded(badge, 10.f, tone % .16f, tone % .16f);
             AeloRPDraw::icon(icon, LLRect(badge.mLeft + 7, badge.mTop - 7, badge.mRight - 7, badge.mBottom + 7), tone, 1.7f);
             const std::string state = on ? "Plays" : "Off \xC2\xB7 your own pose";
             AeloRPDraw::text(state, card.mRight - 14, b.getCenterY(), on ? c.muted : c.accent, !on, 160, 2);

@@ -16,8 +16,11 @@
 #include "llfloaterreg.h"
 #include "llframetimer.h"
 #include "lllineeditor.h"
+#include "lllocalcliprect.h"
 #include "llui.h"
+#include "llviewercontrol.h"
 #include <deque>
+#include <utility>
 
 namespace AeloNearbyRibbon
 {
@@ -42,9 +45,19 @@ struct Line
 };
 std::deque<Line> lines;
 AeloMotion::Presence box;
+AeloMotion::Spring high; // how many rows the list stands open
+AeloMotion::Spring roll; // rows still to climb after a new line, below zero
 LLRect sayBox;
 bool calm = false;
-bool seeded = false, inputShown = false;
+bool seeded = false, inputShown = false, drawn = false;
+bool typing = false; // the say box had the caret when the HUD last fitted it
+
+// Seconds a line floats before it leaves. Zero keeps the last few on screen.
+F64 staySeconds()
+{
+    static LLCachedControl<S32> seconds(gSavedSettings, "AeloNearbyRibbonStay", 20);
+    return F64(llclamp(S32(seconds()), 0, 600));
+}
 U32 lastDrawFrame = 0;
 
 bool enabled()
@@ -60,22 +73,27 @@ bool enabled()
 // message changes its ink, never the opacity of the paper over the world.
 void drawIsoline(S32 left, S32 bottom, S32 width, F64 now, const Isoline::Paper& p)
 {
-    const S32 count = S32(llmin(lines.size(), shownLines));
-    if (!count) return;
     constexpr S32 row = 36;
-    const LLRect list(left, bottom + row * count + 6, left + width, bottom);
+    const S32 tall = ll_round(F32(row) * high.value + 6.f * AeloMotion::clamp01(high.value));
+    if (tall < 10) return;
+    const LLRect list(left, bottom + tall, left + width, bottom);
     if (p.meridian) Meridian::plate(list,15.f);
     else if (p.sidekick) Sidekick::shell(list, 14.f, 1.f);
     else Isoline::plate(list, 10.f, p.rule, p.face);
     const bool badges = width >= 232;
     const S32 start = left + (badges ? inputLead : 12);
     const S32 available = list.mRight - 12 - start;
-    for (S32 i = 0; i < count; ++i)
+    // A new line pushes the others up from below, inside the list.
+    const LLRect paper(list.mLeft, list.mTop - 2, list.mRight, list.mBottom + 2);
+    const LLLocalClipRect inside(paper);
+    const S32 climb = ll_round(F32(row) * roll.value);
+    for (S32 i = 0; i < S32(lines.size()); ++i)
     {
         auto& line = lines[lines.size() - 1 - i];
         const bool fresh = now - line.arrived < linger;
-        const S32 y = bottom + 3 + i * row;
+        const S32 y = bottom + 3 + i * row + climb;
         const S32 mid = y + row / 2;
+        if (mid - 12 > paper.mTop || mid + 12 < paper.mBottom) continue;
         if (i) gl_rect_2d(start, y, list.mRight - 12, y - 1, p.rule);
         if (badges)
         {
@@ -129,7 +147,7 @@ void Notice::finish(bool presented)
 
 bool showing()
 {
-    return enabled() && !sayBox.isEmpty() && LLFrameTimer::getFrameCount() - lastDrawFrame <= 1;
+    return enabled() && drawn && LLFrameTimer::getFrameCount() - lastDrawFrame <= 1;
 }
 
 void receive(const LLChat& chat, const std::shared_ptr<Notice>& notice)
@@ -143,8 +161,15 @@ void receive(const LLChat& chat, const std::shared_ptr<Notice>& notice)
     line.arrived = LLFrameTimer::getElapsedSeconds();
     line.presence.show(true);
     if (notice && showing()) line.notice = notice;
+    if (showing() && high.value > .5f) roll.value = llmax(roll.value - 1.f, -2.f);
     lines.push_back(std::move(line));
     while (lines.size() > shownLines + 2) lines.pop_front();
+}
+
+void say(const std::string& text)
+{
+    auto* chat = gAgent.getRegion() ? LLFloaterReg::getTypedInstance<LLFloaterIMNearbyChat>("nearby_chat") : nullptr;
+    if (chat) chat->sendChatText(utf8str_to_wstring(text), CHAT_TYPE_NORMAL);
 }
 
 void setCalm(bool on) { calm = on; }
@@ -152,6 +177,7 @@ void setInputShown(bool on) { inputShown = on; }
 
 void fitInput(LLLineEditor& input, bool isoline)
 {
+    typing = input.hasFocus();
     S32 left, right;
     input.getTextPadding(&left, &right);
     if (!isoline && left != inputLead) return;
@@ -194,14 +220,23 @@ void drawInputDetails(LLLineEditor& input)
         gl_rect_2d(field.mLeft + 10, field.mBottom + 2, field.mRight - 10, field.mBottom, p.ink);
 }
 
-void draw(S32 left, S32 bottom, S32 maxWidth)
+namespace
+{
+// alone: the HUD has tucked itself away.
+void paint(S32 left, S32 bottom, S32 maxWidth, bool alone)
 {
     sayBox = LLRect();
+    drawn = false;
     if (!enabled() || maxWidth < 160) return;
+    drawn = true;
     const U32 frame = LLFrameTimer::getFrameCount();
     // Reopening the HUD should never announce messages from a hidden ribbon.
     if (frame - lastDrawFrame > 1)
+    {
         for (auto& line : lines) line.notice.reset();
+        high.snap(0.f);
+        roll.snap(0.f);
+    }
     lastDrawFrame = frame;
     if (!seeded)
     {
@@ -219,15 +254,26 @@ void draw(S32 left, S32 bottom, S32 maxWidth)
     const F64 now = LLFrameTimer::getElapsedSeconds();
     const S32 width = llmin(380, maxWidth);
     bool recent = false;
+    size_t news = 0;
+    // Lines leave after a while and the list closes behind them. While you type
+    // a reply the last few come back, so you can see what you are answering.
+    const F64 stay = staySeconds();
+    const bool leaving = alone || (stay > 0. && !std::exchange(typing, false));
+    const F64 life = alone ? (stay > 0. ? llmin(stay, linger) : linger) : stay;
     for (auto& line : lines)
     {
-        line.presence.show(true);
+        const bool fresh = now - line.arrived < linger;
+        const bool kept = life <= 0. || now - line.arrived < life;
+        line.presence.show(kept || !leaving);
         AeloMotion::step(line.presence, AeloMotion::gentle);
-        recent |= now - line.arrived < linger;
+        recent |= fresh;
+        news += kept;
     }
-    box.show(true);
+    AeloMotion::step(high, F32(llmin(leaving ? news : lines.size(), shownLines)), AeloMotion::gentle);
+    AeloMotion::step(roll, 0.f, AeloMotion::gentle);
+    box.show(!alone);
     AeloMotion::step(box);
-    sayBox = LLRect(left, bottom + 40, left + width, bottom);
+    if (!alone) sayBox = LLRect(left, bottom + 40, left + width, bottom);
     S32 y = bottom + 48;
     const auto style = AurexaGlass::premiumStyle();
     const bool isoline = !AurexaGlass::drawPackSurface && AeloNativePremium::isSignature(style);
@@ -235,24 +281,27 @@ void draw(S32 left, S32 bottom, S32 maxWidth)
     if (isoline && !pack)
     {
         const auto p = Isoline::paper(style);
-        if (!inputShown) Isoline::plate(sayBox, 8.f, p.rule, p.raised);
+        if (!inputShown && !alone) Isoline::plate(sayBox, 8.f, p.rule, p.raised);
         drawIsoline(left, y, width, now, p);
         return;
     }
     const auto c = AeloRPDraw::colors();
     // The HUD's text box is the say box itself; only draw a pill when it isn't there.
-    if (!inputShown) AurexaProfileDraw::rounded(sayBox, 20.f, c.surface % (.82f * box.alpha()), c.surface % (.82f * box.alpha()));
+    if (!inputShown && !alone) AurexaProfileDraw::rounded(sayBox, 20.f, c.surface % (.82f * box.alpha()), c.surface % (.82f * box.alpha()));
     // Newest at the bottom, rising as more arrive.
-    size_t drawn = 0;
-    for (auto it = lines.rbegin(); it != lines.rend() && drawn < shownLines; ++it, ++drawn)
+    const S32 climb = ll_round(40.f * roll.value);
+    size_t shown = 0;
+    for (auto it = lines.rbegin(); it != lines.rend() && shown <= shownLines; ++it, ++shown)
     {
         auto& line = *it;
         // New lines are bright; older ones rest softly until newer ones push them out.
-        const F32 a = line.presence.alpha() * (isoline || now - line.arrived < linger ? 1.f : recent ? .7f : .55f);
+        const F32 a = line.presence.alpha() * (isoline || now - line.arrived < linger ? 1.f : recent ? .7f : .55f) *
+            (shown < shownLines ? 1.f : AeloMotion::clamp01(-roll.value)); // the oldest fades on its way out
         if (a <= .01f) continue;
         const std::string name = line.self ? std::string("You") : line.name;
         const S32 nameWidth = AeloRPDraw::textWidth(name, true) + 8;
-        const S32 lift = ll_round(line.presence.lift(10.f));
+        // The others make room while the new line comes up.
+        const S32 lift = ll_round(line.presence.lift(10.f)) - (shown ? climb : 0);
         const LLRect bubble(left, y + 34 - lift, left + width, y - lift);
         // An equipped chat pack draws its own bubbles here too, like in the chat window.
         if (pack) AurexaShop::drawChatBubble(bubble, F32(now - line.arrived), line.self, a);
@@ -262,7 +311,7 @@ void draw(S32 left, S32 bottom, S32 maxWidth)
             AurexaProfileDraw::mix(bodyInk, c.accent, pack ? .3f : .45f);
         // Chat pack artwork has a rim, so the words start inside it.
         const S32 inset = pack ? 20 : 12;
-        const S32 sender = llmin(isoline ? (width - 2 * inset) * 2 / 5 : 140, nameWidth);
+        const S32 sender = llmin(isoline ? (width - 2 * inset) * 2 / 5 : llmin(140, width / 2 - inset), nameWidth);
         AeloRPDraw::text(name, bubble.mLeft + inset, bubble.getCenterY(), (isoline ? bodyInk : nameInk) % a, true, sender);
         AeloRPDraw::text(line.text, bubble.mLeft + inset + sender + 4, bubble.getCenterY(), bodyInk % a, false,
             width - 2 * inset - 4 - sender);
@@ -274,6 +323,10 @@ void draw(S32 left, S32 bottom, S32 maxWidth)
         y += 40;
     }
 }
+}
+
+void draw(S32 left, S32 bottom, S32 maxWidth) { paint(left, bottom, maxWidth, false); }
+void drawNew(S32 left, S32 bottom, S32 maxWidth) { paint(left, bottom, maxWidth, true); }
 
 bool handleMouseDown(S32 x, S32 y)
 {

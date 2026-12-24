@@ -79,15 +79,22 @@ inline constexpr std::array originalThemes{
 
 inline bool wildCardDark = false;
 inline bool typesetPaper = false;
+inline S32 monoFinish = 1;
 inline constexpr std::array collectionThemes{
     Theme{"rift", "RIFT", 0x17152B, 0xF7F5FF, 0xCEB9FF, 0x17152B, 0xF7F5FF, 0xCEB9FF, 7.f, Finish::Solid, Shape::Bevel, Motif::Prism, "rift", true},
-    Theme{"wildcard", "Wild Card", 0xFFF6E3, 0x241A15, 0x932130, 0x16191D, 0xFFF3D8, 0xF0C478, 12.f, Finish::Satin, Shape::Rounded, Motif::Paper, "wildcard", true},
-    Theme{"graffiti", "Graffiti", 0x101D31, 0xFFF3D6, 0xFF9438, 0x101D31, 0xFFF3D6, 0xFF9438, 9.f, Finish::Solid, Shape::Bevel, Motif::Signal, "graffiti", true},
-    Theme{"switchboard", "Switchboard", 0x0B2222, 0xFFE8B5, 0x77E2D3, 0x0B2222, 0xFFE8B5, 0x77E2D3, 5.f, Finish::Solid, Shape::Rounded, Motif::Graphite, "switchboard", true},
+    Theme{"wildcard", "Wild Card", 0xFFF6E3, 0x241A15, 0x932130, 0x10142C, 0xFFF3D8, 0xF0C478, 12.f, Finish::Satin, Shape::Rounded, Motif::Paper, "wildcard", true},
+    Theme{"graffiti", "Graffiti", 0x14121A, 0xFFFAF2, 0xFF3D9A, 0x14121A, 0xFFFAF2, 0xFF3D9A, 9.f, Finish::Solid, Shape::Rounded, Motif::Signal, "graffiti", true},
+    Theme{"switchboard", "Switchboard", 0x17130F, 0xFFF0D6, 0xFFB048, 0x17130F, 0xFFF0D6, 0xFFB048, 5.f, Finish::Solid, Shape::Rounded, Motif::Graphite, "switchboard", true},
     Theme{"papercraft", "Papercraft", 0xFFF1D5, 0x172744, 0xB33520, 0xFFF1D5, 0x172744, 0xB33520, 9.f, Finish::Solid, Shape::Compact, Motif::Paper, "papercraft", true},
     Theme{"ghostlight", "Ghostlight", 0x081E2B, 0xF2FFFA, 0x97F5E9, 0x081E2B, 0xF2FFFA, 0x97F5E9, 10.f, Finish::Solid, Shape::Rounded, Motif::Orbit, "ghostlight", true},
     Theme{"typeset", "TYPESET", 0xF2F0E7, 0x191A18, 0xB33310, 0x151514, 0xF2F0E6, 0xFF7143, 0.f, Finish::Solid, Shape::Compact, Motif::Paper, "typeset", true},
     Theme{"drift", "Drift", 0xF6F6F7, 0x101012, 0x235FF4, 0xF6F6F7, 0x101012, 0x235FF4, 16.f, Finish::Solid, Shape::Capsule, Motif::Modern, "drift", true},
+    Theme{"murmur", "Murmur", 0x111112, 0xF2EEE5, 0xE85A40, 0x111112, 0xF2EEE5, 0xE85A40, 3.f, Finish::Solid, Shape::Compact, Motif::Film, "murmur", true},
+    Theme{"thorn", "Thorn", 0x0B0A0B, 0xF1E9DC, 0xEC4A4D, 0x0B0A0B, 0xF1E9DC, 0xEC4A4D, 5.f, Finish::Satin, Shape::Bevel, Motif::Gothic, "thorn", true},
+    Theme{"vesper", "Vesper", 0x0C0B0F, 0xEFECF1, 0xBDAFD8, 0x0C0B0F, 0xEFECF1, 0xBDAFD8, 4.f, Finish::Satin, Shape::Rounded, Motif::Moon, "vesper", true},
+    Theme{"seam", "Seam", 0x0D0C0D, 0xF0ECE4, 0xDE6060, 0x0D0C0D, 0xF0ECE4, 0xDE6060, 5.f, Finish::Satin, Shape::Rounded, Motif::Sterling, "seam", true},
+    Theme{"void", "VOID", 0x07040F, 0xF4F0FC, 0xB49AFF, 0x07040F, 0xF4F0FC, 0xB49AFF, 4.f, Finish::Solid, Shape::Compact, Motif::Orbit, "void", true},
+    Theme{"mono", "MONO", 0x18181A, 0xF9F9FA, 0xECEDFF, 0x18181A, 0xF9F9FA, 0xECEDFF, 22.f, Finish::Solid, Shape::Capsule, Motif::Graphite, "mono", true},
     Theme{"frequency", "Frequency", 0x10141C, 0xF4F8FF, 0x61E6FF, 0x10141C, 0xF4F8FF, 0x61E6FF, 14.f, Finish::Glass, Shape::Rounded, Motif::Prism, "frequency", true},
     Theme{"chroma", "CHROMA", 0x20141C, 0xFFF9FB, 0xDEB5BC, 0x20141C, 0xFFF9FB, 0xDEB5BC, 18.f, Finish::Glass, Shape::Capsule, Motif::Prism, "chroma", true},
     Theme{"trace", "TRACE", 0x111419, 0xEAFFF5, 0x69FFAE, 0x111419, 0xEAFFF5, 0x69FFAE, 7.f, Finish::Solid, Shape::Rounded, Motif::Signal, "trace", true},
@@ -95,6 +102,14 @@ inline constexpr std::array collectionThemes{
     Theme{"meridian", "MERIDIAN", 0xF9F1D6, 0x142426, 0x125853, 0x102447, 0xFFF9EB, 0xACF4ED, 12.f, Finish::Solid, Shape::Rounded, Motif::Modern, "meridian", true},
     Theme{"isoline", "ISOLINE White", 0xFFFFFF, 0x15171A, 0x15171A, 0xFFFFFF, 0x15171A, 0x15171A, 7.f, Finish::Solid, Shape::Rounded, Motif::Modern, "isoline", true},
     Theme{"isoline_dark", "ISOLINE Dark", 0x1B1E23, 0xF6F8FB, 0xF6F8FB, 0x1B1E23, 0xF6F8FB, 0xF6F8FB, 7.f, Finish::Solid, Shape::Rounded, Motif::Modern, "isoline_dark", true},
+    Theme{"noir_studio", "Noir Studio", 0x17181B, 0xFAFAFA, 0xFFC376, 0x17181B, 0xFAFAFA, 0xFFC376, 9.f, Finish::Solid, Shape::Rounded, Motif::Film, "noir_studio"},
+    Theme{"aura", "Aura", 0xF5F3FF, 0x27243F, 0x7054BE, 0xF5F3FF, 0x27243F, 0x7054BE, 22.f, Finish::Solid, Shape::Rounded, Motif::Prism, "aura"},
+    Theme{"oxblood", "Oxblood", 0x220B13, 0xFFF3F1, 0xFF9AA7, 0x220B13, 0xFFF3F1, 0xFF9AA7, 11.f, Finish::Solid, Shape::Rounded, Motif::Jewel, "oxblood"},
+    Theme{"archive", "Archive", 0xF3EBD5, 0x30271D, 0x9A4429, 0xF3EBD5, 0x30271D, 0x9A4429, 5.f, Finish::Solid, Shape::Rounded, Motif::Paper, "archive"},
+    Theme{"afterimage", "Afterimage", 0x12122C, 0xF8F9FF, 0x8CE7FF, 0x12122C, 0xF8F9FF, 0x8CE7FF, 6.f, Finish::Solid, Shape::Rounded, Motif::Signal, "afterimage"},
+    Theme{"milk_and_honey", "Milk and Honey", 0xFFF9E8, 0x432914, 0xA5530C, 0xFFF9E8, 0x432914, 0xA5530C, 19.f, Finish::Solid, Shape::Rounded, Motif::Cafe, "milk_and_honey"},
+    Theme{"titanium", "Titanium", 0xE4E7EB, 0x171B21, 0xAE3506, 0xE4E7EB, 0x171B21, 0xAE3506, 7.f, Finish::Solid, Shape::Rounded, Motif::Sterling, "titanium"},
+    Theme{"blush_index", "Blush Index", 0xFFF6F9, 0x4D2336, 0xB43B6A, 0xFFF6F9, 0x4D2336, 0xB43B6A, 14.f, Finish::Solid, Shape::Rounded, Motif::Ribbon, "blush_index"},
     Theme{"koi_garden", "Koi Garden", 0xFAF0DA, 0x192F28, 0x116050, 0xFAF0DA, 0x192F28, 0x116050, 12.f, Finish::Solid, Shape::Rounded, Motif::Tide, "koi_garden"},
     Theme{"ink_mischief", "Ink & Mischief", 0xF2E2C8, 0x272223, 0x354F91, 0xF2E2C8, 0x272223, 0x354F91, 6.f, Finish::Solid, Shape::Rounded, Motif::Paper, "ink_mischief"},
     Theme{"pixel_blush", "Pixel Blush", 0xFFF6EF, 0x54223D, 0xA92D63, 0xFFF6EF, 0x54223D, 0xA92D63, 3.f, Finish::Solid, Shape::Compact, Motif::Ribbon, "pixel_blush"},
@@ -241,6 +256,17 @@ inline LLColor4 rgb(U32 hex)
 {
     return LLColor4(F32((hex >> 16) & 255) / 255.f, F32((hex >> 8) & 255) / 255.f,
         F32(hex & 255) / 255.f, 1.f);
+}
+
+// Charcoal, Graphite and Night share a silver focus mark and a cool white key.
+inline LLColor4 monoBase()
+{
+    return rgb(monoFinish == 0 ? 0x141416 : monoFinish == 2 ? 0x000000 : 0x09090B);
+}
+inline LLColor4 monoSurface(bool raised)
+{
+    if (raised) return rgb(monoFinish == 0 ? 0x323336 : monoFinish == 2 ? 0x1B1B1E : 0x252528);
+    return rgb(monoFinish == 0 ? 0x222326 : monoFinish == 2 ? 0x0D0E0F : 0x18181A);
 }
 
 // Keep the sample itself intact. Mix in graphite under text and pearl

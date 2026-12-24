@@ -30,6 +30,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaurexatools.h"
+#include "llaelodecorator.h"
 
 #include "llmaniptranslate.h"
 
@@ -659,7 +660,10 @@ bool LLManipTranslate::handleHover(S32 x, S32 y, MASK mask)
     if (AurexaTools::gridActive() && mObjectSelection->getSelectType() == SELECT_TYPE_WORLD)
     {
         const LLVector3d desired = mDragSelectionStartGlobal + clamped_relative_move;
-        clamped_relative_move = AurexaTools::snap(desired, mask) - mDragSelectionStartGlobal;
+        LLVector3d placed = AurexaTools::snap(desired, mask);
+        // Decorator Mode: what began inside the grid stays inside it. Shift steps over the edge.
+        if (!(mask & MASK_SHIFT)) placed = AeloDecorator::keepInside(placed, mDragSelectionStartGlobal, gAgent.getPosGlobalFromAgent(getPivotPoint()));
+        clamped_relative_move = placed - mDragSelectionStartGlobal;
         clamped_relative_move_f.setVec(clamped_relative_move);
     }
     for (LLObjectSelection::iterator iter = mObjectSelection->begin();

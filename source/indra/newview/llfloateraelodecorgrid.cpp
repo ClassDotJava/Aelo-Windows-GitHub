@@ -1,6 +1,7 @@
 /** Aelo Decoration grid panel from the redesign. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelodecorgrid.h"
+#include "llaeloclosekey.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaurexaprofiledraw.h"
 #include "llaurexatools.h"
@@ -96,7 +97,7 @@ void LLFloaterAeloDecorGrid::drawMeasurements()
         const S32 x = point.mX - screen.mLeft, y = point.mY - screen.mBottom;
         const S32 w = AeloRPDraw::textWidth(text, true) + 18;
         const LLRect pill(x - w / 2, y + 11, x + w / 2, y - 11);
-        AurexaProfileDraw::rounded(pill, 11.f, c.accent % .6f, c.surface % .9f);
+        AeloRPDraw::rounded(pill, 11.f, c.accent % .6f, c.surface % .9f);
         AeloRPDraw::text(text, x, y, c.text, true, w, 1);
     };
     const F64 floor = lo.mdV[VZ];
@@ -109,11 +110,7 @@ void LLFloaterAeloDecorGrid::draw()
     const auto c = AeloRPDraw::colors();
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
     const F64 now = LLFrameTimer::getElapsedSeconds();
-    if (auto* close = findChild<LLButton>("llfloater_close_btn"))
-    {
-        const LLRect box(W - 40, H - 12, W - 12, H - 40);
-        if (close->getRect() != box) close->setShape(box);
-    }
+    AeloCloseKey::place(this, LLRect(W - 40, H - 12, W - 12, H - 40));
     LLVector3d lo, hi;
     const bool box = AurexaTools::gridBox(lo, hi);
     const bool drawing = AurexaTools::gridDrawing();
@@ -123,25 +120,14 @@ void LLFloaterAeloDecorGrid::draw()
     getChild<LLButton>("v_above")->setEnabled(box);
 
     drawMeasurements();
-    {
-        LLColor4 face = c.surface, rim = c.rim;
-        face.mV[VALPHA] = .97f;
-        rim.mV[VALPHA] = 1.f;
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        AurexaProfileDraw::rounded(getLocalRect(), 14.f, rim, rim);
-        LLRect inner = getLocalRect();
-        inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner, 13.f, face, face);
-    }
+    const bool ruled = AeloRPDraw::window(this, 14.f, {53, 44 + AeloRPDraw::textWidth("Decoration grid", true, false),
+        getChild<LLButton>("sw_snap")->getRect().mLeft});
     LLFloater::draw();
 
     const auto toggle = [&](const char* name, bool on)
     {
-        const auto& b = getChild<LLButton>(name)->getRect();
-        const LLColor4 fill = on ? c.accent : c.track;
-        AurexaProfileDraw::rounded(b, 12.f, fill, fill);
-        const S32 knob = on ? b.mRight - 12 : b.mLeft + 12;
-        AurexaProfileDraw::ellipse(LLRect(knob - 8, b.getCenterY() + 8, knob + 8, b.getCenterY() - 8), LLColor4::white);
+        const auto* button = getChild<LLButton>(name);
+        AeloRPDraw::toggle(button, button->getRect(), on);
     };
     const auto heading = [&](const std::string& text, S32 top) { AeloRPDraw::text(text, 16, H - top, c.muted, true, 280); };
 
@@ -149,7 +135,7 @@ void LLFloaterAeloDecorGrid::draw()
     AeloRPDraw::icon("path:4,4 20,4 20,20 4,20 4,4|4,10 20,10|4,16 20,16|10,4 10,20|16,4 16,20", LLRect(16, H - 16, 36, H - 36), c.text);
     AeloRPDraw::text("Decoration grid", 44, H - 26, c.text, true, 170, 0, false);
     toggle("sw_snap", gSavedSettings.getBOOL("AurexaDecoratorSnap"));
-    gl_rect_2d(0, H - 52, W, H - 53, c.text % .08f);
+    if (!ruled) gl_rect_2d(0, H - 52, W, H - 53, c.text % .08f);
 
     heading("YOUR BOX", 70);
     auto* draw = getChild<LLButton>("d_draw");
@@ -202,7 +188,7 @@ void LLFloaterAeloDecorGrid::draw()
     if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && close->getVisible())
     {
         const auto& b = close->getRect();
-        if (AeloRPDraw::hovered(this, close)) AurexaProfileDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
+        if (AeloRPDraw::hovered(this, close)) AeloRPDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
         AeloRPDraw::icon("close", LLRect(b.getCenterX() - 8, b.getCenterY() + 8, b.getCenterX() + 8, b.getCenterY() - 8), c.text, 2.f);
     }
 }

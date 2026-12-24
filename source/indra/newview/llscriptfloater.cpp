@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llscriptfloater.h"
+#include "llaelounpack.h"
 #include "llagentcamera.h"
 
 #include "llchannelmanager.h"
@@ -637,7 +638,12 @@ void LLScriptFloaterManager::toggleScriptFloater(const LLUUID& requested_id, boo
 
     if (mNotifications.find(notification_id) != mNotifications.end())
     {
-        LLScriptFloater::toggle(notification_id);
+        // Things an object hands you share one window, however many arrive.
+        // Anything it cannot show still gets its own pop-up.
+        if (getObjectType(notification_id) != OBJ_GIVE_INVENTORY || !LLFloaterAeloUnpack::toggle(notification_id))
+        {
+            LLScriptFloater::toggle(notification_id);
+        }
     }
 }
 

@@ -37,6 +37,7 @@
 #include "llsdutil.h"
 #include "lltextbox.h"
 #include "lltexteditor.h"
+#include "llurlaction.h"
 #include "llurlentry.h"
 #include "llurlregistry.h"
 #include "llviewercontrol.h"
@@ -135,20 +136,23 @@ bool over(const LLView* view, const LLRect& box)
     return box.pointInRect(x, y);
 }
 
-// One look in the grid: its picture, name, creator and a heart to save it.
+// One look in the grid: its picture, a heart to save it, and under it the
+// name, who shared it and how much of it can be shopped.
 class TileView final : public LLPanel
 {
 public:
+    static constexpr S32 foot = 70;
     TileView(const Params& p, Catalog& catalog, const LLSD& card) : LLPanel(p), mCatalog(catalog), mCard(card) {}
-    LLRect photoBox() const { return LLRect(8, getRect().getHeight() - 8, getRect().getWidth() - 8, 56); }
+    LLRect photoBox() const { return LLRect(6, getRect().getHeight() - 6, getRect().getWidth() - 6, foot); }
     LLRect heartBox() const { const auto b = photoBox(); return LLRect(b.mRight - 40, b.mTop - 8, b.mRight - 8, b.mTop - 40); }
     void draw() override
     {
         const auto c = AeloRPDraw::colors();
+        const LLSD& card = mCard;
         const bool hover = over(this, getLocalRect());
-        const bool chosen = mCatalog.tileSelected(mCard);
+        const bool chosen = mCatalog.tileSelected(card);
         AeloRPDraw::card(getLocalRect(), chosen, 14.f, 1.f);
-        if (hover && !chosen) AurexaProfileDraw::rounded(getLocalRect(), 14.f, c.text % .05f, c.text % .05f);
+        if (hover && !chosen) AeloRPDraw::rounded(getLocalRect(), 14.f, c.text % .05f, c.text % .05f);
         if (chosen)
         {
             LLRect ring = getLocalRect();
@@ -156,29 +160,52 @@ public:
             gl_rect_2d(ring, c.accent, false);
         }
         const auto photo = photoBox();
-        AurexaProfileDraw::rounded(photo, 10.f, c.accent % .22f, c.text % .05f);
+        AeloRPDraw::rounded(photo, 10.f, c.accent % .22f, c.text % .05f);
         LLPanel::draw();
+        const S32 w = getRect().getWidth() - 24;
+        // Its style, on the picture.
+        auto style = card["style"].asString();
+        if (!style.empty() && style != "other")
+        {
+            style[0] = static_cast<char>(toupper(style[0]));
+            const S32 tagW = AeloRPDraw::textWidth(style, true) + 18;
+            const LLRect tag(photo.mLeft + 8, photo.mTop - 10, photo.mLeft + 8 + tagW, photo.mTop - 32);
+            const LLColor4 glass(0.f, 0.f, 0.f, .5f);
+            AeloRPDraw::rounded(tag, 11.f, glass, glass);
+            AeloRPDraw::text(style, tag.getCenterX(), tag.getCenterY(), LLColor4::white, true, tagW, 1);
+        }
         // Heart
         const auto heart = heartBox();
-        const bool saved = mCatalog.saved(mCard);
+        const bool saved = mCatalog.saved(card);
         AurexaProfileDraw::ellipse(heart, LLColor4(0.f, 0.f, 0.f, over(this, heart) ? .62f : .45f));
         LLRect glyph(heart);
         glyph.stretch(-8);
         if (saved) AeloRPDraw::icon(heartPath, glyph, LLColor4(.95f, .55f, .68f, 1.f), 3.2f);
         else AeloRPDraw::icon(heartPath, glyph, LLColor4::white, 1.9f);
         // Name and credit
-        const S32 w = getRect().getWidth() - 24;
-        AeloRPDraw::text(mCard["title"].asString(), 12, 38, c.text, true, w, 0, false);
+        AeloRPDraw::text(card["title"].asString(), 12, foot - 16, c.text, true, w, 0, false);
         std::string credit;
-        if (mCard["mine"].asBoolean())
-            credit = Policy::visibility(mCard["audience"].asString(), mCard["review"].asString(), mCard["listed"].asBoolean());
+        if (card["mine"].asBoolean())
+            credit = Policy::visibility(card["audience"].asString(), card["review"].asString(), card["listed"].asBoolean());
         else
         {
-            credit = "by " + mCard["publisher"].asString();
-            auto style = mCard["style"].asString();
-            if (!style.empty() && style != "other") { style[0] = static_cast<char>(toupper(style[0])); credit += " \xC2\xB7 " + style; }
+            credit = "by " + card["publisher"].asString();
+            if (const S32 hearts = card["hearts"].asInteger(); hearts > 0) credit += llformat(" \xC2\xB7 %d save%s", hearts, hearts == 1 ? "" : "s");
         }
-        AeloRPDraw::text(credit, 12, 18, c.muted, false, w);
+        AeloRPDraw::text(credit, 12, foot - 36, c.muted, false, w);
+        // What can be shopped: the piece a search found, else how many pieces have a store.
+        if (const auto& matches = card["matches"]; matches.size())
+        {
+            std::string found = "Has " + matches[0].asString();
+            if (matches.size() > 1) found += llformat(" +%d", S32(matches.size()) - 1);
+            AeloRPDraw::text(found, 12, foot - 54, c.accent, true, w);
+        }
+        else if (const S32 pieces = card["piece_count"].asInteger(); pieces > 0)
+        {
+            std::string shop = llformat("%d piece%s", pieces, pieces == 1 ? "" : "s");
+            if (const S32 stores = card["store_count"].asInteger(); stores > 0) shop += llformat(" \xC2\xB7 %d in stores", stores);
+            AeloRPDraw::text(shop, 12, foot - 54, c.muted, false, w);
+        }
     }
     bool handleMouseDown(S32 x, S32 y, MASK) override
     {
@@ -209,61 +236,120 @@ std::string pieceSource(const LLSD& piece)
     return creator.empty() ? std::string("Creator unknown") : "Made by " + creator;
 }
 
-// The look's pieces: what each is, who made it, and either "Owned · Wear",
-// "Where to buy" or the creator when no store was found.
-class PieceList final : public LLAeloScrollPanel
+const char* const searchPath = "path:c10.5,10.5,6.5|15.5,15.5 21,21";
+const char* const checkPath = "path:5,12.5 10,17.5 19,7";
+
+// What the button of a piece says: wear it, go to its store, or look for it.
+std::string shopLabel(const LLSD& piece, bool owned)
+{
+    if (owned) return "Wear";
+    const auto url = piece["url"].asString();
+    if (url.starts_with("https://marketplace.secondlife.com/p/")) return piece["free"].asBoolean() ? "Free on Marketplace" : "Marketplace";
+    if (url.starts_with("https://marketplace.secondlife.com/stores/")) return "Marketplace store";
+    if (url.starts_with("https://maps.secondlife.com/secondlife/")) return "Visit store";
+    return "Search Marketplace";
+}
+std::string shopTip(const LLSD& piece, bool owned)
+{
+    if (owned) return "You own this piece. Click to wear it.";
+    const auto url = piece["url"].asString();
+    if (url.starts_with("https://maps.secondlife.com/secondlife/")) return "Show the store on the map, ready to teleport there";
+    if (!url.empty()) return "Open this piece on the Marketplace in the viewer browser";
+    return "No store link was shared for this piece. Search the Marketplace for its name.";
+}
+// The two things to press on a product: its button, and "looks that wear it".
+struct ShopZones { LLRect tag, looks; };
+ShopZones shopZones(const LLRect& row, const LLSD& piece, bool owned)
+{
+    const S32 w = AeloRPDraw::textWidth(shopLabel(piece, owned), true) + 28, cy = row.getCenterY();
+    ShopZones zones;
+    zones.tag = LLRect(row.mRight - 10 - w, cy + 16, row.mRight - 10, cy - 16);
+    zones.looks = LLRect(zones.tag.mLeft - 40, cy + 16, zones.tag.mLeft - 8, cy - 16);
+    return zones;
+}
+// One product: a swatch, its name, where it is from, and its buttons.
+void drawProduct(const LLView* view, const LLRect& row, const LLSD& piece, bool owned, const std::string& from)
+{
+    const auto c = AeloRPDraw::colors();
+    const auto zones = shopZones(row, piece, owned);
+    const F32 lit = over(view, row) ? .075f : .04f;
+    AeloRPDraw::rounded(row, 12.f, c.text % lit, c.text % lit);
+    // A swatch tinted from the piece's name so each piece is easy to tell apart.
+    const auto hash = std::hash<std::string>{}(piece["name"].asString());
+    const LLColor4 tint(.35f + F32(hash % 7) * .06f, .3f + F32((hash >> 3) % 7) * .05f, .4f + F32((hash >> 6) % 7) * .06f, 1.f);
+    const S32 cy = row.getCenterY();
+    const LLRect swatch(row.mLeft + 10, cy + 19, row.mLeft + 48, cy - 19);
+    AeloRPDraw::rounded(swatch, 10.f, owned ? c.good % .85f : tint, owned ? c.good % .6f : tint % .7f);
+    AeloRPDraw::icon(owned ? checkPath : hangerPath, LLRect(swatch.mLeft + 9, swatch.mTop - 9, swatch.mRight - 9, swatch.mBottom + 9), LLColor4(1.f, 1.f, 1.f, .9f), owned ? 2.4f : 1.6f);
+    const S32 textLeft = swatch.mRight + 12, textW = zones.looks.mLeft - 10 - textLeft;
+    AeloRPDraw::text(piece["name"].asString(), textLeft, cy + 9, c.text, true, textW);
+    AeloRPDraw::text(from, textLeft, cy - 10, c.muted, false, textW);
+    {
+        const bool hot = over(view, zones.looks);
+        AeloRPDraw::rounded(zones.looks, 10.f, c.text % (hot ? .16f : .07f), c.text % (hot ? .16f : .07f));
+        AeloRPDraw::icon(searchPath, LLRect(zones.looks.mLeft + 8, zones.looks.mTop - 8, zones.looks.mRight - 8, zones.looks.mBottom + 8), hot ? c.text : c.muted, 1.9f);
+    }
+    const bool hot = over(view, zones.tag);
+    const bool link = !piece["url"].asString().empty();
+    const LLColor4 fill = owned ? c.good % (hot ? .36f : .22f) : link ? c.accent % (hot ? 1.f : .88f) : c.text % (hot ? .18f : .09f);
+    AeloRPDraw::rounded(zones.tag, 16.f, fill, fill);
+    AeloRPDraw::text(shopLabel(piece, owned), zones.tag.getCenterX(), zones.tag.getCenterY(), owned ? c.good : link ? c.on : c.text, true, zones.tag.getWidth(), 1);
+}
+
+// The shop of the open look: every piece on its own row. The chips above it
+// choose all of them, those still to buy, those you own or the free ones,
+// and "Find a piece" narrows them by name or maker.
+class ShopList final : public LLAeloScrollPanel
 {
 public:
-    PieceList(const Params& p, Catalog& catalog) : LLAeloScrollPanel(p), mCatalog(catalog) {}
-    static constexpr S32 row = 50;
+    ShopList(const Params& p, Catalog& catalog) : LLAeloScrollPanel(p), mCatalog(catalog) {}
+    static constexpr S32 row = 62;
     S32 contentRight() const { return getRect().getWidth() - (mMaxScroll > 0 ? 16 : 0); }
-    LLRect tagBox(int index, const std::string& tag) const
+    std::vector<S32> shown() const
     {
-        const S32 top = getRect().getHeight() - index * row + mScroll;
-        const S32 w = AeloRPDraw::textWidth(tag, true) + 18;
-        return LLRect(contentRight() - w, top - 14, contentRight(), top - 36);
+        std::vector<S32> rows;
+        const auto& pieces = mCatalog.detail()["pieces"];
+        const auto words = mCatalog.pieceFilter();
+        const int which = mCatalog.shopFilter();
+        for (S32 i = 0; i < static_cast<S32>(pieces.size()); ++i)
+        {
+            const bool owned = mCatalog.ownedPieces().count(i) > 0;
+            if ((which == 1 && owned) || (which == 2 && !owned) || (which == 3 && !pieces[i]["free"].asBoolean())) continue;
+            if (!words.empty())
+            {
+                auto text = pieces[i]["name"].asString() + " " + pieces[i]["creator"].asString();
+                LLStringUtil::toLower(text);
+                if (text.find(words) == std::string::npos) continue;
+            }
+            rows.push_back(i);
+        }
+        return rows;
     }
-    std::string tag(int index) const
+    LLRect rowBox(S32 at) const
     {
-        if (mCatalog.ownedPieces().count(index)) return "Owned \xC2\xB7 Wear";
-        const auto url = mCatalog.detail()["pieces"][index]["url"].asString();
-        return url.empty() ? std::string("Creator") : std::string("Where to buy");
+        const S32 top = getRect().getHeight() - at * row + mScroll;
+        return LLRect(0, top, contentRight(), top - row + 6);
     }
     void draw() override
     {
         clearScrollBars();
         const auto c = AeloRPDraw::colors();
+        const auto rows = shown();
         const auto& pieces = mCatalog.detail()["pieces"];
-        const S32 count = static_cast<S32>(pieces.size());
-        const S32 H = getRect().getHeight();
+        const S32 count = static_cast<S32>(rows.size()), H = getRect().getHeight();
         mMaxScroll = llmax(0, count * row - H);
         mScroll = llclamp(mScroll, 0, mMaxScroll);
         LLLocalClipRect clip(getLocalRect());
-        for (S32 i = 0; i < count; ++i)
+        for (S32 at = 0; at < count; ++at)
         {
-            const S32 top = H - i * row + mScroll;
-            if (top < 0) break;
-            if (top - row > H) continue;
-            const auto& piece = pieces[i];
-            gl_rect_2d(0, top, contentRight(), top - 1, c.text % .07f);
-            // A swatch tinted from the piece's name so each piece is easy to tell apart.
-            const auto hash = std::hash<std::string>{}(piece["name"].asString());
-            const LLColor4 tint(.35f + F32(hash % 7) * .06f, .3f + F32((hash >> 3) % 7) * .05f, .4f + F32((hash >> 6) % 7) * .06f, 1.f);
-            const LLRect swatch(0, top - 9, 32, top - 41);
-            AurexaProfileDraw::rounded(swatch, 8.f, tint, tint % .7f);
-            AeloRPDraw::icon(hangerPath, LLRect(swatch.mLeft + 7, swatch.mTop - 7, swatch.mRight - 7, swatch.mBottom + 7), LLColor4(1.f, 1.f, 1.f, .8f), 1.6f);
-            const auto label = tag(i);
-            const auto box = tagBox(i, label);
-            const S32 textW = box.mLeft - 52;
-            AeloRPDraw::text(piece["name"].asString(), 42, top - 17, c.text, false, textW);
-            AeloRPDraw::text(pieceSource(piece), 42, top - 34, c.muted, false, textW);
-            const bool owned = mCatalog.ownedPieces().count(i) > 0;
-            const bool link = !owned && !piece["url"].asString().empty();
-            const LLColor4 ink = owned ? c.bar : link ? c.accent : c.muted;
-            const bool hot = (owned || link) && over(this, box);
-            AurexaProfileDraw::rounded(box, 11.f, ink % (hot ? .3f : .16f), ink % (hot ? .3f : .16f));
-            AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), owned || link ? ink : c.text, true, box.getWidth(), 1);
+            const auto box = rowBox(at);
+            if (box.mTop < 0) break;
+            if (box.mBottom > H) continue;
+            const S32 i = rows[at];
+            drawProduct(this, box, pieces[i], mCatalog.ownedPieces().count(i) > 0, pieceSource(pieces[i]));
         }
+        if (!count && pieces.size())
+            AeloRPDraw::text("No pieces here. Choose All, or clear Find a piece.", getRect().getWidth() / 2, H - 36, c.muted, false, getRect().getWidth() - 20, 1);
         scrollBar(getLocalRect(), getRect().getWidth() - 7, mMaxScroll, mScroll, c.text);
         LLAeloScrollPanel::draw();
     }
@@ -273,32 +359,135 @@ public:
         mScroll = llclamp(mScroll + clicks * row, 0, mMaxScroll);
         return true;
     }
+    // Which piece and which of its two buttons is under a point: 0 its button, 1 looks that wear it.
+    bool pressed(S32 x, S32 y, S32& piece, S32& what) const
+    {
+        const auto rows = shown();
+        const auto& pieces = mCatalog.detail()["pieces"];
+        for (S32 at = 0; at < static_cast<S32>(rows.size()); ++at)
+        {
+            const S32 i = rows[at];
+            const auto zones = shopZones(rowBox(at), pieces[i], mCatalog.ownedPieces().count(i) > 0);
+            if (zones.tag.pointInRect(x, y)) { piece = i; what = 0; return true; }
+            if (zones.looks.pointInRect(x, y)) { piece = i; what = 1; return true; }
+        }
+        return false;
+    }
     bool handleMouseDown(S32 x, S32 y, MASK) override
     {
         if (grabScrollBar(x, y)) return true;
-        const S32 count = static_cast<S32>(mCatalog.detail()["pieces"].size());
-        for (S32 i = 0; i < count; ++i)
-            if (tagBox(i, tag(i)).pointInRect(x, y)) { mCatalog.pieceAction(i); return true; }
+        S32 piece = 0, what = 0;
+        if (!pressed(x, y, piece, what)) return true;
+        if (what) mCatalog.findLooksWith(mCatalog.detail()["pieces"][piece]["name"].asString());
+        else mCatalog.pieceAction(piece);
         return true;
     }
     bool handleHover(S32 x, S32 y, MASK mask) override
     {
         if (isScrolling() || x >= contentRight()) return LLAeloScrollPanel::handleHover(x, y, mask);
-        const S32 count = static_cast<S32>(mCatalog.detail()["pieces"].size());
-        for (S32 i = 0; i < count; ++i)
-            if (tagBox(i, tag(i)).pointInRect(x, y) && tag(i) != "Creator") { getWindow()->setCursor(UI_CURSOR_HAND); break; }
+        S32 piece = 0, what = 0;
+        if (pressed(x, y, piece, what)) getWindow()->setCursor(UI_CURSOR_HAND);
         return true;
     }
     bool handleToolTip(S32 x, S32 y, MASK mask) override
     {
-        if (isScrolling() || x >= contentRight()) return false;
-        const auto& pieces = mCatalog.detail()["pieces"];
-        const S32 index = (getRect().getHeight() - y + mScroll) / row;
-        if (index < 0 || index >= static_cast<S32>(pieces.size())) return false;
-        const auto label = tag(index);
-        std::string tip = label == "Creator" ? "No store link was found for this piece. Look up its creator to find it."
-            : label == "Where to buy" ? "Open the store for this piece in the viewer browser" : "You own this piece. Click to wear it.";
-        setToolTip(tip);
+        S32 piece = 0, what = 0;
+        if (isScrolling() || x >= contentRight() || !pressed(x, y, piece, what)) return false;
+        setToolTip(what ? std::string("Find more looks that wear this piece")
+                        : shopTip(mCatalog.detail()["pieces"][piece], mCatalog.ownedPieces().count(piece) > 0));
+        return LLAeloScrollPanel::handleToolTip(x, y, mask);
+    }
+    void reset()
+    {
+        if (isScrolling()) gFocusMgr.setMouseCapture(nullptr);
+        clearScrollBars();
+        mScroll = mMaxScroll = 0;
+    }
+private:
+    Catalog& mCatalog;
+    S32 mScroll = 0, mMaxScroll = 0;
+};
+
+// Products found across every listed look: the same rows, two side by side
+// when there is room, each with the number of looks that wear it.
+class ProductList final : public LLAeloScrollPanel
+{
+public:
+    ProductList(const Params& p, Catalog& catalog) : LLAeloScrollPanel(p), mCatalog(catalog) {}
+    static constexpr S32 row = 62;
+    S32 across() const { return getRect().getWidth() >= 900 ? 2 : 1; }
+    S32 contentRight() const { return getRect().getWidth() - (mMaxScroll > 0 ? 16 : 0); }
+    LLRect rowBox(S32 index) const
+    {
+        const S32 gap = 12, w = (contentRight() - gap * (across() - 1)) / across();
+        const S32 left = (index % across()) * (w + gap), top = getRect().getHeight() - (index / across()) * row + mScroll;
+        return LLRect(left, top, left + w, top - row + 6);
+    }
+    static std::string from(const LLSD& product)
+    {
+        const S32 looks = product["looks"].asInteger();
+        return pieceSource(product) + llformat(" \xC2\xB7 in %d look%s", looks, looks == 1 ? "" : "s");
+    }
+    void draw() override
+    {
+        clearScrollBars();
+        const auto c = AeloRPDraw::colors();
+        const auto& products = mCatalog.products();
+        const S32 count = static_cast<S32>(products.size()), H = getRect().getHeight();
+        mMaxScroll = llmax(0, (count + across() - 1) / across() * row - H);
+        mScroll = llclamp(mScroll, 0, mMaxScroll);
+        {
+            LLLocalClipRect clip(getLocalRect());
+            for (S32 i = 0; i < count; ++i)
+            {
+                const auto box = rowBox(i);
+                if (box.mTop < 0) break;
+                if (box.mBottom > H) continue;
+                drawProduct(this, box, products[i], mCatalog.productOwned(i), from(products[i]));
+            }
+        }
+        scrollBar(getLocalRect(), getRect().getWidth() - 7, mMaxScroll, mScroll, c.text);
+        LLAeloScrollPanel::draw();
+        // More arrive as the end comes near.
+        if (count && mMaxScroll - mScroll < row * 3) mCatalog.moreProducts();
+    }
+    bool handleScrollWheel(S32, S32, S32 clicks) override
+    {
+        if (isScrolling()) return true;
+        mScroll = llclamp(mScroll + clicks * row, 0, mMaxScroll);
+        return true;
+    }
+    bool pressed(S32 x, S32 y, S32& product, S32& what) const
+    {
+        const auto& products = mCatalog.products();
+        for (S32 i = 0; i < static_cast<S32>(products.size()); ++i)
+        {
+            const auto zones = shopZones(rowBox(i), products[i], mCatalog.productOwned(i));
+            if (zones.tag.pointInRect(x, y)) { product = i; what = 0; return true; }
+            if (zones.looks.pointInRect(x, y)) { product = i; what = 1; return true; }
+        }
+        return false;
+    }
+    bool handleMouseDown(S32 x, S32 y, MASK) override
+    {
+        if (grabScrollBar(x, y)) return true;
+        S32 product = 0, what = 0;
+        if (pressed(x, y, product, what)) mCatalog.productAction(product, what);
+        return true;
+    }
+    bool handleHover(S32 x, S32 y, MASK mask) override
+    {
+        if (isScrolling() || x >= contentRight()) return LLAeloScrollPanel::handleHover(x, y, mask);
+        S32 product = 0, what = 0;
+        if (pressed(x, y, product, what)) getWindow()->setCursor(UI_CURSOR_HAND);
+        return true;
+    }
+    bool handleToolTip(S32 x, S32 y, MASK mask) override
+    {
+        S32 product = 0, what = 0;
+        if (isScrolling() || x >= contentRight() || !pressed(x, y, product, what)) return false;
+        setToolTip(what ? std::string("See the looks that wear this product")
+                        : shopTip(mCatalog.products()[product], mCatalog.productOwned(product)));
         return LLAeloScrollPanel::handleToolTip(x, y, mask);
     }
     void reset()
@@ -411,6 +600,46 @@ const std::array<std::pair<const char*, const char*>, 7> styles{{
 const std::array<std::pair<const char*, const char*>, 6> collections{{
     {"nav_new", "new"}, {"nav_trending", "trending"}, {"nav_staff", "staff"}, {"nav_following", "following"},
     {"nav_favorites", "favorites"}, {"my_uploads", "mine"}}};
+const std::array<const char*, 6> collectionLabels{"New", "Trending", "Staff picks", "Following", "Lookbook", "My uploads"};
+const std::array<const char*, 6> collectionIcons{
+    "path:12,3 14.5,9 21,9.5 16,13.8 17.6,20.5 12,17 6.4,20.5 8,13.8 3,9.5 9.5,9 12,3",
+    "path:3,17 9,11 13,15 21,7|15,7 21,7 21,13",
+    "path:12,15 12,21|8,21 16,21|7,4 17,4 17,9 15.5,12.5 12,14 8.5,12.5 7,9 7,4",
+    "path:c12,8,4|4,21 4.6,17.5 7,15 12,14 17,15 19.4,17.5 20,21",
+    heartPath,
+    "path:12,16 12,4|7,9 12,4 17,9|4,15 4,20 20,20 20,15"};
+const std::array<const char*, 4> shopButtons{"shop_all", "shop_buy", "shop_owned", "shop_free"};
+const std::array<const char*, 4> shopLabels{"All", "To buy", "Owned", "Free"};
+
+// Where everything stands. The looks fill the window; with a look open they
+// become a strip on the left, the look turns on a stage beside it and its
+// pieces fill the rest: the shop of that look.
+struct Frame
+{
+    S32 top = 0, strip = 0, stage0 = 0, stage1 = 0, panel0 = 0, panel1 = 0;
+};
+constexpr S32 stageBase = 52;
+Frame frame(S32 W, S32 H)
+{
+    Frame f;
+    f.top = H - 156;
+    f.strip = W >= 1240 ? 190 : 160;
+    f.stage0 = 20 + f.strip + 26;
+    f.stage1 = f.stage0 + llclamp((W - f.stage0 - 20) * 42 / 100, 340, 520);
+    f.panel0 = f.stage1 + 22;
+    f.panel1 = W - 20;
+    return f;
+}
+// How many pieces each shop chip keeps: all, to buy, owned, free.
+std::array<int, 4> shopCounts(const Catalog& catalog)
+{
+    const auto& pieces = catalog.detail()["pieces"];
+    int freebies = 0;
+    for (const auto& piece : llsd::inArray(pieces)) if (piece["free"].asBoolean()) ++freebies;
+    const int count = static_cast<int>(pieces.size()), owned = static_cast<int>(catalog.ownedPieces().size());
+    return {count, count - owned, owned, freebies};
+}
+std::string shopChip(int index, const std::array<int, 4>& counts) { return std::string(shopLabels[index]) + llformat(" %d", counts[index]); }
 }
 
 bool Catalog::postBuild()
@@ -427,13 +656,20 @@ bool Catalog::postBuild()
     {
         LLPanel::Params list; list.name = "piece_list"; list.rect = LLRect(0, 100, 300, 0);
         list.background_visible = false; list.mouse_opaque = true;
-        mPieces = new PieceList(list, *this);
+        mPieces = new ShopList(list, *this);
         addChild(mPieces);
+    }
+    {
+        LLPanel::Params list; list.name = "product_list"; list.rect = LLRect(0, 100, 300, 0);
+        list.background_visible = false; list.mouse_opaque = true;
+        mProductList = new ProductList(list, *this);
+        addChild(mProductList);
+        mProductList->setVisible(false);
     }
     const auto bind = [this](const char* name, auto callback)
     { getChild<LLButton>(name)->setClickedCallback([callback](LLUICtrl*, const LLSD&) { callback(); }); };
-    bind("search", [this] { mCreatorFilter.clear();browse(); });
-    bind("retry", [this] { browse(); });
+    bind("search", [this] { mCreatorFilter.clear();refresh(); });
+    bind("retry", [this] { refresh(); });
     bind("sign_in", [this] { if (mSignIn != Policy::SignIn::SignedIn) signIn(); });
     bind("cancel_sign_in", [this] { stopSignIn(Policy::SignIn::SignedOut, "Sign-in canceled. Choose Sign in when ready."); });
     bind("anonymous", [this] { clear(); mPendingReference.clear(); mAnonymous=true; mToken.clear();authentication(Policy::SignIn::SignedOut);setReviewer(false);home(); });
@@ -447,7 +683,7 @@ bool Catalog::postBuild()
     for (std::size_t i = 0; i < styles.size(); ++i)
     {
         const std::string value = styles[i].second;
-        getChild<LLButton>("chip_" + std::to_string(i))->setClickedCallback([this, value](LLUICtrl*, const LLSD&) { mStyle = value; browse(); });
+        getChild<LLButton>("chip_" + std::to_string(i))->setClickedCallback([this, value](LLUICtrl*, const LLSD&) { mStyle = value; refresh(); });
     }
     bind("surprise", [this] { if (!mTiles.empty()) { const auto i = ll_rand(static_cast<S32>(mTiles.size())); select(mTiles[i].card); } });
     bind("filters", [this] { auto* panel=getChild<LLPanel>("filters_panel");panel->setVisible(!panel->getVisible());sendChildToFront(panel); });
@@ -459,7 +695,7 @@ bool Catalog::postBuild()
         getChild<LLComboBox>("filter_presentation")->setCurrentByIndex(0);
         getChild<LLPanel>("filters_panel")->setVisible(false);browse();
     });
-    getChild<LLLineEditor>("query")->setCommitCallback([this](LLUICtrl*, const LLSD&) { mCreatorFilter.clear(); browse(); });
+    getChild<LLLineEditor>("query")->setCommitCallback([this](LLUICtrl*, const LLSD&) { mCreatorFilter.clear(); refresh(); });
     bind("save", [this] { action(saved(mDetail)?"unsave":"save"); });
     bind("follow", [this] { action(mDetail["following"].asBoolean() ? "unfollow" : "follow"); });
     bind("report", [this]
@@ -502,6 +738,13 @@ bool Catalog::postBuild()
     bind("try", [this] { wearOwned(true); });
     bind("try_undo", [this] { undoTry(); });
     bind("wear_owned", [this] { wearOwned(false); });
+    bind("back", [this] { closeLook(); });
+    bind("scope_looks", [this] { setScope(false); });
+    bind("scope_products", [this] { setScope(true); });
+    bind("creator_clear", [this] { mCreatorFilter.clear(); mCreatorName.clear(); browse(); });
+    for (int i = 0; i < 4; ++i)
+        getChild<LLButton>(shopButtons[i])->setClickedCallback([this, i](LLUICtrl*, const LLSD&)
+        { mShop = i; if (mPieces) static_cast<ShopList*>(mPieces)->reset(); });
     mBuilt = true;
     return true;
 }
@@ -536,7 +779,7 @@ void Catalog::stopSignIn(Policy::SignIn state,const std::string& message)
 void Catalog::setReviewer(bool enabled) { mReviewer = enabled; }
 void Catalog::home()
 {
-    resetSearch("new");browse();
+    closeLook();mProductScope=false;resetSearch("new");browse();
 }
 void Catalog::resetSearch(const std::string& category)
 {
@@ -548,7 +791,7 @@ void Catalog::resetSearch(const std::string& category)
 }
 void Catalog::setCategory(const std::string& category)
 {
-    mCategory = category; mCreatorFilter.clear(); mCreatorName.clear();
+    mCategory = category; mCreatorFilter.clear(); mCreatorName.clear(); mProductScope = false;
     browse();
     if (category == "mine" && mToken.empty() && !Policy::signingIn(mSignIn)) signIn();
 }
@@ -591,11 +834,14 @@ void Catalog::clear()
     mDevice.clear(); mVerifier.clear(); mImages.clear(); mPendingImages.clear(); mFailedImages.clear();
     for (auto& tile : mTiles) tile.panel->die();
     mTiles.clear(); mDetail = LLSD(); mPage = LLSD(); mOwned.clear();
+    mLookOpen = false; mShop = 0; mProducts = LLSD::emptyArray(); mProductOwned.clear(); mProductCursor.clear();
+    if (mProductList) static_cast<ProductList*>(mProductList)->reset();
+    getChild<LLLineEditor>("piece_query")->clear();
     mPendingReference.clear();
     controls(false);
     getChild<LLLineEditor>("detail_title")->clear();
     getChild<LLIconCtrl>("preview")->setImage(LLUIImagePtr{});
-    if (mPieces) static_cast<PieceList*>(mPieces)->reset();
+    if (mPieces) static_cast<ShopList*>(mPieces)->reset();
     getChild<LLPanel>("report_panel")->setVisible(false);
     getChild<LLTextEditor>("report_reason")->setText(std::string{});
     mBusy = mPolling = mAppending = false;
@@ -604,7 +850,7 @@ void Catalog::onOpen(const LLSD& key)
 {
     if(!gSavedSettings.getBOOL("AeloNativeOutfitCatalog")) { LLFloaterReg::showInstance("appearance"); closeFloater(); return; }
     LLFloater::onOpen(key); clear();
-    mAnonymous=false;
+    mAnonymous=false; mProductScope=false;
     setReviewer(false);
     mSession = gAgent.getSessionID(); mBase = AurexaShopAPI::endpoint(); mToken = AurexaShopAccount::token();
     if(key["category"].asString()=="mine")resetSearch("mine");
@@ -700,7 +946,7 @@ void Catalog::browse(bool reset, bool append)
             for(const auto& card:llsd::inArray(page["cards"]))
             {
                 LLSD summary;
-                for(const auto* field:{"id","title","publisher","body_fit","style","hearts","thumbnail","owner_key"})summary[field]=card[field];
+                for(const auto* field:{"id","title","publisher","body_fit","style","hearts","thumbnail","owner_key","piece_count","store_count"})summary[field]=card[field];
                 self->mDisk["page"]["cards"].append(summary);
             }
             self->mCacheDirty=true; self->mCacheAt=LLFrameTimer::getElapsedSeconds()+2.;
@@ -712,6 +958,8 @@ void Catalog::browse(bool reset, bool append)
         else self->status(category=="mine"?"No uploads yet. Choose Share my look to share what you're wearing.":"No looks match yet. Try another style or clear your filters.");
         if(self->mSignIn==Policy::SignIn::SignedIn&&!self->mPendingReference.empty()&&!self->mDetail.has("id"))
         { LLSD card;card["id"]=self->mPendingReference;self->select(card); }
+        // The sign-in is known now: the product search can run.
+        if(self->mProductScope&&!append)self->browseProducts(false);
     });
 }
 
@@ -790,7 +1038,14 @@ void Catalog::select(const LLSD& card)
     const auto selection = ++mSelection;
     const auto handle = getHandle();
     const bool sameCard = mDetail["id"].asString() == card["id"].asString();
-    if (!sameCard) { mDetail = LLSD(); mFrame = 0; mOwned.clear(); if (mPieces) static_cast<PieceList*>(mPieces)->reset(); }
+    if (!sameCard)
+    {
+        mDetail = LLSD(); mFrame = 0; mOwned.clear(); mShop = 0;
+        if (mPieces) static_cast<ShopList*>(mPieces)->reset();
+        getChild<LLLineEditor>("piece_query")->clear();
+    }
+    // The window turns to the look at once; its pieces follow when they arrive.
+    mLookOpen = true;
     controls(sameCard);
     if (!sameCard)
     {
@@ -807,6 +1062,7 @@ void Catalog::select(const LLSD& card)
         if (result.has("error") || localBlocked(result["card"]))
         {
             if(result["http_status"].asInteger()==401) { self->clear();self->stopSignIn(Policy::SignIn::Failed,"Your sign-in expired. Choose Sign in again.");AurexaShopAccount::refresh(); }
+            self->mLookOpen=self->mDetail.has("id");
             self->status("This look is unavailable. Refresh the catalog or check your sign-in.");return;
         }
         const int frame = self->mFrame;
@@ -869,7 +1125,7 @@ void Catalog::findOwned()
 
 void Catalog::wearOwned(bool trying)
 {
-    if (mOwned.empty()) { status("You don't own any pieces of this look yet. Use Where to buy on each piece."); return; }
+    if (mOwned.empty()) { status("You don't own any pieces of this look yet. Each piece has a button to its store."); return; }
     uuid_vec_t wear;
     for (const auto& [index, item] : mOwned)
         if (!get_is_item_worn(item)) wear.push_back(item);
@@ -910,19 +1166,183 @@ void Catalog::undoTry()
 void Catalog::pieceAction(int index)
 {
     if (index < 0 || index >= mDetail["pieces"].size()) return;
-    const auto& piece = mDetail["pieces"][index];
-    if (const auto owned = mOwned.find(index); owned != mOwned.end())
+    const auto owned = mOwned.find(index);
+    shop(mDetail["pieces"][index], owned != mOwned.end() ? owned->second : LLUUID::null);
+}
+
+// The way to a piece: wear it if you own it, else its store, else a
+// Marketplace search for its name.
+void Catalog::shop(const LLSD& piece, const LLUUID& owned)
+{
+    const auto name = piece["name"].asString();
+    if (owned.notNull())
     {
-        LLAppearanceMgr::instance().wearItemOnAvatar(owned->second, true, false);
-        status("Wearing " + piece["name"].asString() + ".");
+        LLAppearanceMgr::instance().wearItemOnAvatar(owned, true, false);
+        status("Wearing " + name + ".");
         return;
     }
     const auto url = piece["url"].asString();
-    if (!url.starts_with("https://marketplace.secondlife.com/p/") &&
-        !url.starts_with("https://marketplace.secondlife.com/stores/") &&
-        !url.starts_with("https://maps.secondlife.com/secondlife/")) return;
-    status("Opening " + LLURI(url).hostName() + " in the viewer browser.");
-    LLWeb::loadURLInternal(url);
+    constexpr std::string_view maps = "https://maps.secondlife.com/secondlife/";
+    if (url.starts_with(maps))
+    {
+        // Region/x/y/z as the link wrote it: the map opens on the store.
+        auto where = url.substr(maps.size());
+        where = where.substr(0, where.find_first_of("?#"));
+        LLUrlAction::executeSLURL("secondlife:///app/worldmap/" + where);
+        status("The map shows the store. Choose Teleport to go there.");
+        return;
+    }
+    if (url.starts_with("https://marketplace.secondlife.com/p/") || url.starts_with("https://marketplace.secondlife.com/stores/"))
+    {
+        status("Opening the Marketplace in the viewer browser.");
+        LLWeb::loadURLInternal(url);
+        return;
+    }
+    if (!url.empty() || name.empty()) return;
+    status("Searching the Marketplace for \"" + name + "\".");
+    LLWeb::loadURLInternal("https://marketplace.secondlife.com/products/search?search%5Bkeywords%5D=" + LLURI::escape(name));
+}
+
+std::string Catalog::pieceFilter() const
+{
+    auto words = getChild<LLLineEditor>("piece_query")->getText();
+    LLStringUtil::trim(words);
+    LLStringUtil::toLower(words);
+    return words;
+}
+
+// Back to all the looks.
+void Catalog::closeLook()
+{
+    if (!mLookOpen) return;
+    ++mSelection;
+    mLookOpen = false; mShop = 0;
+    mDetail = LLSD(); mOwned.clear(); mPendingReference.clear(); mFrame = 0;
+    controls(false);
+    getChild<LLLineEditor>("detail_title")->clear();
+    getChild<LLLineEditor>("piece_query")->clear();
+    getChild<LLIconCtrl>("preview")->setImage(LLUIImagePtr{});
+    if (mPieces) static_cast<ShopList*>(mPieces)->reset();
+    getChild<LLPanel>("report_panel")->setVisible(false);
+    getChild<LLTextEditor>("report_reason")->setText(std::string{});
+    status("");
+}
+
+void Catalog::refresh() { if (mProductScope) browseProducts(false); else browse(); }
+
+// The search looks for looks, or for the products they wear.
+void Catalog::setScope(bool on)
+{
+    if (mProductScope == on) return;
+    mProductScope = on;
+    if (on) closeLook();
+    refresh();
+}
+
+// Every look that wears a piece: the search reads the pieces of looks.
+void Catalog::findLooksWith(const std::string& piece)
+{
+    if (piece.empty()) return;
+    mProductScope = false;
+    resetSearch("new");
+    getChild<LLLineEditor>("query")->setText(utf8str_truncate(piece, 80));
+    browse();
+}
+
+void Catalog::browseProducts(bool append)
+{
+    if (!current()) return;
+    if (mToken.empty() || mSignIn != Policy::SignIn::SignedIn)
+    {
+        mProducts = LLSD::emptyArray(); mProductOwned.clear(); mProductCursor.clear();
+        status(mToken.empty() ? "Sign in to search products: pieces and their stores are shown to members." : "Checking your sign-in\xE2\x80\xA6");
+        if (mToken.empty() && !Policy::signingIn(mSignIn)) signIn();
+        return;
+    }
+    const auto revision = ++mRevision;
+    const auto handle = getHandle();
+    const auto requestToken = mToken;
+    std::string path = "/v1/outfits/products?q=" + LLURI::escape(getChild<LLLineEditor>("query")->getText());
+    path += "&style=" + LLURI::escape(mStyle);
+    if (append) path += "&cursor=" + LLURI::escape(mProductCursor);
+    else status("Finding products\xE2\x80\xA6");
+    mBusy = true; mAppending = append; mFailed = false;
+    AurexaShopAPI::request(mBase, path, requestToken, LLSD(), [handle, revision, requestToken, append](LLSD page)
+    {
+        auto* self = dynamic_cast<Catalog*>(handle.get());
+        if (!self || !self->current() || revision != self->mRevision || requestToken != self->mToken) return;
+        self->mBusy = false; self->mAppending = false;
+        if (page.has("error") || !page["products"].isArray() || page["products"].size() > 60)
+        {
+            self->mProductCursor.clear();
+            if (append) return;
+            self->mProducts = LLSD::emptyArray(); self->mProductOwned.clear();
+            const int code = page["http_status"].asInteger();
+            self->mFailed = page.has("error") && code != 404 && code != 401;
+            self->status(code == 404 ? "Product search arrives with the next catalog update. Search looks meanwhile: it reads their pieces too."
+                : code == 401 ? "Your sign-in expired. Choose Sign in again."
+                : page.has("error") ? page["error"].asString() + " \xC2\xB7 Try again in a moment." : "These products could not be validated.");
+            if (code == 401) { self->stopSignIn(Policy::SignIn::Failed, "Your sign-in expired. Choose Sign in again."); AurexaShopAccount::refresh(); }
+            return;
+        }
+        if (!append)
+        {
+            self->mProducts = LLSD::emptyArray();
+            if (self->mProductList) static_cast<ProductList*>(self->mProductList)->reset();
+        }
+        for (const auto& product : llsd::inArray(page["products"]))
+            if (self->mProducts.size() < 600) self->mProducts.append(product);
+        self->mProductCursor = self->mProducts.size() < 600 ? page["next_cursor"].asString() : std::string();
+        self->findOwnedProducts();
+        const S32 total = page["total"].asInteger();
+        self->status(self->mProducts.size() ? llformat("%d product%s worn in listed looks.", total, total == 1 ? "" : "s")
+            : std::string("No products match. Try fewer words, or another style."));
+    });
+}
+
+void Catalog::moreProducts() { if (mProductScope && !mBusy && !mProductCursor.empty()) browseProducts(true); }
+
+// Which of the products are already in your inventory, by name.
+void Catalog::findOwnedProducts()
+{
+    mProductOwned.clear();
+    std::set<std::string> names;
+    for (const auto& product : llsd::inArray(mProducts))
+    {
+        auto name = product["name"].asString();
+        LLStringUtil::toLower(name);
+        if (!name.empty()) names.insert(name);
+    }
+    if (names.empty()) return;
+    LLInventoryModel::cat_array_t folders;
+    LLInventoryModel::item_array_t items;
+    PieceNames match(names);
+    gInventory.collectDescendentsIf(gInventory.getRootFolderID(), folders, items, LLInventoryModel::EXCLUDE_TRASH, match);
+    std::map<std::string, LLUUID> have;
+    for (const auto& item : items)
+    {
+        if (!item) continue;
+        auto name = item->getName();
+        LLStringUtil::toLower(name);
+        have.emplace(name, item->getUUID());
+    }
+    int index = 0;
+    for (const auto& product : llsd::inArray(mProducts))
+    {
+        auto name = product["name"].asString();
+        LLStringUtil::toLower(name);
+        if (const auto found = have.find(name); found != have.end()) mProductOwned[index] = found->second;
+        ++index;
+    }
+}
+
+void Catalog::productAction(int index, int what)
+{
+    if (index < 0 || index >= mProducts.size()) return;
+    const LLSD product = mProducts[index];
+    if (what) { findLooksWith(product["name"].asString()); return; }
+    const auto owned = mProductOwned.find(index);
+    shop(product, owned != mProductOwned.end() ? owned->second : LLUUID::null);
 }
 
 void Catalog::action(const std::string& name)
@@ -1148,10 +1568,10 @@ void Catalog::angle(int frame)
 void Catalog::layout()
 {
     if (!mBuilt) return;
-    const int width = llmax(200, getChild<LLScrollContainer>("grid")->getRect().getWidth() - 18);
-    const int columns = llclamp(width / 200, 2, 8), gap = 14;
+    const int width = llmax(120, getChild<LLScrollContainer>("grid")->getRect().getWidth() - 18);
+    const int columns = llclamp(width / 200, 1, 8), gap = 14;
     const int tileWidth = (width - gap * (columns - 1)) / columns;
-    const int tileHeight = tileWidth * 5 / 4 + 56;
+    const int tileHeight = tileWidth * 5 / 4 + TileView::foot;
     const int rows = (static_cast<int>(mTiles.size()) + columns - 1) / columns;
     const int height = llmax(1, rows * (tileHeight + gap));
     getChild<LLPanel>("cards")->reshape(width, height);
@@ -1160,7 +1580,7 @@ void Catalog::layout()
         auto& tile = mTiles[i]; const int x = static_cast<int>(i % columns) * (tileWidth + gap);
         const int y = height - static_cast<int>(i / columns) * (tileHeight + gap);
         tile.panel->setShape(LLRect(x, y, x + tileWidth, y - tileHeight));
-        tile.photo->setShape(LLRect(8, tileHeight - 8, tileWidth - 8, 56));
+        tile.photo->setShape(LLRect(6, tileHeight - 6, tileWidth - 6, TileView::foot));
     }
 }
 void Catalog::reshape(S32 w, S32 h, bool parent) { LLFloater::reshape(w, h, parent); place(); layout(); }
@@ -1170,11 +1590,13 @@ bool Catalog::handleKeyHere(KEY key, MASK mask)
     {
         if (key == KEY_LEFT) { grabbed(); angle(mFrame - 1); return true; }
         if (key == KEY_RIGHT) { grabbed(); angle(mFrame + 1); return true; }
+        if (key == KEY_ESCAPE && mLookOpen) { closeLook(); return true; }
     }
     return LLFloater::handleKeyHere(key, mask);
 }
 
-// Every control's place, from the window's size. Labels are drawn in draw().
+// Every control's place, from the window's size and whether a look is open.
+// Labels are drawn in draw().
 void Catalog::place()
 {
     if (!mBuilt) return;
@@ -1184,137 +1606,206 @@ void Catalog::place()
         auto* view = getChildView(name);
         if (view->getRect() != box) view->setShape(box);
     };
-    const S32 ax = W - 380, gx0 = 224, gx1 = ax - 18;
+    const auto show = [this](const char* name, bool on)
+    {
+        auto* view = getChildView(name);
+        if (view->getVisible() != on) view->setVisible(on);
+    };
+    const Frame f = frame(W, H);
+    const LLSD& detail = mDetail;
+    const bool look = mLookOpen, loaded = look && detail.has("id");
+    const bool mine = loaded && detail["mine"].asBoolean();
+    const bool signedIn = mSignIn == Policy::SignIn::SignedIn;
     // Header
     if (auto* close = findChild<LLButton>("llfloater_close_btn")) { const LLRect box(W - 44, H - 18, W - 16, H - 46); if (close->getRect() != box) close->setShape(box); }
     put("home", LLRect(16, H - 14, 190, H - 50));
     const S32 createW = AeloRPDraw::textWidth("Share my look", true) + 30;
     put("create", LLRect(W - 56 - createW, H - 14, W - 56, H - 50));
-    const S32 signW = mSignIn == Policy::SignIn::SignedIn ? AeloRPDraw::textWidth("Signed in", false) + 52 : AeloRPDraw::textWidth("Signing in\xE2\x80\xA6", false) + 30;
+    const S32 signW = signedIn ? AeloRPDraw::textWidth("Signed in", false) + 52 : AeloRPDraw::textWidth("Signing in\xE2\x80\xA6", false) + 30;
     const S32 signRight = W - 56 - createW - 12;
     put("sign_in", LLRect(signRight - signW, H - 14, signRight, H - 50));
     const bool signing = Policy::signingIn(mSignIn) && mToken.empty();
-    auto* cancel = getChildView("cancel_sign_in");
-    cancel->setVisible(signing);
+    show("cancel_sign_in", signing);
     put("cancel_sign_in", LLRect(signRight - signW - 76, H - 18, signRight - signW - 8, H - 46));
-    put("query", LLRect(214, H - 12, llmax(420, llmin(214 + 620, (signing ? signRight - signW - 88 : signRight - signW) - 16)), H - 52));
-    // Collections
-    S32 y = H - 78;
-    for (const auto& [name, category] : collections)
+    // One search, for looks or for the products they wear.
+    const S32 looksW = AeloRPDraw::textWidth("Looks", true) + 28, productsW = AeloRPDraw::textWidth("Products", true) + 28;
+    const S32 room = (signing ? signRight - signW - 88 : signRight - signW) - 16;
+    const S32 queryRight = llmax(400, llmin(214 + 520, room - looksW - productsW - 10));
+    put("query", LLRect(214, H - 12, queryRight, H - 52));
+    put("scope_looks", LLRect(queryRight + 10, H - 16, queryRight + 10 + looksW, H - 48));
+    put("scope_products", LLRect(queryRight + 10 + looksW, H - 16, queryRight + 10 + looksW + productsW, H - 48));
+    // Collections, as tabs
+    S32 x = 20;
+    for (std::size_t i = 0; i < collections.size(); ++i)
     {
-        if (std::string(name) == "my_uploads") y -= 21;
-        put(name, LLRect(10, y, 196, y - 40));
-        y -= 44;
-    }
-    put("auth_state", LLRect(18, 156, 190, 92));
-    getChildView("auth_state")->setVisible(mSignIn != Policy::SignIn::SignedIn);
-    // Styles
-    S32 x = gx0;
-    for (std::size_t i = 0; i < styles.size(); ++i)
-    {
-        const S32 w = AeloRPDraw::textWidth(styles[i].first, i == 0 || mStyle == styles[i].second) + 28;
-        put(("chip_" + std::to_string(i)).c_str(), LLRect(x, H - 80, x + w, H - 112));
-        x += w + 8;
+        if (i + 1 == collections.size()) x += 16;
+        const S32 w = AeloRPDraw::textWidth(collectionLabels[i], true, false) + 48;
+        put(collections[i].first, LLRect(x, H - 70, x + w, H - 106));
+        x += w + 4;
     }
     const S32 surpriseW = AeloRPDraw::textWidth("Surprise me", false) + 28;
     const S32 filterW = AeloRPDraw::textWidth("Filters \xC2\xB7 9", false) + 28;
-    put("surprise", LLRect(gx1 - surpriseW, H - 78, gx1, H - 114));
-    put("filters", LLRect(gx1 - surpriseW - 8 - filterW, H - 78, gx1 - surpriseW - 8, H - 114));
-    put("filters_panel", LLRect(llmax(gx0, gx1 - surpriseW - 8 - 414), H - 120, llmax(gx0, gx1 - surpriseW - 8 - 414) + 414, H - 495));
-    put("grid", LLRect(gx0, H - 124, gx1 + 10, 44));
-    put("status", LLRect(gx0, 38, mFailed ? gx1 - 112 : gx1, 6));
-    getChildView("retry")->setVisible(mFailed);
-    put("retry", LLRect(gx1 - 100, 38, gx1, 10));
-    // The chosen look
-    const bool loaded = mDetail.has("id");
-    const bool mine = loaded && mDetail["mine"].asBoolean();
-    const S32 previewTop = H - 64, previewBottom = H - 364, cy = (previewTop + previewBottom) / 2;
-    put("preview", LLRect(ax + 1, previewTop, W - 1, previewBottom));
-    const bool turns = loaded && mDetail["spin_frames"].asInteger() > 0;
-    getChildView("left")->setVisible(turns);
-    getChildView("right")->setVisible(turns);
-    put("left", LLRect(ax + 12, cy + 16, ax + 44, cy - 16));
-    put("right", LLRect(W - 44, cy + 16, W - 12, cy - 16));
+    show("surprise", !mProductScope);
+    show("filters", !mProductScope);
+    put("surprise", LLRect(W - 20 - surpriseW, H - 72, W - 20, H - 104));
+    put("filters", LLRect(W - 28 - surpriseW - filterW, H - 72, W - 28 - surpriseW, H - 104));
+    put("filters_panel", LLRect(W - 434, H - 110, W - 20, H - 485));
+    if (mProductScope) show("filters_panel", false);
+    // Back to the looks, the creator whose looks are shown, and styles
+    x = 20;
+    show("back", look);
+    if (look)
+    {
+        const S32 w = AeloRPDraw::textWidth("All looks", true) + 46;
+        put("back", LLRect(x, H - 114, x + w, H - 148));
+        x += w + 12;
+    }
+    const bool byCreator = !mCreatorFilter.empty() && !mProductScope;
+    show("creator_clear", byCreator);
+    if (byCreator)
+    {
+        const S32 w = llmin(260, AeloRPDraw::textWidth("Looks by " + (mCreatorName.empty() ? std::string("this creator") : mCreatorName), true) + 46);
+        put("creator_clear", LLRect(x, H - 116, x + w, H - 146));
+        x += w + 8;
+    }
+    for (std::size_t i = 0; i < styles.size(); ++i)
+    {
+        const S32 w = AeloRPDraw::textWidth(styles[i].first, i == 0 || mStyle == styles[i].second) + 28;
+        put(("chip_" + std::to_string(i)).c_str(), LLRect(x, H - 116, x + w, H - 146));
+        x += w + 8;
+    }
+    // The looks, or the products they wear
+    const S32 gridRight = look ? 20 + f.strip + 10 : W - 10;
+    show("grid", !mProductScope);
+    put("grid", LLRect(20, f.top, gridRight, 44));
+    if (mGridRight != gridRight)
+    {
+        mGridRight = gridRight;
+        layout();
+        // The strip stays on the look that is open.
+        if (look)
+            for (const auto& tile : mTiles)
+                if (tile.card["id"].asString() == mPendingReference) { getChild<LLScrollContainer>("grid")->scrollToShowRect(tile.panel->getRect()); break; }
+    }
+    if (mProductList)
+    {
+        if (mProductList->getVisible() != mProductScope) mProductList->setVisible(mProductScope);
+        const LLRect box(20, f.top - 34, W - 20, 44);
+        if (mProductList->getRect() != box) mProductList->setShape(box);
+    }
+    // The line at the bottom: what is happening, and how the sign-in stands
     const bool tried = !mTried.empty();
-    getChildView("try")->setVisible(loaded && !tried && !mine);
-    getChildView("try_undo")->setVisible(tried);
     const S32 tryW = AeloRPDraw::textWidth(tried ? "Put my look back" : "Try on me", true) + 28;
-    put("try", LLRect(ax + 12, previewTop - 12, ax + 12 + tryW, previewTop - 42));
-    put("try_undo", LLRect(ax + 12, previewTop - 12, ax + 12 + tryW, previewTop - 42));
-    getChildView("detail_title")->setVisible(mine);
-    getChildView("edit")->setVisible(mine);
-    put("detail_title", LLRect(ax + 18, previewBottom - 12, W - 18 - 70, previewBottom - 44));
-    put("edit", LLRect(W - 18 - 62, previewBottom - 12, W - 18, previewBottom - 44));
-    const bool following = mDetail["following"].asBoolean();
-    const S32 followW = AeloRPDraw::textWidth(following ? "Following" : "Follow", false) + 28;
-    getChildView("follow")->setVisible(loaded && !mine);
-    put("follow", LLRect(W - 18 - followW, previewBottom - 14, W - 18, previewBottom - 46));
-    getChildView("save")->setVisible(loaded);
-    getChildView("copy")->setVisible(loaded);
-    put("save", LLRect(ax + 18, previewBottom - 64, W - 18 - 52, previewBottom - 100));
-    put("copy", LLRect(W - 18 - 44, previewBottom - 64, W - 18, previewBottom - 100));
-    const S32 mid = ax + 190;
-    getChildView("wear_owned")->setVisible(loaded && !mine);
-    getChildView("more")->setVisible(loaded && !mine);
-    getChildView("report")->setVisible(loaded && !mine);
-    put("wear_owned", LLRect(ax + 18, 80, mid - 4, 44));
-    put("more", LLRect(mid + 4, 80, W - 18, 44));
-    put("report", LLRect(ax + 110, 34, W - 110, 12));
-    getChildView("unpublish")->setVisible(mine && mDetail["audience"].asString() != "private");
-    getChildView("delete")->setVisible(mine);
-    getChildView("submit")->setVisible(mine);
-    put("unpublish", LLRect(ax + 18, 80, mid - 4, 44));
-    put("delete", LLRect(mine && mDetail["audience"].asString() == "private" ? ax + 18 : mid + 4, 80, W - 18, 44));
-    put("submit", LLRect(ax + 18, 124, W - 18, 88));
+    S32 statusRight = signedIn ? W - 20 : W / 2 + 40;
+    if (tried && !look) statusRight -= tryW + 12;
+    if (mFailed) statusRight -= 112;
+    show("auth_state", !signedIn);
+    put("auth_state", LLRect(W / 2 + 60, 38, W - 20, 6));
+    put("status", LLRect(20, 38, statusRight, 6));
+    show("retry", mFailed);
+    put("retry", LLRect(statusRight + 12, 38, statusRight + 112, 10));
+    const S32 undoLeft = statusRight + (mFailed ? 124 : 12);
+    // The open look: its stage
+    const S32 cy = (f.top + stageBase) / 2;
+    const bool turns = loaded && detail["spin_frames"].asInteger() > 0;
+    show("preview", look);
+    put("preview", LLRect(f.stage0, f.top, f.stage1, stageBase));
+    show("left", turns);
+    show("right", turns);
+    put("left", LLRect(f.stage0 + 12, cy + 18, f.stage0 + 48, cy - 18));
+    put("right", LLRect(f.stage1 - 48, cy + 18, f.stage1 - 12, cy - 18));
+    show("try", loaded && !tried && !mine);
+    show("try_undo", tried && (loaded || !look));
+    put("try", LLRect(f.stage0 + 12, f.top - 12, f.stage0 + 12 + tryW, f.top - 44));
+    put("try_undo", look ? LLRect(f.stage0 + 12, f.top - 12, f.stage0 + 12 + tryW, f.top - 44) : LLRect(undoLeft, 40, undoLeft + tryW, 8));
+    // Its name, and what you can do with it
+    const S32 p0 = f.panel0, p1 = f.panel1;
+    show("detail_title", mine);
+    show("edit", mine);
+    put("detail_title", LLRect(p0, f.top, p1 - 70, f.top - 32));
+    put("edit", LLRect(p1 - 62, f.top, p1, f.top - 32));
+    const S32 followW = AeloRPDraw::textWidth(detail["following"].asBoolean() ? "Following" : "Follow", false) + 28;
+    show("follow", loaded && !mine);
+    put("follow", LLRect(p1 - followW, f.top - 2, p1, f.top - 34));
+    const S32 keys = f.top - 58;
+    const S32 saveW = mine ? p1 - 52 - p0 : llclamp((p1 - p0 - 60) * 45 / 100, 170, 240);
+    show("save", loaded);
+    show("copy", loaded);
+    show("more", loaded && !mine);
+    put("save", LLRect(p0, keys, p0 + saveW, keys - 38));
+    put("more", LLRect(p0 + saveW + 8, keys, p1 - 52, keys - 38));
+    put("copy", LLRect(p1 - 44, keys, p1, keys - 38));
+    // The shop of this look: which pieces to show, and a search among them
+    const S32 chipTop = f.top - 138;
+    const auto counts = shopCounts(*this);
+    S32 at = p0;
+    for (int i = 0; i < 4; ++i)
+    {
+        const S32 w = AeloRPDraw::textWidth(shopChip(i, counts), mShop == i) + 26;
+        show(shopButtons[i], loaded);
+        put(shopButtons[i], LLRect(at, chipTop, at + w, chipTop - 30));
+        at += w + 6;
+    }
+    show("piece_query", loaded);
+    put("piece_query", LLRect(llmax(at + 6, p1 - 190), chipTop + 1, p1, chipTop - 31));
     if (mPieces)
     {
-        mPieces->setVisible(loaded);
-        const LLRect box(ax + 18, previewBottom - 134, W - 18, mine ? 136 : 92);
+        if (mPieces->getVisible() != loaded) mPieces->setVisible(loaded);
+        const LLRect box(p0, chipTop - 42, p1, mine ? 142 : 100);
         if (mPieces->getRect() != box) mPieces->setShape(box);
     }
-    put("report_panel", LLRect(ax + 11, H - 200, ax + 369, H - 486));
+    const S32 wearW = AeloRPDraw::textWidth("Wear what I own (00)", false) + 30;
+    show("wear_owned", loaded && !mine);
+    show("report", loaded && !mine);
+    put("wear_owned", LLRect(p0, 90, p0 + wearW, 54));
+    put("report", LLRect(p1 - 150, 84, p1, 60));
+    const bool shared = mine && detail["audience"].asString() != "private";
+    const S32 mid = (p0 + p1) / 2;
+    show("submit", mine);
+    show("unpublish", shared);
+    show("delete", mine);
+    put("submit", LLRect(p0, 134, p1, 98));
+    put("unpublish", LLRect(p0, 90, mid - 4, 54));
+    put("delete", LLRect(shared ? mid + 4 : p0, 90, p1, 54));
+    put("report_panel", LLRect(p1 - 358, f.top - 60, p1, f.top - 346));
 }
 
 void Catalog::drawChrome()
 {
     const auto c = AeloRPDraw::colors();
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    LLColor4 face = c.surface, rim = c.rim;
-    face.mV[VALPHA] = .98f; rim.mV[VALPHA] = 1.f;
-    AurexaProfileDraw::rounded(getLocalRect(), 14.f, rim, rim);
-    LLRect inner = getLocalRect();
-    inner.stretch(-1);
-    AurexaProfileDraw::rounded(inner, 13.f, face, face);
-    const S32 ax = W - 380;
+    AeloRPDraw::window(this, 14.f);
     gl_rect_2d(1, H - 64, W - 1, H - 65, c.text % .08f);
-    gl_rect_2d(206, H - 65, 207, 1, c.text % .08f);
-    gl_rect_2d(ax, H - 65, ax + 1, 1, c.text % .08f);
-    gl_rect_2d(ax + 1, H - 65, W - 1, 14, c.text % .02f);
-    // The turn view's backdrop: a soft studio glow.
-    const LLRect stage(ax + 1, H - 65, W - 1, H - 364);
-    gl_rect_2d(stage, c.text % .03f);
-    AurexaProfileDraw::ellipse(LLRect(stage.getCenterX() - 150, stage.mBottom + 230, stage.getCenterX() + 150, stage.mBottom - 30), c.accent % .14f, c.accent % .02f);
+    gl_rect_2d(20, H - 108, W - 20, H - 109, c.text % .06f);
+    if (!mLookOpen) return;
+    // The stage the look turns on: a soft studio glow.
+    const Frame f = frame(W, H);
+    const LLRect stage(f.stage0, f.top, f.stage1, stageBase);
+    AeloRPDraw::rounded(stage, 16.f, c.text % .06f, c.text % .025f);
+    LLLocalClipRect clip(stage);
+    const S32 reach = stage.getWidth() * 2 / 5;
+    AurexaProfileDraw::ellipse(LLRect(stage.getCenterX() - reach, stage.mBottom + stage.getHeight() * 2 / 5, stage.getCenterX() + reach, stage.mBottom - 40), c.accent % .16f, c.accent % .02f);
 }
 
+// The open look: the turn view on its stage, and beside it the name, the
+// keys and the shop of the look.
 void Catalog::drawDetail()
 {
     const auto c = AeloRPDraw::colors();
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
-    const S32 ax = W - 380, previewBottom = H - 364;
-    const bool loaded = mDetail.has("id");
+    const Frame f = frame(W, H);
+    const LLSD& detail = mDetail;
     const LLColor4 glass(0.f, 0.f, 0.f, .45f);
-    if (!loaded)
+    const S32 cx = (f.stage0 + f.stage1) / 2;
+    if (!detail.has("id"))
     {
-        const S32 cx = ax + 190;
-        AeloRPDraw::icon(hangerPath, LLRect(cx - 28, H - 170, cx + 28, H - 226), c.muted, 1.6f);
-        AeloRPDraw::text("Choose a look", cx, H - 260, c.text, true, 320, 1, false);
-        AeloRPDraw::text("Turn it around in 3D, try on what you own,", cx, H - 290, c.muted, false, 340, 1);
-        AeloRPDraw::text("and see where every piece is from.", cx, H - 308, c.muted, false, 340, 1);
+        const S32 cy = (f.top + stageBase) / 2;
+        AeloRPDraw::icon(hangerPath, LLRect(cx - 28, cy + 44, cx + 28, cy - 12), c.muted, 1.6f);
+        AeloRPDraw::text("Opening look\xE2\x80\xA6", cx, cy - 36, c.muted, true, f.stage1 - f.stage0 - 24, 1, false);
         return;
     }
     // Turn controls over the picture.
-    const int frames = mDetail["spin_frames"].asInteger();
+    const int frames = detail["spin_frames"].asInteger();
     for (const auto* name : {"left", "right"})
     {
         auto* button = getChild<LLButton>(name);
@@ -1326,14 +1817,14 @@ void Catalog::drawDetail()
     }
     {
         const std::string hint = frames > 0 ? "Drag to turn \xC2\xB7 full 360\xC2\xB0 3D" : "Outfit photo";
-        const S32 w = AeloRPDraw::textWidth(hint, false) + 24, cx = ax + 190;
-        const LLRect pill(cx - w / 2, previewBottom + 38, cx + w / 2, previewBottom + 12);
-        AurexaProfileDraw::rounded(pill, 13.f, glass, glass);
+        const S32 w = AeloRPDraw::textWidth(hint, false) + 24;
+        const LLRect pill(cx - w / 2, stageBase + 40, cx + w / 2, stageBase + 14);
+        AeloRPDraw::rounded(pill, 13.f, glass, glass);
         AeloRPDraw::text(hint, cx, pill.getCenterY(), LLColor4::white, false, w, 1);
         if (frames > 0)
         {
             // Where in the turn you are.
-            const S32 dotsW = 60, left = cx - dotsW / 2, dy = previewBottom + 48;
+            const S32 dotsW = 80, left = cx - dotsW / 2, dy = stageBase + 52;
             gl_rect_2d(left, dy + 1, left + dotsW, dy - 1, LLColor4(1.f, 1.f, 1.f, .25f));
             const S32 at = left + S32(F32(dotsW) * F32(mFrame) / F32(llmax(1, frames - 1)));
             AurexaProfileDraw::ellipse(LLRect(at - 3, dy + 3, at + 3, dy - 3), LLColor4::white);
@@ -1345,71 +1836,91 @@ void Catalog::drawDetail()
         if (!button->getVisible()) continue;
         const auto& b = button->getRect();
         const LLColor4 fill(0.f, 0.f, 0.f, AeloRPDraw::hovered(this, button) ? .65f : .48f);
-        AurexaProfileDraw::rounded(b, 9.f, fill, fill);
+        AeloRPDraw::rounded(b, 9.f, fill, fill);
         AeloRPDraw::text(std::string(name) == "try" ? "Try on me" : "Put my look back", b.getCenterX(), b.getCenterY(), LLColor4::white, true, b.getWidth(), 1);
     }
-    const bool mine = mDetail["mine"].asBoolean();
+    const bool mine = detail["mine"].asBoolean();
+    const S32 p0 = f.panel0, p1 = f.panel1;
     // Name and credit
     if (!mine)
     {
         const S32 followLeft = getChild<LLButton>("follow")->getRect().mLeft;
-        AeloRPDraw::text(mDetail["title"].asString(), ax + 18, previewBottom - 24, c.text, true, followLeft - ax - 28, 0, false);
-        std::string credit = "by " + mDetail["publisher"].asString();
-        auto style = mDetail["style"].asString();
+        AeloRPDraw::text(detail["title"].asString(), p0, f.top - 14, c.text, true, followLeft - p0 - 12, 0, false);
+        std::string credit = "by " + detail["publisher"].asString();
+        auto style = detail["style"].asString();
         if (!style.empty() && style != "other") { style[0] = static_cast<char>(toupper(style[0])); credit += " \xC2\xB7 " + style; }
-        if (mDetail.has("hearts")) credit += " \xC2\xB7 " + mDetail["hearts"].asString() + " saves";
-        AeloRPDraw::text(credit, ax + 18, previewBottom - 44, c.muted, false, followLeft - ax - 28);
-        AeloRPDraw::outlined(this, getChild<LLButton>("follow"), mDetail["following"].asBoolean() ? "Following" : "Follow");
+        if (detail.has("hearts")) credit += " \xC2\xB7 " + detail["hearts"].asString() + " saves";
+        AeloRPDraw::text(credit, p0, f.top - 38, c.muted, false, followLeft - p0 - 12);
+        AeloRPDraw::outlined(this, getChild<LLButton>("follow"), detail["following"].asBoolean() ? "Following" : "Follow");
     }
     else
     {
         AeloRPDraw::outlined(this, getChild<LLButton>("edit"), "Save");
-        const auto visibility = Policy::visibility(mDetail["audience"].asString(), mDetail["review"].asString(), mDetail["listed"].asBoolean());
-        AeloRPDraw::text(visibility, ax + 18, previewBottom - 54, c.muted, false, 340);
+        const auto visibility = Policy::visibility(detail["audience"].asString(), detail["review"].asString(), detail["listed"].asBoolean());
+        AeloRPDraw::text(visibility, p0, f.top - 45, c.muted, false, p1 - p0);
     }
-    // Lookbook and link
+    // Lookbook, link, and more from the same creator
     {
         auto* save = getChild<LLButton>("save");
-        if (saved(mDetail)) AeloRPDraw::outlined(this, save, "\xE2\x99\xA5 In your Lookbook");
+        if (saved(detail)) AeloRPDraw::outlined(this, save, "\xE2\x99\xA5 In your Lookbook");
         else AeloRPDraw::primary(this, save, "Save to Lookbook");
         auto* copy = getChild<LLButton>("copy");
         AeloRPDraw::outlined(this, copy, "");
         const auto& b = copy->getRect();
         AeloRPDraw::icon("path:9,9 20,9 20,20 9,20 9,9|5,15 4,15 4,4 15,4 15,5",
             LLRect(b.getCenterX() - 8, b.getCenterY() + 8, b.getCenterX() + 8, b.getCenterY() - 8), c.text, 1.8f);
+        if (!mine)
+        {
+            const auto creator = detail["publisher"].asString();
+            AeloRPDraw::outlined(this, getChild<LLButton>("more"), creator.empty() ? "More from creator" : "More from " + creator);
+        }
     }
-    // Pieces
+    // The shop of this look
     {
-        const S32 count = static_cast<S32>(mDetail["pieces"].size());
-        std::string heading = llformat("%d PIECE%s", count, count == 1 ? "" : "S");
-        if (!mine) heading += llformat(" \xC2\xB7 YOU OWN %d", S32(mOwned.size()));
-        AeloRPDraw::text(heading, ax + 18, previewBottom - 120, c.muted, true, 340);
-        if (!count) AeloRPDraw::text("The creator didn't list the pieces of this look.", ax + 18, previewBottom - 150, c.muted, false, 340);
+        const auto counts = shopCounts(*this);
+        AeloRPDraw::text("SHOP THIS LOOK", p0, f.top - 118, c.muted, true, 200);
+        std::string have = llformat("%d piece%s", counts[0], counts[0] == 1 ? "" : "s");
+        if (!mine && counts[0]) have += llformat(" \xC2\xB7 you own %d", counts[2]);
+        AeloRPDraw::text(have, p1, f.top - 118, c.muted, false, p1 - p0 - 150, 2);
+        for (int i = 0; i < 4; ++i)
+        {
+            auto* chip = getChild<LLButton>(shopButtons[i]);
+            const auto& b = chip->getRect();
+            const bool on = mShop == i;
+            if (on) AeloRPDraw::rounded(b, 15.f, c.text, c.text);
+            else
+            {
+                const LLColor4 line = c.text % (AeloRPDraw::hovered(this, chip) ? .3f : .16f);
+                AeloRPDraw::rounded(b, 15.f, line, line);
+                LLRect hole(b); hole.stretch(-1);
+                AeloRPDraw::rounded(hole, 14.f, c.surface, c.surface);
+            }
+            AeloRPDraw::text(shopChip(i, counts), b.getCenterX(), b.getCenterY(), on ? c.surface : c.muted, on, b.getWidth(), 1);
+        }
+        if (!counts[0]) AeloRPDraw::text("The creator didn't list the pieces of this look.", p0, f.top - 200, c.muted, false, p1 - p0);
     }
     if (!mine)
     {
         auto* wear = getChild<LLButton>("wear_owned");
         wear->setEnabled(!mOwned.empty());
         AeloRPDraw::outlined(this, wear, mOwned.empty() ? "Wear what I own" : llformat("Wear what I own (%d)", S32(mOwned.size())));
-        auto creator = mDetail["publisher"].asString();
-        AeloRPDraw::outlined(this, getChild<LLButton>("more"), creator.empty() ? "More from creator" : "More from " + creator);
         auto* report = getChild<LLButton>("report");
         const auto& r = report->getRect();
-        AeloRPDraw::text("Report this outfit", r.getCenterX(), r.getCenterY(), AeloRPDraw::hovered(this, report) ? c.text : c.muted, false, r.getWidth(), 1);
+        AeloRPDraw::text("Report this outfit", r.mRight, r.getCenterY(), AeloRPDraw::hovered(this, report) ? c.text : c.muted, false, r.getWidth(), 2);
     }
     else
     {
-        const bool listed = mDetail["audience"].asString() == "public" && mDetail["listed"].asBoolean();
-        const bool pendingPublic = listed && mDetail["review"].asString() == "pending";
-        const bool published = listed && mDetail["review"].asString() == "approved";
-        const bool general = mDetail["maturity"].asString() != "adult" && mDetail["maturity"].asString() != "moderate";
+        const bool listed = detail["audience"].asString() == "public" && detail["listed"].asBoolean();
+        const bool pendingPublic = listed && detail["review"].asString() == "pending";
+        const bool published = listed && detail["review"].asString() == "approved";
+        const bool general = detail["maturity"].asString() != "adult" && detail["maturity"].asString() != "moderate";
         auto* submit = getChild<LLButton>("submit");
         const std::string label = published ? "Published in Discover" : pendingPublic ? "Awaiting website review" :
             !general ? "Private \xC2\xB7 General-rated looks only" : "Publish to Discover\xE2\x80\xA6";
         if (submit->getEnabled()) AeloRPDraw::primary(this, submit, label);
         else AeloRPDraw::outlined(this, submit, label);
         if (getChild<LLButton>("unpublish")->getVisible()) AeloRPDraw::outlined(this, getChild<LLButton>("unpublish"), "Make private");
-        AeloRPDraw::outlined(this, getChild<LLButton>("delete"), mDetail["confirm_delete"].asBoolean() ? "Click again to delete" : "Delete");
+        AeloRPDraw::outlined(this, getChild<LLButton>("delete"), detail["confirm_delete"].asBoolean() ? "Click again to delete" : "Delete");
     }
 }
 
@@ -1436,7 +1947,7 @@ void Catalog::draw()
         if (mImages.contains("/v1/outfits/spin/" + mDetail["id"].asString() + "/" + std::to_string(next))) { mFrame = next; mNextImages = 0.; }
     }
     // More looks load as you scroll near the end.
-    if (!mBusy && !mAppending && !mOffline && !mNextCursor.empty() && !mTiles.empty())
+    if (!mProductScope && !mBusy && !mAppending && !mOffline && !mNextCursor.empty() && !mTiles.empty())
     {
         const auto visible = getChild<LLScrollContainer>("grid")->getVisibleContentRect();
         if (visible.mBottom <= 260) { mBack.push_back(mCursor); mCursor = mNextCursor; browse(false, true); }
@@ -1451,6 +1962,23 @@ void Catalog::draw()
     // Header
     AeloRPDraw::icon(hangerPath, LLRect(20, H - 20, 44, H - 44), c.text, 1.75f);
     AeloRPDraw::text("Outfit Catalog", 52, H - 32, c.text, true, 140, 0, false);
+    {
+        // What the search looks for.
+        auto* looks = getChild<LLButton>("scope_looks");
+        auto* wares = getChild<LLButton>("scope_products");
+        LLRect both(looks->getRect());
+        both.unionWith(wares->getRect());
+        AeloRPDraw::rounded(both, 16.f, c.text % .09f, c.text % .09f);
+        for (auto* button : {looks, wares})
+        {
+            const bool on = (button == wares) == mProductScope;
+            LLRect b(button->getRect());
+            b.stretch(-3);
+            if (on) AeloRPDraw::rounded(b, 13.f, c.accent, c.accent);
+            else if (AeloRPDraw::hovered(this, button)) AeloRPDraw::rounded(b, 13.f, c.text % .1f, c.text % .1f);
+            AeloRPDraw::text(button == looks ? "Looks" : "Products", b.getCenterX(), b.getCenterY(), on ? c.on : c.muted, true, b.getWidth(), 1);
+        }
+    }
     {
         auto* sign = getChild<LLButton>("sign_in");
         const auto& b = sign->getRect();
@@ -1468,35 +1996,38 @@ void Catalog::draw()
     if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && close->getVisible())
     {
         const auto& b = close->getRect();
-        if (AeloRPDraw::hovered(this, close)) AurexaProfileDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
+        if (AeloRPDraw::hovered(this, close)) AeloRPDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
         AeloRPDraw::icon("close", LLRect(b.getCenterX() - 8, b.getCenterY() + 8, b.getCenterX() + 8, b.getCenterY() - 8), c.text, 2.f);
     }
-    // Collections
+    // Collections, as tabs: the chosen one is underlined.
+    for (std::size_t i = 0; i < collections.size(); ++i)
     {
-        const std::array<const char*, 6> labels{"New", "Trending", "Staff picks", "Following", "Lookbook", "My uploads"};
-        const std::array<const char*, 6> icons{
-            "path:12,3 14.5,9 21,9.5 16,13.8 17.6,20.5 12,17 6.4,20.5 8,13.8 3,9.5 9.5,9 12,3",
-            "path:3,17 9,11 13,15 21,7|15,7 21,7 21,13",
-            "path:12,15 12,21|8,21 16,21|7,4 17,4 17,9 15.5,12.5 12,14 8.5,12.5 7,9 7,4",
-            "path:c12,8,4|4,21 4.6,17.5 7,15 12,14 17,15 19.4,17.5 20,21",
-            heartPath,
-            "path:12,16 12,4|7,9 12,4 17,9|4,15 4,20 20,20 20,15"};
-        for (std::size_t i = 0; i < collections.size(); ++i)
-        {
-            auto* button = getChild<LLButton>(collections[i].first);
-            const bool on = mCategory == collections[i].second && mCreatorFilter.empty();
-            AeloRPDraw::wash(this, button, on, 10.f);
-            const auto& b = button->getRect();
-            AeloRPDraw::icon(icons[i], LLRect(b.mLeft + 12, b.getCenterY() + 9, b.mLeft + 30, b.getCenterY() - 9), on ? c.text : c.muted, 1.75f);
-            AeloRPDraw::text(labels[i], b.mLeft + 40, b.getCenterY(), on ? c.text : c.muted, on, b.getWidth() - 50, 0, false);
-        }
-        const auto& mine = getChild<LLButton>("my_uploads")->getRect();
-        gl_rect_2d(14, mine.mTop + 11, 192, mine.mTop + 10, c.text % .08f);
-        if (!mCreatorFilter.empty())
-            AeloRPDraw::text("Showing looks by " + (mCreatorName.empty() ? std::string("this creator") : mCreatorName), 18, mine.mBottom - 22, c.accent, false, 176);
-        AeloRPDraw::text("Paste an outfit code like", 18, 64, c.muted, false, 176);
-        AeloRPDraw::text("K7QH-2M4P-9XZ3 in search", 18, 46, c.text, true, 176);
-        AeloRPDraw::text("to open it.", 18, 28, c.muted, false, 176);
+        auto* button = getChild<LLButton>(collections[i].first);
+        const bool on = !mProductScope && mCategory == collections[i].second && mCreatorFilter.empty();
+        AeloRPDraw::wash(this, button, on, 10.f);
+        const auto& b = button->getRect();
+        AeloRPDraw::icon(collectionIcons[i], LLRect(b.mLeft + 12, b.getCenterY() + 9, b.mLeft + 30, b.getCenterY() - 9), on ? c.text : c.muted, 1.75f);
+        AeloRPDraw::text(collectionLabels[i], b.mLeft + 38, b.getCenterY(), on ? c.text : c.muted, on, b.getWidth() - 44, 0, false);
+        if (on) gl_rect_2d(b.mLeft + 12, b.mBottom + 1, b.mRight - 12, b.mBottom - 1, c.accent);
+        if (i + 1 == collections.size()) gl_rect_2d(b.mLeft - 9, b.mTop - 8, b.mLeft - 8, b.mBottom + 8, c.text % .12f);
+    }
+    // Back to the looks, and whose looks these are
+    if (mLookOpen)
+    {
+        auto* back = getChild<LLButton>("back");
+        const auto& b = back->getRect();
+        const F32 lit = AeloRPDraw::hovered(this, back) ? .17f : .09f;
+        AeloRPDraw::rounded(b, 17.f, c.text % lit, c.text % lit);
+        AeloRPDraw::icon("path:14,6 8,12 14,18", LLRect(b.mLeft + 10, b.getCenterY() + 8, b.mLeft + 26, b.getCenterY() - 8), c.text, 2.f);
+        AeloRPDraw::text("All looks", b.mLeft + 30, b.getCenterY(), c.text, true, b.getWidth() - 36);
+    }
+    if (auto* chip = getChild<LLButton>("creator_clear"); chip->getVisible())
+    {
+        const auto& b = chip->getRect();
+        const F32 lit = AeloRPDraw::hovered(this, chip) ? .34f : .22f;
+        AeloRPDraw::rounded(b, 15.f, c.accent % lit, c.accent % lit);
+        AeloRPDraw::text("Looks by " + (mCreatorName.empty() ? std::string("this creator") : mCreatorName), b.mLeft + 12, b.getCenterY(), c.text, true, b.getWidth() - 40);
+        AeloRPDraw::icon("close", LLRect(b.mRight - 25, b.getCenterY() + 6, b.mRight - 13, b.getCenterY() - 6), c.text, 2.f);
     }
     // Styles and tools
     for (std::size_t i = 0; i < styles.size(); ++i)
@@ -1504,24 +2035,39 @@ void Catalog::draw()
         auto* chip = getChild<LLButton>("chip_" + std::to_string(i));
         const auto& b = chip->getRect();
         const bool on = mStyle == styles[i].second;
-        if (on) AurexaProfileDraw::rounded(b, 16.f, c.text, c.text);
+        if (on) AeloRPDraw::rounded(b, 16.f, c.text, c.text);
         else
         {
             const LLColor4 line = c.text % (AeloRPDraw::hovered(this, chip) ? .3f : .16f);
-            AurexaProfileDraw::rounded(b, 16.f, line, line);
+            AeloRPDraw::rounded(b, 16.f, line, line);
             LLRect hole(b); hole.stretch(-1);
-            AurexaProfileDraw::rounded(hole, 15.f, c.surface, c.surface);
+            AeloRPDraw::rounded(hole, 15.f, c.surface, c.surface);
         }
         AeloRPDraw::text(styles[i].first, b.getCenterX(), b.getCenterY(), on ? c.surface : c.muted, on, b.getWidth(), 1);
     }
-    const int filters = filterCount();
-    AeloRPDraw::outlined(this, getChild<LLButton>("filters"), filters ? llformat("Filters \xC2\xB7 %d", filters) : std::string("Filters"));
-    AeloRPDraw::outlined(this, getChild<LLButton>("surprise"), "Surprise me");
+    if (!mProductScope)
+    {
+        const int filters = filterCount();
+        AeloRPDraw::outlined(this, getChild<LLButton>("filters"), filters ? llformat("Filters \xC2\xB7 %d", filters) : std::string("Filters"));
+        AeloRPDraw::outlined(this, getChild<LLButton>("surprise"), "Surprise me");
+    }
     if (getChildView("retry")->getVisible()) AeloRPDraw::outlined(this, getChild<LLButton>("retry"), "Try again");
-    if (mTiles.empty() && !mBusy && mStatus.empty())
-        AeloRPDraw::text("No looks here yet.", (224 + W - 398) / 2, H / 2, c.muted, false, 400, 1);
-    if (mBusy && mAppending)
-        AeloRPDraw::text("Loading more looks\xE2\x80\xA6", (224 + W - 398) / 2, 24, c.muted, false, 300, 1);
-    drawDetail();
+    if (mProductScope)
+    {
+        const S32 top = frame(W, H).top;
+        AeloRPDraw::text("PRODUCTS WORN IN LISTED LOOKS", 20, top - 14, c.muted, true, 400);
+        AeloRPDraw::text("Open a product's store, or see the looks that wear it", W - 20, top - 14, c.muted, false, 460, 2);
+        if (!mProducts.size() && !mBusy && mStatus.empty())
+            AeloRPDraw::text("No products here yet.", W / 2, H / 2 - 40, c.muted, false, 400, 1);
+    }
+    else if (!mLookOpen)
+    {
+        if (mTiles.empty() && !mBusy && mStatus.empty())
+            AeloRPDraw::text("No looks here yet.", W / 2, H / 2 - 40, c.muted, false, 400, 1);
+        if (mBusy && mAppending)
+            AeloRPDraw::text("Loading more looks\xE2\x80\xA6", W / 2, 24, c.muted, false, 300, 1);
+    }
+    if (mLookOpen) drawDetail();
+    else if (getChildView("try_undo")->getVisible()) AeloRPDraw::outlined(this, getChild<LLButton>("try_undo"), "Put my look back");
 }
 }

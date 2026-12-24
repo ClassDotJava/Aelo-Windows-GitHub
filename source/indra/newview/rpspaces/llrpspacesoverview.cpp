@@ -3,9 +3,11 @@
 #include "llaeloappearance.h"
 #include "llaelobackgroundbudget.h"
 #include "llaelomotionrender.h"
+#include "llaurexaglass.h"
 #include "llbutton.h"
 #include "llcheckboxctrl.h"
 #include "llcombobox.h"
+#include "llfloateraurexarp.h" // AeloRPDraw
 #include "llfloaterreg.h"
 #include "llfocusmgr.h"
 #include "lliconctrl.h"
@@ -618,7 +620,10 @@ void Card::draw()
 {
     const auto &token = AeloAppearance::tokens;
     const auto box = getLocalRect();
-    AeloAppearance::surface(box, AeloAppearance::Material::Popover, 1.f, hasFocus(), 8.f);
+    if (AeloNativePremium::isSignature(AurexaGlass::premiumStyle()))
+        AeloRPDraw::card(box, hasFocus(), 8.f); // the theme's own sheet
+    else
+        AeloAppearance::surface(box, AeloAppearance::Material::Popover, 1.f, hasFocus(), 8.f);
     const LLRect well(12, box.getHeight() - 78, box.getWidth() - 12, 42);
     bool painted = false;
     if (!mMedia)

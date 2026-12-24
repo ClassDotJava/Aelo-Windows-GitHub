@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: LGPL-2.1-only
+// Made by design/signature-reborn-2026/pack.py. Where each painted piece lies on murmur.png:
+// left, top, width, height, the point it turns on, then its soft outline and how far that reaches past it.
+namespace Art
+{
+using SignaturePiece::Cut;
+constexpr Cut tree{995,5,940,624,-0.0046f,0.0050f,523,1330,248,169,26.f};
+constexpr Cut bough{5,5,980,163,0.0020f,0.5633f,865,1087,255,51,20.f};
+constexpr Cut moon{1357,639,430,426,0.5006f,0.5006f,642,1773,128,126,40.f};
+constexpr Cut iris{1777,1354,210,212,0.4992f,0.5016f,0,0,0,0,0.f};
+constexpr Cut ring{445,670,410,413,0.4989f,0.5022f,780,1773,110,111,16.f};
+constexpr Cut needle{1945,5,56,320,0.4872f,0.5260f,2009,607,19,85,10.f};
+constexpr Cut panel{927,639,420,438,0.5000f,0.5000f,1881,1775,118,122,26.f};
+constexpr Cut plaque{5,418,610,137,0.4978f,0.4968f,558,1716,162,44,20.f};
+constexpr Cut rail{5,565,460,76,0.4992f,0.4851f,0,0,0,0,0.f};
+constexpr Cut bead{464,1864,74,72,0.4964f,0.4925f,2009,926,24,23,10.f};
+constexpr Cut body{655,178,262,482,0.5762f,0.3697f,558,1770,74,130,18.f};
+constexpr Cut claws{1481,1892,110,75,0.3717f,0.6494f,0,0,0,0,0.f};
+constexpr Cut wing{1073,1342,230,243,0.8297f,0.8944f,0,0,0,0,0.f};
+constexpr Cut sweep{5,765,300,290,0.0507f,0.0704f,0,0,0,0,0.f};
+constexpr Cut shriek{1730,1576,190,171,0.2982f,0.3918f,1881,1907,54,50,14.f};
+constexpr Cut shut{220,1454,201,183,0.4428f,0.3758f,0,0,0,0,0.f};
+constexpr Cut head{781,1379,202,183,0.4341f,0.3758f,849,1894,58,53,14.f};
+constexpr Cut turned{902,1572,153,190,0.5459f,0.3677f,0,0,0,0,0.f};
+constexpr Cut facing{431,1509,173,197,0.4989f,0.3734f,0,0,0,0,0.f};
+constexpr Cut quill{5,651,430,104,0.5006f,0.5825f,1042,1855,114,32,12.f};
+constexpr Cut lens{5,1537,191,191,0.5000f,0.9248f,1031,1897,56,56,16.f};
+constexpr Cut lantern{777,1572,115,191,0.4974f,0.9245f,1097,1897,37,56,16.f};
+constexpr Cut plate{614,1509,153,196,0.5176f,0.9264f,917,1894,46,57,16.f};
+constexpr Cut vial{1444,1519,108,195,0.4889f,0.9292f,291,1893,35,57,16.f};
+constexpr Cut censer{1313,1467,121,200,0.5025f,0.9279f,1166,1855,38,58,16.f};
+constexpr Cut crescent{1562,1519,158,195,0.5361f,0.9292f,973,1894,48,57,16.f};
+constexpr Cut tear{2009,702,28,61,0.4894f,0.9804f,0,0,0,0,0.f};
+constexpr Cut spyglass{1930,1576,67,189,0.4775f,0.9238f,2009,773,25,55,16.f};
+constexpr Cut vane{1549,1354,218,155,0.5084f,0.9164f,219,1893,62,47,16.f};
+constexpr Cut level{5,1365,205,162,0.4937f,0.9167f,780,1894,59,48,16.f};
+constexpr Cut bob{2009,485,22,112,0.4762f,0.9722f,0,0,0,0,0.f};
+constexpr Cut nest{1403,1724,160,138,0.5000f,0.9231f,464,1946,47,42,14.f};
+constexpr Cut camera{206,1723,130,160,0.5000f,0.9696f,129,1936,40,47,14.f};
+constexpr Cut letter{1065,1735,158,110,0.5000f,0.9720f,179,1950,46,34,14.f};
+constexpr Cut bell{1573,1724,142,158,0.4985f,0.9254f,1777,1948,42,46,14.f};
+constexpr Cut clapper{2007,335,36,140,0.5000f,0.9229f,0,0,0,0,0.f};
+constexpr Cut keys{1725,1757,146,142,0.4835f,0.9746f,235,1950,44,42,14.f};
+constexpr Cut watch{1265,1677,128,166,0.4982f,0.9677f,548,1910,39,48,14.f};
+constexpr Cut map{384,1716,164,138,0.4959f,0.9711f,1144,1923,48,42,14.f};
+constexpr Cut book{1065,1595,190,130,0.4988f,0.0327f,1945,1907,54,40,14.f};
+constexpr Cut amulet{5,1738,130,155,0.5016f,0.5303f,1829,1948,38,45,12.f};
+constexpr Cut mic{346,1864,108,110,0.5000f,0.5000f,2009,838,33,34,12.f};
+constexpr Cut eye{1363,1872,108,110,0.5000f,0.5000f,2009,882,33,34,12.f};
+constexpr Cut glass{1313,1354,226,103,0.7812f,0.5026f,145,1893,64,33,14.f};
+constexpr Cut word{5,178,640,230,0.4555f,0.5043f,206,1647,168,66,16.f};
+constexpr Cut feather{1601,1892,104,56,0.5000f,0.5143f,0,0,0,0,0.f};
+constexpr Cut splash{902,1772,130,112,0.4715f,0.5329f,0,0,0,0,0.f};
+constexpr Cut fog{5,1065,280,102,0.5000f,0.5000f,0,0,0,0,0.f};
+constexpr Cut links{1233,1853,120,46,0.5000f,0.5000f,0,0,0,0,0.f};
+constexpr Cut fly0{1357,1075,248,269,0.6261f,0.3324f,0,0,0,0,0.f};
+constexpr Cut crow0{5,1903,52,56,0.6261f,0.3324f,0,0,0,0,0.f};
+constexpr Cut fly1{555,1093,249,227,0.6243f,0.3873f,0,0,0,0,0.f};
+constexpr Cut crow1{642,1909,52,47,0.6243f,0.3873f,0,0,0,0,0.f};
+constexpr Cut fly2{264,1306,249,138,0.6243f,0.6440f,0,0,0,0,0.f};
+constexpr Cut crow2{1777,1909,52,29,0.6243f,0.6440f,0,0,0,0,0.f};
+constexpr Cut fly3{295,1093,250,203,0.6225f,0.7589f,0,0,0,0,0.f};
+constexpr Cut crow3{1214,1909,52,42,0.6225f,0.7589f,0,0,0,0,0.f};
+constexpr Cut fly4{814,1148,249,221,0.6272f,0.7785f,0,0,0,0,0.f};
+constexpr Cut crow4{704,1909,52,46,0.6272f,0.7785f,0,0,0,0,0.f};
+constexpr Cut fly5{1073,1148,249,184,0.6243f,0.7333f,0,0,0,0,0.f};
+constexpr Cut crow5{1276,1909,52,38,0.6243f,0.7333f,0,0,0,0,0.f};
+constexpr Cut fly6{5,1177,249,178,0.6243f,0.4980f,0,0,0,0,0.f};
+constexpr Cut crow6{1715,1909,52,37,0.6243f,0.4980f,0,0,0,0,0.f};
+constexpr Cut fly7{1615,1075,250,269,0.6225f,0.3271f,0,0,0,0,0.f};
+constexpr Cut crow7{67,1903,52,56,0.6225f,0.3271f,0,0,0,0,0.f};
+}

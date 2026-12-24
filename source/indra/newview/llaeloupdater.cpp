@@ -269,15 +269,15 @@ void LLFloaterAeloUpdater::button(const LLRect& box, const std::string& label, b
     if (primary)
     {
         const LLColor4 face = over ? AurexaProfileDraw::mix(c.accent, LLColor4::white, .1f) : c.accent;
-        AurexaProfileDraw::rounded(box, 10.f, face, face);
-        AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), c.light ? LLColor4::white : LLColor4(.05f, .06f, .08f, 1.f), true, box.getWidth() - 8, 1);
+        AeloRPDraw::rounded(box, 10.f, face, face);
+        AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), c.on, true, box.getWidth() - 8, 1);
     }
     else
     {
-        AurexaProfileDraw::rounded(box, 10.f, c.text % (over ? .3f : .16f), c.text % (over ? .3f : .16f));
+        AeloRPDraw::rounded(box, 10.f, c.text % (over ? .3f : .16f), c.text % (over ? .3f : .16f));
         LLRect hole(box);
         hole.stretch(-1);
-        AurexaProfileDraw::rounded(hole, 9.f, c.surface, c.surface);
+        AeloRPDraw::rounded(hole, 9.f, c.surface, c.surface);
         AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), c.text, false, box.getWidth() - 8, 1);
     }
     mHits.push_back({box, std::move(click)});
@@ -295,15 +295,13 @@ void LLFloaterAeloUpdater::draw()
     mMouseY = my;
     mHits.clear();
     AeloMotion::step(mOpen);
-    AurexaProfileDraw::rounded(getLocalRect(), 14.f, c.rim, c.rim);
-    LLRect inner = getLocalRect();
-    inner.stretch(-1);
-    AurexaProfileDraw::rounded(inner, 13.f, c.surface, c.surface);
+    const std::string channel = gSavedSettings.getString("AeloUpdateChannel") == "preview" ? "Preview channel" : "Stable channel";
+    const S32 after = 20 + AeloRPDraw::textWidth("Aelo updates", true, false) + 12;
+    const bool ruled = AeloRPDraw::window(this, 14.f, {53, after + AeloRPDraw::textWidth(channel, false), W - 44});
     AeloRPDraw::text("Aelo updates", 20, H - 26, c.text, true, 200, 0, false);
-    AeloRPDraw::text(gSavedSettings.getString("AeloUpdateChannel") == "preview" ? "Preview channel" : "Stable channel",
-        20 + AeloRPDraw::textWidth("Aelo updates", true, false) + 12, H - 26, c.muted, false, 160);
+    AeloRPDraw::text(channel, after, H - 26, c.muted, false, 160);
     button(LLRect(W - 44, H - 12, W - 12, H - 40), "\xC3\x97", false, [this] { closeFloater(); });
-    gl_rect_2d(1, H - 52, W - 1, H - 53, c.text % .07f);
+    if (!ruled) gl_rect_2d(1, H - 52, W - 1, H - 53, c.text % .07f);
 
     const S32 cx = W / 2, mid = H / 2 + 20;
     const std::string mine = std::string("You have Aelo ") + AELO_RELEASE_VERSION;
@@ -333,11 +331,11 @@ void LLFloaterAeloUpdater::draw()
         AeloRPDraw::text("Keep playing; it downloads in the background.", cx, mid, c.muted, false, W - 40, 1);
         // An indeterminate bar: a soft accent band gliding along the track.
         const LLRect track(40, mid - 30, W - 40, mid - 38);
-        AurexaProfileDraw::rounded(track, 4.f, c.text % .1f, c.text % .1f);
+        AeloRPDraw::rounded(track, 4.f, c.text % .1f, c.text % .1f);
         const F32 t = F32(std::fmod(LLFrameTimer::getElapsedSeconds() * .5, 1.0));
         const S32 band = track.getWidth() / 4, x = track.mLeft + ll_round(t * F32(track.getWidth() + band)) - band;
         LLRect glide(llmax(track.mLeft, x), track.mTop, llmin(track.mRight, x + band), track.mBottom);
-        if (glide.getWidth() > 2) AurexaProfileDraw::rounded(glide, 4.f, c.accent, c.accent);
+        if (glide.getWidth() > 2) AeloRPDraw::rounded(glide, 4.f, c.accent, c.accent);
         AeloRPDraw::text("Step 1 Download \xC2\xB7 Step 2 Check fingerprint \xC2\xB7 Step 3 Install", cx, mid - 60, c.muted, false, W - 40, 1);
         break;
     }

@@ -418,20 +418,16 @@ void Capture::place()
     getChild<LLButton>("capture")->setEnabled(mReady && !mCapturing);
     getChild<LLButton>("use")->setEnabled(!mDone || (mAngle == 24 && !mCapturing && mPoster.notNull()));
 }
+static const std::string promise = "Exactly as Second Life draws you \xC2\xB7 nothing uploads from here";
 void Capture::drawChrome()
 {
     const auto c = AeloRPDraw::colors();
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    LLColor4 face = c.surface, rim = c.rim;
-    face.mV[VALPHA] = .98f; rim.mV[VALPHA] = 1.f;
-    AurexaProfileDraw::rounded(getLocalRect(), 14.f, rim, rim);
-    LLRect inner = getLocalRect();
-    inner.stretch(-1);
-    AurexaProfileDraw::rounded(inner, 13.f, face, face);
-    gl_rect_2d(1, H - 52, W - 1, H - 53, c.text % .08f);
+    if (!AeloRPDraw::window(this, 14.f, {53, 58 + AeloRPDraw::textWidth("Record your look", true, false) +
+        llmin(W - 400, AeloRPDraw::textWidth(promise, false)), W - 40}))
+        gl_rect_2d(1, H - 52, W - 1, H - 53, c.text % .08f);
     const auto stage = getChild<LLView>("stage_holder")->getRect();
-    AurexaProfileDraw::rounded(stage, 12.f, c.text % .07f, c.text % .02f);
+    AeloRPDraw::rounded(stage, 12.f, c.text % .07f, c.text % .02f);
 }
 void Capture::drawLabels()
 {
@@ -441,11 +437,11 @@ void Capture::drawLabels()
     // Header
     AeloRPDraw::icon("path:3,8 3,19 21,19 21,8 16.5,8 15,5 9,5 7.5,8 3,8|c12,13,3.5", LLRect(16, H - 16, 36, H - 36), c.text);
     AeloRPDraw::text("Record your look", 44, H - 26, c.text, true, 260, 0, false);
-    AeloRPDraw::text("Exactly as Second Life draws you \xC2\xB7 nothing uploads from here", 44 + AeloRPDraw::textWidth("Record your look", true, false) + 14, H - 26, c.muted, false, W - 400);
+    AeloRPDraw::text(promise, 58 + AeloRPDraw::textWidth("Record your look", true, false), H - 26, c.muted, false, W - 400);
     if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && close->getVisible())
     {
         const auto& b = close->getRect();
-        if (AeloRPDraw::hovered(this, close)) AurexaProfileDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
+        if (AeloRPDraw::hovered(this, close)) AeloRPDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
         AeloRPDraw::icon("close", LLRect(b.getCenterX() - 8, b.getCenterY() + 8, b.getCenterX() + 8, b.getCenterY() - 8), c.text, 2.f);
     }
     // Stage overlays
@@ -462,17 +458,17 @@ void Capture::drawLabels()
         const LLRect pill(stage.mLeft + 12, stage.mTop - 12, stage.mLeft + 12 + w, stage.mTop - 38);
         const bool live = mReady || mCapturing;
         const LLColor4 red(1.f, .23f, .19f, .2f);
-        AurexaProfileDraw::rounded(pill, 13.f, live ? red : glass, live ? red : glass);
+        AeloRPDraw::rounded(pill, 13.f, live ? red : glass, live ? red : glass);
         AurexaProfileDraw::ellipse(LLRect(pill.mLeft + 10, pill.getCenterY() + 4, pill.mLeft + 18, pill.getCenterY() - 4), live ? LLColor4(1.f, .42f, .38f, 1.f) : c.muted);
         AeloRPDraw::text(chip, pill.mLeft + 24, pill.getCenterY(), live ? LLColor4(1.f, .62f, .6f, 1.f) : LLColor4::white, true, w - 28);
     }
     if (mCapturing && !mStill)
     {
         const LLRect bar(stage.mLeft + 40, stage.mBottom + 22, stage.mRight - 40, stage.mBottom + 16);
-        AurexaProfileDraw::rounded(bar, 3.f, c.text % .15f, c.text % .15f);
+        AeloRPDraw::rounded(bar, 3.f, c.text % .15f, c.text % .15f);
         LLRect done(bar);
         done.mRight = bar.mLeft + bar.getWidth() * mAngle / 24;
-        if (done.getWidth() > 4) AurexaProfileDraw::rounded(done, 3.f, c.accent, c.accent);
+        if (done.getWidth() > 4) AeloRPDraw::rounded(done, 3.f, c.accent, c.accent);
     }
     else if (mReady) AeloRPDraw::text("Drag to turn \xC2\xB7 scroll to zoom", stage.getCenterX(), stage.mBottom + 18, c.muted, false, 300, 1);
     // Right column
@@ -485,13 +481,13 @@ void Capture::drawLabels()
             auto* chip = getChild<LLButton>(prefix + std::to_string(i));
             const auto& b = chip->getRect();
             const bool on = list[i].value == value;
-            if (on) AurexaProfileDraw::rounded(b, 16.f, c.text, c.text);
+            if (on) AeloRPDraw::rounded(b, 16.f, c.text, c.text);
             else
             {
                 const LLColor4 line = c.text % (AeloRPDraw::hovered(this, chip) ? .3f : .16f);
-                AurexaProfileDraw::rounded(b, 16.f, line, line);
+                AeloRPDraw::rounded(b, 16.f, line, line);
                 LLRect hole(b); hole.stretch(-1);
-                AurexaProfileDraw::rounded(hole, 15.f, c.surface, c.surface);
+                AeloRPDraw::rounded(hole, 15.f, c.surface, c.surface);
             }
             AeloRPDraw::text(list[i].label, b.getCenterX(), b.getCenterY(), on ? c.surface : c.muted, on, b.getWidth() - 6, 1);
         }
@@ -516,10 +512,7 @@ void Capture::drawLabels()
         auto* likeness = getChild<LLButton>("likeness");
         const auto& b = likeness->getRect();
         const LLRect sw(b.mLeft, b.getCenterY() + 11, b.mLeft + 40, b.getCenterY() - 11);
-        const LLColor4 track = mLikeness ? c.accent : c.track;
-        AurexaProfileDraw::rounded(sw, 11.f, track, track);
-        const S32 knob = mLikeness ? sw.mRight - 11 : sw.mLeft + 11;
-        AurexaProfileDraw::ellipse(LLRect(knob - 8, sw.getCenterY() + 8, knob + 8, sw.getCenterY() - 8), LLColor4::white);
+        AeloRPDraw::toggle(likeness, sw, mLikeness);
         AeloRPDraw::text("Include my avatar's likeness", sw.mRight + 10, b.getCenterY(), c.text, false, b.getWidth() - 50);
     }
     if (mStill)

@@ -1,25 +1,29 @@
 /** Aelo Edit profile window from the redesign. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraeloprofileedit.h"
+#include "llaeloclosekey.h"
+#include "llfloateraeloprofile.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaurexaprofiledraw.h"
 #include "llaurexashop.h"
 #include "llaelodecorationart.h"
 #include "llaurexastickers.h"
 #include "llaurexaglass.h"
+#include "llaelostandardtheme.h"
 #include "rpsocial.h"
 #include "llagent.h"
 #include "llaeloavatarportrait.h"
+#include "llaeloprofileportrait.h"
+#include "llaeloprofileskin.h"
 #include "lllineeditor.h"
-#include "llavatariconctrl.h"
 #include "llavatarnamecache.h"
 #include "llbutton.h"
-#include "llcorehttputil.h"
-#include "llcoros.h"
+#include "llcallbacklist.h" // doOnIdleOneTime
 #include "llfloaterreg.h"
 #include "llfocusmgr.h"
 #include "llinventory.h"
 #include "lllocalcliprect.h"
+#include "llnotificationsutil.h"
 #include "llpanel.h"
 #include "llrender.h"
 #include "llrender2dutils.h"
@@ -30,6 +34,7 @@
 #include "lltexteditor.h"
 #include "lltexturectrl.h"
 #include "lltooldraganddrop.h"
+#include "llui.h"
 #include "llviewercontrol.h"
 #include "llviewertexturelist.h"
 #include <algorithm>
@@ -56,30 +61,6 @@ const char* const stickerCategories[] = {"owned", "favorites", "recent", "animat
 const char* const stickerCategoryTitles[] = {"All mine", "Favourites", "Recent", "Animated"};
 const char* const statusTitles[] = {"Available", "Away", "Do not disturb"};
 
-// Profile fields are saved through the AgentProfile capability, as the older
-// profile does.
-void putProfile(const LLSD& data, std::function<void(bool)> done)
-{
-    const std::string cap = gAgent.getRegionCapability("AgentProfile");
-    if (cap.empty())
-    {
-        if (done) done(false);
-        return;
-    }
-    const auto avatar = gAgentID;
-    LLCoros::instance().launch("aeloProfileEditPut", [cap, avatar, data, done]()
-    {
-        LLCore::HttpRequest::policy_t policy(LLCore::HttpRequest::DEFAULT_POLICY_ID);
-        auto adapter = std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>("aeloProfileEditPut", policy);
-        auto request = std::make_shared<LLCore::HttpRequest>();
-        auto options = std::make_shared<LLCore::HttpOptions>();
-        options->setFollowRedirects(true);
-        const LLSD result = adapter->putAndSuspend(request, cap + "/" + avatar.asString(), data, options, LLCore::HttpHeaders::ptr_t());
-        const auto status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(result[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS]);
-        if (done) done(bool(status));
-    });
-}
-
 LLColor4 avatarColor(const LLUUID& id)
 {
     static const LLColor4 palette[] = {
@@ -99,12 +80,14 @@ std::string firstLetter(const std::string& name)
     return out;
 }
 
-// Splits text into lines no wider than width, at most maxLines.
+// Splits text into lines no wider than width, at most maxLines. When there is
+// more, the last one ends with three dots.
 std::vector<std::string> wrap(const std::string& text, S32 width, size_t maxLines)
 {
     std::vector<std::string> lines;
     std::string line;
-    for (size_t start = 0; start <= text.size() && lines.size() < maxLines;)
+    size_t start = 0;
+    while (start <= text.size() && lines.size() < maxLines)
     {
         size_t end = text.find_first_of(" \n", start);
         if (end == std::string::npos) end = text.size();
@@ -123,7 +106,19 @@ std::vector<std::string> wrap(const std::string& text, S32 width, size_t maxLine
         }
         start = end + 1;
     }
-    if (!line.empty() && lines.size() < maxLines) lines.push_back(line);
+    if (!line.empty() && lines.size() < maxLines)
+    {
+        lines.push_back(line);
+        return lines;
+    }
+    const bool more = lines.size() > maxLines || !line.empty() || text.find_first_not_of(" \n", llmin(start, text.size())) != std::string::npos;
+    if (lines.size() > maxLines) lines.resize(maxLines);
+    while (more && lines.size() > 1 && lines.back().empty()) lines.pop_back();
+    if (!more || lines.empty()) return lines;
+    auto& last = lines.back();
+    while (AeloRPDraw::textWidth(last + "\xE2\x80\xA6", false) > width && last.find(' ') != std::string::npos) last.erase(last.rfind(' '));
+    while (!last.empty() && (last.back() == '.' || last.back() == ',' || last.back() == ' ')) last.pop_back();
+    last += "\xE2\x80\xA6";
     return lines;
 }
 
@@ -236,7 +231,7 @@ bool LLFloaterAeloProfileEdit::postBuild()
     });
     button(this, "p_full")->setClickedCallback([](LLUICtrl*, const LLSD&)
     {
-        LLFloaterReg::showInstance("profile_full", LLSD().with("id", gAgentID));
+        LLFloaterReg::showInstance("profile", LLSD().with("id", gAgentID).with("tab", "picks"));
     });
     button(this, "p_discard")->setClickedCallback([this](LLUICtrl*, const LLSD&) { getChild<LLTextEditor>("p_about")->setText(mAbout); });
     button(this, "p_save")->setClickedCallback([this](LLUICtrl*, const LLSD&) { saveAbout(); });
@@ -245,9 +240,8 @@ bool LLFloaterAeloProfileEdit::postBuild()
         std::string text = getChild<LLLineEditor>("p_status_text")->getText();
         LLStringUtil::trim(text);
         const bool ok = RPSocial::setManualStatus(text);
-        mNote = !ok ? "Your activity is still loading. Try again in a moment." :
-            text.empty() ? "Status cleared" : "Status saved \xC2\xB7 who sees it is set in Activity";
-        mNoteUntil = LLFrameTimer::getElapsedSeconds() + 5.;
+        say(!ok ? "Your activity is still loading. Try again in a moment." :
+            text.empty() ? "Status cleared" : "Status saved \xC2\xB7 who sees it is set in Activity", 5.);
     });
     getChild<LLLineEditor>("p_status_text")->setCommitCallback([this](LLUICtrl*, const LLSD&) { button(this, "p_status_set")->onCommit(); });
     button(this, "pv_full")->setClickedCallback([this](LLUICtrl*, const LLSD&) { mCompact = false; });
@@ -260,7 +254,12 @@ bool LLFloaterAeloProfileEdit::postBuild()
         group->setBOOL("RPActivityCardEnabled", !group->getBOOL("RPActivityCardEnabled"));
     });
     button(this, "x_music")->setClickedCallback([](LLUICtrl*, const LLSD&)
-    { gSavedPerAccountSettings.setBOOL("AeloShareSpotify", !gSavedPerAccountSettings.getBOOL("AeloShareSpotify")); });
+    {
+        // The same switch as Music in the Activity window.
+        auto share = RPSocial::sharing();
+        share.music = !share.music;
+        RPSocial::setSharing(share);
+    });
     button(this, "x_activity")->setClickedCallback([](LLUICtrl*, const LLSD&)
     {
         if (AurexaShop::socialAvailable()) LLFloaterReg::showInstance("rp_activity", LLSD(gAgentID));
@@ -297,7 +296,9 @@ bool LLFloaterAeloProfileEdit::postBuild()
             self->mWardrobeBusy = false;
             if (result.has("error"))
             {
-                self->mWardrobeStatus = result["error"].asString();
+                // What was found earlier still stands.
+                self->mWardrobeStatus = self->mWardrobe.size() == 0 ? result["error"].asString() : std::string();
+                if (self->mWardrobe.size() > 0) self->say(result["error"].asString(), 6.);
                 return;
             }
             self->mWardrobe = result["items"];
@@ -345,6 +346,11 @@ bool LLFloaterAeloProfileEdit::postBuild()
     button(this, "s_redo")->setClickedCallback([](LLUICtrl*, const LLSD&) { AurexaStickers::redo(); });
     button(this, "s_discard")->setClickedCallback([](LLUICtrl*, const LLSD&) { AurexaStickers::discard(); });
     button(this, "s_save")->setClickedCallback([](LLUICtrl*, const LLSD&) { AurexaStickers::save(); });
+    button(this, "s_help")->setClickedCallback([](LLUICtrl*, const LLSD&)
+    {
+        if (AurexaStickers::ready()) LLFloaterReg::showInstance("aurexa_shop");
+        else AurexaStickers::load();
+    });
     showTab("profile");
     return true;
 }
@@ -353,10 +359,45 @@ void LLFloaterAeloProfileEdit::onOpen(const LLSD& key)
 {
     LLFloater::onOpen(key);
     LLAvatarPropertiesProcessor::getInstance()->addObserver(gAgentID, this);
-    LLAvatarPropertiesProcessor::getInstance()->sendAvatarPropertiesRequest(gAgentID);
+    // An open profile already knows the answer, so nothing has to load first.
+    LLSD answer;
+    F64 when = 0.;
+    if (!mLoaded && LLFloaterAeloProfile::answered(answer, when)) take(answer, when);
+    LLFloaterAeloProfile::refreshOwn(0.f);
+    mNextAsk = LLFrameTimer::getElapsedSeconds() + 4.;
     if (!mWardrobeBusy && mWardrobe.size() == 0) button(this, "l_reload")->onCommit();
     const std::string tab = key.asString();
-    showTab(tab == "look" || tab == "stickers" ? tab : mTab);
+    const bool named = tab == "profile" || tab == "look" || tab == "stickers" || tab == "privacy";
+    showTab(named ? tab : mTab);
+}
+
+// Words and stickers that are not saved yet ask first. What you only tried on is put back.
+void LLFloaterAeloProfileEdit::onClickCloseBtn(bool app_quitting)
+{
+    if (app_quitting || (!unsavedAbout() && !AurexaStickers::unsaved()))
+    {
+        closeFloater(app_quitting);
+        return;
+    }
+    LLNotificationsUtil::add("ProfileUnsavedChanges", LLSD(), LLSD(),
+        [handle = getDerivedHandle<LLFloaterAeloProfileEdit>()](const LLSD& notification, const LLSD& response)
+        {
+            auto* self = handle.get();
+            const S32 option = LLNotificationsUtil::getSelectedOption(notification, response);
+            if (!self || option > 1) return;
+            if (option == 1) self->getChild<LLTextEditor>("p_about")->setText(self->mAbout);
+            else
+            {
+                self->saveAbout();
+                if (AurexaStickers::unsaved())
+                {
+                    AurexaStickers::save();
+                    self->mLeaving = true; // an answer has to come first, or it would not be known that it failed
+                    return;
+                }
+            }
+            self->closeFloater();
+        });
 }
 
 void LLFloaterAeloProfileEdit::onClose(bool app_quitting)
@@ -374,64 +415,90 @@ void LLFloaterAeloProfileEdit::onClose(bool app_quitting)
 
 void LLFloaterAeloProfileEdit::processProperties(void* data, EAvatarProcessorType type)
 {
-    if ((type != APT_PROPERTIES && type != APT_PROPERTIES_LEGACY) || !data) return;
+    // The legacy reply cuts About short; saving over it would lose the rest.
+    if (type != APT_PROPERTIES || !data) return;
     const auto* avatar = static_cast<const LLAvatarData*>(data);
     if (avatar->avatar_id != gAgentID) return;
-    if (avatar->image_id != mImage)
+    take(LLSD().with(AeloProfileSave::About, avatar->about_text).with(AeloProfileSave::Picture, avatar->image_id),
+        LLFrameTimer::getElapsedSeconds());
+}
+
+void LLFloaterAeloProfileEdit::take(const LLSD& answer, F64 when)
+{
+    mAnswer = answer;
+    mAnsweredAt = when;
+    show();
+    mLoaded = true;
+}
+
+void LLFloaterAeloProfileEdit::show(bool keep)
+{
+    const auto now = [this](const char* part) { return AeloProfileSave::latest(gAgentID, part, mAnswer[part], mAnsweredAt); };
+    if (const auto image = now(AeloProfileSave::Picture).asUUID(); image != mImage)
     {
-        mImage = avatar->image_id;
-        mTexture = mImage.notNull() ? LLViewerTextureManager::getFetchedTexture(mImage, FTT_DEFAULT, true, LLGLTexture::BOOST_UI) : nullptr;
+        mImage = image;
+        mTexture = image.notNull() ? LLViewerTextureManager::getFetchedTexture(image, FTT_DEFAULT, true, LLGLTexture::BOOST_UI) : nullptr;
     }
+    const std::string about = now(AeloProfileSave::About).asString();
+    if (mLoaded && about == mAbout) return;
+    // Words you are writing stay; what was saved is there again with Discard.
     auto* editor = getChild<LLTextEditor>("p_about");
     const bool untouched = !mLoaded || editor->getText() == mAbout;
-    mAbout = avatar->about_text;
-    if (untouched && !editor->hasFocus()) editor->setText(mAbout);
-    mLoaded = true;
+    mAbout = about;
+    if (!untouched || keep) return;
+    editor->setText(mAbout);
+    mAbout = editor->getText(); // as the box holds it, so nothing looks typed
+}
+
+void LLFloaterAeloProfileEdit::hear()
+{
+    if (mHeard == AeloProfileSave::changes()) return;
+    mHeard = AeloProfileSave::changes();
+    using AeloProfileSave::State;
+    // An About that could not be saved stays in the box, so Save can try it again.
+    const std::string mine = AeloProfileSave::About;
+    if (mLoaded) show(mStarted.count(mine) && mSaves[mine] != State::Failed && AeloProfileSave::state(gAgentID, mine) == State::Failed);
+    for (const std::string part : {AeloProfileSave::About, AeloProfileSave::Picture})
+    {
+        const auto state = AeloProfileSave::state(gAgentID, part);
+        auto& last = mSaves[part];
+        if (state == last) continue;
+        last = state;
+        if (!mStarted.count(part)) continue;
+        const bool about = part == AeloProfileSave::About;
+        if (state == State::Saving) say(about ? "Saving\xE2\x80\xA6" : "Saving your picture\xE2\x80\xA6", 30.);
+        else if (state == State::Retrying) say(about ? "Your About did not save yet. Trying again soon." : "Your picture did not save yet. Trying again soon.", 30.);
+        else if (state == State::Failed) say(about ? "Your About could not be saved. Press Save to try again." : "Your picture could not be saved. Choose it again in a moment.", 10.);
+        else if (state == State::Saved) say(about ? "About saved" : "Picture saved");
+        if (state == State::Saved && !about) LLFloaterAeloProfile::refreshOwn(); // the other small portraits
+    }
+}
+
+void LLFloaterAeloProfileEdit::say(const std::string& note, F64 seconds)
+{
+    mNote = note;
+    mNoteUntil = LLFrameTimer::getElapsedSeconds() + seconds;
 }
 
 void LLFloaterAeloProfileEdit::setPicture(const LLUUID& image)
 {
     if (image.isNull() || image == mImage) return;
-    const auto before = mImage;
     mImage = image;
     mTexture = LLViewerTextureManager::getFetchedTexture(mImage, FTT_DEFAULT, true, LLGLTexture::BOOST_UI);
-    mNote = "Saving your picture\xE2\x80\xA6";
-    mNoteUntil = LLFrameTimer::getElapsedSeconds() + 30.;
-    const auto handle = getDerivedHandle<LLFloaterAeloProfileEdit>();
-    putProfile(LLSD().with("sl_image_id", image), [handle, image, before](bool ok)
-    {
-        if (ok)
-        {
-            LLAvatarIconIDCache::getInstance()->add(gAgentID, image);
-            LLAvatarPropertiesProcessor::getInstance()->sendAvatarPropertiesRequest(gAgentID);
-        }
-        auto* self = handle.get();
-        if (!self) return;
-        if (!ok && self->mImage == image)
-        {
-            self->mImage = before;
-            self->mTexture = before.notNull() ? LLViewerTextureManager::getFetchedTexture(before, FTT_DEFAULT, true, LLGLTexture::BOOST_UI) : nullptr;
-        }
-        self->mNote = ok ? "Picture saved" : "Could not save your picture. Try again in a moment.";
-        self->mNoteUntil = LLFrameTimer::getElapsedSeconds() + 4.;
-    });
+    mStarted.insert(AeloProfileSave::Picture);
+    AeloProfileSave::set(gAgentID, AeloProfileSave::Picture, image);
+}
+
+bool LLFloaterAeloProfileEdit::unsavedAbout() const
+{
+    return mLoaded && getChild<LLTextEditor>("p_about")->getText() != mAbout;
 }
 
 void LLFloaterAeloProfileEdit::saveAbout()
 {
-    const std::string text = getChild<LLTextEditor>("p_about")->getText();
-    if (text == mAbout) return;
-    mNote = "Saving\xE2\x80\xA6";
-    mNoteUntil = LLFrameTimer::getElapsedSeconds() + 30.;
-    const auto handle = getDerivedHandle<LLFloaterAeloProfileEdit>();
-    putProfile(LLSD().with("sl_about_text", text), [handle, text](bool ok)
-    {
-        auto* self = handle.get();
-        if (!self) return;
-        if (ok) self->mAbout = text;
-        self->mNote = ok ? "About saved" : "Could not save. Try again in a moment.";
-        self->mNoteUntil = LLFrameTimer::getElapsedSeconds() + 4.;
-    });
+    if (!unsavedAbout()) return;
+    mStarted.insert(AeloProfileSave::About);
+    AeloProfileSave::set(gAgentID, AeloProfileSave::About, getChild<LLTextEditor>("p_about")->getText());
 }
 
 void LLFloaterAeloProfileEdit::showTab(const std::string& tab)
@@ -442,7 +509,7 @@ void LLFloaterAeloProfileEdit::showTab(const std::string& tab)
         AurexaStickers::clearEditorTarget(getChildView("preview_card"));
     }
     mTab = tab;
-    if (tab == "stickers" && !AurexaStickers::editing()) AurexaStickers::load();
+    if (tab == "stickers" && !AurexaStickers::ready() && !AurexaStickers::waiting()) AurexaStickers::load(); // again, when it failed
     placePreview();
     showControls();
 }
@@ -464,7 +531,7 @@ void LLFloaterAeloProfileEdit::showControls()
         // Rows and tiles the page fills itself.
         const bool rows = name.rfind("l_tile_", 0) == 0 || name.rfind("s_tile_", 0) == 0 || name == "l_prev" ||
             name == "l_next" || name == "s_prev" || name == "s_next" || name.rfind("x_g_", 0) == 0 || name == "x_prev" ||
-            name == "x_next";
+            name == "x_next" || name == "s_help";
         if (rows && show) continue;
         if (child->getVisible() != show) child->setVisible(show);
     }
@@ -525,46 +592,66 @@ void LLFloaterAeloProfileEdit::putBackLook()
 
 void LLFloaterAeloProfileEdit::keepLook()
 {
-    if (mTrying.size() == 0) return;
-    auto pending = std::make_shared<S32>(S32(mTrying.size()));
-    auto failed = std::make_shared<std::string>();
-    mNote = "Saving your look\xE2\x80\xA6";
-    mNoteUntil = LLFrameTimer::getElapsedSeconds() + 30.;
-    const auto handle = getDerivedHandle<LLFloaterAeloProfileEdit>();
-    const LLSD trying = mTrying;
-    for (auto it = trying.beginMap(); it != trying.endMap(); ++it)
+    if (mTrying.size() == 0 || mKeeping) return;
+    mKeeping = true;
+    say("Saving your look\xE2\x80\xA6", 30.);
+    keepPart(getDerivedHandle<LLFloaterAeloProfileEdit>(), mTrying, std::string());
+}
+
+// One part after the other: each answer holds everything you wear, so the last
+// one has to know them all. It goes on when the window is closed meanwhile.
+void LLFloaterAeloProfileEdit::keepPart(const LLHandle<LLFloaterAeloProfileEdit>& window, LLSD waiting, const std::string& failed)
+{
+    if (waiting.size() == 0)
     {
-        const std::string kind = it->first;
-        AurexaShop::equipItem(kind, it->second.asString(), [handle, kind, pending, failed](LLSD result)
-        {
-            if (result.has("error") && failed->empty()) *failed = result["error"].asString();
-            auto* self = handle.get();
-            if (self && !result.has("error")) self->mTrying.erase(kind);
-            if (--*pending > 0 || !self) return;
-            // Saved parts come from the shop now; anything that failed stays tried on.
-            AurexaShop::clearTryOn();
-            for (auto left = self->mTrying.beginMap(); left != self->mTrying.endMap(); ++left)
-                AurexaShop::setTryOn(left->first, left->second.asString());
-            self->mNote = failed->empty() ? "Look saved. Others see it when your profile refreshes." : *failed;
-            self->mNoteUntil = LLFrameTimer::getElapsedSeconds() + 5.;
-            self->showControls();
-        });
+        auto* self = window.get();
+        if (!self) return;
+        self->mKeeping = false;
+        // Saved parts come from the shop now; anything that failed stays tried on.
+        AurexaShop::clearTryOn();
+        for (auto left = self->mTrying.beginMap(); left != self->mTrying.endMap(); ++left)
+            AurexaShop::setTryOn(left->first, left->second.asString());
+        self->say(failed.empty() ? "Look saved. Others see it when your profile refreshes." : failed, 5.);
+        self->showControls();
+        return;
     }
+    const std::string kind = waiting.beginMap()->first, item = waiting.beginMap()->second.asString();
+    waiting.erase(kind);
+    AurexaShop::equipItem(kind, item, [window, waiting, failed, kind, item](LLSD result)
+    {
+        auto* self = window.get();
+        const bool saved = !result.has("error");
+        // Something else tried on in the meantime stays tried on.
+        if (self && saved && self->mTrying.has(kind) && self->mTrying[kind].asString() == item) self->mTrying.erase(kind);
+        keepPart(window, waiting, saved || !failed.empty() ? failed : result["error"].asString());
+    });
 }
 
 void LLFloaterAeloProfileEdit::placePreview()
 {
     const S32 H = getRect().getHeight();
     // Stickers get a wider preview to place them on; other tabs keep the card.
-    const LLRect card = mTab == "stickers" ? LLRect(20, H - 104, 620, 70) : LLRect(20, H - 72, 420, H - 662);
+    const LLRect card = mTab == "stickers" ? LLRect(20, H - 104, 620, 70) : LLRect(20, H - 84, 420, H - 662);
+    const S32 width = card.getWidth(), height = card.getHeight();
+    // An equipped frame leaves its inside for the profile, as it does there.
+    LLRect bounds(0, height, width, 0);
+    bounds.stretch(-3);
+    auto rim = gSavedSettings.getBOOL("AurexaProfileDecorations") ? AurexaShop::profileFrameInsets(gAgentID, &bounds) : std::array<S32, 4>{};
+    const bool framed = rim[0] > 0 || rim[1] > 0 || rim[2] > 0 || rim[3] > 0;
+    for (size_t i = 0; i < 4; ++i) rim[i] = framed ? llclamp(rim[i] + 6, 0, (i % 2 ? height : width) / 3) : 0;
+    mInside = LLRect(rim[0], height - rim[1], width - rim[2], rim[3]);
+    mCover = framed ? llclamp(mInside.getHeight() / 4, 84, 130) : 130;
     const auto shape = [this](const char* name, const LLRect& rect)
     {
         auto* view = getChildView(name);
         if (view->getRect() != rect) view->setShape(rect);
     };
     shape("preview_card", card);
-    shape("preview_banner", LLRect(card.mLeft + 2, card.mTop - 2, card.mRight - 2, card.mTop - 132));
-    shape("preview_picture", LLRect(card.mLeft + 16, card.mTop - 78, card.mLeft + 128, card.mTop - 190));
+    const S32 edge = framed ? 0 : 2, base = card.mBottom + mInside.mTop - mCover, left = card.mLeft + mInside.mLeft;
+    shape("preview_banner", LLRect(left + edge, base + mCover - edge, card.mLeft + mInside.mRight - edge, base - edge));
+    // A decorated border is drawn large, as on the profile itself.
+    const auto portrait = AeloProfilePortrait::sample(AurexaShop::profileBorderEquipped(gAgentID), mInside.getWidth() < 320);
+    shape("preview_picture", LLRect(left + portrait.left, base + portrait.top, left + portrait.right, base + portrait.bottom));
 }
 
 void LLFloaterAeloProfileEdit::drawCompact(LLView* card)
@@ -578,7 +665,10 @@ void LLFloaterAeloProfileEdit::drawCompact(LLView* card)
     {
         LLLocalClipRect clip(box);
         const auto fill = AurexaProfileDraw::mix(c.surface, c.text, .05f);
-        AurexaProfileDraw::rounded(box, 14.f, c.text % .14f, fill);
+        AeloRPDraw::rounded(box, 14.f, c.text % .14f, c.text % .14f);
+        LLRect face(box);
+        face.stretch(-1);
+        AeloRPDraw::rounded(face, 13.f, fill, fill);
         if (gSavedSettings.getBOOL("AurexaProfileDecorations") && AurexaShop::drawEquippedCardBackground(gAgentID, card, .55f))
         {
             gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
@@ -613,6 +703,7 @@ bool LLFloaterAeloProfileEdit::handleMouseDown(S32 x, S32 y, MASK mask)
         AurexaStickers::mouseDown(gAgentID, getChildView("preview_card"), lx, ly, mask))
     {
         // The editor captured the mouse to the preview; it carries the drag.
+        bringToFront(x, y);
         setFocus(true);
         return true;
     }
@@ -634,7 +725,7 @@ bool LLFloaterAeloProfileEdit::handleDragAndDrop(S32 x, S32 y, MASK mask, bool d
 {
     // Drop a texture from inventory on the picture (here or in the preview).
     const auto& preview = getChildView("preview_picture")->getRect();
-    const LLRect thumb(476, getRect().getHeight() - 116, 540, getRect().getHeight() - 180);
+    const LLRect thumb(476, getRect().getHeight() - 126, 540, getRect().getHeight() - 190);
     if (mTab != "profile" || !(preview.pointInRect(x, y) || thumb.pointInRect(x, y)))
         return LLFloater::handleDragAndDrop(x, y, mask, drop, type, cargo, accept, tooltip);
     *accept = ACCEPT_NO;
@@ -645,7 +736,9 @@ bool LLFloaterAeloProfileEdit::handleDragAndDrop(S32 x, S32 y, MASK mask, bool d
     }
     *accept = ACCEPT_YES_SINGLE;
     tooltip = "Use as your profile picture";
-    if (drop) setPicture(static_cast<LLInventoryItem*>(cargo)->getAssetUUID());
+    if (!drop) return true;
+    if (const auto asset = static_cast<LLInventoryItem*>(cargo)->getAssetUUID(); asset.notNull()) setPicture(asset);
+    else say("That picture cannot be used here: you may not copy or pass it on.", 6.);
     return true;
 }
 
@@ -655,7 +748,6 @@ void LLFloaterAeloProfileEdit::drawPreview()
     const auto& box = card->getRect();
     const S32 W = box.getWidth(), H = box.getHeight();
     if (W <= 0 || H <= 0) return;
-    const auto c = AeloRPDraw::colors();
     const bool art = gSavedSettings.getBOOL("AurexaProfileDecorations");
     LLAvatarName avatar;
     const bool named = LLAvatarNameCache::get(gAgentID, &avatar);
@@ -669,106 +761,117 @@ void LLFloaterAeloProfileEdit::drawPreview()
         LLUI::popMatrix();
         return;
     }
+    // The sample wears the colours of its background, as the profile does.
+    const auto& skin = AeloProfileSkin::of(gAgentID);
+    const AeloProfileSkin::Wear wear(skin);
+    const auto c = AeloRPDraw::colors();
     {
         LLLocalClipRect clip(LLRect(0, H, W, 0));
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
         const auto fill = AurexaProfileDraw::mix(c.surface, c.text, .04f);
-        AurexaProfileDraw::rounded(LLRect(0, H, W, 0), 14.f, fill, fill);
-        bool decorated = art && AurexaShop::drawEquippedCardBackground(gAgentID, card, 1.f);
+        const LLRect all(0, H, W, 0);
+        const F32 radius = AeloRPDraw::corners(all, 14.f);
+        AurexaProfileDraw::rounded(all, radius, fill, fill);
+        const bool decorated = skin.on;
+        // The sample stands inside the frame and is laid out for what it leaves.
+        const S32 L = mInside.mLeft, R = mInside.mRight, base = mInside.mTop - mCover;
+        const bool narrow = mInside.getWidth() < 320;
+        // A decorated border is drawn large, and the name starts after it.
+        const bool border = art && AurexaShop::profileBorderEquipped(gAgentID);
+        const auto portrait = AeloProfilePortrait::sample(border, narrow);
+        const S32 nameX = L + portrait.text, room = R - 16 - nameX, pitch = narrow ? 19 : 22;
+        const S32 nameWords = AeloRPDraw::textWidth(name, true, false), start = narrow ? base - 58 : base - 20;
+        // An equipped name tag stands behind the name: the rows move down for it.
+        AeloProfileSkin::Plate tag;
+        const S32 tagY = start - (narrow ? 10 : 4);
+        const bool hasTag = art && AeloProfileSkin::plate(gAgentID, nameX, tagY, room, room, tag);
+        RPSocial::BadgeRow badges;
+        if (named) badges = RPSocial::nameBadges(AurexaShop::accountBadges(gAgentID), RPSocial::BadgePlacement::Profile);
+        badges.beside(hasTag ? tag.room : room, nameWords);
+        const bool tagged = hasTag && AeloProfileSkin::plate(gAgentID, nameX, tagY, nameWords + badges.space(), room, tag);
+        const S32 row = start - (tagged ? narrow ? 23 : 14 : 0);
+        const LLRect words(L + 10, row - 2 * pitch - 14, R - 10, mInside.mBottom + 10);
         if (decorated)
         {
-            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-            gl_rect_2d(0, H - 130, W, 0, c.surface % .58f);
+            // Calm behind the name, as on your profile, and the art around the card.
+            const bool banner = !AurexaShop::equipped(gAgentID)["banner"].asString().empty();
+            const S32 line = words.mTop + 4;
+            AeloProfileSkin::backdrop(skin, all, radius, banner ? base : H, 1.f);
+            if (!banner) AeloProfileSkin::shade(all, radius, base + 36, base, c.surface % 0.f, c.surface % .76f);
+            AeloProfileSkin::shade(all, radius, base, line, c.surface % .76f, c.surface % .76f);
+            AeloProfileSkin::shade(all, radius, line, line - 40, c.surface % .76f, c.surface % .26f);
+            AeloProfileSkin::shade(all, radius, line - 40, 0, c.surface % .26f, c.surface % .26f);
         }
         else
         {
-            const auto left = AurexaProfileDraw::mix(avatarColor(gAgentID), LLColor4::black, .45f);
-            const auto right = AurexaProfileDraw::mix(c.accent, LLColor4::black, .35f);
-            gGL.begin(LLRender::TRIANGLE_STRIP);
-            gGL.color4fv(left.mV);
-            gGL.vertex2i(0, H - 130);
-            gGL.vertex2i(0, H);
-            gGL.color4fv(right.mV);
-            gGL.vertex2i(W, H - 130);
-            gGL.vertex2i(W, H);
-            gGL.end();
+            AeloRPDraw::cover(card, LLRect(L, mInside.mTop, R, base), AurexaProfileDraw::mix(avatarColor(gAgentID), LLColor4::black, .45f),
+                AurexaProfileDraw::mix(c.accent, LLColor4::black, .35f));
         }
-        // Keep the passive profile sample inside the actual frame opening.
-        // Stickers keep their original full-card coordinates and are drawn last.
-        LLRect frameBounds(0, H, W, 0);
-        frameBounds.stretch(-3);
-        const auto rim = art ? AurexaShop::profileFrameInsets(gAgentID, &frameBounds) : std::array<S32, 4>{};
-        const F32 innerWidth = F32(llmax(1, W - rim[0] - rim[2]));
-        const F32 innerHeight = F32(llmax(1, H - rim[1] - rim[3]));
-        const F32 scale = llmin(1.f, llmin(innerWidth / F32(W), innerHeight / F32(H)));
-        LLUI::pushMatrix();
-        LLUI::translate(F32(rim[0]) + (innerWidth - F32(W) * scale) * .5f,
-                        F32(rim[3]) + (innerHeight - F32(H) * scale) * .5f);
-        // Shrink the sample inside the frame with the UI scale, which the pop
-        // below puts back. A plain gGL.scalef leaked into the rest of the
-        // window: with a framed card every tab and button drew at half size.
-        const LLVector3 origin = gGL.getUITranslation();
-        gGL.scaleUI(scale, scale, 1.f);
-        gGL.translateUI(origin.mV[VX] / scale - origin.mV[VX], origin.mV[VY] / scale - origin.mV[VY], 0.f);
         if (art) AurexaShop::drawProfile(gAgentID, card, getChildView("preview_banner"), nullptr);
 
-        // Picture, inside an equipped border when there is one.
-        const LLRect ring(16, H - 78, 128, H - 190);
-        const bool loaded = mTexture && mTexture->getDiscardLevel() >= 0;
-        const bool border = art && AurexaShop::profileBorderEquipped(gAgentID);
-        if (!(border && loaded && AurexaShop::drawProfilePortrait(gAgentID, ring, mTexture.get(), 1.f) &&
-              (AurexaShop::drawProfile(gAgentID, card, nullptr, getChildView("preview_picture")), true)))
+        // Picture, inside an equipped border when there is one. It fades in over
+        // the letter that stands there for it.
+        const LLRect ring(L + portrait.left, base + portrait.top, L + portrait.right, base + portrait.bottom);
+        const F32 shown = AeloRPDraw::arrived(mTexture.get());
+        LLRect picture = border ? AurexaShop::profilePortraitRect(gAgentID, ring) : ring;
+        if (!border)
         {
-            LLRect picture = border ? AurexaShop::profilePortraitRect(gAgentID, ring) : ring;
-            if (!border)
-            {
-                AurexaProfileDraw::ellipse(ring, c.surface);
-                picture.stretch(-4);
-            }
-            if (loaded) AurexaProfileDraw::rounded(picture, picture.getWidth() * .5f, LLColor4::white, LLColor4::white, mTexture.get());
-            else
-            {
-                AurexaProfileDraw::ellipse(picture, avatarColor(gAgentID));
-                AeloRPDraw::text(firstLetter(name), picture.getCenterX(), picture.getCenterY(), LLColor4::white, true, 80, 1, false);
-            }
-            if (border) AurexaShop::drawProfile(gAgentID, card, nullptr, getChildView("preview_picture"));
+            AurexaProfileDraw::ellipse(ring, c.surface);
+            picture.stretch(-4);
         }
+        if (shown < 1.f)
+        {
+            AurexaProfileDraw::ellipse(picture, avatarColor(gAgentID));
+            AeloRPDraw::text(firstLetter(name), picture.getCenterX(), picture.getCenterY(), AeloAvatarPortrait::letterInk(avatarColor(gAgentID)), true, 80, 1, false);
+        }
+        if (shown > 0.f && !(border && AurexaShop::drawProfilePortrait(gAgentID, ring, mTexture.get(), shown)))
+            AeloRPDraw::rounded(picture, picture.getWidth() * .5f, LLColor4::white % shown, LLColor4::white % shown, mTexture.get());
+        if (border) AurexaShop::drawProfile(gAgentID, card, nullptr, getChildView("preview_picture"));
 
-        // Name with its effect and badge, then who and how you are.
-        LLColor4 ink = c.text;
-        if (art) AurexaShop::nameEffect(gAgentID, ink, AurexaGlass::lightSurface());
-        const S32 nameX = 140, nameY = H - 150;
-        AeloRPDraw::text(name, nameX, nameY, ink, true, W - nameX - 16, 0, false);
-        const auto badge = RPSocial::primaryBadge(AurexaShop::accountBadges(gAgentID), RPSocial::BadgePlacement::Profile);
-        if (badge && named)
-            RPSocial::drawNameBadge(badge, LLRect(nameX, nameY + 10, W - 16, nameY - 10),
-                llmin(W - nameX - 16, AeloRPDraw::textWidth(name, true, false)), 1.f);
+        // Name with its effect and badges, then who and how you are.
+        if (tagged) AeloProfileSkin::nameTag(gAgentID, tag.box, 1.f);
+        const S32 nameLeft = tagged ? tag.text : nameX, nameY = tagged ? tag.middle : start;
+        const S32 nameSpace = (tagged ? tag.room : room) - badges.space();
+        LLColor4 ink = tagged ? tag.ink : c.text;
+        {
+            AurexaTextFX::NameInk labelInk(art ? AurexaShop::nameEffect(gAgentID, ink, tagged ? tag.light : AurexaGlass::lightSurface()) : AurexaTextFX::Settings{});
+            AeloRPDraw::text(name, nameLeft, nameY, ink, true, nameSpace, 0, false);
+        }
+        RPSocial::drawBadges(badges, nameLeft + llmin(nameSpace, nameWords), nameY, 1.f);
         const bool dnd = gAgent.isDoNotDisturb(), away = gAgent.getAFK();
         const std::string presence = dnd ? "Do not disturb" : away ? "Away" : "Available";
-        AeloRPDraw::text(named ? avatar.getAccountName() : std::string(), nameX, nameY - 22, c.muted, false, W - nameX - 16);
+        const LLColor4 quiet = decorated ? AurexaProfileDraw::mix(c.muted, c.text, .5f) : c.muted;
+        AeloRPDraw::text(named ? avatar.getAccountName() : std::string(), nameX, row - pitch, quiet, false, room);
         const LLColor4 dot = dnd ? c.bad : away ? c.warnFill : c.good;
-        AurexaProfileDraw::ellipse(LLRect(nameX, nameY - 40, nameX + 8, nameY - 48), dot);
-        AeloRPDraw::text(presence, nameX + 14, nameY - 44, c.muted, false, 200);
+        AurexaProfileDraw::ellipse(LLRect(nameX, row - 2 * pitch + 4, nameX + 8, row - 2 * pitch - 4), dot);
+        AeloRPDraw::text(presence, nameX + 14, row - 2 * pitch, quiet, false, room - 14);
 
         // About, as it reads on your profile.
         const std::string about = getChild<LLTextEditor>("p_about")->getText();
-        S32 y = H - 222;
-        AeloRPDraw::text("ABOUT", 20, y, c.muted, true, 100);
-        y -= 22;
-        const auto lines = wrap(about.empty() ? std::string("Say something about yourself.") : about, W - 40, 9);
+        const LLColor4 rim = decorated ? c.accent % .34f : c.text % .09f;
+        AeloRPDraw::rounded(words, 10.f, rim, rim);
+        LLRect face(words);
+        face.stretch(-1);
+        const auto plain = AurexaProfileDraw::mix(c.surface, c.text, .05f) % (decorated ? .84f : 1.f);
+        AeloRPDraw::rounded(face, 9.f, plain, plain);
+        AeloRPDraw::text("ABOUT", words.mLeft + 12, words.mTop - 16, c.muted, true, 100);
+        S32 y = words.mTop - 38;
+        const auto lines = wrap(!mLoaded ? std::string("Loading\xE2\x80\xA6") : about.empty() ? std::string("Say something about yourself.") : about,
+            words.getWidth() - 24, size_t(llmax(1, (y - words.mBottom - 10) / 18 + 1)));
         for (const auto& line : lines)
         {
-            AeloRPDraw::text(line, 20, y, about.empty() ? c.muted : c.text, false, W - 40);
+            AeloRPDraw::text(line, words.mLeft + 12, y, about.empty() ? c.muted : c.text, false, words.getWidth() - 20);
             y -= 18;
         }
     }
-    LLUI::popMatrix();
     if (art) AurexaShop::drawCardFrame(gAgentID, card);
     if (AurexaStickers::freePlacement())
         AurexaStickers::draw(gAgentID, card, {}, AurexaStickers::Layer::Foreground);
     else
     {
-        const auto zones = AurexaStickers::bannerZones(LLRect(0, H, W, H - 130));
+        auto zones = AurexaStickers::bannerZones(LLRect(mInside.mLeft, mInside.mTop, mInside.mRight, mInside.mTop - mCover));
+        const auto portrait = AeloProfilePortrait::sample(art && AurexaShop::profileBorderEquipped(gAgentID), mInside.getWidth() < 320);
+        if (portrait.large) AeloProfilePortrait::keepClear(zones, mInside.mLeft + portrait.right); // never on the border's artwork
         AurexaStickers::draw(gAgentID, card, zones);
     }
     LLUI::popMatrix();
@@ -779,34 +882,42 @@ void LLFloaterAeloProfileEdit::draw()
     const auto c = AeloRPDraw::colors();
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
     const F64 now = LLFrameTimer::getElapsedSeconds();
-    if (auto* close = findChild<LLButton>("llfloater_close_btn"))
+    AeloCloseKey::place(this, LLRect(W - 44, H - 10, W - 12, H - 42));
+    // Right after a teleport the region may not be ready to answer yet.
+    if (!mLoaded && now > mNextAsk)
     {
-        const LLRect box(W - 44, H - 10, W - 12, H - 42);
-        if (close->getRect() != box) close->setShape(box);
+        mNextAsk = now + 5.; // sooner, the viewer still waits for the last question
+        LLAvatarPropertiesProcessor::getInstance()->sendAvatarPropertiesRequest(gAgentID);
     }
+    hear();
+    if (mLeaving && !AurexaStickers::waiting())
+    {
+        mLeaving = false;
+        if (AurexaStickers::unsaved())
+        {
+            showTab("stickers");
+            say("Your stickers could not be saved. Press Save stickers to try again.", 8.);
+        }
+        else doOnIdleOneTime([handle = getDerivedHandle<LLFloaterAeloProfileEdit>()] { if (auto* self = handle.get()) self->closeFloater(); });
+    }
+    getChild<LLTextEditor>("p_about")->setEnabled(mLoaded); // words written before it arrives would replace it
     showControls();
 
-    // The window: an opaque card.
-    {
-        LLColor4 face = c.surface, rim = c.rim;
-        face.mV[VALPHA] = rim.mV[VALPHA] = 1.f;
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        AurexaProfileDraw::rounded(getLocalRect(), 14.f, rim, rim);
-        LLRect inner = getLocalRect();
-        inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner, 13.f, face, face);
-    }
     const bool stickers = mTab == "stickers";
+    const std::string sub = now < mNoteUntil ? mNote : std::string("What you change shows in the preview straight away");
+    const S32 after = 20 + AeloRPDraw::textWidth("Edit profile", true, false) + 14;
+    AeloRPDraw::window(this, 14.f, {53, after + llmin(520, AeloRPDraw::textWidth(sub, false)), W - (stickers ? 290 : 206)});
     const S32 pane = stickers ? 640 : 476;           // where the right-hand page starts
     placePreview();
     if (!mStatusLoaded && mTab == "profile")
     {
         auto* line = getChild<LLLineEditor>("p_status_text");
         const std::string status = RPSocial::manualStatus();
-        if (!line->hasFocus() && !status.empty()) line->setText(status);
+        if (!line->hasFocus() && line->getText().empty() && !status.empty()) line->setText(status); // never over words you typed
         mStatusLoaded = !status.empty();
     }
-    gl_rect_2d(stickers ? 630 : 440, H - 52, stickers ? 631 : 441, 0, c.text % .08f);
+    // The wider sticker page starts below the tabs, so they stand on one line.
+    gl_rect_2d(stickers ? 630 : 440, H - (stickers ? 97 : 52), stickers ? 631 : 441, 0, c.text % .08f);
     drawPreview();
 
     // Keep the sticker sliders on the picked sticker.
@@ -826,17 +937,17 @@ void LLFloaterAeloProfileEdit::draw()
 
     // Header
     AeloRPDraw::text("Edit profile", 20, H - 26, c.text, true, 200, 0, false);
-    const bool unsaved = mLoaded && getChild<LLTextEditor>("p_about")->getText() != mAbout;
-    const std::string sub = now < mNoteUntil ? mNote : std::string("What you change shows in the preview straight away");
-    AeloRPDraw::text(sub, 20 + AeloRPDraw::textWidth("Edit profile", true, false) + 14, H - 26, c.muted, false, 520);
-    if (unsaved || mTrying.size())
+    const bool unsaved = unsavedAbout(), placing = AurexaStickers::unsaved();
+    AeloRPDraw::text(sub, after, H - 26, c.muted, false, 520);
+    if (unsaved || placing || mTrying.size())
     {
-        const std::string chip = mTrying.size() ? "Trying things on" : "Unsaved About";
+        const std::string chip = mTrying.size() ? "Trying things on" : unsaved && placing ? "Unsaved changes" : placing ? "Unsaved stickers" : "Unsaved About";
         const S32 w = AeloRPDraw::textWidth(chip, true) + 22;
-        const S32 right = stickers ? W - 140 : W - 56;
+        const S32 right = stickers ? W - 156 : W - 56;
         const LLRect box(right - w, H - 15, right, H - 37);
-        AurexaProfileDraw::rounded(box, 11.f, c.warn % .16f, c.warn % .16f);
-        AeloRPDraw::text(chip, box.getCenterX(), box.getCenterY(), c.warn, true, w, 1);
+        AeloRPDraw::rounded(box, 11.f, c.warn % .16f, c.warn % .16f);
+        AeloRPDraw::text(chip, box.getCenterX(), box.getCenterY(),
+            AeloAppearance::readable(c.warn, AurexaProfileDraw::mix(c.surface, c.warn, .18f), 4.7f), true, w, 1);
     }
     gl_rect_2d(0, H - 52, W, H - 53, c.text % .08f);
     AeloRPDraw::text(mTrying.size() ? "PREVIEW \xC2\xB7 TRYING ON" : stickers ? "PREVIEW \xC2\xB7 DRAG STICKERS HERE" : "PREVIEW",
@@ -857,45 +968,43 @@ void LLFloaterAeloProfileEdit::draw()
         {
             auto* control = button(this, name);
             const auto& b = control->getRect();
-            if (AeloRPDraw::hovered(this, control)) AurexaProfileDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
+            const LLColor4 wash = c.text % (.1f * AeloRPDraw::over(this, control));
+            AeloRPDraw::rounded(b, 8.f, wash, wash);
             AeloRPDraw::icon(path, LLRect(b.getCenterX() - 9, b.getCenterY() + 9, b.getCenterX() + 9, b.getCenterY() - 9), c.text);
         };
         icon("s_undo", "path:9,14 4,9 9,4|4,9 14,9 17,10 19,13 19,16 17,19 14,20 11,20");
         icon("s_redo", "path:15,14 20,9 15,4|20,9 10,9 7,10 5,13 5,16 7,19 10,20 13,20");
     }
+    for (const auto* name : {"look_undo", "look_keep"}) button(this, name)->setEnabled(!mKeeping);
     AeloRPDraw::outlined(this, button(this, "look_undo"), "Put back what I had");
-    AeloRPDraw::primary(this, button(this, "look_keep"), "Keep this look");
+    AeloRPDraw::primary(this, button(this, "look_keep"), mKeeping ? "Saving\xE2\x80\xA6" : "Keep this look");
 
-    // Tabs
-    const char* const tabs[] = {"profile", "look", "stickers", "privacy"};
-    const char* const tabTitles[] = {"Profile", "Look", "Stickers", "Privacy"};
-    for (S32 i = 0; i < 4; ++i)
-    {
-        auto* tab = button(this, std::string("tab_") + tabs[i]);
-        const bool on = mTab == tabs[i];
-        const auto& b = tab->getRect();
-        AeloRPDraw::text(tabTitles[i], b.getCenterX(), b.getCenterY(), on ? c.text : c.muted, on, b.getWidth(), 1, false);
-        if (on) gl_rect_2d(b.mLeft + 12, b.mBottom + 2, b.mRight - 12, b.mBottom, c.accent);
-        else if (AeloRPDraw::hovered(this, tab)) gl_rect_2d(b.mLeft + 12, b.mBottom + 1, b.mRight - 12, b.mBottom, c.text % .25f);
-    }
-    gl_rect_2d(stickers ? 631 : 441, button(this, "tab_profile")->getRect().mBottom, W, button(this, "tab_profile")->getRect().mBottom - 1,
-        c.text % .08f);
+    AeloRPDraw::tabs(this, {{button(this, "tab_profile"), "Profile"}, {button(this, "tab_look"), "Look"},
+        {button(this, "tab_stickers"), "Stickers"}, {button(this, "tab_privacy"), "Privacy"}}, button(this, "tab_" + mTab));
+    gl_rect_2d(441, button(this, "tab_profile")->getRect().mBottom, W, button(this, "tab_profile")->getRect().mBottom - 1, c.text % .08f);
 
     if (mTab == "profile")
     {
         AeloRPDraw::text("PROFILE PICTURE", 476, H - 112, c.muted, true, 300);
         const LLRect thumb(476, H - 126, 540, H - 190);
-        if (mTexture && mTexture->getDiscardLevel() >= 0)
-            AurexaProfileDraw::rounded(thumb, 32.f, LLColor4::white, LLColor4::white, mTexture.get());
-        else AurexaProfileDraw::ellipse(thumb, avatarColor(gAgentID));
+        const F32 shown = AeloRPDraw::arrived(mTexture.get());
+        if (shown < 1.f)
+        {
+            LLAvatarName avatar;
+            AurexaProfileDraw::ellipse(thumb, avatarColor(gAgentID));
+            AeloRPDraw::text(firstLetter(LLAvatarNameCache::get(gAgentID, &avatar) ? avatar.getDisplayName() : std::string()), thumb.getCenterX(),
+                thumb.getCenterY(), AeloAvatarPortrait::letterInk(avatarColor(gAgentID)), true, 60, 1, false);
+        }
+        if (shown > 0.f) AeloRPDraw::rounded(thumb, 32.f, LLColor4::white % shown, LLColor4::white % shown, mTexture.get());
         AeloRPDraw::outlined(this, button(this, "p_choose"), "Choose a picture");
         AeloRPDraw::text("Or drag a texture from your inventory onto it", 560, H - 178, c.muted, false, 400);
 
         auto* about = getChild<LLTextEditor>("p_about");
         const auto& a = about->getRect();
         AeloRPDraw::text("ABOUT", a.mLeft, a.mTop + 14, c.muted, true, 200);
-        const std::string count = std::to_string(utf8str_to_wstring(about->getText()).size()) + " / 510";
-        AeloRPDraw::text(count, a.mRight, a.mTop + 14, c.muted, false, 120, 2);
+        const std::string count = std::to_string(utf8str_to_wstring(about->getText()).size()) + " letters";
+        if (mLoaded) AeloRPDraw::text(count, a.mRight, a.mTop + 14, c.muted, false, 120, 2);
+        else AeloRPDraw::text("Loading your About\xE2\x80\xA6", a.mLeft + 10, a.mTop - 16, c.muted, false, a.getWidth() - 20);
 
         const auto first = button(this, "p_status_0")->getRect();
         AeloRPDraw::text("AVAILABILITY", first.mLeft, first.mTop + 14, c.muted, true, 300);
@@ -922,7 +1031,7 @@ void LLFloaterAeloProfileEdit::draw()
         AeloRPDraw::primary(this, button(this, "p_status_set"), "Set status");
 
         gl_rect_2d(441, 64, W, 63, c.text % .08f);
-        AeloRPDraw::outlined(this, button(this, "p_full"), "Picks, classifieds and more");
+        AeloRPDraw::outlined(this, button(this, "p_full"), "Picks, classifieds, real life");
         auto* discard = button(this, "p_discard");
         auto* save = button(this, "p_save");
         discard->setEnabled(unsaved);
@@ -934,6 +1043,7 @@ void LLFloaterAeloProfileEdit::draw()
     {
         // Parts of the profile
         const auto worn = AurexaShop::equipped(gAgentID);
+        const LLColor4 tried = AeloAppearance::readable(c.accent, AurexaProfileDraw::mix(c.surface, c.text, .06f), 4.7f);
         for (S32 i = 0; i < slotCount; ++i)
         {
             auto* slot = button(this, "l_slot_" + std::to_string(i));
@@ -944,8 +1054,10 @@ void LLFloaterAeloProfileEdit::draw()
                 if (item["id"].asString() == current) current = item["name"].asString();
             if (current.empty()) current = slots[i].none;
             if (mTrying.has(slots[i].kind)) current = "Trying on";
+            // The chosen plate may be coloured, so its second line is a little stronger.
+            const LLColor4 quiet = i == mSlot ? AurexaProfileDraw::mix(c.muted, c.text, .85f) : c.muted;
             AeloRPDraw::text(slots[i].title, b.mLeft + 14, b.getCenterY() + 8, c.text, i == mSlot, b.getWidth() - 20);
-            AeloRPDraw::text(current, b.mLeft + 14, b.getCenterY() - 9, mTrying.has(slots[i].kind) ? c.accent : c.muted, false,
+            AeloRPDraw::text(current, b.mLeft + 14, b.getCenterY() - 6, !mTrying.has(slots[i].kind) ? quiet : i == mSlot ? c.text : tried, false,
                 b.getWidth() - 20);
         }
         gl_rect_2d(674, H - 100, 675, 0, c.text % .08f);
@@ -959,8 +1071,19 @@ void LLFloaterAeloProfileEdit::draw()
         AeloRPDraw::text(slots[mSlot].title, 690, H - 110, c.text, true, 300, 0, false);
         auto* find = getChild<LLLineEditor>("l_find");
         find->setLabel(LLStringExplicit(std::string("Find ") + slots[mSlot].title));
-        AeloRPDraw::text(mWardrobeStatus.empty() ? std::to_string(items.size() - 1) + " owned" : mWardrobeStatus,
-            690 + AeloRPDraw::textWidth(slots[mSlot].title, true, false) + 12, H - 110, c.muted, false, 360);
+        // How many there are, or why they cannot be shown: a longer reason stands beside the first tile.
+        const std::string state = mWardrobeStatus.empty() ? std::to_string(items.size() - 1) + " owned" : mWardrobeStatus;
+        const S32 beside = 690 + AeloRPDraw::textWidth(slots[mSlot].title, true, false) + 12, free = find->getRect().mLeft - 12 - beside;
+        if (AeloRPDraw::textWidth(state, false) <= free) AeloRPDraw::text(state, beside, H - 110, c.muted, false, free);
+        else
+        {
+            S32 y = H - 178;
+            for (const auto& line : wrap(state, W - 830, 3))
+            {
+                AeloRPDraw::text(line, 810, y, c.muted, false, W - 826);
+                y -= 18;
+            }
+        }
         for (S32 i = 0; i < lookTiles; ++i)
         {
             auto* tile = button(this, "l_tile_" + std::to_string(i));
@@ -973,25 +1096,30 @@ void LLFloaterAeloProfileEdit::draw()
             const bool tryingThis = mTrying.has(kind) && mTrying[kind].asString() == id;
             const bool wearingThis = !mTrying.has(kind) && wearing == id;
             const auto& b = tile->getRect();
-            const LLColor4 rim = tryingThis ? c.accent : c.text % (AeloRPDraw::hovered(this, tile) ? .3f : .12f);
-            AurexaProfileDraw::rounded(b, 12.f, rim, rim);
+            using AurexaProfileDraw::mix;
+            const F32 chosen = llclamp(AeloStandard::glide(tile, AeloFluid::Part(11), tryingThis ? 1.f : 0.f, AeloFluid::quick), 0.f, 1.f);
+            const LLColor4 rim = mix(c.text % (.12f + .18f * AeloRPDraw::over(this, tile)), c.accent, chosen);
+            AeloRPDraw::rounded(b, 12.f, rim, rim);
             LLRect face(b);
             face.stretch(tryingThis ? -2 : -1);
-            const auto fill = tryingThis ? AurexaProfileDraw::mix(c.surface, c.accent, .12f) : AurexaProfileDraw::mix(c.surface, c.text, .04f);
-            AurexaProfileDraw::rounded(face, 11.f, fill, fill);
-            const LLRect art = kind == "banner"
+            const auto fill = mix(mix(c.surface, c.text, .04f), mix(c.surface, c.accent, .12f), chosen);
+            AeloRPDraw::rounded(face, 11.f, fill, fill);
+            const LLRect art = (kind == "banner" || kind == "nametag" || kind == "chat")
                 ? LLRect(b.mLeft + 6, b.mTop - 16, b.mRight - 6, b.mTop - 88)
                 : LLRect(b.getCenterX() - 36, b.mTop - 16, b.getCenterX() + 36, b.mTop - 88);
             if (id.empty())
             {
-                AurexaProfileDraw::rounded(art, 36.f, c.text % .25f, c.surface);
+                AeloRPDraw::rounded(art, 36.f, c.text % .25f, c.text % .25f);
+                LLRect empty(art);
+                empty.stretch(-1);
+                AeloRPDraw::rounded(empty, 35.f, fill, fill);
                 AeloRPDraw::icon("close", LLRect(art.getCenterX() - 10, art.getCenterY() + 10, art.getCenterX() + 10, art.getCenterY() - 10), c.muted);
             }
             else if (kind == "banner" && AeloDecorationArt::bannerPreview(id, art, getDrawContext().mAlpha))
             {
                 // Use the equipped banner's scene renderer, with its original proportions.
             }
-            else if ((kind == "frame" || kind == "border") && AeloDecorationArt::profilePreview(id, art, getDrawContext().mAlpha))
+            else if ((kind == "frame" || kind == "border" || kind == "card" || kind == "nametag" || kind == "chat") && AeloDecorationArt::profilePreview(id, art, getDrawContext().mAlpha))
             {
                 // The actual rim animation, contained to the original art aspect.
             }
@@ -1007,15 +1135,24 @@ void LLFloaterAeloProfileEdit::draw()
                 }
                 image->draw(fitted, LLColor4::white);
             }
-            AeloRPDraw::text(item["name"].asString(), b.getCenterX(), b.mBottom + 18, c.text, false, b.getWidth() - 10, 1);
+            // Names begin with their collection, so the part that tells them apart needs a second line.
+            const std::string name = item["name"].asString();
+            if (tile->getToolTip() != name) tile->setToolTip(LLStringExplicit(name));
+            const auto title = wrap(name, b.getWidth() - 10, 2);
+            S32 baseline = b.mBottom + (title.size() > 1 ? 26 : 18);
+            for (const auto& line : title)
+            {
+                AeloRPDraw::text(line, b.getCenterX(), baseline, c.text, false, b.getWidth() - 4, 1);
+                baseline -= 15;
+            }
             if (tryingThis || wearingThis)
             {
                 const std::string tag = tryingThis ? "Trying on" : "Wearing";
                 const S32 w = AeloRPDraw::textWidth(tag, true) + 14;
                 const LLRect chip(b.mRight - 6 - w, b.mTop - 6, b.mRight - 6, b.mTop - 24);
-                const LLColor4 tone = tryingThis ? c.accent : c.text % .2f;
-                AurexaProfileDraw::rounded(chip, 9.f, tone, tone);
-                AeloRPDraw::text(tag, chip.getCenterX(), chip.getCenterY(), LLColor4::white, true, w, 1);
+                const LLColor4 tone = tryingThis ? c.accent : AurexaProfileDraw::mix(c.surface, c.text, .2f);
+                AeloRPDraw::rounded(chip, 9.f, tone, tone);
+                AeloRPDraw::text(tag, chip.getCenterX(), chip.getCenterY(), AeloAppearance::readable(tryingThis ? c.on : c.text, tone, 4.6f), true, w, 1);
             }
         }
         auto* prev = button(this, "l_prev");
@@ -1038,11 +1175,11 @@ void LLFloaterAeloProfileEdit::draw()
     }
     else if (mTab == "stickers")
     {
-        const bool editing = AurexaStickers::editing();
-        AeloRPDraw::text("YOUR STICKERS", pane, H - 102, c.muted, true, 300);
+        const bool here = AurexaStickers::ready(), busy = AurexaStickers::waiting(), editing = here && !busy;
+        AeloRPDraw::text("YOUR STICKERS", pane, H - 112, c.muted, true, 300);
         const S32 placed = S32(AurexaStickers::placements().size());
         const S32 limit = S32(AurexaStickers::freePlacement() ? AurexaStickers::freePlacementLimit : AurexaStickers::placementLimit);
-        AeloRPDraw::text(std::to_string(placed) + " of " + std::to_string(limit) + " placed", W - 20, H - 102, c.muted, false, 200, 2);
+        if (here) AeloRPDraw::text(std::to_string(placed) + " of " + std::to_string(limit) + " placed", W - 20, H - 112, c.muted, false, 200, 2);
         for (S32 i = 0; i < 4; ++i)
         {
             auto* category = button(this, "s_cat_" + std::to_string(i));
@@ -1053,6 +1190,8 @@ void LLFloaterAeloProfileEdit::draw()
         const auto tray = stickerTray();
         const S32 pages = llmax(1, (S32(tray.size()) + stickerTiles - 1) / stickerTiles);
         mStickerPage = llclamp(mStickerPage, 0, pages - 1);
+        S32 pointerX = 0, pointerY = 0;
+        LLUI::getInstance()->getMousePositionLocal(this, &pointerX, &pointerY);
         for (S32 i = 0; i < stickerTiles; ++i)
         {
             auto* tile = button(this, "s_tile_" + std::to_string(i));
@@ -1063,16 +1202,26 @@ void LLFloaterAeloProfileEdit::draw()
             tile->setEnabled(editing);
             AeloRPDraw::wash(this, tile, false, 12.f);
             const auto& b = tile->getRect();
-            if (auto image = AurexaStickers::image(tray[at]["id"].asString(), false, tray[at]["variant"].asInteger()))
+            const bool play = editing && (b.pointInRect(pointerX, pointerY) || tile->hasFocus());
+            if (auto image = AurexaStickers::image(tray[at]["id"].asString(), play, tray[at]["variant"].asInteger()))
             {
                 LLRect art(b);
                 art.stretch(-10);
                 image->draw(art, LLColor4::white % (editing ? 1.f : .5f));
             }
         }
+        // Nothing to show: still on its way, the reason it did not come, or nothing there.
+        auto* help = button(this, "s_help");
+        const bool offer = tray.empty() && !(busy && !here) && (!here || mStickerCategory == 0);
+        if (help->getVisible() != offer) help->setVisible(offer);
         if (tray.empty())
-            AeloRPDraw::text(editing ? "No stickers here yet. Get sticker packs in the shop." : "Loading your stickers\xE2\x80\xA6",
-                pane, H - 200, c.muted, false, W - pane - 20);
+        {
+            static const char* const nothing[] = {"No stickers here yet.", "You have no favourite stickers yet.",
+                "Stickers you used lately show up here.", "You have no animated stickers yet."};
+            AeloRPDraw::text(here ? std::string(nothing[mStickerCategory]) : busy ? std::string("Loading your stickers\xE2\x80\xA6") :
+                AurexaStickers::status(), pane, H - 190, c.muted, false, W - pane - 20);
+            AeloRPDraw::outlined(this, help, here ? "Get sticker packs" : "Try again");
+        }
         auto* prev = button(this, "s_prev");
         auto* next = button(this, "s_next");
         prev->setVisible(pages > 1);
@@ -1096,7 +1245,10 @@ void LLFloaterAeloProfileEdit::draw()
         AeloRPDraw::outlined(this, button(this, "s_front"), "Forward");
         AeloRPDraw::outlined(this, button(this, "s_back"), "Back");
         AeloRPDraw::outlined(this, button(this, "s_remove"), "Remove");
-        const auto note = wrap(AurexaStickers::status(), W - pane - 20, 4);
+        // The shared editor greets with how its own window works; here a click adds.
+        std::string says = here ? AurexaStickers::status() : std::string();
+        if (says.rfind("Drag a thumbnail", 0) == 0) says = "Click a sticker to add it, then drag it where you want it. Ctrl-click picks several.";
+        const auto note = wrap(says, W - pane - 20, 4);
         S32 y = button(this, "s_flip")->getRect().mBottom - 26;
         for (const auto& line : note)
         {
@@ -1104,46 +1256,48 @@ void LLFloaterAeloProfileEdit::draw()
             y -= 18;
         }
         gl_rect_2d(631, 64, W, 63, c.text % .08f);
-        AeloRPDraw::text("Corners resize. Turn with the top handle, the arrows or the scroll wheel.", pane, 40, c.muted, false,
-            W - pane - 280);
-        for (const auto* name : {"s_discard", "s_save"}) button(this, name)->setEnabled(editing);
+        S32 hint = 47;
+        for (const auto& line : wrap("Corners resize. Turn with the top handle, the arrows or the scroll wheel.", W - pane - 280, 2))
+        {
+            AeloRPDraw::text(line, pane, hint, c.muted, false, W - pane - 270);
+            hint -= 17;
+        }
+        for (const auto* name : {"s_discard", "s_save"}) button(this, name)->setEnabled(editing && placing);
         AeloRPDraw::outlined(this, button(this, "s_discard"), "Discard");
-        AeloRPDraw::primary(this, button(this, "s_save"), "Save stickers");
+        AeloRPDraw::primary(this, button(this, "s_save"), here && busy ? "Saving\xE2\x80\xA6" : "Save stickers");
     }
 
     else if (mTab == "privacy")
     {
         const auto toggle = [&](const char* name, bool on, const std::string& label, const std::string& hint)
         {
-            const auto& b = button(this, name)->getRect();
-            const LLColor4 fill = on ? c.accent : c.track;
-            AurexaProfileDraw::rounded(b, 12.f, fill, fill);
-            const S32 knob = on ? b.mRight - 12 : b.mLeft + 12;
-            AurexaProfileDraw::ellipse(LLRect(knob - 8, b.getCenterY() + 8, knob + 8, b.getCenterY() - 8), LLColor4::white);
+            const auto* key = button(this, name);
+            const auto& b = key->getRect();
+            AeloRPDraw::toggle(key, b, on);
             AeloRPDraw::text(label, b.mRight + 14, b.getCenterY() + (hint.empty() ? 0 : 8), c.text, false, 420);
             if (!hint.empty()) AeloRPDraw::text(hint, b.mRight + 14, b.getCenterY() - 9, c.muted, false, 560);
         };
         AeloRPDraw::text("ON MY PROFILE", 476, H - 112, c.muted, true, 300);
         const bool card = gSavedSettings.getControl("RPActivityCardEnabled").notNull() ? gSavedSettings.getBOOL("RPActivityCardEnabled") :
             gSavedPerAccountSettings.getBOOL("RPActivityCardEnabled");
-        toggle("x_card", card, "Show my activity card", "");
-        toggle("x_music", gSavedPerAccountSettings.getBOOL("AeloShareSpotify"), "Share what I\xE2\x80\x99m listening to",
-            "With other Aelo users nearby");
+        toggle("x_card", card, "Show activity cards on profiles", "");
+        toggle("x_music", RPSocial::sharing().music, "Share what I\xE2\x80\x99m listening to",
+            "With those who see my activity");
         AeloRPDraw::outlined(this, button(this, "x_activity"), "Who sees my activity");
 
-        // Badges come from Aelo; the first verified one is the one that shows.
+        // Badges come from Aelo. All of them show beside your name.
         std::string badges;
         for (const auto& badge : llsd::inArray(AurexaShop::accountBadges(gAgentID)))
             badges += (badges.empty() ? "" : " \xC2\xB7 ") + badge["label"].asString();
         AeloRPDraw::text("BADGES", 476, H - 262, c.muted, true, 200);
-        AeloRPDraw::text(badges.empty() ? std::string("No badges yet") : badges + " \xC2\xB7 a verified check shows first",
+        AeloRPDraw::text(badges.empty() ? std::string("No badges yet") : "Beside your name: " + badges,
             546, H - 262, c.text, false, W - 566);
 
         // Groups: each one can show on your profile or stay off it.
         const auto& groups = gAgent.mGroups;
         const S32 pages = llmax(1, (S32(groups.size()) + 7) / 8);
         mGroupPage = llclamp(mGroupPage, 0, pages - 1);
-        AeloRPDraw::text("GROUPS ON MY PROFILE", 460, H - 300, c.muted, true, 300);
+        AeloRPDraw::text("GROUPS ON MY PROFILE", 476, H - 300, c.muted, true, 300);
         for (S32 i = 0; i < 8; ++i)
         {
             auto* row = button(this, "x_g_" + std::to_string(i));
@@ -1156,10 +1310,7 @@ void LLFloaterAeloProfileEdit::draw()
             AeloRPDraw::wash(this, row, false, 10.f);
             AeloRPDraw::text(group.mName, b.mLeft + 14, b.getCenterY(), c.text, false, b.getWidth() - 140);
             const LLRect sw(b.mRight - 58, b.getCenterY() + 12, b.mRight - 14, b.getCenterY() - 12);
-            const LLColor4 fill = group.mListInProfile ? c.accent : c.track;
-            AurexaProfileDraw::rounded(sw, 12.f, fill, fill);
-            const S32 knob = group.mListInProfile ? sw.mRight - 12 : sw.mLeft + 12;
-            AurexaProfileDraw::ellipse(LLRect(knob - 8, sw.getCenterY() + 8, knob + 8, sw.getCenterY() - 8), LLColor4::white);
+            AeloRPDraw::toggle(&group, sw, group.mListInProfile);
             AeloRPDraw::text(group.mListInProfile ? "Shown" : "Hidden", sw.mLeft - 10, b.getCenterY(), c.muted, false, 70, 2);
         }
         if (groups.empty()) AeloRPDraw::text("You are not in any groups.", 476, H - 340, c.muted, false, 400);
@@ -1182,7 +1333,8 @@ void LLFloaterAeloProfileEdit::draw()
     if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && close->getVisible())
     {
         const auto& b = close->getRect();
-        if (AeloRPDraw::hovered(this, close)) AurexaProfileDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
+        const LLColor4 wash = c.text % (.1f * AeloRPDraw::over(this, close));
+        AeloRPDraw::rounded(b, 8.f, wash, wash);
         AeloRPDraw::icon("close", LLRect(b.getCenterX() - 9, b.getCenterY() + 9, b.getCenterX() + 9, b.getCenterY() - 9), c.text, 2.f);
     }
 }

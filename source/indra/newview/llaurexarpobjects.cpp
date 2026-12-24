@@ -34,6 +34,7 @@
 #include <algorithm>
 #include "lluicolortable.h"
 #include "llaurexaprofiledraw.h"
+#include "llaeloappearance.h"
 #include "llaelophotostudio.h"
 #include "llaelorplabels.h"
 #include "llbbox.h"
@@ -599,20 +600,20 @@ void drawTags()
         const S32 width = llmin(200, bold->getWidth(text) + (ask ? 22 : 34)), height = 24;
         const LLRect box(x - width / 2, y + height, x + width / 2, y);
         const LLColor4 rim = (filled ? accent : AurexaProfileDraw::mix(surface, ink, .22f)) % (.95f * alpha);
-        AurexaProfileDraw::rounded(box, 12.f, rim, rim);
+        AeloRPDraw::rounded(box, 12.f, rim, rim);
         LLRect face(box);
         face.stretch(-1);
         const LLColor4 fill = (filled ? accent : surface) % ((filled ? 1.f : .86f) * alpha);
-        AurexaProfileDraw::rounded(face, 11.f, fill, fill);
+        AeloRPDraw::rounded(face, 11.f, fill, fill);
         if (ask) dashed(box, ink % (.75f * alpha));
         S32 textLeft = box.mLeft + 11;
         if (!filled && !ask)
         {
             const LLColor4 mark = dot % alpha;
-            AurexaProfileDraw::rounded(LLRect(box.mLeft + 10, y + 16, box.mLeft + 18, y + 8), 4.f, mark, mark);
+            AurexaProfileDraw::ellipse(LLRect(box.mLeft + 10, y + 16, box.mLeft + 18, y + 8), mark);
             textLeft = box.mLeft + 23;
         }
-        const LLColor4 tone = filled ? LLColor4::white % alpha : ink % alpha;
+        const LLColor4 tone = (filled ? AeloAppearance::readable(LLColor4::white, accent, 4.5f) : ink) % alpha;
         bold->renderUTF8(text, 0, F32(textLeft), F32(y + height / 2), tone, LLFontGL::LEFT, LLFontGL::VCENTER,
             LLFontGL::NORMAL, LLFontGL::NO_SHADOW, S32_MAX, box.getWidth() - (textLeft - box.mLeft) - 8, nullptr, true);
     };
@@ -1212,10 +1213,10 @@ void drawVolume(const Ring& points,const LLSD& zone,F32 opacity)
         const S32 w=24+bold->getWidth(name)+(gain.empty()?8:small->getWidth(gain)+16);
         const LLRect pill(middle.mX-w/2,middle.mY+40,middle.mX+w/2,middle.mY+14);
         const auto& theme=AurexaThemePalette::current();
-        AurexaProfileDraw::rounded(pill,13.f,theme.text%(.16f*opacity),theme.text%(.16f*opacity));
+        AeloRPDraw::rounded(pill,13.f,theme.text%(.16f*opacity),theme.text%(.16f*opacity));
         LLRect face(pill);
         face.stretch(-1);
-        AurexaProfileDraw::rounded(face,12.f,theme.surface%(.86f*opacity),theme.surface%(.86f*opacity));
+        AeloRPDraw::rounded(face,12.f,theme.surface%(.86f*opacity),theme.surface%(.86f*opacity));
         const LLRect dot(pill.mLeft+9,pill.getCenterY()+5,pill.mLeft+19,pill.getCenterY()-5);
         AurexaProfileDraw::ellipse(dot,color%opacity);
         const bool running=zone["id"].asString()==selectedZone["id"].asString()&&zoneProgress>0.;

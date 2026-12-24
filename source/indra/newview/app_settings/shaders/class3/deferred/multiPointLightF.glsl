@@ -65,7 +65,7 @@ void pbrPunctual(vec3 diffuseColor, vec3 specularColor,
 
 GBufferInfo getGBuffer(vec2 screenpos);
 uniform float aelo_material_glints;
-vec3 materialGlint(vec3 n, vec3 v, vec3 lightDir, vec3 incident,
+vec3 materialGlint(vec3 pos, vec3 n, vec3 v, vec3 lightDir, vec3 incident,
     vec3 specular, float gloss, float visibility, float footprint);
 
 void main()
@@ -126,7 +126,7 @@ void main()
                 pbrPunctual(diffuseColor, specularColor, perceptualRoughness, metallic, n.xyz, v, lv, nl, diff, specPunc);
                 final_color += intensity * clamp(nl * (diff + specPunc), vec3(0), vec3(10));
                 if (aelo_material_glints > 0.0)
-                    final_color += materialGlint(n, v, lv, intensity, specularColor, 1.0 - perceptualRoughness, 1.0, footprint);
+                    final_color += materialGlint(pos, n, v, lv, intensity, specularColor, 1.0 - perceptualRoughness, 1.0, footprint);
             }
         }
     }
@@ -169,7 +169,7 @@ void main()
                             float scol = fres * texture(lightFunc, vec2(nh, spec.a)).r * gt / (nh * nl);
                             col += lit * scol * light_col[i].rgb * spec.rgb;
                             if (aelo_material_glints > 0.0)
-                                col += materialGlint(n, v, l, light_col[i].rgb * dist_atten, spec.rgb, spec.a,
+                                col += materialGlint(pos, n, v, l, light_col[i].rgb * dist_atten, spec.rgb, spec.a,
                                     1.0 - gb.albedo.a, footprint);
                         }
                     }

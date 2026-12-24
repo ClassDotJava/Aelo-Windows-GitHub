@@ -3,6 +3,7 @@
 #pragma once
 #include "llaeloeditoriallayout.h"
 #include "llaelopixelblushart.h"
+#include "llaelopremiumatelier.h"
 #include "llaelopremiumreference.h"
 #include "llaurexaglass.h"
 #include "lldraghandle.h"
@@ -31,7 +32,7 @@ inline void pencilBox(const LLRect& box, F32 alpha)
 
 inline bool active()
 {
-    return AeloReference::enabled() || AeloCrafted::enabled() || AeloEditorial::active || AeloPixelBlush::active;
+    return AeloAtelier::active || AeloReference::enabled() || AeloCrafted::enabled() || AeloEditorial::active || AeloPixelBlush::active;
 }
 
 // Keep the toolbar below the Mac traffic lights without adding artwork insets.

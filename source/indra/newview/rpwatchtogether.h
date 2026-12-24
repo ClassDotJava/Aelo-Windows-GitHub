@@ -21,6 +21,8 @@ public:
     void tick();
     void mode(const std::string& mode);
     bool escape();
+    bool floating() const { return mMode == "Floating"; }
+    bool ready() const { return mReady; }
     void handleMediaEvent(LLPluginClassMedia* media, EMediaEvent event) override;
 private:
     bool allowed() const;

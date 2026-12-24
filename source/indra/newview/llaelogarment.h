@@ -279,6 +279,11 @@ inline Garment findGarment(const Cut& cut, const std::atomic<bool>* stop = nullp
         for (const auto* one : strings) for (int i : one->points) round[i] = String;
     }
 
+    // Pants: where the seat meets a leg it holds both, as a shoulder does.
+    std::array<int, 2> legPoints{};
+    for (int i : rest) if (round[i] == LeftLeg || round[i] == RightLeg) ++legPoints[std::size_t(round[i] - LeftLeg)];
+    const bool trousers = legPoints[0] >= 12 || legPoints[1] >= 12;
+
     // Spread over each limb, nearer together where there is less of it.
     std::array<std::vector<int>, rounds> of;
     for (int r = 0; r < rounds; ++r)
@@ -344,7 +349,7 @@ inline Garment findGarment(const Cut& cut, const std::atomic<bool>* stop = nullp
         // Bodies are rounder than what is measured. A sleeve that is wide all along
         // is still a wide sleeve.
         const float skin = std::clamp(*close, -.04f, r == Trunk ? .02f : .012f);
-        // What each place is sewn to: the arm's share of a trunk, its own of a limb.
+        // What each place is sewn to: the limbs' share of a trunk, its own of a limb.
         std::vector<float> arm(of[r].size(), r == Trunk ? 0.f : 1.f), seen(of[r].size(), 0.f), head(of[r].size(), 0.f);
         if (!cut.limbs.empty())
             for (std::size_t m = 0; m < mine.size(); m += skip)
@@ -359,7 +364,7 @@ inline Garment findGarment(const Cut& cut, const std::atomic<bool>* stop = nullp
                 }
                 const Limbs& on = cut.limbs[mine[m]];
                 const float own = r == LeftArm ? on.left : r == RightArm ? on.right : r == LeftLeg ? on.leftLeg : on.rightLeg;
-                arm[best] = r == Trunk ? (std::max)(arm[best], on.left + on.right) : (std::min)(arm[best], own);
+                arm[best] = r == Trunk ? (std::max)(arm[best], on.left + on.right + (trousers ? on.leftLeg + on.rightLeg : 0.f)) : (std::min)(arm[best], own);
                 head[best] += on.head;
                 seen[best] += 1.f;
             }

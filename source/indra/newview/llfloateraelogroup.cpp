@@ -1,6 +1,8 @@
 /** Aelo group window from the redesign. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelogroup.h"
+#include "llaeloclosekey.h"
+#include "llaeloavatarportrait.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaurexacomponents.h"
 #include "llagent.h"
@@ -210,15 +212,15 @@ void LLFloaterAeloGroup::pill(const std::string& label, const std::string& icon,
     if (primary)
     {
         const LLColor4 face = hover ? Draw::mix(c.accent, LLColor4::white, .12f) : c.accent;
-        Draw::rounded(box, box.getHeight() * .5f, face, face);
+        AeloRPDraw::rounded(box, box.getHeight() * .5f, face, face);
     }
     else
     {
         const LLColor4 face = c.text % (hover ? .12f : .06f);
-        Draw::rounded(box, box.getHeight() * .5f, face, face);
+        AeloRPDraw::rounded(box, box.getHeight() * .5f, face, face);
         ring(box, box.getHeight() * .5f, 1.f, c.text % .14f);
     }
-    const LLColor4 ink = primary ? (c.light ? LLColor4::white : LLColor4(.06f, .07f, .12f, 1.f)) : c.text;
+    const LLColor4 ink = primary ? c.on : c.text;
     const auto* f = font("Medium", true);
     S32 x = box.getCenterX() - (f->getWidth(label) + (icon.empty() ? 0 : 22)) / 2;
     if (!icon.empty())
@@ -256,17 +258,13 @@ void LLFloaterAeloGroup::drawAbout(const LLRect& area)
     {
         write(font("Medium", true), "YOUR MEMBERSHIP", area.mLeft, y, c.muted);
         y -= 30;
-        const auto toggle = [&](const std::string& label, const std::string& detail, bool on, std::function<void()> change)
+        const auto toggle = [&](const char* label, const std::string& detail, bool on, std::function<void()> change)
         {
             const LLRect row(area.mLeft, y + 22, area.mRight, y - 22);
-            if (over(row)) Draw::rounded(row, 12.f, c.text % .05f, c.text % .05f);
+            if (over(row)) AeloRPDraw::rounded(row, 12.f, c.text % .05f, c.text % .05f);
             write(font("Large", true), label, row.mLeft + 10, y + 8, c.text, LLFontGL::LEFT, row.getWidth() - 80);
             write(font("Medium", false), detail, row.mLeft + 10, y - 10, c.muted, LLFontGL::LEFT, row.getWidth() - 80);
-            const LLRect track(row.mRight - 52, y + 12, row.mRight - 10, y - 12);
-            const LLColor4 face = on ? c.accent : c.text % .2f;
-            Draw::rounded(track, 12.f, face, face);
-            const S32 knob = on ? track.mRight - 21 : track.mLeft + 3;
-            Draw::ellipse(LLRect(knob, track.mTop - 3, knob + 18, track.mBottom + 3), LLColor4::white);
+            AeloRPDraw::toggle(label, LLRect(row.mRight - 52, y + 12, row.mRight - 10, y - 12), on);
             hit(row, std::move(change));
             y -= 52;
         };
@@ -288,7 +286,7 @@ void LLFloaterAeloGroup::drawAbout(const LLRect& area)
     {
         const S32 w = link->getWidth(label);
         const LLRect box(x - 6, y + 14, x + w + 6, y - 14);
-        if (over(box)) Draw::rounded(box, 8.f, c.text % .07f, c.text % .07f);
+        if (over(box)) AeloRPDraw::rounded(box, 8.f, c.text % .07f, c.text % .07f);
         write(link, label, x, y, color);
         hit(box, std::move(click));
         x += w + 26;
@@ -362,11 +360,11 @@ void LLFloaterAeloGroup::drawMembers(const LLRect& listArea)
         const LLRect row(area.mLeft, y, area.mRight, y - memberRow + 4);
         y -= memberRow;
         if (row.mBottom > area.mTop || row.mTop < area.mBottom) continue;
-        if (over(row)) Draw::rounded(row, 12.f, c.text % .06f, c.text % .06f);
+        if (over(row)) AeloRPDraw::rounded(row, 12.f, c.text % .06f, c.text % .06f);
         const S32 cy = row.getCenterY();
         const LLRect face(row.mLeft + 8, cy + 18, row.mLeft + 44, cy - 18);
         Draw::ellipse(face, avatarColor(member.id));
-        write(font("Large", true), initial(member.name), face.getCenterX(), cy, LLColor4::white, LLFontGL::HCENTER);
+        write(font("Large", true), initial(member.name), face.getCenterX(), cy, AeloAvatarPortrait::letterInk(avatarColor(member.id)), LLFontGL::HCENTER);
         if (member.online)
         {
             const LLRect dot(face.mRight - 11, face.mBottom + 11, face.mRight + 1, face.mBottom - 1);
@@ -382,7 +380,7 @@ void LLFloaterAeloGroup::drawMembers(const LLRect& listArea)
         {
             const S32 nameW = llmin(font("Large", true)->getWidth(member.name), right - tx - statusW - 70);
             const LLRect badge(tx + nameW + 8, cy + 18, tx + nameW + 58, cy);
-            Draw::rounded(badge, 8.f, c.accent % .22f, c.accent % .22f);
+            AeloRPDraw::rounded(badge, 8.f, c.accent % .22f, c.accent % .22f);
             write(font("Small", true), "Owner", badge.getCenterX(), badge.getCenterY(), c.accent, LLFontGL::HCENTER);
         }
         write(font("Medium", false), member.title.empty() ? "Member" : member.title, tx, cy - 10, c.muted, LLFontGL::LEFT, right - tx - statusW);
@@ -406,27 +404,23 @@ void LLFloaterAeloGroup::draw()
     auto* data = LLGroupMgr::instance().getGroupData(mGroup);
     const bool member = gAgent.isInGroup(mGroup);
 
-    AeloRPDraw::card(getLocalRect(), false, 16.f);
-    if (auto* close = findChild<LLButton>("llfloater_close_btn"))
-    {
-        const LLRect box(W - 44, H - 10, W - 12, H - 42);
-        if (close->getRect() != box) close->setShape(box);
-    }
+    AeloRPDraw::window(this, 16.f);
+    AeloCloseKey::place(this, LLRect(W - 44, H - 10, W - 12, H - 42));
 
     // Banner: the group's colour wash behind the insignia.
     const LLRect banner(1, H - 1, W - 1, H - 118);
-    Draw::rounded(banner, 15.f, c.accent % .34f, c.accent % .03f);
+    Draw::rounded(banner, llmax(0.f, AeloRPDraw::corners(getLocalRect(), 16.f) - 1.f), c.accent % .34f, c.accent % .03f);
     const LLRect insignia(24, H - 52, 112, H - 140);
-    Draw::rounded(LLRect(insignia.mLeft - 4, insignia.mTop + 4, insignia.mRight + 4, insignia.mBottom - 4), 24.f, c.surface, c.surface);
+    AeloRPDraw::rounded(LLRect(insignia.mLeft - 4, insignia.mTop + 4, insignia.mRight + 4, insignia.mBottom - 4), 24.f, c.surface, c.surface);
     LLPointer<LLViewerFetchedTexture> picture;
     if (data && data->mInsigniaID.notNull())
         picture = LLViewerTextureManager::getFetchedTexture(data->mInsigniaID, FTT_DEFAULT, true, LLGLTexture::BOOST_UI);
     if (picture.notNull() && picture->hasGLTexture())
-        Draw::rounded(insignia, 20.f, LLColor4::white, LLColor4::white, picture.get());
+        AeloRPDraw::rounded(insignia, 20.f, LLColor4::white, LLColor4::white, picture.get());
     else
     {
         const std::string name = data ? data->mName : std::string();
-        Draw::rounded(insignia, 20.f, Draw::mix(c.accent, LLColor4::white, .15f), Draw::mix(c.accent, LLColor4::black, .25f));
+        AeloRPDraw::rounded(insignia, 20.f, Draw::mix(c.accent, LLColor4::white, .15f), Draw::mix(c.accent, LLColor4::black, .25f));
         write(font("AeloLoginDisplay", true), initial(name), insignia.getCenterX(), insignia.getCenterY(), LLColor4::white, LLFontGL::HCENTER);
     }
 
@@ -449,7 +443,7 @@ void LLFloaterAeloGroup::draw()
         const auto* f = font("Medium", true);
         const S32 w = f->getWidth(label) + 22;
         const LLRect box(x, chipY + 13, x + w, chipY - 13);
-        Draw::rounded(box, 13.f, tint % .16f, tint % .16f);
+        AeloRPDraw::rounded(box, 13.f, tint % .16f, tint % .16f);
         write(f, label, box.getCenterX(), chipY, tint, LLFontGL::HCENTER);
         x += w + 8;
     };
@@ -500,7 +494,7 @@ void LLFloaterAeloGroup::draw()
         const auto* f = font("Medium", true);
         const S32 w = llmin(W - 140, f->getWidth(current) + 44);
         const LLRect box(110, y + 15, 110 + w, y - 15);
-        Draw::rounded(box, 15.f, c.text % (over(box) || mTitlesOpen ? .12f : .06f), c.text % (over(box) || mTitlesOpen ? .12f : .06f));
+        AeloRPDraw::rounded(box, 15.f, c.text % (over(box) || mTitlesOpen ? .12f : .06f), c.text % (over(box) || mTitlesOpen ? .12f : .06f));
         write(f, current, box.mLeft + 14, y, c.text, LLFontGL::LEFT, w - 36);
         AeloRPDraw::icon(mTitlesOpen ? "path:7,14 12,9 17,14" : "path:7,10 12,15 17,10", LLRect(box.mRight - 24, y + 8, box.mRight - 8, y - 8), c.muted, 1.8f);
         hit(box, [this] { mTitlesOpen = !mTitlesOpen; });
@@ -518,7 +512,7 @@ void LLFloaterAeloGroup::draw()
             const S32 w = f->getWidth(label);
             const bool on = mTab == id;
             write(f, label, tx2, y, on || over(LLRect(tx2 - 6, y + 16, tx2 + w + 6, y - 16)) ? c.text : c.muted);
-            if (on) Draw::rounded(LLRect(tx2, y - 13, tx2 + w, y - 16), 1.5f, c.accent, c.accent);
+            if (on) AeloRPDraw::rounded(LLRect(tx2, y - 13, tx2 + w, y - 16), 1.5f, c.accent, c.accent);
             const std::string tab = id;
             hit(LLRect(tx2 - 6, y + 16, tx2 + w + 6, y - 16), [this, tab]
             {
@@ -548,14 +542,14 @@ void LLFloaterAeloGroup::draw()
         const S32 rowsH = S32(data->mTitles.size()) * 34 + 12;
         const S32 top = H - 212 - 50 - 18;
         const LLRect menu(110, top, llmin(W - 24, 110 + 300), llmax(16, top - rowsH));
-        Draw::rounded(LLRect(menu.mLeft + 2, menu.mTop - 4, menu.mRight + 2, menu.mBottom - 6), 14.f, LLColor4(0.f, 0.f, 0.f, 0.f), LLColor4(0.f, 0.f, 0.f, .3f));
-        Draw::rounded(menu, 14.f, c.surface, c.surface);
+        AeloRPDraw::rounded(LLRect(menu.mLeft + 2, menu.mTop - 4, menu.mRight + 2, menu.mBottom - 6), 14.f, LLColor4(0.f, 0.f, 0.f, 0.f), LLColor4(0.f, 0.f, 0.f, .3f));
+        AeloRPDraw::rounded(menu, 14.f, c.surface, c.surface);
         ring(menu, 14.f, 1.f, c.text % .14f);
         S32 ry = menu.mTop - 6 - 17;
         for (const auto& title : data->mTitles)
         {
             const LLRect row(menu.mLeft + 6, ry + 16, menu.mRight - 6, ry - 16);
-            if (over(row)) Draw::rounded(row, 10.f, c.text % .08f, c.text % .08f);
+            if (over(row)) AeloRPDraw::rounded(row, 10.f, c.text % .08f, c.text % .08f);
             write(font("Medium", title.mSelected), title.mTitle.empty() ? "No title" : title.mTitle, row.mLeft + 12, ry,
                 title.mSelected ? c.accent : c.text, LLFontGL::LEFT, row.getWidth() - 24);
             const LLUUID role = title.mRoleID, group = mGroup;
@@ -577,10 +571,11 @@ void LLFloaterAeloGroup::draw()
         const auto* f = font("Medium", true);
         const S32 w = f->getWidth(mToast) + 32;
         const LLRect toast(W / 2 - w / 2, 54, W / 2 + w / 2, 24);
-        Draw::rounded(toast, 15.f, c.text % .92f, c.text % .92f);
+        AeloRPDraw::rounded(toast, 15.f, c.text % .92f, c.text % .92f);
         write(f, mToast, toast.getCenterX(), toast.getCenterY(), c.surface, LLFontGL::HCENTER);
     }
     LLFloater::draw();
+    AeloCloseKey::paint(this);
 }
 
 bool LLFloaterAeloGroup::handleMouseDown(S32 x, S32 y, MASK mask)

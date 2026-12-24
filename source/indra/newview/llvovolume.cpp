@@ -92,6 +92,8 @@
 #include "llgltfmateriallist.h"
 #include "gltfscenemanager.h"
 #include "llfloateraelorenderpreview.h" // AeloRenderer::MainView::active
+#include "llaeloavatarlive.h" // AeloAvatarPhoto::fullDetail
+#include "rpcreatormode/llrpcreatorcamera.h" // RPCreatorCamera::posing
 
 const F32 FORCE_SIMPLE_RENDER_AREA = 512.f;
 const F32 FORCE_CULL_AREA = 8.f;
@@ -1653,6 +1655,21 @@ bool LLVOVolume::calcLOD()
         {
             cur_detail = 3;
         }
+    }
+
+    // Creator Mode's product pictures show their clothes at their finest.
+    if (cur_detail < 3 && RPCreatorCamera::posing(this))
+    {
+        cur_detail = 3;
+    }
+
+    // Aelo avatar pictures and the live view of you (or of someone on a Face
+    // Call) are drawn from what is worn as the viewer has it: while one is
+    // showing, that is kept at its finest detail wherever your camera is, so
+    // a mesh head is never drawn from its rough far-away model.
+    if (cur_detail < 3 && AeloAvatarPhoto::fullDetail(getAvatar()))
+    {
+        cur_detail = 3;
     }
 
     if (gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_TRIANGLE_COUNT) && mDrawable->getFace(0))

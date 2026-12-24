@@ -39,13 +39,13 @@ inline bool nativeSurface(AeloNativePremium::Surface role,const LLRect& rect,F32
     const auto& tokens=AeloAppearance::tokens;
     return AeloNativePremium::draw(premiumStyle(),role,rect,alpha,tokens.surface,tokens.accent,hover,motion);
 }
-inline bool packSurface(PackSurface kind,const LLRect& rect,F32 alpha)
+inline bool packSurface(PackSurface kind,const LLRect& rect,F32 alpha,bool motion=true)
 {
     using Role=AeloNativePremium::Surface;
     const auto role=kind==PackSurface::Window?Role::Window:kind==PackSurface::Panel?Role::Panel:
         kind==PackSurface::Dock?Role::Dock:kind==PackSurface::VerticalDock?Role::VerticalDock:
         kind==PackSurface::Selected?Role::UtilitySelected:kind==PackSurface::Hover?Role::UtilityHover:Role::Utility;
-    if(nativeSurface(role,rect,alpha,kind==PackSurface::Hover?1.f:0.f))return true;
+    if(nativeSurface(role,rect,alpha,kind==PackSurface::Hover?1.f:0.f,motion))return true;
     return drawPackSurface&&drawPackSurface(kind,rect,alpha);
 }
 // Every theme but a premium one or a HUD pack: drawn from AeloStandard.
@@ -156,7 +156,8 @@ inline LLUIImagePtr loginImage(const std::string& part)
         if(style=="kitty_hotline")return LLUI::getUIImage("AeloKittyHotlineLoginBackdrop");
         if(AeloNativePremium::localSelection(style))return LLUI::getUIImage("AeloNative_"+style+"_Backdrop");
     }
-    if(AeloNativePremium::isSignature(style))return LLUIImagePtr{};
+    // Atelier supplies a login backdrop and paints all form chrome natively.
+    if(AeloNativePremium::isSignature(style) || AeloAtelier::find(style))return LLUIImagePtr{};
     if(part=="Surface" || part=="Card")return LLUI::getUIImage("AurexaLogin70_"+style+"_"+part);
     if(!premiumStyle().empty() && part=="Backdrop")return LLUI::getUIImage("AurexaLogin70_"+style+"_Backdrop");
     if(!premiumStyle().empty())return themedImage(part);

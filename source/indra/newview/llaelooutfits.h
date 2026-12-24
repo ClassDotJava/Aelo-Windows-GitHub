@@ -103,18 +103,14 @@ private:
     std::vector<Outfit> mOutfits;
     std::vector<Row> mClothing, mAttachments, mBody;
     std::map<std::string, Picture> mPictures;
-    // You, now: pictured by the viewer's own renderer whenever your outfit changes.
-    Picture mNow;
-    S32 mNowVersion = -1;
-    F32 mYaw = 0.f, mNowYaw = 0.f; // which way you face in it
-    std::size_t mNowKey = 0; // what you wore when the picture was taken
-    bool mNowQueued = false;
-    // The picture of you waits, with its Studio open, until your attachments load.
-    std::unique_ptr<AeloAvatarPhoto::Preload> mNowLoading;
-    F64 mNowSince = 0.;
-    S32 mCofSeen = -1;      // outfit version last seen changing
-    F64 mCofChangedAt = 0.;  // when it last changed
-    void pictureNow();
+    // You, now: drawn live by the viewer's own renderer, every frame. mYaw is
+    // which way you are turned (degrees; 0 is your front) and mYawShown the
+    // turn as it shows, eased. Dragging across the picture turns you.
+    F32 mYaw = 0.f;
+    AeloMotion::Spring mYawShown;
+    LLRect mStage;
+    bool mTurning = false;
+    S32 mTurnX = 0;
     std::vector<Hit> mHits;
     // Clothing layers are dragged to a new place among layers of their type.
     LLRect mLayerArea, mDragGroup;

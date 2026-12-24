@@ -900,6 +900,10 @@ void AeloLoginHome::drawThemes(F32 alpha)
                 Draw::rounded(art, 14.f, fade(LLColor4::white, alpha), fade(LLColor4::white, alpha), image->getImage(), uv);
             }
             else Draw::rounded(art, 14.f, fade(theme.top, alpha), fade(theme.bottom, alpha));
+            LLRectf pose;
+            if (const auto film = theme.signature ? AurexaShop::signatureCover(theme.id, pose) : LLUIImagePtr())
+                Draw::rounded(art, 14.f, fade(LLColor4::white, alpha), fade(LLColor4::white, alpha), film->getImage(),
+                    Draw::clippedCover(pose, 256, 128, art.getWidth(), art.getHeight()));
             const S32 ty = card.mBottom + 38;
             text(bodyFont(true), theme.name, card.mLeft + 16, ty, fade(ink, alpha), LLFontGL::LEFT, cardW - 32);
             const std::string kind = theme.signature ? "Signature" : theme.premium ? "Premium" : "Free";

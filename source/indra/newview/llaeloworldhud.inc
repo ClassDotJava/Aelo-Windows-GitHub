@@ -17,11 +17,25 @@ public:
     virtual S32 stackEnd() const {return 0;}
     virtual LLRect voiceBox() const=0;
     virtual LLRect allToolsBox() const=0;
+    // A theme may answer the All tools button itself first.
+    virtual bool allTools() {return false;}
     // The launcher remains one real, focusable viewer button. Its entire
     // face belongs to the instrument holding it, including the pressed pose.
     virtual void drawAllTools(const LLRect& box,bool over,bool down)=0;
     virtual void drawDirectory(const LLRect& box,const std::string& title)=0;
+    // Where the full list opens, for a theme with a frame of its own. Empty
+    // leaves the place to the bar.
+    virtual LLRect directoryPlace(S32 span,S32 tall) const {return LLRect();}
     virtual bool key(KEY key,MASK mask,bool repeated)=0;
+    // Tools the user dropped on this HUD live in its artwork. It says where
+    // each one sits, in order, and paints it there in its own material: a
+    // tool, the empty seat while customizing, or the tool in the hand.
+    virtual void toolSeats(S32 places,std::vector<LLRect>& seats) const {}
+    virtual void drawToolSeat(const LLRect& seat,const std::string& title,AeloIcons::Icon glyph,const AeloToolSeat::Face& face){}
+    // True when the seat itself shows what the tool is called.
+    virtual bool toolSeatsNamed() const {return false;}
+    // True while the tools window is up: a HUD that tucks itself away stays out.
+    bool mArranging=false;
 };
 
 // Sprites are measured from the top left of a 2048 square. Sample within
@@ -29,6 +43,7 @@ public:
 class SignatureAtlas
 {
     AeloSidekickArt::Flight::Plate mPlate;
+    std::vector<std::array<LLVector2,2>> mKnots;
 public:
     explicit SignatureAtlas(const char* path):mPlate{path}{}
     bool pigment(const LLRect& dest,S32 x,S32 y,S32 w,S32 h,const LLColor4& tint,F32 angle=0.f)
@@ -68,7 +83,69 @@ public:
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
         return true;
     }
+    // The same sheet of knots in one colour. from() says which spot of the
+    // atlas, in its pixels from the top left, a knot shows once it is placed.
+    // The atlas stays bound: the pieces of one HUD go out in a single draw.
+    // Whoever draws bare colour next unbinds it, as after any text.
+    template<class Place,class From> bool weave(S32 cols,S32 rows,const LLColor4& tint,const Place& place,const From& from)
+    {
+        if(tint.mV[3]<=.002f)return false;
+        auto texture=mPlate.get();
+        if(!texture || !gGL.getTexUnit(0)->bind(texture->getImage().get()))return false;
+        const auto& clip=texture->getClipRegion();
+        mKnots.resize(std::size_t(cols+1)*(rows+1));
+        auto knot=mKnots.begin();
+        for(S32 j=0;j<=rows;++j)for(S32 i=0;i<=cols;++i,++knot)
+        {
+            const F32 u=F32(i)/cols,v=F32(j)/rows;
+            const LLVector2 at=place(u,v),spot=from(u,v,at);
+            *knot={at,LLVector2(clip.mLeft+spot.mV[VX]*clip.getWidth()/2048.f,clip.mTop-spot.mV[VY]*clip.getHeight()/2048.f)};
+        }
+        gGL.begin(LLRender::TRIANGLES);
+        gGL.color4fv(tint.mV);
+        for(S32 j=0;j<rows;++j)for(S32 i=0;i<cols;++i)
+        {
+            const S32 a=j*(cols+1)+i,b=a+cols+1;
+            for(S32 k:{a,a+1,b+1,a,b+1,b})
+            {
+                gGL.texCoord2f(mKnots[k][1].mV[VX],mKnots[k][1].mV[VY]);
+                gGL.vertex2f(mKnots[k][0].mV[VX],mKnots[k][0].mV[VY]);
+            }
+        }
+        gGL.end();
+        gGL.color4f(1.f,1.f,1.f,1.f);
+        return true;
+    }
+    // Bare colour from a white spot of the sheet, so plates and marks go out
+    // in the same draw as the paintings round them.
+    bool ink(F32 x,F32 y)
+    {
+        auto texture=mPlate.get();
+        if(!texture || !gGL.getTexUnit(0)->bind(texture->getImage().get()))return false;
+        const auto& clip=texture->getClipRegion();
+        gGL.texCoord2f(clip.mLeft+x*clip.getWidth()/2048.f,clip.mTop-y*clip.getHeight()/2048.f);
+        return true;
+    }
     // relief
+    // Continuous specular band for small pieces of metal. Keep the atlas UVs
+    // fixed and interpolate the light between knots in one textured draw.
+    // At dock scale, cutting the art into separate pixel strips causes shimmer.
+    void polish(const LLRect& dest,S32 x,S32 y,S32 w,S32 h,F32 at,F32 strength,F32 wide=.16f)
+    {
+        if(dest.isEmpty() || w<1 || h<1 || wide<=0.f || strength<=.002f ||
+           at<-2.f*wide || at>1.f+2.f*wide)return;
+        const S32 columns=llclamp(ll_round(4.f/wide),12,40);
+        gGL.setSceneBlendType(LLRender::BT_ADD_WITH_ALPHA);
+        bend(x,y,w,h,columns,3,LLColor4::white,
+            [&](F32 u,F32 v){return LLVector2(dest.mLeft+u*dest.getWidth(),dest.mBottom+v*dest.getHeight());},
+            [&](F32 u,F32 v){
+                const F32 d=(u-at)/wide-1.5f*(v-.5f);
+                const F32 falloff=llmax(0.f,1.f-d*d);
+                return strength*falloff*falloff;
+            });
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
+    }
+
     // The painting's own outline, soft and dark, a little below it. Every
     // cut edge, crown and wheel throws its real shadow.
     void shade(const LLRect& dest,S32 x,S32 y,S32 w,S32 h,S32 lift,F32 strength,F32 radiansCCW=0.f)
@@ -141,6 +218,8 @@ private:
     }
 };
 
+#include "llaelosignaturepiece.inc"
+#include "llaelowildcardhud.inc"
 #include "llaelograffitihud.inc"
 #include "llaeloswitchboardhud.inc"
 #include "llaelopapercrafthud.inc"
@@ -149,6 +228,14 @@ private:
 #include "llaelodrifthud.inc"
 #include "llaelochromahud.inc"
 #include "llaelofrequencyhud.inc"
+#include "llaelomonohud.inc"
+#include "llaelomurmurhud.inc"
+#include "llaelothornhud.inc"
+#include "llaelovesperhud.inc"
+#include "llaeloseamhud.inc"
+#include "llaelovoidhud.inc"
+
+bool Orbit::worldTools() {return mWorld && mWorld->allTools();}
 
 void Orbit::sleepWorld(bool temporary)
 {
@@ -194,6 +281,12 @@ bool Orbit::updateWorld(const LLCoordGL& mouse)
             else if(id=="drift")hud=new Drift::Hud(p,launch);
             else if(id=="chroma")hud=new Chroma::Hud(p,launch,[this]{show(Page::Tools);});
             else if(id=="frequency")hud=new Frequency::Hud(p,launch,[this]{show(Page::Tools);});
+            else if(id=="mono")hud=new Mono::Hud(p,launch,[this]{show(Page::Tools);});
+            else if(id=="murmur")hud=new Murmur::Hud(p,launch,[this]{show(Page::Tools);});
+            else if(id=="thorn")hud=new Thorn::Hud(p,launch,[this]{show(Page::Tools);});
+            else if(id=="vesper")hud=new Vesper::Hud(p,launch,[this]{show(Page::Tools);});
+            else if(id=="seam")hud=new Seam::Hud(p,launch,[this]{show(Page::Tools);});
+            else if(id=="void")hud=new Void::Hud(p,launch,[this]{show(Page::Tools);});
             else return false;
             addChildInBack(hud);
         }
@@ -218,14 +311,21 @@ bool Orbit::updateWorld(const LLCoordGL& mouse)
     else if(getChildList()->back()!=mWorld)sendChildToBack(mWorld);
 
     const S32 w=getRect().getWidth(),h=getRect().getHeight(),floor=mWorld->height();
-    const bool paper=id=="papercraft",spirit=id=="ghostlight",phone=id=="switchboard";
+    const bool paper=id=="papercraft",spirit=id=="ghostlight";
     // Keep the native windows out of the artwork. The exchange sign and
-    // Night Line departure board drop to a second row at compact widths.
+    // Graffiti's place sign drop to a second row at compact widths.
     const bool press=id=="typeset";
-    const S32 header=id=="frequency"?Frequency::headerHeight(w,h):id=="chroma"?66:id=="drift"?72:press?Typeset::topHeight(w,h):phone?(w<444 && h>=480?188:120):spirit?96:paper?(w<466?100:80):(w<592?134:80);
-    const S32 rightHeader=press?header+36:phone && w>=444?72:header;
+    const auto* mono=id=="mono"?static_cast<const Mono::Hud*>(mWorld):nullptr;
+    const S32 header=mono?mono->topInset():
+        id=="murmur"?Murmur::headerHeight(w,h):id=="thorn"?Thorn::headerHeight(w,h):id=="vesper"?Vesper::headerHeight(w,h):id=="seam"?Seam::headerHeight(w,h):id=="void"?Void::headerHeight(w,h):
+        id=="frequency"?Frequency::headerHeight(w,h):id=="graffiti"?Graffiti::headerHeight(w):id=="chroma"?66:id=="drift"?72:press?Typeset::topHeight(w,h):id=="switchboard"?Switchboard::headerHeight(w):spirit?96:paper?(w<466?100:80):(w<592?134:80);
+    const S32 rightHeader=press?header+36:header;
     const S32 trayTop=llmax(36,h-rightHeader-6);
-    const S32 rail=press && w>=650?Typeset::indexWidth(w)+8:spirit?140:paper?198:12;
+    // Keep newly opened floaters clear of the live camera strip, inbox
+    // and open sleeve when there is enough room for a usable window.
+    const S32 beside=mWorld->stackEnd();
+    const bool inset=(id=="thorn" || id=="vesper" || id=="seam") && beside>0 && w-beside>=460;
+    const S32 rail=mono?mono->stackEnd():inset?beside+8:id=="murmur" && w>=700?llmax(12,beside):press && w>=650?Typeset::indexWidth(w)+8:spirit?140:paper?198:12;
     const S32 right=press && w>=820?w-166:spirit && w>=600?w-140:w-12;
     const S32 paperWidth=llclamp(llmin(w/4,h*2/5),139,260);
     const S32 foxTop=10+paperWidth*3/4;
@@ -235,7 +335,6 @@ bool Orbit::updateWorld(const LLCoordGL& mouse)
     mManaged.actions={0,0,w,floor};
     mManaged.chiclets={llmax(4,w-194),trayTop-30,w-12,trayTop};
     mManaged.walk={llmax(4,w/2-92),floor+8,w/2+92,floor+74};
-    const S32 beside=mWorld->stackEnd();
     const S32 chatLeft=beside && w-beside>=640?beside+10:w-rail>=316?rail:12;
     const S32 chatRight=llmin(chatLeft+394,right);
     const S32 chatTop=h-header-6;

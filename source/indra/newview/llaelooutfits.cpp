@@ -1,6 +1,7 @@
 /** Outfits & Appearance, redesigned. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaelooutfits.h"
+#include "llaeloclosekey.h"
 
 #include "llaelobodyart.h"
 #include "llaelologinportrait.h"
@@ -22,6 +23,7 @@
 #include "llfocusmgr.h"
 #include "llfloatersidepanelcontainer.h"
 #include "llframetimer.h"
+#include "llgesturemgr.h"
 #include "llimagepng.h"
 #include "llinventorymodel.h"
 #include "lllineeditor.h"
@@ -38,9 +40,11 @@
 #include "llwindow.h"
 #include "rpoutfitcards/llrpoutfitcapture.h"
 #include "llaeloavatarphoto.h"
+#include "llaeloavatarlive.h"
 #include "llcallbacklist.h"
 #include "workqueue.h"
 #include <algorithm>
+#include <set>
 
 using namespace AeloWindowArt;
 
@@ -51,9 +55,22 @@ const LLColor4 pink(1.f, .71f, .82f, 1.f);
 const char* const upIcon = "path:6,14 12,8 18,14";
 const char* const downIcon = "path:6,10 12,16 18,10";
 const char* const pencilIcon = "path:4,20 8,20 19,9 15,5 4,16 4,20";
+// A folder with its tab: opens your inventory at the item.
+const char* const folderIcon = "path:3,6 9,6 11,9 21,9 21,19 3,19 3,6";
 const char* const heartIcon = "path:12,20 8,16.4 5.2,13.4 4,10.6 4.3,7.6 6.2,5.6 8.8,5.2 10.9,6.3 12,8.2 13.1,6.3 15.2,5.2 17.8,5.6 19.7,7.6 20,10.6 18.8,13.4 16,16.4 12,20";
 const char* const turnLeftIcon = "path:14,6 8,12 14,18";
 const char* const turnRightIcon = "path:10,6 16,12 10,18";
+const char* const insideIcon = "path:2,12 6,7.4 12,5.6 18,7.4 22,12 18,16.6 12,18.4 6,16.6 2,12|12,9 14.4,10 15,12 14.4,14 12,15 9.6,14 9,12 9.6,10 12,9";
+
+// Looking inside a look: its pieces listed without wearing it, so single pieces
+// can be added. There is one Outfits window, so this lives beside it.
+struct Inside
+{
+    LLUUID outfit;            // null: the cards are showing
+    S32 cardsScroll = 0;      // where the cards were, for going back
+    std::set<LLUUID> chosen;  // pieces ticked to add together
+};
+Inside inside;
 
 // Every kind of layer, from the outside in: the order Second Life always paints
 // them in. You choose the order inside a kind; the kinds themselves stay put.
@@ -203,7 +220,7 @@ void footShade(const LLRect& card, S32 height)
 {
     const LLColor4 dark(.03f, .035f, .05f, 1.f);
     for (const F32 part : {1.f, .72f, .46f})
-        AurexaProfileDraw::rounded(LLRect(card.mLeft, card.mBottom + llmin(card.getHeight(), S32(F32(height) * part)), card.mRight, card.mBottom),
+        AeloRPDraw::rounded(LLRect(card.mLeft, card.mBottom + llmin(card.getHeight(), S32(F32(height) * part)), card.mRight, card.mBottom),
             18.f, dark % 0.f, dark % .55f);
 }
 
@@ -278,7 +295,7 @@ void LLFloaterAeloOutfits::onOpen(const LLSD& key)
 void LLFloaterAeloOutfits::onClose(bool app_quitting)
 {
     if (hasMouseCapture()) gFocusMgr.setMouseCapture(nullptr);
-    mNowLoading.reset();
+    mTurning = false;
     mPendingPicture.setNull();
     LLAeloScrollFloater::onClose(app_quitting);
 }
@@ -508,7 +525,7 @@ void LLFloaterAeloOutfits::button(const LLRect& box, const std::string& label, b
     if (primary && enabled)
     {
         const LLColor4 face = AurexaProfileDraw::mix(c.accent, LLColor4::white, .14f * warm);
-        AurexaProfileDraw::rounded(box, radius, AurexaProfileDraw::mix(face, LLColor4::white, .1f), face);
+        AeloRPDraw::rounded(box, radius, AurexaProfileDraw::mix(face, LLColor4::white, .1f), face);
         ink = c.on;
     }
     else
@@ -530,7 +547,7 @@ void LLFloaterAeloOutfits::iconButton(const LLRect& box, const char* icon, const
     LLRect seen = box;
     if (!mClip.isEmpty()) seen.intersectWith(mClip);
     const bool hot = over(seen);
-    if (hot && enabled) AurexaProfileDraw::rounded(box, 9.f, c.text % .11f, c.text % .11f);
+    if (hot && enabled) AeloRPDraw::rounded(box, 9.f, c.text % .11f, c.text % .11f);
     AeloRPDraw::icon(icon, square(box, 17), enabled ? (hot ? c.text : AurexaProfileDraw::mix(c.muted, c.text, .35f)) : c.text % .16f, 1.9f);
     if (hot) { mTip = hint; mTipBox = box; }
     if (enabled && seen.getHeight() > 4) mHits.push_back({seen, std::move(click)});
@@ -550,6 +567,13 @@ S32 LLFloaterAeloOutfits::scrolled(S32 content, const LLRect& view)
 
 void LLFloaterAeloOutfits::show(Tab tab)
 {
+    if (inside.outfit.notNull())
+    {
+        // Any tab, Outfits included, leaves the look you were looking inside.
+        inside.outfit.setNull();
+        mScroll = mTab == tab ? inside.cardsScroll : 0;
+        mScrollShown.snap(F32(mScroll));
+    }
     if (mTab == tab) return;
     mTab = tab;
     mScroll = 0;
@@ -595,24 +619,10 @@ void LLFloaterAeloOutfits::draw()
     mClip = LLRect();
     AeloMotion::step(mArrive, 1.f, AeloMotion::gentle);
 
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    {
-        LLColor4 face = c.surface, rim = c.rim;
-        face.mV[VALPHA] = .99f;
-        rim.mV[VALPHA] = 1.f;
-        AurexaProfileDraw::rounded(getLocalRect(), 20.f, rim, rim);
-        LLRect inner = getLocalRect();
-        inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner, 19.f, AurexaProfileDraw::mix(face, c.accent, c.light ? .02f : .035f), face);
-    }
+    AeloRPDraw::window(this, 20.f);
     const LLRect field(llmax(left + 190, W - 384), H - 18, W - 66, H - 54);
     if (mSearch->getRect() != field) mSearch->setShape(field);
-    auto* close = findChild<LLButton>("llfloater_close_btn");
-    if (close)
-    {
-        const LLRect box(W - 54, H - 18, W - 18, H - 54);
-        if (close->getRect() != box) close->setShape(box);
-    }
+    auto* close = AeloCloseKey::place(this, LLRect(W - 54, H - 18, W - 18, H - 54));
     LLFloater::draw();
     AeloRPDraw::icon("path:20,20 15.8,15.8|17.5,10.5 16.4,14.2 13,17 8,17 4.6,14.2 3.5,10.5 4.6,6.8 8,4 13,4 16.4,6.8 17.5,10.5",
         LLRect(field.mLeft + 13, field.getCenterY() + 8, field.mLeft + 29, field.getCenterY() - 8), c.muted, 1.9f);
@@ -633,12 +643,12 @@ void LLFloaterAeloOutfits::draw()
     headline(title.first, left, H - 29, c.text, 1.65f, 180);
     AeloRPDraw::text(title.second, left, H - 53, c.muted, false, field.mLeft - left - 12);
     const LLRect strip(left, H - 70, left + 404, H - 110);
-    AurexaProfileDraw::rounded(strip, 20.f, c.text % .06f, c.text % .06f);
+    AeloRPDraw::rounded(strip, 20.f, c.text % .06f, c.text % .06f);
     const S32 each = (strip.getWidth() - 8) / 4;
     AeloMotion::step(mTabShown, F32(S32(mTab)));
     {
         const S32 x = strip.mLeft + 4 + ll_round(mTabShown.value * F32(each));
-        AurexaProfileDraw::rounded(LLRect(x, strip.mTop - 4, x + each, strip.mBottom + 4), 16.f, c.accent, c.accent);
+        AeloRPDraw::rounded(LLRect(x, strip.mTop - 4, x + each, strip.mBottom + 4), 16.f, c.accent, c.accent);
     }
     const std::array<size_t, 4> counts{mOutfits.size(), mClothing.size(), mAttachments.size(), mBody.size()};
     for (S32 i = 0; i < 4; ++i)
@@ -709,7 +719,7 @@ void LLFloaterAeloOutfits::draw()
         if (mCanUndo)
         {
             const LLRect box(toast.mRight - 70, toast.mTop - 5, toast.mRight - 6, toast.mBottom + 5);
-            AurexaProfileDraw::rounded(box, 15.f, c.accent, c.accent);
+            AeloRPDraw::rounded(box, 15.f, c.accent, c.accent);
             AeloRPDraw::text("Undo", box.getCenterX(), box.getCenterY(), c.on, true, 60, 1);
             mHits.push_back({box, [this] { undoMove(); }});
         }
@@ -723,68 +733,16 @@ void LLFloaterAeloOutfits::draw()
         const LLRect box(x, y, x + w, y - 26);
         shadow(box, 9.f, .7f);
         const LLColor4 plate = AurexaProfileDraw::mix(c.surface, c.text, c.light ? .9f : .2f);
-        AurexaProfileDraw::rounded(box, 9.f, plate, plate);
+        AeloRPDraw::rounded(box, 9.f, plate, plate);
         AeloRPDraw::text(mTip, box.getCenterX(), box.getCenterY(), c.light ? c.surface : c.text, false, w - 8, 1);
     }
-}
-
-void LLFloaterAeloOutfits::pictureNow()
-{
-    mNowQueued = false;
-    const auto* cof = gInventory.getCategory(LLAppearanceMgr::instance().getCOF());
-    if (!cof || !isInVisibleChain() || isMinimized() || !AeloAvatarPhoto::available())
-    {
-        mNowLoading.reset();
-        return;
-    }
-    if (!mNowLoading)
-    {
-        // Load your attachments in the background (nothing disappears meanwhile).
-        mNowLoading = std::make_unique<AeloAvatarPhoto::Preload>();
-        mNowSince = LLFrameTimer::getElapsedSeconds();
-    }
-    // Your whole outfit arrives and loads fully first, then one picture; check
-    // again next frame. A piece that never arrives stops the wait after 20s.
-    const bool waited = LLFrameTimer::getElapsedSeconds() - mNowSince > 20.;
-    if ((!waited && !AeloAvatarPhoto::outfitSettled()) || !AeloAvatarPhoto::texturesReady(mNowSince))
-    {
-        mNowQueued = true;
-        doOnIdleOneTime([handle = getHandle()]
-        {
-            if (auto* self = dynamic_cast<LLFloaterAeloOutfits*>(handle.get())) self->pictureNow();
-        });
-        return;
-    }
-    mCofChangedAt = LLFrameTimer::getElapsedSeconds(); // throttle retries if the renderer is busy
-    LLPointer<LLImageRaw> raw;
-    {
-        AeloAvatarPhoto::Studio studio; // holds your textures sharp for this shot
-        AeloAvatarPhoto::View view;
-        view.width = 420; view.height = 660;
-        view.yaw = mYaw;
-        raw = AeloAvatarPhoto::shoot(view);
-    }
-    mNowLoading.reset();
-    if (raw.isNull()) return;
-    const S32 width = raw->getWidth(), height = raw->getHeight();
-    if (!raw->scale(512, 1024) || raw->isBufferInvalid()) return;
-    auto texture = LLViewerTextureManager::getLocalTexture(raw.get(), false);
-    if (texture.isNull() || !texture->hasGLTexture()) return;
-    texture->setAddressMode(LLTexUnit::TAM_CLAMP);
-    texture->setFilteringOption(LLTexUnit::TFO_BILINEAR);
-    mNowVersion = cof->getVersion();
-    mNowKey = AeloAvatarPhoto::outfitKey();
-    mNowYaw = mYaw;
-    mNow.width = width;
-    mNow.height = height;
-    mNow.texture = texture;
 }
 
 void LLFloaterAeloOutfits::drawYou(const LLRect& area)
 {
     const auto c = AeloRPDraw::colors();
     // A tall portrait: you as you look now, with your outfit under it.
-    AurexaProfileDraw::rounded(area, 16.f, AurexaProfileDraw::mix(c.surface, c.accent, c.light ? .26f : .24f),
+    AeloRPDraw::rounded(area, 16.f, AurexaProfileDraw::mix(c.surface, c.accent, c.light ? .26f : .24f),
         AurexaProfileDraw::mix(c.surface, c.accent, c.light ? .07f : .05f));
     const S32 info = 238;
     const LLRect stage(area.mLeft, area.mTop - 10, area.mRight, area.mBottom + info - 14);
@@ -797,52 +755,42 @@ void LLFloaterAeloOutfits::drawYou(const LLRect& area)
     for (S32 i = 4; i >= 1; --i)
         AurexaProfileDraw::ellipse(LLRect(stage.getCenterX() - 22 * i, stage.mBottom + 16 + 3 * i, stage.getCenterX() + 22 * i, stage.mBottom + 16 - 3 * i),
             LLColor4::black % (c.light ? .05f : .1f));
-    Picture* me = nullptr;
-    const std::string key = LLStartUp::getUserId();
-    // A fresh picture after an outfit change, taken from idle (never while drawing).
-    // Wearing an outfit changes it item by item: wait until it has settled,
-    // so one picture is taken instead of one per item.
-    const auto* cof = gInventory.getCategory(LLAppearanceMgr::instance().getCOF());
-    const F64 clock = LLFrameTimer::getElapsedSeconds();
-    if (cof && cof->getVersion() != mCofSeen) { mCofSeen = cof->getVersion(); mCofChangedAt = clock; }
-    // A late attachment changes the key too, so the picture is taken again.
-    const bool changed = cof && (cof->getVersion() != mNowVersion || mNowYaw != mYaw || (mNowKey && AeloAvatarPhoto::outfitKey() != mNowKey));
-    if (changed && !mNowQueued && clock - mCofChangedAt >= 1.5 &&
-        !LLAppearanceMgr::instance().isOutfitLocked() && AeloAvatarPhoto::available())
+    mStage = stage;
+    // You as you are right now, drawn live by the viewer's own renderer.
+    // Nothing is photographed, read back or uploaded: you are there at once,
+    // your outfit shows as it changes, and you turn smoothly.
+    AeloMotion::step(mYawShown, mYaw, AeloMotion::gentle);
+    bool live = false;
+    if (AeloAvatarPhoto::available())
     {
-        mNowQueued = true;
-        doOnIdleOneTime([handle = getHandle()]
-        {
-            if (auto* self = dynamic_cast<LLFloaterAeloOutfits*>(handle.get())) self->pictureNow();
-        });
+        gGL.pushUIMatrix();
+        gGL.translateUI(F32(stage.mLeft), F32(stage.mBottom), 0.f);
+        live = AeloAvatarPhoto::drawLive(stage.getWidth(), stage.getHeight(), 1.f, mYawShown.value);
+        gGL.popUIMatrix();
     }
-    if (mNow.texture) me = &mNow;
-    else if (!(picture(key.empty() ? std::string() : AeloLoginPortrait::pictureFile(key), "self", me) && me)) me = nullptr;
-    if (me && me->texture)
+    // Drawn already while the last pieces and pictures arrive.
+    const bool loading = !live || AeloAvatarPhoto::liveLoading();
+    if (!live)
     {
-        // The whole of you, head to toe, when the frame is short.
-        LLRect frame = stage;
-        const bool clear = me == &mNow;
-        if (clear && stage.getWidth() * me->height > stage.getHeight() * me->width)
+        // Until your outfit has been read: your last picture, or a figure.
+        Picture* me = nullptr;
+        const std::string key = LLStartUp::getUserId();
+        if (picture(key.empty() ? std::string() : AeloLoginPortrait::pictureFile(key), "self", me) && me && me->texture)
+            AeloRPDraw::rounded(stage, 16.f, LLColor4::white, LLColor4::white, me->texture.get(),
+                AurexaProfileDraw::cover(me->width, me->height, stage.getWidth(), stage.getHeight()));
+        else
         {
-            const S32 wide = stage.getHeight() * me->width / llmax(1, me->height);
-            frame = LLRect(stage.getCenterX() - wide / 2, stage.mTop, stage.getCenterX() + wide / 2, stage.mBottom);
+            LLRect box = stage;
+            box.stretch(-34);
+            AeloBody::badge(box, 0, AurexaProfileDraw::mix(c.surface, c.accent, .5f), c.accent);
         }
-        AurexaProfileDraw::rounded(frame, clear ? 0.f : 16.f, LLColor4::white, LLColor4::white, me->texture.get(),
-            AurexaProfileDraw::cover(me->width, me->height, frame.getWidth(), frame.getHeight()));
-    }
-    else
-    {
-        LLRect box = stage;
-        box.stretch(-34);
-        AeloBody::badge(box, 0, AurexaProfileDraw::mix(c.surface, c.accent, .5f), c.accent);
     }
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     {
         const LLRect tag(area.mLeft + 14, area.mTop - 14, area.mLeft + 14 + AeloRPDraw::textWidth("You, now", true) + 34, area.mTop - 40);
-        AurexaProfileDraw::rounded(tag, 13.f, c.surface % .72f, c.surface % .72f);
-        AurexaProfileDraw::ellipse(LLRect(tag.mLeft + 11, tag.getCenterY() + 4, tag.mLeft + 19, tag.getCenterY() - 4), changed ? c.warn : c.good);
-        AeloRPDraw::text(changed ? "Updating" : "You, now", tag.mLeft + 25, tag.getCenterY(), c.text, true, 70);
+        AeloRPDraw::rounded(tag, 13.f, c.surface % .72f, c.surface % .72f);
+        AurexaProfileDraw::ellipse(LLRect(tag.mLeft + 11, tag.getCenterY() + 4, tag.mLeft + 19, tag.getCenterY() - 4), loading ? c.warn : c.good);
+        AeloRPDraw::text(loading ? "Loading" : "You, now", tag.mLeft + 25, tag.getCenterY(), c.text, true, 70);
     }
     if (AeloAvatarPhoto::available())
         for (const S32 way : {-1, 1})
@@ -852,8 +800,8 @@ void LLFloaterAeloOutfits::drawYou(const LLRect& area)
             const F32 warm = heat(way < 0 ? "turn-" : "turn+", over(box));
             AurexaProfileDraw::ellipse(box, c.surface % (.45f + .4f * warm));
             AeloRPDraw::icon(way < 0 ? turnLeftIcon : turnRightIcon, square(box, 18), c.text, 2.f);
-            if (over(box)) { mTip = "Turn around"; mTipBox = box; }
-            mHits.push_back({box, [this, way] { mYaw = std::fmod(mYaw + 360.f + 45.f * F32(way), 360.f); }});
+            if (over(box)) { mTip = "Turn around (or drag the picture)"; mTipBox = box; }
+            mHits.push_back({box, [this, way] { mYaw += 45.f * F32(way); }});
         }
 
     // Your outfit, on a plate that rises over the picture.
@@ -869,7 +817,7 @@ void LLFloaterAeloOutfits::drawYou(const LLRect& area)
     {
         const S32 w = AeloRPDraw::textWidth("Changed", true) + 18;
         const LLRect tag(R - w, plate.mTop - 10, R, plate.mTop - 30);
-        AurexaProfileDraw::rounded(tag, 10.f, pink % .2f, pink % .2f);
+        AeloRPDraw::rounded(tag, 10.f, pink % .2f, pink % .2f);
         AeloRPDraw::text("Changed", tag.getCenterX(), tag.getCenterY(), c.light ? LLColor4(.75f, .2f, .45f, 1.f) : pink, true, w, 1);
     }
     headline(named ? name : std::string("This look"), L, plate.mTop - 43, c.text, 1.28f, R - L);
@@ -897,7 +845,7 @@ void LLFloaterAeloOutfits::drawYou(const LLRect& area)
     {
         const LLRect box(L + i * third, y - 4, L + (i + 1) * third, y - 62);
         const F32 warm = heat(std::string("quick") + tools[size_t(i)].label, over(box));
-        if (warm > .01f) AurexaProfileDraw::rounded(box, 12.f, c.text % (.07f * warm), c.text % (.07f * warm));
+        if (warm > .01f) AeloRPDraw::rounded(box, 12.f, c.text % (.07f * warm), c.text % (.07f * warm));
         const LLRect mark(box.getCenterX() - 11, box.mTop - 9, box.getCenterX() + 11, box.mTop - 31);
         AeloRPDraw::icon(tools[size_t(i)].icon, mark, AurexaProfileDraw::mix(c.accent, c.text, .3f * warm), 1.8f);
         AeloRPDraw::text(tools[size_t(i)].label, box.getCenterX(), box.mBottom + 13, c.text, false, third - 4, 1);
@@ -918,6 +866,223 @@ void LLFloaterAeloOutfits::drawYou(const LLRect& area)
 void LLFloaterAeloOutfits::drawOutfits(const LLRect& area)
 {
     const auto c = AeloRPDraw::colors();
+    if (inside.outfit.notNull() && !gInventory.getCategory(inside.outfit)) show(Tab::Outfits); // the look was deleted
+    if (inside.outfit.notNull())
+    {
+        // Inside a look: every piece, what it is and whether it is on you now.
+        // Nothing goes on until you say so, one piece or several ticked ones.
+        const LLUUID outfitId = inside.outfit;
+        LLViewerInventoryCategory* folder = gInventory.getCategory(outfitId);
+        const bool loading = folder->getVersion() == LLViewerInventoryCategory::VERSION_UNKNOWN;
+        if (loading) folder->fetch();
+        struct Piece
+        {
+            LLUUID item, picture;
+            std::string name, kind;
+            S32 type = -1, group = 2;
+            bool worn = false, gesture = false, missing = false;
+        };
+        static const char* const groupNames[] = {"Body", "Clothing", "Attached", "Gestures", "Other"};
+        std::vector<Piece> pieces;
+        std::vector<std::pair<LLUUID, bool>> picked; // ticked and still addable: item, is a gesture
+        LLInventoryModel::cat_array_t* inner = nullptr;
+        LLInventoryModel::item_array_t* links = nullptr;
+        gInventory.getDirectDescendentsOf(outfitId, inner, links);
+        const std::string query = lowered(mSearch->getText());
+        S32 total = 0, wearing = 0;
+        if (links)
+            for (const auto& link : *links)
+            {
+                if (!link || link->getActualType() == LLAssetType::AT_LINK_FOLDER) continue;
+                Piece piece;
+                piece.item = link->getLinkedUUID();
+                const LLViewerInventoryItem* item = gInventory.getItem(piece.item);
+                piece.missing = !item;
+                piece.name = item ? item->getName() : link->getName();
+                const LLAssetType::EType asset = item ? item->getType() : LLAssetType::AT_NONE;
+                if (asset == LLAssetType::AT_BODYPART || asset == LLAssetType::AT_CLOTHING)
+                {
+                    piece.type = S32(item->getWearableType());
+                    piece.kind = LLWearableType::getInstance()->getTypeLabel(item->getWearableType());
+                    piece.group = asset == LLAssetType::AT_BODYPART ? 0 : 1;
+                }
+                else if (asset == LLAssetType::AT_OBJECT) piece.kind = "Attachment";
+                else if (asset == LLAssetType::AT_GESTURE)
+                {
+                    piece.kind = "Gesture";
+                    piece.group = 3;
+                    piece.gesture = true;
+                }
+                else
+                {
+                    piece.kind = item ? "Kept with the look" : "No longer in your inventory";
+                    piece.group = 4;
+                    piece.missing = true; // nothing to put on
+                }
+                if (item)
+                {
+                    piece.picture = item->getThumbnailUUID();
+                    piece.worn = !piece.missing && get_is_item_worn(piece.item);
+                }
+                ++total;
+                wearing += piece.worn ? 1 : 0;
+                if (!piece.worn && !piece.missing && inside.chosen.count(piece.item)) picked.emplace_back(piece.item, piece.gesture);
+                if (!query.empty() && lowered(piece.name).find(query) == std::string::npos &&
+                    lowered(piece.kind).find(query) == std::string::npos) continue;
+                pieces.push_back(piece);
+            }
+        std::stable_sort(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b)
+        {
+            if (a.group != b.group) return a.group < b.group;
+            return LLStringUtil::compareInsensitive(a.name, b.name) < 0;
+        });
+
+        // Back, the look's name, and what to do with all of it or the ticked pieces.
+        const S32 backWidth = AeloRPDraw::textWidth("Looks", true) + 46;
+        button(LLRect(area.mLeft, area.mTop, area.mLeft + backWidth, area.mTop - 34), "Looks", false, [this] { show(Tab::Outfits); },
+            true, turnLeftIcon, "inside back");
+        S32 right = area.mRight;
+        const auto head = [&](const std::string& label, bool primary, std::function<void()> click)
+        {
+            const S32 w = AeloRPDraw::textWidth(label, true) + 34;
+            button(LLRect(right - w, area.mTop, right, area.mTop - 34), label, primary, std::move(click), true, nullptr, "inside " + label);
+            right -= w + 8;
+        };
+        if (picked.empty())
+        {
+            head("Wear all", true, [this, outfitId]
+            {
+                if (auto* look = gInventory.getCategory(outfitId)) LLAppearanceMgr::instance().wearInventoryCategory(look, false, false);
+                mNextRebuild = 0.;
+            });
+            head("Add all", false, [this, outfitId]
+            {
+                if (auto* look = gInventory.getCategory(outfitId)) LLAppearanceMgr::instance().wearInventoryCategory(look, false, true);
+                mNextRebuild = 0.;
+            });
+        }
+        else
+        {
+            head(picked.size() == 1 ? std::string("Add 1 piece") : llformat("Add %d pieces", S32(picked.size())), true, [this, picked]
+            {
+                uuid_vec_t wear;
+                for (const auto& [item, gesture] : picked)
+                {
+                    if (gesture) LLGestureMgr::instance().activateGesture(item);
+                    else wear.push_back(item);
+                }
+                if (!wear.empty()) LLAppearanceMgr::instance().wearItemsOnAvatar(wear, true, false);
+                say(picked.size() == 1 ? std::string("Adding 1 piece") : llformat("Adding %d pieces", S32(picked.size())));
+                inside.chosen.clear();
+                mNextRebuild = 0.;
+            });
+            head("Clear", false, [] { inside.chosen.clear(); });
+        }
+        const S32 titleLeft = area.mLeft + backWidth + 14, titleWidth = right - titleLeft - 8;
+        AeloRPDraw::text(folder->getName(), titleLeft, area.mTop - 9, c.text, true, titleWidth, 0, false);
+        std::string count = total == 1 ? std::string("1 piece") : llformat("%d pieces", total);
+        if (wearing > 0) count += llformat(" \xC2\xB7 %d on you now", wearing);
+        count += " \xC2\xB7 tick pieces to add several at once";
+        AeloRPDraw::text(count, titleLeft, area.mTop - 27, c.muted, false, titleWidth);
+
+        const LLRect list(area.mLeft, area.mTop - 48, area.mRight, area.mBottom);
+        constexpr S32 line = 52, step = 58, label = 30;
+        S32 content = 0, before = -1;
+        for (const auto& piece : pieces)
+        {
+            content += (piece.group != before ? label : 0) + step;
+            before = piece.group;
+        }
+        const S32 offset = scrolled(content, list);
+        if (pieces.empty())
+        {
+            AeloRPDraw::text(!query.empty() ? "Nothing in this look matches." : loading ? "Getting its pieces..." : "This look is empty.",
+                list.getCenterX(), list.mTop - 80, c.muted, false, list.getWidth() - 40, 1, false);
+            return;
+        }
+        mClip = list;
+        LLLocalClipRect clip(list);
+        S32 top = list.mTop + offset;
+        before = -1;
+        for (const auto& piece : pieces)
+        {
+            if (piece.group != before)
+            {
+                before = piece.group;
+                if (top - label < list.mTop && top > list.mBottom)
+                    AeloRPDraw::text(groupNames[llclamp(piece.group, 0, 4)], list.mLeft + 4, top - 17, c.muted, true, 200);
+                top -= label;
+            }
+            const LLRect row(list.mLeft, top, list.mRight, top - line);
+            top -= step;
+            if (row.mBottom > list.mTop || row.mTop < list.mBottom) continue;
+            LLRect visible = row;
+            visible.intersectWith(list);
+            const LLUUID item = piece.item;
+            const std::string key = item.asString();
+            const bool can = !piece.missing && !piece.worn, ticked = can && inside.chosen.count(item) > 0;
+            const F32 warm = heat("piece" + key, can && over(visible));
+            framed(row, 14.f, ticked ? c.accent % .85f : c.text % (.09f + .11f * warm),
+                AurexaProfileDraw::mix(c.surface, ticked ? c.accent : c.text, ticked ? .13f : c.light ? .02f : .04f));
+            if (can) mHits.push_back({visible, [item]
+            {
+                if (!inside.chosen.erase(item)) inside.chosen.insert(item);
+            }});
+            const S32 cy = row.getCenterY();
+            S32 x = row.mLeft + 14;
+            if (can)
+            {
+                const LLRect tick(x, cy + 10, x + 20, cy - 10);
+                AurexaProfileDraw::ellipse(tick, ticked ? c.accent : c.text % (.2f + .2f * warm));
+                if (ticked) AeloRPDraw::icon("path:6,12.5 10,16.5 18,8", square(tick, 14), c.on, 2.4f);
+                else AurexaProfileDraw::ellipse(LLRect(x + 2, cy + 8, x + 18, cy - 8), c.surface);
+            }
+            x += 32;
+            Row look;
+            look.picture = piece.picture;
+            look.type = piece.type;
+            swatch(look, LLRect(x, cy + 20, x + 40, cy - 20), 10.f);
+            x += 52;
+            S32 edge = row.mRight - 10;
+            if (!piece.missing)
+            {
+                const bool worn = piece.worn, gesture = piece.gesture;
+                const std::string action = worn ? (gesture ? "Turn off" : "Take off") : gesture ? "Turn on" : piece.group == 0 ? "Wear" : "Add";
+                const S32 bw = AeloRPDraw::textWidth(action, true) + 30;
+                button(LLRect(edge - bw, cy + 16, edge, cy - 16), action, false, [this, item, worn, gesture]
+                {
+                    if (gesture)
+                    {
+                        if (worn) LLGestureMgr::instance().deactivateGesture(item);
+                        else LLGestureMgr::instance().activateGesture(item);
+                    }
+                    else if (worn) takeOff(item);
+                    else LLAppearanceMgr::instance().wearItemOnAvatar(item, true, false);
+                    inside.chosen.erase(item);
+                    mNextRebuild = 0.;
+                }, true, nullptr, "piece do" + key);
+                edge -= bw + 10;
+                if (worn)
+                {
+                    const std::string on = gesture ? "On" : "Wearing";
+                    const S32 tw = AeloRPDraw::textWidth(on, true) + 18;
+                    const LLRect tag(edge - tw, cy + 12, edge, cy - 12);
+                    AeloRPDraw::rounded(tag, 12.f, c.accent % .2f, c.accent % .2f);
+                    AeloRPDraw::text(on, tag.getCenterX(), tag.getCenterY(), c.accent, true, tw, 1);
+                    edge -= tw + 10;
+                }
+            }
+            const S32 width = edge - x - 6;
+            AeloRPDraw::text(piece.name, x, cy + 9, piece.missing ? c.muted : c.text, true, width);
+            AeloRPDraw::text(piece.kind, x, cy - 10, c.muted, false, width);
+            if (over(visible) && mMouseX <= edge && AeloRPDraw::textWidth(piece.name, true) > width)
+            {
+                mTip = piece.name;
+                mTipBox = visible;
+            }
+        }
+        return;
+    }
     S32 x = area.mLeft;
     for (const auto& [id, label] : std::array<std::pair<const char*, const char*>, 2>{{{"all", "All"}, {"favorites", "Favorites"}}})
     {
@@ -932,8 +1097,8 @@ void LLFloaterAeloOutfits::drawOutfits(const LLRect& area)
         mHits.push_back({chip, [this, chosen] { mFilter = chosen; mScroll = 0; }});
         x += w + 8;
     }
-    AeloRPDraw::text("Point at a look to wear it, add it on or take its picture", area.mRight, area.mTop - 15, c.muted, false,
-        area.mRight - x - 12, 2);
+    AeloRPDraw::text("Click a look to see what's inside. Point at it to wear it, add it on or take its picture", area.mRight,
+        area.mTop - 15, c.muted, false, area.mRight - x - 12, 2);
 
     const std::string query = lowered(mSearch->getText());
     std::vector<const Outfit*> shown;
@@ -987,9 +1152,9 @@ void LLFloaterAeloOutfits::drawOutfits(const LLRect& area)
             LLRect ring = card;
             ring.stretch(2);
             const LLColor4 tone = outfit.worn ? c.accent : c.text % (.28f * warm);
-            AurexaProfileDraw::rounded(ring, 20.f, tone, tone);
+            AeloRPDraw::rounded(ring, 20.f, tone, tone);
         }
-        AurexaProfileDraw::rounded(card, 18.f, AurexaProfileDraw::mix(c.surface, c.accent, .2f), AurexaProfileDraw::mix(c.surface, c.text, .05f));
+        AeloRPDraw::rounded(card, 18.f, AurexaProfileDraw::mix(c.surface, c.accent, .2f), AurexaProfileDraw::mix(c.surface, c.text, .05f));
         // Its picture fills the card: one you took in Aelo, else the outfit's
         // thumbnail, else a figure. It comes a little closer under the pointer.
         const auto closer = [warm](LLRectf uv)
@@ -1000,7 +1165,7 @@ void LLFloaterAeloOutfits::drawOutfits(const LLRect& area)
         Picture* local = nullptr;
         bool filled = true;
         if (picture(pictureFile(outfit.id), id_, local) && local && local->texture)
-            AurexaProfileDraw::rounded(card, 18.f, LLColor4::white, LLColor4::white, local->texture.get(),
+            AeloRPDraw::rounded(card, 18.f, LLColor4::white, LLColor4::white, local->texture.get(),
                 closer(headFirst(local->width, local->height, card)));
         else
         {
@@ -1012,7 +1177,7 @@ void LLFloaterAeloOutfits::drawOutfits(const LLRect& area)
                 if (texture && texture->getFullWidth() > 0)
                 {
                     filled = true;
-                    AurexaProfileDraw::rounded(card, 18.f, LLColor4::white, LLColor4::white, texture,
+                    AeloRPDraw::rounded(card, 18.f, LLColor4::white, LLColor4::white, texture,
                         closer(headFirst(texture->getFullWidth(), texture->getFullHeight(), card)));
                 }
             }
@@ -1030,11 +1195,31 @@ void LLFloaterAeloOutfits::drawOutfits(const LLRect& area)
         {
             const S32 tw = AeloRPDraw::textWidth("Wearing", true) + 20;
             const LLRect tag(card.mLeft + 10, card.mTop - 10, card.mLeft + 10 + tw, card.mTop - 34);
-            AurexaProfileDraw::rounded(tag, 12.f, c.accent, c.accent);
+            AeloRPDraw::rounded(tag, 12.f, c.accent, c.accent);
             AeloRPDraw::text("Wearing", tag.getCenterX(), tag.getCenterY(), c.on, true, tw, 1);
         }
         const LLUUID id = outfit.id;
         const bool fav = outfit.favorite;
+        // A click anywhere on the picture looks inside; the buttons below sit on top of it.
+        const auto lookInside = [this, id]
+        {
+            inside.outfit = id;
+            // What you typed found the look; inside, the box searches its pieces.
+            inside.cardsScroll = mSearch->getText().empty() ? mScroll : 0;
+            mSearch->clear();
+            inside.chosen.clear();
+            mScroll = 0;
+            mScrollShown.snap(0.f);
+        };
+        mHits.push_back({visible, lookInside});
+        if (warm > .05f)
+        {
+            LLRect eye(card.mRight - 84, card.mTop - 8, card.mRight - 50, card.mTop - 42);
+            AurexaProfileDraw::ellipse(eye, LLColor4(0.f, 0.f, 0.f, .42f * warm));
+            AeloRPDraw::icon(insideIcon, square(eye, 20), LLColor4::white % warm, 1.8f);
+            eye.intersectWith(grid);
+            if (over(eye)) { mTip = "See what's inside"; mTipBox = eye; }
+        }
         LLRect heart(card.mRight - 44, card.mTop - 8, card.mRight - 10, card.mTop - 42);
         if (fav || warm > .05f)
         {
@@ -1070,7 +1255,7 @@ void LLFloaterAeloOutfits::swatch(const Row& row, const LLRect& box, F32 radius)
 {
     const auto c = AeloRPDraw::colors();
     const LLUUID id = row.picture.notNull() ? row.picture : row.texture;
-    AurexaProfileDraw::rounded(box, radius, AurexaProfileDraw::mix(c.surface, c.text, .16f), AurexaProfileDraw::mix(c.surface, c.text, .09f));
+    AeloRPDraw::rounded(box, radius, AurexaProfileDraw::mix(c.surface, c.text, .16f), AurexaProfileDraw::mix(c.surface, c.text, .09f));
     if (id.notNull())
     {
         LLViewerFetchedTexture* texture = LLViewerTextureManager::getFetchedTexture(id, FTT_DEFAULT, true,
@@ -1078,7 +1263,7 @@ void LLFloaterAeloOutfits::swatch(const Row& row, const LLRect& box, F32 radius)
         if (texture) texture->addTextureStats(F32(box.getWidth() * box.getHeight() * 2));
         if (texture && texture->getFullWidth() > 0)
         {
-            AurexaProfileDraw::rounded(box, radius, LLColor4::white, LLColor4::white, texture,
+            AeloRPDraw::rounded(box, radius, LLColor4::white, LLColor4::white, texture,
                 AurexaProfileDraw::cover(texture->getFullWidth(), texture->getFullHeight(), box.getWidth(), box.getHeight()));
             gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
             return;
@@ -1138,7 +1323,7 @@ void LLFloaterAeloOutfits::drawWorn(const LLRect& full)
     {
         const LLRect note(full.mLeft, full.mTop, full.mRight, full.mTop - 32);
         const LLColor4 tone = c.accent;
-        AurexaProfileDraw::rounded(note, 12.f, tone % .13f, tone % .13f);
+        AeloRPDraw::rounded(note, 12.f, tone % .13f, tone % .13f);
         AurexaProfileDraw::ellipse(LLRect(note.mLeft + 12, note.getCenterY() + 4, note.mLeft + 20, note.getCenterY() - 4), tone);
         AeloRPDraw::text(!layers ? "Use Move to position an attachment." :
             query.empty() ? "Top goes over bottom. Drag within a group or use Alt + Up / Down." :
@@ -1202,7 +1387,7 @@ void LLFloaterAeloOutfits::drawWorn(const LLRect& full)
         // The stack's own line, from the outside down to your skin.
         const S32 x = area.mLeft + 9, from = top - 24, to = top - skinTop - 22;
         const LLColor4 flesh(.93f, .72f, .6f, 1.f);
-        if (from > to) AurexaProfileDraw::rounded(LLRect(x - 2, from, x + 2, to), 2.f, c.accent, flesh);
+        if (from > to) AeloRPDraw::rounded(LLRect(x - 2, from, x + 2, to), 2.f, c.accent, flesh);
         for (const auto& group : groups)
             if (painted(group.type))
             {
@@ -1235,7 +1420,7 @@ void LLFloaterAeloOutfits::drawWorn(const LLRect& full)
             framed(line, 13.f, c.accent, AurexaProfileDraw::mix(c.surface, c.accent, .22f));
         }
         else if (picked) framed(line, 13.f, c.accent % .55f, AurexaProfileDraw::mix(c.raised, c.accent, .13f));
-        else if (warm > .01f) AurexaProfileDraw::rounded(line, 13.f, c.text % (.06f * warm), c.text % (.06f * warm));
+        else if (warm > .01f) AeloRPDraw::rounded(line, 13.f, c.text % (.06f * warm), c.text % (.06f * warm));
         const S32 cy = line.getCenterY();
         S32 x = line.mLeft + 10;
         if (layers)
@@ -1273,6 +1458,8 @@ void LLFloaterAeloOutfits::drawWorn(const LLRect& full)
         if (row.type >= 0) tool(pencilIcon, "Edit", [item] { LLAgentWearables::editWearable(item); });
         else tool("path:12,3 12,21|3,12 21,12|9,6 12,3 15,6|9,18 12,21 15,18|6,9 3,12 6,15|18,9 21,12 18,15", row.hud ? "Move it on your screen" : "Move it on your body",
             [item] { handle_attachment_edit(item); });
+        // Straight to where the item is kept in your inventory.
+        tool(folderIcon, "Show in inventory", [item] { show_item_original(item); });
         if (row.layered)
         {
             right -= 4;
@@ -1405,7 +1592,7 @@ void LLFloaterAeloOutfits::drawDetails(const LLRect& area)
     // The figure glides from one piece's parts to the next.
     const S32 tall = llclamp(area.getHeight() - 372, 120, 276);
     const LLRect stage(area.mLeft + 8, area.mTop - 8, area.mRight - 8, area.mTop - 8 - tall);
-    AurexaProfileDraw::rounded(stage, 13.f, AurexaProfileDraw::mix(c.surface, c.accent, .17f), AurexaProfileDraw::mix(c.surface, c.accent, .06f));
+    AeloRPDraw::rounded(stage, 13.f, AurexaProfileDraw::mix(c.surface, c.accent, .17f), AurexaProfileDraw::mix(c.surface, c.accent, .06f));
     AeloBody::Figure figure;
     figure.base = AurexaProfileDraw::mix(c.surface, c.text, c.light ? .2f : .26f);
     figure.lit = row->type == LLWearableType::WT_ALPHA ? c.warn : c.accent;
@@ -1418,7 +1605,7 @@ void LLFloaterAeloOutfits::drawDetails(const LLRect& area)
     {
         const LLRect screen(stage.mLeft + 20, stage.getCenterY() + 38, stage.mLeft + 132, stage.getCenterY() - 30);
         framed(screen, 9.f, c.text % .4f, AurexaProfileDraw::mix(c.surface, c.text, .1f));
-        AurexaProfileDraw::rounded(LLRect(screen.mRight - 40, screen.mBottom + 28, screen.mRight - 8, screen.mBottom + 8), 4.f, c.accent, c.accent);
+        AeloRPDraw::rounded(LLRect(screen.mRight - 40, screen.mBottom + 28, screen.mRight - 8, screen.mBottom + 8), 4.f, c.accent, c.accent);
     }
     else figure.draw(LLRect(stage.mLeft + 10, stage.mTop - 12, stage.mLeft + 138, stage.mBottom + 12));
     const S32 size = llmin(92, tall - 30);
@@ -1524,7 +1711,7 @@ void LLFloaterAeloOutfits::drawBody(const LLRect& area)
         framed(card, 18.f, AurexaProfileDraw::mix(c.surface, c.text, .12f + .16f * warm), AurexaProfileDraw::mix(c.surface, c.text, (c.light ? .02f : .035f) + .02f * warm));
         const S32 tall = h - 160;
         const LLRect stage(card.mLeft + 8, card.mTop - 8, card.mRight - 8, card.mTop - 8 - tall);
-        AurexaProfileDraw::rounded(stage, 12.f, AurexaProfileDraw::mix(c.surface, c.accent, .12f + .08f * warm), AurexaProfileDraw::mix(c.surface, c.accent, .05f));
+        AeloRPDraw::rounded(stage, 12.f, AurexaProfileDraw::mix(c.surface, c.accent, .12f + .08f * warm), AurexaProfileDraw::mix(c.surface, c.accent, .05f));
         const U32 count = gAgentWearables.getWearableCount(part.type);
         const auto* wearable = count ? gAgentWearables.getViewerWearable(part.type, 0) : nullptr;
         // Face parts get a close look at the head; the rest show the whole figure.
@@ -1645,18 +1832,29 @@ bool LLFloaterAeloOutfits::handleMouseDown(S32 x, S32 y, MASK mask)
             click();
             return true;
         }
+    // Dragging across the picture of you turns you round.
+    if (mStage.pointInRect(x, y) && AeloAvatarPhoto::available())
+    {
+        mTurning = true;
+        mTurnX = x;
+        gFocusMgr.setMouseCapture(this);
+        return true;
+    }
     return LLAeloScrollFloater::handleMouseDown(x, y, mask);
 }
 
 bool LLFloaterAeloOutfits::handleMouseUp(S32 x, S32 y, MASK mask)
 {
-    if (!hasMouseCapture() || mDragItem.isNull()) return LLAeloScrollFloater::handleMouseUp(x, y, mask);
+    if (!hasMouseCapture() || (mDragItem.isNull() && !mTurning)) return LLAeloScrollFloater::handleMouseUp(x, y, mask);
     // Letting go of the pointer forgets the drag: read it first.
     const LLUUID item = mDragItem;
     const S32 target = mDragging ? dropLayer(x, y) : -1;
+    const bool turned = mTurning;
     gFocusMgr.setMouseCapture(nullptr);
     mDragItem.setNull();
     mDragging = false;
+    mTurning = false;
+    if (turned) return true; // you were being turned round, no layer was moved
     if (target >= 0) moveLayer(item, mDragType, mDragLayer, target, true);
     mNextRebuild = 0.;
     return true;
@@ -1667,12 +1865,21 @@ void LLFloaterAeloOutfits::onMouseCaptureLost()
     // Another window took the pointer: the layer goes back where it was.
     mDragItem.setNull();
     mDragging = false;
+    mTurning = false;
     LLAeloScrollFloater::onMouseCaptureLost();
 }
 
 bool LLFloaterAeloOutfits::handleHover(S32 x, S32 y, MASK mask)
 {
     if (isScrolling()) return LLAeloScrollFloater::handleHover(x, y, mask);
+    if (hasMouseCapture() && mTurning)
+    {
+        // The side of you nearest the pointer follows it.
+        mYaw += F32(mTurnX - x) * .5f;
+        mTurnX = x;
+        getWindow()->setCursor(UI_CURSOR_SIZEWE);
+        return true;
+    }
     if (hasMouseCapture() && mDragItem.notNull())
     {
         mDragX = x;
@@ -1683,6 +1890,7 @@ bool LLFloaterAeloOutfits::handleHover(S32 x, S32 y, MASK mask)
     }
     for (auto it = mHits.rbegin(); it != mHits.rend(); ++it)
         if (it->box.pointInRect(x, y)) { getWindow()->setCursor(it->click ? UI_CURSOR_HAND : UI_CURSOR_ARROW); return true; }
+    if (mStage.pointInRect(x, y) && AeloAvatarPhoto::available()) { getWindow()->setCursor(UI_CURSOR_SIZEWE); return true; }
     return LLAeloScrollFloater::handleHover(x, y, mask);
 }
 
@@ -1700,6 +1908,11 @@ bool LLFloaterAeloOutfits::handleKeyHere(KEY key, MASK mask)
     if (mDragItem.notNull())
     {
         if (key == KEY_ESCAPE) gFocusMgr.setMouseCapture(nullptr);
+        return true;
+    }
+    if (key == KEY_ESCAPE && mask == MASK_NONE && mTab == Tab::Outfits && inside.outfit.notNull())
+    {
+        show(Tab::Outfits); // back to the cards
         return true;
     }
     if ((key == KEY_UP || key == KEY_DOWN) && (mTab == Tab::Layers || mTab == Tab::Attached) && !mSearch->hasFocus())

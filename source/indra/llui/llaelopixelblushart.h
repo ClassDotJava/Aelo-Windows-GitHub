@@ -77,6 +77,8 @@ inline Sprite icon(AeloIcons::Icon id)
     case I::FolderOpen:folder(true);break;
     case I::People:person(3,3);person(11,5);break;
     case I::Groups:person(1,6);person(12,6);person(7,1);break;
+    case I::FriendsOnly:person(2,4);p.heart(11,11);break;
+    case I::BlockList:person(2,4);p.circle(14,13,5,cherry);p.circle(14,13,3,cream);p.line(12,11,16,15,cherry);p.line(12,12,15,15,cherry);break;
     case I::Map:p.line(2,5,7,2);p.line(7,2,12,5);p.line(12,5,17,2);p.line(2,5,2,17);p.line(7,2,7,14);p.line(12,5,12,17);p.line(17,2,17,14);p.line(2,17,7,14);p.line(7,14,12,17);p.line(12,17,17,14);break;
     case I::Minimap:p.circle(10,10,8);p.circle(10,10,6,screen);p.line(10,4,6,14,cherry);p.line(6,14,14,10,cherry);p.line(14,10,10,4,cherry);break;
     case I::Apps:for(int y:{3,11})for(int x:{3,11}){p.frame(x,y,6,6);p.box(x+1,y+1,4,4,(x==y)?pink:lavender);}break;

@@ -103,6 +103,7 @@ void RPWatchTogether::initialize()
     const bool modern = gSavedSettings.getBOOL("RPWatchTogetherV2Enabled");
     config["nativeNames"] = modern && gSavedSettings.getBOOL("RPWatchTogetherNativeNamesEnabled");
     config["activity"] = true;
+    config["modes"] = modern; // Dock, Fullscreen and Mini are this window's to give
     config["party"] = AurexaRP::active();
     config["mode"] = mMode;
     config["nameMode"] = gSavedSettings.getString("RPWatchTogetherNameMode");

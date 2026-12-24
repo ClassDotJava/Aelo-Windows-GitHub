@@ -12,7 +12,8 @@
  * only the drawing does.
  *
  * Its shape is your real horizon (Skyline), the people around you stand on it
- * where they really are (Stander), and the region's sun and moon light it (Sky). */
+ * where they really are (Stander), and the region's sun and moon light it (Sky).
+ * A place you have just reached stands up from it as a hill (Knoll). */
 #pragma once
 #include "llaurexacomponents.h"
 #include "llaeloicons.h"
@@ -559,6 +560,30 @@ inline Pose pose(AeloIcons::Icon icon, const Motion& m, F64 now, bool still)
     return p;
 }
 
+// A place you have just come to stands up from the land as a hill of its own
+// and wears its name along the top, the way a map does. Then it sinks back.
+struct Knoll
+{
+    static constexpr F32 mark = 21.f;    // room for the survey mark before the name
+    AeloMotion::Spring up;
+    F32 x = 0.f, wide = 1.f, tall = 0.f; // its middle, how far it reaches and its height
+    F32 size = 1.f, words = 0.f;         // the size of its letters and half the width of the label
+    F32 age = 99.f;                      // seconds since you came here
+    LLWString name;
+    std::vector<F32> stops;              // where each letter begins, and the end of the last one
+    size_t letters = 0;                  // how many of them fit
+    bool stands() const { return up.value > .004f; }
+    F32 shape(F32 at) const { const F32 d = (at - x) / wide, q = d * d; return q < 3.2f ? std::exp(-q * q) : 0.f; }
+    F32 at(F32 where) const { return stands() ? tall * up.value * shape(where) : 0.f; }
+    F32 lean(F32 where) const { return (at(where + 2.f) - at(where - 2.f)) * .25f; }
+    void step(bool standing, F32 dt, bool still)
+    {
+        if (still) up.snap(standing ? 1.f : 0.f);
+        else if (standing) up.step(1.f, dt, 110.f, 16.f); // the ground gives a little as it settles
+        else up.step(0.f, dt, 120.f, 22.f);
+    }
+};
+
 struct Life
 {
     std::array<Motion, MotionCount> buttons{};
@@ -571,6 +596,7 @@ struct Life
     F32 drift = 0.f;       // how far the contour lines have wandered
     F32 width = 1.f;
     Skyline land;          // the real ground in every direction
+    Knoll knoll;           // the place you have just reached
     Sky sky;
     F32 facing = 0.f;      // the way you look: radians, east is 0
     F32 side = 1.f, mapX = 0.f, domeR = 0.f;
@@ -618,7 +644,7 @@ struct Life
     F32 lift(F32 x, F32 height) const
     {
         const F32 dome = domeR > 0.f ? smooth(1.f - std::abs(x - mapX) / (domeR * 1.25f)) : 0.f; // the map keeps its round hill
-        return Skyline::reach * side * height * grown(x) * (1.f - .7f * dome);
+        return (Skyline::reach * side * height * (1.f - .7f * dome) + knoll.at(x)) * grown(x);
     }
     F32 lift(F32 x) const { return lift(x, tall(x)); }
     // Where the sun or moon stands, and how strongly it lights x.
@@ -679,7 +705,8 @@ struct Life
     {
         if (still) return false;
         for (const auto& r : ripples) if (since(r.at) < 1.3f) return true;
-        return since(introAt) < 1.2f || since(pulseAt) < 2.4f || since(arriveAt) < 1.3f || since(sweepAt) < .7f;
+        return since(introAt) < 1.2f || since(pulseAt) < 2.4f || since(arriveAt) < 1.3f || since(sweepAt) < .7f ||
+            (knoll.stands() && (knoll.age < 2.2f || std::abs(knoll.up.velocity) > .002f));
     }
 };
 
@@ -772,6 +799,7 @@ struct Content
     Face label, pause;
     const LLWString *place = nullptr, *detail = nullptr, *time = nullptr, *balance = nullptr, *speed = nullptr;
     const LLWString *unreadText = nullptr, *pauseText = nullptr, *labelText = nullptr, *north = nullptr;
+    const LLWString *parcel = nullptr; // what stands under the name of a place you have just reached
     std::array<const LLWString*, 5> navNames{};
     LLColor4 speedColor, statusColor, balanceColor;
     bool balanceGlow = false, unreadNews = false, quiet = false, muted = false, talking = false, voiceOff = false, dark = true, mapHot = false;
@@ -800,7 +828,38 @@ struct Pen
     std::function<S32(const LLWString&, F32, Weight)> measure;
     std::function<void(const LLRect&, const LLColor4&, F32)> portrait;
     std::function<void(const Stander&, const LLRect&, F32)> person;
+    // A letter of a place's name: its middle, how far it is turned (degrees)
+    // and its size. spread() is how wide such letters are at their full size.
+    std::function<void(const LLWString&, F32, F32, F32, F32, const LLColor4&)> carve;
+    std::function<F32(const LLWString&)> spread;
 };
+// Where the hill of a place stands, and how large its name can be.
+inline void seat(Knoll& k, const Plan& p, const LLWString& name, bool parcel, const Pen& pen)
+{
+    if (p.empty() || !pen.spread) return;
+    if (k.name != name || k.stops.empty())
+    {
+        k.name = name;
+        k.stops.assign(1, 0.f);
+        for (size_t i = 1; i <= name.size(); ++i) k.stops.push_back(pen.spread(name.substr(0, i)));
+    }
+    const F32 s = p.side, w = F32(p.width);
+    const bool dock = !p.all.isEmpty();
+    const F32 left = dock ? F32(p.visible ? p.tools[0].mLeft : p.all.mLeft) : w * .3f, right = dock ? F32(p.all.mRight) : w * .7f;
+    k.x = (left + right) * .5f;
+    const F32 whole = k.stops.back() + Knoll::mark;
+    const F32 room = std::min(w - 60.f, std::max(190.f * s, std::min(right - left - 36.f * s, 480.f * s)));
+    k.size = std::min(s, std::max(.6f * s, room / std::max(1.f, whole)));
+    k.letters = name.size();
+    if (whole * k.size > room + .5f) // even the smallest letters need more than there is
+    {
+        const F32 most = room / k.size - Knoll::mark - pen.spread(LLWString(1, llwchar(0x2026)));
+        while (k.letters > 1 && k.stops[k.letters] > most) --k.letters;
+    }
+    k.words = std::min(whole * k.size, room) * .5f;
+    k.tall = 25.f * k.size + (parcel ? 39.f : 25.f) * s;
+    k.wide = std::max(150.f * s, k.words / .62f);
+}
 // Where someone's marker is: its middle, over the land at its feet.
 inline F32 markerY(const Stander& s, const Plan& p, const Life& life)
 {
@@ -819,6 +878,7 @@ public:
     {
         if (p.empty()) return;
         ridge();
+        sign();
         if (life.calm.value > .995f) return;
         crowd();
         hill();
@@ -963,6 +1023,79 @@ private:
             return AurexaProfileDraw::mix(life.sky.lit(at(p.x[i]).ink, warm[i]), signal(), std::max(life.heat(p.x[i]), fresh));
         });
         gGL.color4f(1.f, 1.f, 1.f, 1.f);
+    }
+
+    // One soft line inside an open batch of triangles.
+    static void hair(F32 ax, F32 ay, F32 bx, F32 by, F32 half, const LLColor4& ink)
+    {
+        F32 nx = ay - by, ny = bx - ax;
+        const F32 length = std::max(.01f, std::sqrt(nx * nx + ny * ny)), edge = half + .8f;
+        nx *= edge / length; ny *= edge / length;
+        for (const F32 way : {-1.f, 1.f})
+        {
+            const F32 ox = nx * way, oy = ny * way;
+            vertex(ax, ay, ink, 1.f); vertex(bx, by, ink, 1.f); vertex(ax + ox, ay + oy, ink, 0.f);
+            vertex(ax + ox, ay + oy, ink, 0.f); vertex(bx, by, ink, 1.f); vertex(bx + ox, by + oy, ink, 0.f);
+        }
+    }
+
+    // The name of the place you have just reached, along the top of its hill.
+    void sign() const
+    {
+        using AeloMotion::clamp01;
+        const Knoll& k = life.knoll;
+        if (!k.stands() || k.letters == 0 || k.letters >= k.stops.size() || !pen.carve) return;
+        const F32 s = p.side, up = clamp01(k.up.value), seen = clamp01(up * 2.6f - 1.6f) * life.grown(k.x);
+        // Contours gather on its flanks and leave the name alone.
+        const auto sample = [&](F32 x) { return std::min(p.x.size() - 1, size_t(std::lower_bound(p.x.begin(), p.x.end(), x) - p.x.begin())); };
+        const size_t first = sample(k.x - 1.7f * k.wide), last = sample(k.x + 1.7f * k.wide);
+        plain();
+        for (S32 j = 1; j <= 4; ++j)
+            stroke(first, last, 1, .3f, [&](size_t i)
+            {
+                const F32 steep = std::min(1.f, std::abs(k.lean(p.x[i])) * 1.5f);
+                return std::max(-2.f, line[i] - F32(j) * (4.5f + 5.5f * steep) * s);
+            }, [&](size_t i)
+            {
+                const F32 x = p.x[i], steep = clamp01(std::abs(k.lean(x)) * 4.f - .25f);
+                const F32 clear = clamp01((std::abs(x - k.x) - k.words - 6.f * s) / (22.f * s));
+                return at(x).ink % ((.46f - .08f * j) * steep * clear * life.grown(x));
+            });
+
+        // The front runs along the name and leaves it behind in ink.
+        const F32 base = valley + (p.at(k.x) - valley) * life.risen(k.x), from = k.x - k.words, size = k.size;
+        const auto height = [&](F32 x) { return base + k.at(x) - 10.f * s - 12.5f * size; };
+        const auto inked = [&](F32 x) { return life.still ? 9.f : (k.age - .52f - .42f * (x - from) / std::max(1.f, 2.f * k.words)) / .20f; };
+        const auto tone = [&](F32 x, F32 in) { return AurexaProfileDraw::mix(signal(), at(x).ink, clamp01((in - 1.f) / 2.4f)) % (seen * clamp01(in)); };
+        // A survey mark: the peak you are standing on.
+        {
+            const F32 x = from + 7.5f * size, in = inked(x), lean = std::atan(k.lean(x)), c_ = std::cos(lean), s_ = std::sin(lean);
+            const F32 y = height(x) - 1.f * size, r = 7.4f * size * (.6f + .4f * AeloMotion::easeOut(in));
+            const auto spot = [&](F32 u, F32 v) { return std::array<F32, 2>{x + (u * c_ - v * s_) * r, y + (u * s_ + v * c_) * r}; };
+            const std::array<std::array<F32, 2>, 3> tip{spot(0.f, 1.02f), spot(.98f, -.66f), spot(-.98f, -.66f)};
+            const LLColor4 ink = signal() % (seen * clamp01(in));
+            plain();
+            gGL.begin(LLRender::TRIANGLES);
+            for (size_t i = 0; i < 3; ++i) hair(tip[i][0], tip[i][1], tip[(i + 1) % 3][0], tip[(i + 1) % 3][1], .55f * size, ink);
+            gGL.end();
+            gGL.color4f(1.f, 1.f, 1.f, 1.f);
+            AurexaProfileDraw::ellipse(square(x, y - 1.f * size, px(4.2f * size)), ink);
+        }
+        const auto letter = [&](const LLWString& one, F32 left, F32 right)
+        {
+            const F32 x = from + (Knoll::mark + (left + right) * .5f) * size, in = inked(x);
+            if (in <= 0.f || one[0] == ' ') return;
+            pen.carve(one, x, height(x) - 6.f * size * (1.f - AeloMotion::easeOut(in)), std::atan(k.lean(x)) * RAD_TO_DEG, size, tone(x, in));
+        };
+        for (size_t i = 0; i < k.letters; ++i) letter(k.name.substr(i, 1), k.stops[i], k.stops[i + 1]);
+        if (k.letters < k.name.size())
+        {
+            const LLWString more(1, llwchar(0x2026));
+            letter(more, k.stops[k.letters], k.stops[k.letters] + pen.spread(more));
+        }
+        if (!c.parcel || c.parcel->empty()) return;
+        const F32 in = life.still ? 1.f : clamp01((k.age - 1.05f) / .30f);
+        pen.text(*c.parcel, px(k.x), px(base + 12.f * s), at(k.x).muted % (seen * in), px(2.f * k.words + 60.f * s), 1.06f * s, 1, Pen::Plain);
     }
 
     // The sun or the moon, setting behind the land in its real direction.

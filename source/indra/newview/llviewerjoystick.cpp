@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaeloflycam.h"
+#include "llaeloflycampad.h"
 
 #include "llviewerjoystick.h"
 
@@ -1415,6 +1416,9 @@ bool LLViewerJoystick::toggleFlycam()
 
 void LLViewerJoystick::scanJoystick()
 {
+    // Aelo: a game pad needs none of what follows. It has its own buttons and sticks.
+    AeloFlycamPad::tick();
+
     if (mDriverState != JDS_INITIALIZED
             || !gSavedSettings.getBOOL("JoystickEnabled")
             || !mDeviceIs3DConnexion)

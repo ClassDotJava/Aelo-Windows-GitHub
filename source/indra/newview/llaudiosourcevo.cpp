@@ -55,9 +55,7 @@ LLAudioSourceVO::~LLAudioSourceVO()
 
 F32 LLAudioSourceVO::getOcclusion() const
 {
-    if(!gSavedSettings.getBOOL("AeloWallObjects") || !mObjectp || mObjectp->isDead() || !gAgent.getRegion())return 0.f;
-    const LLVector3 ear=gSavedSettings.getS32("MediaSoundsEarLocation")==1 ? gAgent.getPositionAgent()+LLVector3(0.f,0.f,1.f) : gAgent.getPosAgentFromGlobal(gAgentCamera.getCameraPositionGlobal());
-    return AeloOcclusion::amount(mObjectp->getID(),mObjectp->getPositionAgent(),ear)*llclamp(gSavedSettings.getF32("AeloWallStrength"),0.f,1.f);
+    return AeloOcclusion::forObject(mObjectp.get());
 }
 
 void LLAudioSourceVO::setGain(const F32 gain)

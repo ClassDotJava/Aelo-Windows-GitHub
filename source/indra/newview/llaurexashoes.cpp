@@ -1,9 +1,16 @@
-/** Bounded mesh detection, no object edits or face selection.
- * SPDX-License-Identifier: LGPL-2.1-only */
+/** Shoe contact: the soles of whatever is on your feet, on the floor you see.
+ * SPDX-License-Identifier: LGPL-2.1-only
+ *
+ * One click reads the shoes (or the bare feet) you stand on, sets your hover
+ * height to them and keeps it right from then on. The rules are in
+ * llaurexashoecontact.h; the window is llaeloshoecontact.h. Meshes are only
+ * read, never edited or selected. */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexashoes.h"
 #include "llaurexafootwear.h"
 #include "llaurexashoecontact.h"
+#include "llaeloshoecontact.h"
+#include "llaeloworldline.h"
 #include "llaurexapose.h"
 #include "llagent.h"
 #include "llagentwearables.h"
@@ -18,7 +25,16 @@
 #include "llgltfmaterial.h"
 #include "llmodel.h"
 #include "llskinningutil.h"
-#include <map>
+#include "lldrawable.h"
+#include "llface.h"
+#include "llfetchedgltfmaterial.h"
+#include "llfocusmgr.h"
+#include "llmaterial.h"
+#include "llnotificationsutil.h"
+#include "llviewerinventory.h"
+#include "llviewerobjectlist.h"
+#include "pipeline.h"
+#include <unordered_map>
 #include "llmatrix4a.h"
 #include "lljoint.h"
 #include "llworld.h"
@@ -32,42 +48,6 @@
 #include <string>
 #include "llinventorymodel.h"
 namespace {
-std::string message="Automatic shoe height is off.";
-bool once=false;F64 onceUntil=0.;
-LLUUID owner;bool running=false;F32 original=0.f,last=0.f;F64 next=0.,last_send=0.;
-// The settled shoe height (without the clearance slider) and the outfit it was
-// measured for. It holds until the outfit changes or you press Snap once.
-F32 lockedBase=std::numeric_limits<F32>::quiet_NaN();
-size_t lockedSignature=0,pendingSignature=0;
-std::vector<F32> pending;
-F64 loadingSince=0.;
-
-// What you are wearing: attachments and the outfit folder's version.
-size_t outfitSignature(LLVOAvatar& avatar)
-{
-    std::vector<std::string> ids;
-    for(const auto& attachment:avatar.mAttachmentPoints)
-        if(attachment.second && !attachment.second->getIsHUDAttachment())
-            for(const auto& object:attachment.second->mAttachedObjects)
-                if(object)ids.push_back(object->getID().asString());
-    std::sort(ids.begin(),ids.end());
-    std::string key;
-    for(const auto& id:ids)key+=id;
-    if(const auto* cof=gInventory.getCategory(LLAppearanceMgr::instance().getCOF()))key+="#"+std::to_string(cof->getVersion());
-    return std::hash<std::string>()(key)|1u; // never 0, which means "none yet"
-}
-
-// Glide toward the held height, telling the simulator now and then and once settled.
-void glideHeight(LLVOAvatar& avatar,F32 current,F32 target,F64 now)
-{
-    last=AurexaShoeContact::glideTo(current,target);
-    const bool settled=last==target;
-    const bool send=settled?std::abs(current-target)>0.f||now-last_send>5.:now-last_send>1.;
-    avatar.setHoverOffset(LLVector3(0.f,0.f,last),send);
-    if(send)last_send=now;
-    if(!settled)next=now+.05; // a smooth glide, then quiet
-}
-
 struct FootFrame
 {
     LLVector3 toe;
@@ -342,6 +322,674 @@ void updateFootwearProbe(LLVOAvatar& avatar, FootwearProbe& probe)
                 ? labels[0] : "Left " + labels[0] + " · Right " + labels[1]);
         });
 }
+
+// ---------------------------------------------------------------------------
+// Reading the soles
+
+using AeloShoes::State;
+namespace Rules = AurexaShoeContact;
+
+// One foot, from its bones.
+struct FootBones
+{
+    LLVector3 ankle, ball, toe;
+    LLVector3 along, across; // level with the floor
+    F32 length = 0.f;
+    Rules::FootPlan plan;
+};
+
+bool footBones(LLVOAvatar& av, S32 side, FootBones& foot)
+{
+    auto* ankle = av.getJoint(side ? "mAnkleRight" : "mAnkleLeft");
+    auto* ball = av.getJoint(side ? "mFootRight" : "mFootLeft");
+    auto* toe = av.getJoint(side ? "mToeRight" : "mToeLeft");
+    if (!ankle || !ball || !toe) return false;
+    foot.ankle = ankle->getWorldPosition();
+    foot.ball = ball->getWorldPosition();
+    foot.toe = toe->getWorldPosition();
+    if (!foot.ankle.isFinite() || !foot.ball.isFinite() || !foot.toe.isFinite()) return false;
+    const LLVector3 reach = foot.toe - foot.ankle;
+    foot.length = reach.length();
+    if (foot.length < .03f) return false;
+    foot.along = reach;
+    foot.along.mV[VZ] = 0.f;
+    // In ballet heels the foot points straight down: use the way you face.
+    if (foot.along.length() < foot.length * .15f)
+    {
+        foot.along = LLVector3::x_axis * av.mRoot->getWorldRotation();
+        foot.along.mV[VZ] = 0.f;
+    }
+    if (foot.along.normalize() < .001f) return false;
+    foot.across = LLVector3(-foot.along.mV[VY], foot.along.mV[VX], 0.f);
+    foot.plan.ball = ((foot.ball - foot.ankle) * foot.along) / foot.length;
+    foot.plan.toe = (reach * foot.along) / foot.length;
+    return true;
+}
+
+// A worn mesh in the pose you are in now.
+class PosedMesh
+{
+public:
+    // False when no part of it moves with a foot.
+    bool begin(LLVOVolume& mesh, LLVOAvatar& av)
+    {
+        mMesh = &mesh;
+        mVolume = mesh.getVolume();
+        mSkin = mesh.getSkinInfo();
+        mJoints = 0;
+        if (!mVolume || mesh.getControlAvatar()) return false;
+        if (!mSkin) return true;
+        mJoints = LLSkinningUtil::getMeshJointCount(mSkin);
+        if (!mJoints || mJoints > LL_MAX_JOINTS_PER_MESH_OBJECT || mSkin->mInvBindMatrix.size() < mJoints ||
+            mSkin->mJointNames.size() < mJoints) return false;
+        bool any = false;
+        for (U32 joint = 0; joint < mJoints; ++joint)
+        {
+            mSides[joint] = Rules::soleJoint(mSkin->mJointNames[joint]);
+            any |= mSides[joint] >= 0;
+        }
+        if (any) LLSkinningUtil::initSkinningMatrixPalette(mPalette, S32(mJoints), mSkin, &av);
+        return any;
+    }
+    // Which foot a point moves with: 0 left, 1 right, -1 neither, -2 no telling. Unrigged: -1.
+    S32 foot(const LLVolumeFace& face, S32 vertex) const
+    {
+        if (!mSkin) return -1;
+        if (!face.mWeights) return -2;
+        const F32* weights = face.mWeights[vertex].getF32ptr();
+        return Rules::validSkinWeights(weights, S32(mJoints)) ? Rules::weightedFoot(weights, mSides) : -2;
+    }
+    LLVector3 place(const LLVolumeFace& face, S32 vertex) const
+    {
+        if (!mSkin) return mMesh->volumePositionToAgent(LLVector3(face.mPositions[vertex].getF32ptr()));
+        LLMatrix4a turn;
+        LLVector4a bound, posed;
+        LLVector4a weights = face.mWeights[vertex];
+        LLSkinningUtil::getPerVertexSkinMatrix(weights.getF32ptr(), mPalette, false, turn, mJoints);
+        mSkin->mBindShapeMatrix.affineTransform(face.mPositions[vertex], bound);
+        turn.affineTransform(bound, posed);
+        return LLVector3(posed.getF32ptr());
+    }
+    bool rigged() const { return mSkin != nullptr; }
+    const LLVolume* volume() const { return mVolume; }
+
+private:
+    LLVOVolume* mMesh = nullptr;
+    const LLVolume* mVolume = nullptr;
+    const LLMeshSkinInfo* mSkin = nullptr;
+    U32 mJoints = 0;
+    LLMatrix4a mPalette[LL_MAX_JOINTS_PER_MESH_OBJECT];
+    int mSides[LL_MAX_JOINTS_PER_MESH_OBJECT];
+};
+
+// You can't stand on what isn't there to see: a face turned invisible, or the
+// part of a body that an alpha layer or a see-through picture leaves out.
+class FaceLook
+{
+public:
+    FaceLook(LLVOVolume& mesh, S32 index)
+    {
+        const auto* te = index < mesh.getNumTEs() ? mesh.getTE(U8(index)) : nullptr;
+        if (!te) return;
+        auto* material = te->getGLTFRenderMaterial();
+        mShown = Rules::visibleFace(te->getColor().mV[3], material != nullptr,
+            material && material->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_OPAQUE, material ? material->mBaseColor.mV[3] : 1.f);
+        if (!mShown) return;
+        LLViewerTexture* picture = nullptr;
+        if (material)
+        {
+            const auto* fetched = dynamic_cast<const LLFetchedGLTFMaterial*>(material);
+            if (material->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_OPAQUE || !fetched || !(material->
+                mTextureTransform[LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR] == LLGLTFMaterial::TextureTransform())) return;
+            picture = fetched->mBaseColorTexture.get();
+        }
+        else
+        {
+            if (const auto params = te->getMaterialParams())
+            {
+                const U8 mode = params->getDiffuseAlphaMode();
+                if (mode == LLMaterial::DIFFUSE_ALPHA_MODE_NONE || mode == LLMaterial::DIFFUSE_ALPHA_MODE_EMISSIVE ||
+                    (mode == LLMaterial::DIFFUSE_ALPHA_MODE_MASK && params->getAlphaMaskCutoff() == 0)) return;
+            }
+            if (te->getTexGen() != LLTextureEntry::TEX_GEN_DEFAULT || index >= mesh.mDrawable->getNumFaces()) return;
+            mFace = mesh.mDrawable->getFace(index);
+            picture = mFace ? mFace->getTexture() : nullptr;
+        }
+        if (!picture) return;
+        mSure = picture->hasGLTexture();
+        if (mSure) mPicture = picture;
+    }
+    bool shown() const { return mShown; }
+    bool sure() const { return mSure; } // its picture is loaded, or it needs none
+    bool shows(const LLVolumeFace& face, S32 vertex) const
+    {
+        if (!mShown) return false;
+        if (!mPicture || !face.mTexCoords) return true;
+        LLVector2 at = face.mTexCoords[vertex];
+        if (mFace) at = mFace->surfaceToTexture(at, face.mPositions[vertex], face.mPositions[vertex]);
+        return mPicture->getMask(at);
+    }
+
+private:
+    bool mShown = false, mSure = true;
+    LLFace* mFace = nullptr;
+    LLViewerTexture* mPicture = nullptr;
+};
+
+// The points of your soles, found once and then followed.
+struct Touch { S32 piece = 0, face = 0, vertex = 0; };
+struct Piece { LLUUID object; const void* volume = nullptr; S32 detail = 0; };
+struct Soles
+{
+    std::vector<Piece> pieces;
+    std::array<std::vector<Touch>, 2> touch;
+    std::string name; // what you stand on, for what is remembered about it
+    void clear() { *this = Soles(); }
+};
+struct Spot : Rules::FootSpot { Touch at; };
+
+LLVOVolume* wornMesh(LLViewerObject* object)
+{
+    auto* mesh = object && !object->isDead() ? dynamic_cast<LLVOVolume*>(object) : nullptr;
+    return mesh && mesh->mDrawable && mesh->getVolume() ? mesh : nullptr;
+}
+
+// Still coming in. It would be read as a placeholder, or as not rigged.
+bool stillLoading(LLVOVolume& mesh)
+{
+    return mesh.isMesh() && (!mesh.getVolume()->isMeshAssetLoaded() ||
+        (!mesh.getSkinInfo() && !mesh.isSkinInfoUnavaliable()));
+}
+
+template<class Visit> void eachWorn(LLVOAvatar& av, Visit&& visit)
+{
+    for (const auto& [index, point] : av.mAttachmentPoints)
+    {
+        if (!point || point->getIsHUDAttachment()) continue;
+        const auto& name = point->getName();
+        const bool atFoot = name == "Left Foot" || name == "Right Foot";
+        for (const auto& object : point->mAttachedObjects)
+        {
+            if (!object || object->isDead()) continue;
+            visit(object.get(), object.get(), atFoot);
+            for (const auto& child : object->getChildren()) visit(object.get(), child.get(), atFoot);
+        }
+    }
+}
+
+// Finds what you stand on and the points of its soles. False when your skeleton
+// isn't there yet. Nothing found: your avatar's own feet, from their bones.
+bool findSoles(LLVOAvatar& av, Soles& soles, bool& loading)
+{
+    soles.clear();
+    loading = false;
+    FootBones feet[2];
+    if (!footBones(av, 0, feet[0]) || !footBones(av, 1, feet[1])) return false;
+
+    struct Worn
+    {
+        LLViewerObject* root = nullptr;
+        bool rigged = false, seen = true;
+        S32 points = 0, onFeet = 0;
+        std::vector<Spot> spots[2];
+    };
+    std::vector<Worn> worn;
+    static PosedMesh posed;
+    eachWorn(av, [&](LLViewerObject* root, LLViewerObject* object, bool atFoot)
+    {
+        auto* mesh = wornMesh(object);
+        if (!mesh) return;
+        if (stillLoading(*mesh)) { loading = true; return; }
+        if (!mesh->getSkinInfo() && !atFoot)
+        {
+            const LLVector3 centre = mesh->getRenderPosition();
+            if ((centre - feet[0].toe).lengthSquared() > .75f && (centre - feet[1].toe).lengthSquared() > .75f) return;
+        }
+        if (!posed.begin(*mesh, av)) return;
+        if (worn.empty() || worn.back().root != root) { worn.push_back({}); worn.back().root = root; }
+        auto& item = worn.back();
+        item.rigged |= posed.rigged();
+        const auto* volume = posed.volume();
+        const S32 piece = S32(soles.pieces.size());
+        soles.pieces.push_back({mesh->getID(), volume, mesh->getLOD()});
+        S32 all = 0;
+        for (S32 index = 0; index < volume->getNumVolumeFaces(); ++index) all += llmax(0, volume->getVolumeFace(index).mNumVertices);
+        for (S32 index = 0; index < volume->getNumVolumeFaces(); ++index)
+        {
+            const auto& face = volume->getVolumeFace(index);
+            const FaceLook look(*mesh, index);
+            if (!look.shown() || !face.mPositions || face.mNumVertices <= 0) continue;
+            const S32 count = Rules::faceSamples(face.mNumVertices, all, 24000);
+            for (S32 sample = 0; sample < count; ++sample)
+            {
+                const S32 vertex = Rules::sampleVertex(face.mNumVertices, sample, count);
+                if (vertex < 0) continue;
+                S32 side = posed.foot(face, vertex);
+                if (side == -2) continue;
+                ++item.points;
+                if (posed.rigged() && side < 0) continue;
+                if (side >= 0) ++item.onFeet;
+                const LLVector3 at = posed.place(face, vertex);
+                if (!at.isFinite()) continue;
+                if (side < 0) side = (at - feet[0].ball).lengthSquared() <= (at - feet[1].ball).lengthSquared() ? 0 : 1;
+                const auto& foot = feet[side];
+                const LLVector3 from = at - foot.ankle;
+                Spot spot;
+                spot.along = (from * foot.along) / foot.length;
+                spot.across = (from * foot.across) / foot.length;
+                spot.height = at.mV[VZ];
+                if (from.mV[VZ] > .3f || from.mV[VZ] < -.9f || !Rules::underFoot(foot.plan, spot.along, spot.across) ||
+                    !look.shows(face, vertex)) continue;
+                item.seen &= look.sure();
+                spot.at = {piece, index, vertex};
+                item.spots[side].push_back(spot);
+            }
+        }
+    });
+
+    std::set<std::string> names;
+    for (S32 side = 0; side < 2; ++side)
+    {
+        std::vector<Rules::Carrier> choices(worn.size());
+        for (size_t i = 0; i < worn.size(); ++i)
+        {
+            const auto& spots = worn[i].spots[side];
+            if (spots.size() < 3) continue;
+            std::vector<F32> heights;
+            heights.reserve(spots.size());
+            for (const auto& spot : spots) heights.push_back(spot.height);
+            auto& choice = choices[i];
+            choice.low = Rules::contactHeight(heights);
+            choice.shoe = !worn[i].rigged || worn[i].onFeet * 10 >= worn[i].points * 3;
+            choice.seen = worn[i].seen;
+            choice.carries = Rules::carries(feet[side].plan, spots, choice.low, choice.shoe ? .1f : .04f);
+        }
+        const S32 stood = Rules::standingOn(choices);
+        if (stood < 0) continue;
+        names.insert(worn[size_t(stood)].root->getAttachmentItemID().asString());
+        // The lowest two points of every bit of the underside, so the sole is
+        // still followed when a stand rolls the foot onto its heel or toes.
+        std::map<S32, std::array<const Spot*, 2>> underside;
+        for (const auto& spot : worn[size_t(stood)].spots[side])
+        {
+            if (spot.height < choices[size_t(stood)].low - .0005f || spot.height > choices[size_t(stood)].low + .08f) continue;
+            auto& kept = underside[S32((spot.along + .5f) / .2f) * 3 + S32((spot.across + .45f) / .3f)];
+            if (!kept[0] || spot.height < kept[0]->height) { kept[1] = kept[0]; kept[0] = &spot; }
+            else if (!kept[1] || spot.height < kept[1]->height) kept[1] = &spot;
+        }
+        for (const auto& [cell, kept] : underside)
+            for (const auto* spot : kept) if (spot) soles.touch[side].push_back(spot->at);
+    }
+    for (const auto& name : names) soles.name += (soles.name.empty() ? "" : ",") + name;
+    if (soles.name.empty()) soles.name = "feet";
+    return true;
+}
+
+enum class Follow { Fine, Changed, CantTell };
+
+// How high your soles are at this moment. Quick: a few dozen points.
+Follow followSoles(LLVOAvatar& av, const Soles& soles, F32 (&heights)[2])
+{
+    heights[0] = heights[1] = std::numeric_limits<F32>::infinity();
+    if (soles.name.empty()) return Follow::Changed;
+    if (soles.touch[0].empty() && soles.touch[1].empty())
+    {
+        // Your avatar's own feet.
+        const F32 heel = av.getVisualParamWeight("Heel Height"), platform = av.getVisualParamWeight("Platform Height");
+        for (S32 side = 0; side < 2; ++side)
+        {
+            FootBones foot;
+            if (!footBones(av, side, foot)) return Follow::CantTell;
+            heights[side] = llmin(foot.ball.mV[VZ], foot.toe.mV[VZ]) - Rules::ownSole(foot.length, heel, platform);
+        }
+        return Follow::Fine;
+    }
+    static PosedMesh posed;
+    S32 hidden = 0, all = 0;
+    for (S32 piece = 0; piece < S32(soles.pieces.size()); ++piece)
+    {
+        const auto uses = [piece](const Touch& touch) { return touch.piece == piece; };
+        if (std::none_of(soles.touch[0].begin(), soles.touch[0].end(), uses) &&
+            std::none_of(soles.touch[1].begin(), soles.touch[1].end(), uses)) continue;
+        const auto& known = soles.pieces[size_t(piece)];
+        auto* mesh = wornMesh(gObjectList.findObject(known.object));
+        if (!mesh) return Follow::Changed;
+        if (stillLoading(*mesh)) return Follow::CantTell;
+        // Drawn with less detail while the camera is far away. That says nothing about the shoe.
+        if (mesh->getVolume() != known.volume) return mesh->getLOD() < known.detail ? Follow::CantTell : Follow::Changed;
+        if (!posed.begin(*mesh, av)) return Follow::Changed;
+        for (S32 side = 0; side < 2; ++side)
+            for (const auto& touch : soles.touch[side])
+            {
+                if (touch.piece != piece) continue;
+                if (touch.face >= posed.volume()->getNumVolumeFaces()) return Follow::Changed;
+                const auto& face = posed.volume()->getVolumeFace(touch.face);
+                if (!face.mPositions || touch.vertex >= face.mNumVertices || (posed.rigged() && !face.mWeights)) return Follow::Changed;
+                ++all;
+                if (!FaceLook(*mesh, touch.face).shows(face, touch.vertex)) { ++hidden; continue; }
+                const LLVector3 at = posed.place(face, touch.vertex);
+                if (at.isFinite()) heights[side] = llmin(heights[side], at.mV[VZ]);
+            }
+    }
+    return hidden * 3 > all ? Follow::Changed : Follow::Fine;
+}
+
+// ---------------------------------------------------------------------------
+// Reading the floor
+
+bool isFloor(LLViewerObject* object)
+{
+    return object && !object->isAvatar() && !object->isAttachment() &&
+        (object->getPCode() == LL_PCODE_VOLUME || object->getPCode() == LLViewerObject::LL_VO_SURFACE_PATCH);
+}
+
+F32 floorSeenAt(F32 x, F32 y, F32 told)
+{
+    const AeloWorldLine::Only floors(&isFloor); // it may be below the screen
+    LLVector4a start, end, hit;
+    start.set(x, y, told + .35f, 0.f);
+    end.set(x, y, told - .45f, 0.f);
+    hit = end;
+    auto* floor = gPipeline.lineSegmentIntersectInWorld(start, end, false, false, true, false, nullptr, nullptr, nullptr, &hit);
+    return isFloor(floor) ? hit[VZ] : std::numeric_limits<F32>::quiet_NaN();
+}
+
+// Where the region says you stand. False in the air.
+bool floorTold(LLVOAvatar& av, F32& told)
+{
+    const LLVector3 middle = av.getRenderPosition();
+    const LLVector3d start = gAgent.getPosGlobalFromAgent(middle), end = start - LLVector3d(0., 0., 3.);
+    LLVector3d ground;
+    LLVector3 normal;
+    auto& world = LLWorld::instance();
+    const F32 part = world.resolveStepHeightGlobal(&av, start, end, ground, normal, nullptr);
+    if (!world.getRegionFromPosGlobal(start) || !std::isfinite(part) || part <= 0.f || part >= 1.f || !ground.isFinite()) return false;
+    told = gAgent.getPosAgentFromGlobal(ground).mV[VZ];
+    return std::isfinite(told);
+}
+
+// The hover height that puts your lowest sole on its floor. NaN without a floor.
+F32 heightNeeded(LLVOAvatar& av, const F32 (&soles)[2], F32 current)
+{
+    F32 told = 0.f;
+    FootBones feet[2];
+    if (!floorTold(av, told) || !footBones(av, 0, feet[0]) || !footBones(av, 1, feet[1])) return std::numeric_limits<F32>::quiet_NaN();
+    F32 seen[2];
+    for (S32 side = 0; side < 2; ++side)
+    {
+        const LLVector3 under = (feet[side].ankle + feet[side].toe) * .5f;
+        seen[side] = floorSeenAt(under.mV[VX], under.mV[VY], told);
+    }
+    const LLVector3 middle = av.getRenderPosition();
+    const auto floors = Rules::floorsUnder(seen[0], seen[1], floorSeenAt(middle.mV[VX], middle.mV[VY], told), told);
+    return current + Rules::liftToFloor(soles[0], soles[1], floors);
+}
+
+// How straight your legs are: 1 standing, about half kneeling, 0 lying down.
+F32 upright(LLVOAvatar& av)
+{
+    F32 best = 0.f;
+    for (const auto& names : {std::array{"mHipLeft", "mKneeLeft", "mAnkleLeft"}, std::array{"mHipRight", "mKneeRight", "mAnkleRight"}})
+    {
+        auto *hip = av.getJoint(names[0]), *knee = av.getJoint(names[1]), *ankle = av.getJoint(names[2]);
+        if (!hip || !knee || !ankle) return 0.f;
+        const LLVector3 top = hip->getWorldPosition(), middle = knee->getWorldPosition(), bottom = ankle->getWorldPosition();
+        const F32 leg = (top - middle).length() + (middle - bottom).length();
+        if (leg > .05f) best = llmax(best, (top.mV[VZ] - bottom.mV[VZ]) / leg);
+    }
+    return best;
+}
+
+// ---------------------------------------------------------------------------
+// Keeping it right
+
+const char* const heightSetting = "AvatarHoverOffsetZ"; // the viewer's own: every region starts you at it
+const char* const nudgeSetting = "AeloShoeNudges";
+constexpr F32 unknown = std::numeric_limits<F32>::quiet_NaN();
+constexpr F32 highest = 2.f; // regions take no more
+
+struct Keeper
+{
+    LLUUID owner, region;
+    bool running = false;
+    F32 saved = 0.f;         // the setting as I last wrote or found it
+    F32 last = 0.f;          // the height I last gave you
+    F32 held = unknown;      // what your shoes need, without your nudge
+    F32 nudge = 0.f;         // how much higher or lower you like these
+    F32 gap = unknown;       // from the floor to your soles now
+    F32 goal = 0.f;
+    bool gliding = false;
+    Soles soles;
+    size_t outfit = 0, heldOutfit = 0;
+    F64 outfitSince = 0., regionSince = 0., nextOutfit = 0., nextWatch = 0., resting = 0.;
+    LLVector3d watchedFrom;
+    Rules::Watch watch;
+};
+Keeper keeper;
+
+struct Job
+{
+    bool on = false, byHand = false, tell = false, found = false;
+    F64 since = 0., next = 0.;
+    std::vector<F32> readings;
+};
+Job job;
+State shown = State::Off;
+const char* const invitation = "Press the button and your soles go on the floor.";
+std::string message = invitation;
+F64 saidAt = 0., answerUntil = 0.;
+
+void say(State state, std::string text)
+{
+    const F64 now = LLFrameTimer::getTotalSeconds();
+    if (now < answerUntil) return; // why your click didn't work stays up long enough to read
+    shown = state;
+    if (text == message) return;
+    message = std::move(text);
+    saidAt = now;
+}
+
+bool keeping()
+{
+    static LLCachedControl<bool> started(gSavedSettings, "AurexaAutoShoeHeight", false);
+    static LLCachedControl<bool> follow(gSavedSettings, "AeloShoeFollow", true);
+    return started && follow;
+}
+
+F32 target() { return llclamp(keeper.held + keeper.nudge, -highest, highest); }
+
+void tellYou(const std::string& text)
+{
+    if (!job.tell) return;
+    LLSD args;
+    args["MESSAGE"] = text;
+    LLNotificationsUtil::add("SystemMessageTip", args);
+}
+
+void giveUp(const std::string& why)
+{
+    say(State::Waiting, why);
+    if (job.byHand) answerUntil = LLFrameTimer::getTotalSeconds() + 6.;
+    tellYou(why);
+    job = Job();
+}
+
+void startJob(bool byHand, bool tell, F64 now)
+{
+    job = Job();
+    if (byHand) answerUntil = 0.;
+    job.on = true;
+    job.byHand = byHand;
+    job.tell = tell;
+    job.since = now;
+    say(State::Working, "Finding your soles...");
+}
+
+void goTo(F32 height)
+{
+    keeper.goal = llclamp(height, -highest, highest);
+    keeper.gliding = true;
+}
+
+// A glide, and then the viewer's own setting: that sends it to the region once,
+// and it is what you start with after a teleport or the next time you log in.
+void glide(LLVOAvatar& av, F32 current)
+{
+    static LLCachedControl<bool> still(gSavedSettings, "AurexaReducedMotion", false);
+    keeper.last = still ? keeper.goal : Rules::glideTo(current, keeper.goal, LLFrameTimer::getFrameDeltaTimeF32());
+    if (keeper.last != keeper.goal)
+    {
+        av.setHoverOffset(LLVector3(0.f, 0.f, keeper.last), false);
+        return;
+    }
+    keeper.gliding = false;
+    gSavedPerAccountSettings.setF32(heightSetting, keeper.goal);
+    keeper.saved = gSavedPerAccountSettings.getF32(heightSetting);
+    av.setHoverOffset(LLVector3(0.f, 0.f, keeper.goal), true);
+}
+
+F32 rememberedNudge(const std::string& name)
+{
+    const F32 kept = F32(gSavedPerAccountSettings.getLLSD(nudgeSetting)[name].asReal());
+    return std::isfinite(kept) ? llclamp(kept, -Rules::nudgeMost, Rules::nudgeMost) : 0.f;
+}
+
+void setNudge(F32 value)
+{
+    keeper.nudge = llclamp(value, -Rules::nudgeMost, Rules::nudgeMost);
+    if (std::abs(keeper.nudge) < .0015f) keeper.nudge = 0.f;
+    if (keeper.soles.name.empty()) return;
+    LLSD all = gSavedPerAccountSettings.getLLSD(nudgeSetting);
+    if (!all.isMap()) all = LLSD::emptyMap();
+    if (keeper.nudge == 0.f) all.erase(keeper.soles.name);
+    else
+    {
+        if (all.size() >= 200 && !all.has(keeper.soles.name)) all.erase(all.beginMap()->first);
+        all[keeper.soles.name] = keeper.nudge;
+    }
+    gSavedPerAccountSettings.setLLSD(nudgeSetting, all);
+}
+
+// You moved the hover slider. A little is how you like these shoes; a lot means
+// you want to be somewhere else, and then it is yours until you press the button.
+void movedByHand(F32 setting)
+{
+    if (!std::isfinite(keeper.held)) return;
+    const F32 wanted = setting - keeper.held;
+    if (std::abs(wanted) <= Rules::nudgeMost)
+    {
+        setNudge(wanted);
+        return;
+    }
+    gSavedSettings.setBOOL("AurexaAutoShoeHeight", false);
+    job = Job();
+    answerUntil = 0.;
+    say(State::Yours, "You set your own height. Press the button to go back to your soles.");
+}
+
+// Changes when something else is on your feet, or other feet of your body show.
+// Meshes that have nothing to do with feet (hair, tops) don't count.
+size_t onYourFeet(LLVOAvatar& av)
+{
+    static std::unordered_map<LLUUID, bool> known; // by mesh: does any of it move with a foot
+    if (known.size() > 2000) known.clear();
+    size_t sum = 1469598103934665603ull;
+    const auto mix = [&sum](size_t value) { sum = (sum ^ value) * 1099511628211ull; };
+    eachWorn(av, [&](LLViewerObject*, LLViewerObject* object, bool atFoot)
+    {
+        auto* mesh = wornMesh(object);
+        if (!mesh) return;
+        if (const auto* skin = mesh->getSkinInfo())
+        {
+            auto [entry, fresh] = known.try_emplace(skin->mMeshID, false);
+            if (fresh) for (const auto& joint : skin->mJointNames) entry->second |= Rules::soleJoint(joint) >= 0;
+            if (!entry->second) return;
+        }
+        else if (!atFoot) return;
+        mix(std::hash<LLUUID>()(mesh->getID()));
+        size_t faces = 1;
+        for (S32 index = 0; index < llmin(S32(mesh->getNumTEs()), 32); ++index)
+        {
+            const auto* te = mesh->getTE(U8(index));
+            const auto* material = te ? te->getGLTFRenderMaterial() : nullptr;
+            faces = faces << 1 | size_t(te && Rules::visibleFace(te->getColor().mV[3], material != nullptr,
+                material && material->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_OPAQUE, material ? material->mBaseColor.mV[3] : 1.f));
+        }
+        mix(faces);
+    });
+    return sum | 1u;
+}
+
+// After a login, a teleport or a new outfit, what you wear comes in over some seconds.
+bool stillArriving(LLVOAvatar& av, F64 now)
+{
+    const F64 patience = now - keeper.regionSince < 60. ? 20. : 4.; // something that never comes doesn't hold it up
+    if (now - keeper.outfitSince > patience) return false;
+    LLInventoryModel::cat_array_t* folders = nullptr;
+    LLInventoryModel::item_array_t* items = nullptr;
+    gInventory.getDirectDescendentsOf(LLAppearanceMgr::instance().getCOF(), folders, items);
+    if (!items) return true;
+    for (const auto& item : *items)
+        if (item && item->getIsLinkType() && item->getType() == LLAssetType::AT_OBJECT &&
+            !gAgentAvatarp->isWearingAttachment(item->getLinkedUUID())) return true;
+    return !av.isFullyLoaded();
+}
+
+void runJob(LLVOAvatar& av, F32 current, F64 now)
+{
+    if (now < job.next) return;
+    job.next = now + .1;
+    if (!job.found)
+    {
+        bool loading = false;
+        const bool body = findSoles(av, keeper.soles, loading);
+        // One slow earring doesn't hold up a click when your shoes are there.
+        const F64 patience = !job.byHand ? 20. : body && keeper.soles.name != "feet" ? 2. : 8.;
+        if ((!body || loading) && now - job.since < patience)
+        {
+            say(State::Working, "Waiting for your shoes to load...");
+            job.next = now + .4;
+            return;
+        }
+        if (!body) { giveUp("Your avatar isn't here yet. Try again in a moment."); return; }
+        job.found = true;
+        keeper.nudge = rememberedNudge(keeper.soles.name);
+    }
+    F32 soles[2];
+    const auto follow = followSoles(av, keeper.soles, soles);
+    const F32 needed = follow == Follow::Fine ? heightNeeded(av, soles, current) : unknown;
+    if (!std::isfinite(needed))
+    {
+        if (now - job.since > 12.) { giveUp("I can't find a floor under you here. Try it on level ground."); return; }
+        if (follow == Follow::Changed) { job.found = false; job.next = now + .5; }
+        return;
+    }
+    keeper.gap = current - needed;
+    job.readings.push_back(needed);
+    // Go there at once. The next second only makes sure.
+    if (job.byHand && job.readings.size() == 1) goTo(needed + keeper.nudge);
+    const F32 spread = Rules::spread(job.readings);
+    if (job.readings.size() < Rules::settleSamples || (spread > Rules::steadyWithin && now - job.since < 4.))
+    {
+        say(State::Working, "Putting your soles on the floor...");
+        return;
+    }
+    if (!job.byHand && spread > .05f)
+    {
+        // Dancing: no height is right for long, so the one you have stays.
+        job = Job();
+        keeper.resting = now + 6.;
+        say(State::Waiting, "Holding your height while you move.");
+        return;
+    }
+    keeper.held = Rules::settledHeight(job.readings);
+    keeper.heldOutfit = keeper.outfit;
+    if (job.byHand) keeper.watch.reset();
+    goTo(keeper.held + keeper.nudge);
+    say(State::Right, keeping() ? "Your soles are on the floor, and they stay there." : "Your soles are on the floor.");
+    tellYou("Your soles are on the floor.");
+    job = Job();
+}
 }
 const std::string& AurexaShoes::status(){return message;}
 const std::string& AurexaShoes::footwearSummary()
@@ -363,208 +1011,167 @@ std::string AurexaShoes::hoveredFootwear(LLVOAvatar& avatar)
     return hoverProbe.avatar == avatar.getID() ? hoverProbe.summary : std::string{};
 }
 
-void AurexaShoes::snapOnce(){once=true;onceUntil=LLFrameTimer::getTotalSeconds()+10.;next=0.;lockedSignature=0;pending.clear();message="Waiting for stable loaded shoe contact...";}
+void AurexaShoes::snapOnce(){AeloShoes::fix(false);}
+
+void AeloShoes::fix(bool tell)
+{
+    const F64 now = LLFrameTimer::getTotalSeconds();
+    // From the first time on it keeps itself right, unless you switched that off.
+    if (gSavedSettings.getBOOL("AeloShoeFollow")) gSavedSettings.setBOOL("AurexaAutoShoeHeight", true);
+    startJob(true, tell, now);
+}
+
+State AeloShoes::state() { return shown; }
+
+bool AeloShoes::gap(F32& metres)
+{
+    metres = keeper.gap;
+    return std::isfinite(metres);
+}
+
+bool AeloShoes::nudge(F32& metres)
+{
+    metres = keeper.nudge;
+    return std::isfinite(keeper.held) && !keeper.soles.name.empty();
+}
+
+void AeloShoes::move(F32 by)
+{
+    if (!std::isfinite(keeper.held) || job.on) return;
+    setNudge(keeper.nudge + by);
+    goTo(keeper.held + keeper.nudge);
+}
+
+void AeloShoes::registerMenu()
+{
+    LLUICtrl::CommitCallbackRegistry::defaultRegistrar().add("Aelo.FixHeight", [](LLUICtrl*, const LLSD&) { fix(true); });
+}
+
 void AurexaShoes::update()
 {
-    if(!isAgentAvatarValid())return;
-    auto* av=gAgentAvatarp.get();const F64 now=LLFrameTimer::getTotalSeconds();
-    if (gSavedSettings.getBOOL("AurexaFootwearDetection")) updateFootwearProbe(*av, selfProbe);
-    if(owner!=gAgent.getID()){owner=gAgent.getID();running=false;next=0.;}
-    if(once&&now>onceUntil){once=false;message="Snap timed out. Stand still with loaded shoe mesh and try again.";}
-    const bool automatic=gSavedSettings.getBOOL("AurexaAutoShoeHeight");
-    const bool enabled=automatic||once;
-    F32 current=av->getHoverOffset().mV[VZ];
-    if(!enabled){
-        if(running && fabsf(current-last)<.025f)av->setHoverOffset(LLVector3(0.f,0.f,original),true);
-        running=false;message="Automatic shoe height is off. Manual hover height is available.";return;
+    if (!isAgentAvatarValid()) return;
+    auto& av = *gAgentAvatarp;
+    const F64 now = LLFrameTimer::getTotalSeconds();
+    if (gSavedSettings.getBOOL("AurexaFootwearDetection")) updateFootwearProbe(av, selfProbe);
+    if (keeper.owner != gAgent.getID())
+    {
+        keeper = Keeper();
+        keeper.owner = gAgent.getID();
+        job = Job();
     }
-    if(!running){running=true;original=current;last=current;next=0.;}
-    if(fabsf(current-last)>.025f){
-        gSavedSettings.setBOOL("AurexaAutoShoeHeight",false);running=false;once=false;
-        message="Paused: you changed hover height manually. Enable again to resume.";return;
+    const bool on = keeping();
+    if (!on && !job.on && !keeper.gliding)
+    {
+        keeper.running = false;
+        if (shown != State::Yours && now - saidAt > 10.) say(State::Off, invitation);
+        return;
     }
-    if(now<next)return;next=now+.35;
+    auto* region = av.getRegion();
+    if (!region) return;
+    if (region->getRegionID() != keeper.region)
+    {
+        keeper.region = region->getRegionID();
+        keeper.regionSince = now;
+    }
+    if (region->simulatorFeaturesReceived() && !region->avatarHoverHeightEnabled())
+    {
+        if (job.on) giveUp("This region doesn't allow hover height.");
+        return;
+    }
+
+    // Has something else set your height? The slider changes the setting. A new
+    // region puts you at the saved height, which is no reason to stop.
+    const F32 current = av.getHoverOffset().mV[VZ];
+    const F32 setting = gSavedPerAccountSettings.getF32(heightSetting);
+    if (!keeper.running)
+    {
+        keeper.running = true;
+        keeper.saved = setting;
+        keeper.last = current;
+    }
+    if (std::abs(setting - keeper.saved) > .0005f)
+    {
+        keeper.saved = setting;
+        keeper.last = current;
+        keeper.gliding = false;
+        movedByHand(setting);
+        if (!keeping()) return;
+    }
+    else if (std::abs(current - keeper.last) > .0005f)
+    {
+        if (gFocusMgr.getMouseCapture()) return; // you are dragging the slider
+        keeper.last = current;
+        if (!job.on && std::isfinite(keeper.held) && std::abs(current - target()) > .0005f) goTo(target());
+    }
+    if (keeper.gliding) glide(av, current);
+
     // Posing: the pose itself is lowered or raised onto the floor (Pose Studio,
     // "Keep the pose on the ground"), so kneeling, sitting on the floor and
     // one-leg poses stay in contact; the shoe height holds meanwhile.
-    AurexaPose::session().grounded=gSavedSettings.getBOOL("AeloPoseKeepGrounded");
-    if(AurexaPose::isTarget(*av)){
-        if(AurexaPose::session().grounded){
-            message=AurexaPose::groundPose()?"Keeping your pose on the ground.":"Holding: no floor found under your pose.";
-            next=now+.12;
-        }
-        else message="Holding height while posing. Turn on \"Keep the pose on the ground\" in Pose Studio to ground the pose.";
+    AurexaPose::session().grounded = gSavedSettings.getBOOL("AeloPoseKeepGrounded");
+    if (AurexaPose::isTarget(av))
+    {
+        if (job.on && job.byHand) { giveUp("You're posing. Stop the pose first, then press it again."); return; }
+        if (now < keeper.nextWatch) return;
+        keeper.nextWatch = now + .12;
+        if (!AurexaPose::session().grounded) say(State::Waiting, "Holding your height while you pose.");
+        else say(State::Waiting, AurexaPose::groundPose() ? "Keeping your pose on the ground." : "There's no floor under your pose.");
         return;
     }
-    if(!av->getRegion() || av->isSitting() || gAgent.getFlying() || av->getVelocity().length()>.4f){
-        message="Holding height while moving, sitting or flying.";return;
-    }
-    // Already measured for this outfit: hold that height, no more scanning.
-    const size_t signature=outfitSignature(*av);
-    if(!once&&signature==lockedSignature&&std::isfinite(lockedBase)){
-        const F32 target=llclamp(lockedBase+gSavedSettings.getF32("AurexaShoeBias"),-.3f,gSavedSettings.getF32("AurexaShoeMaxOffset"));
-        glideHeight(*av,current,target,now);
-        message=llformat("Holding your shoe height: %.3f m. It changes only when your outfit does.",target);
-        return;
-    }
-    LLJoint* left=av->getJoint("mFootLeft");LLJoint* right=av->getJoint("mFootRight");
-    if(!left || !right){message="Waiting for the avatar skeleton.";return;}
-    const LLVector3 feet[2]={left->getWorldPosition(),right->getWorldPosition()};
-    const F32 noSole=std::numeric_limits<F32>::infinity();
-    F32 soles[2]={noSole,noSole};
-    bool riggedSoles[2]={false,false};
-    S32 counts[2]={0,0};
-    S32 budget=60000,inspected=0,nearby=0;
-    bool loading=false;
-    std::vector<F32> samples[2];
-    std::vector<LLViewerObject*> objects;
-    for(const auto& attachment:av->mAttachmentPoints)
-        if(attachment.second && !attachment.second->getIsHUDAttachment())
-            for(const auto& object:attachment.second->mAttachedObjects)objects.push_back(object.get());
-    std::set<LLViewerObject*> seen(objects.begin(),objects.end());
-    for(size_t index=0;index<objects.size()&&index<128;++index)if(objects[index])for(const auto& child:objects[index]->getChildren())if(objects.size()<128&&child&&seen.insert(child.get()).second)objects.push_back(child.get());
-    // Shoes first: what share of a mesh moves with the feet, from a quick look
-    // at its vertices. Shoes made for any mesh body are rigged to the whole skeleton like the body itself, so the joint list
-    // alone can't tell them apart; a body's many pieces would use the whole
-    // sample budget before its shoes were ever read.
-    std::map<LLViewerObject*,S32> rank;
-    for(auto* object:objects)if(object)rank[object]=shoeRank(object,av);
-    std::stable_sort(objects.begin(),objects.end(),[&](LLViewerObject* a,LLViewerObject* b){if(!a)return false;if(!b)return true;const S32 pa=rank[a],pb=rank[b];if(pa!=pb)return pa<pb;return (a->getRenderPosition()-feet[0]).lengthSquared()<(b->getRenderPosition()-feet[0]).lengthSquared();});
-    for(size_t index=0;index<objects.size() && index<128 && budget>0;++index){
-        auto* object=objects[index];if(!object || object->isDead())continue;
 
-        auto* mesh=dynamic_cast<LLVOVolume*>(object);if(!mesh || !mesh->mDrawable)continue;
-        LLVolume* volume=mesh->getVolume();if(!volume)continue;
-        // A mesh still downloading, or whose rigging hasn't arrived, would be
-        // read as a placeholder or as unrigged: wait instead of locking that in.
-        if(mesh->isMesh()&&(!volume->isMeshAssetLoaded()||(!mesh->getSkinInfo()&&!mesh->isSkinInfoUnavaliable()))){loading=true;continue;}
-        ++inspected;
-        std::size_t vertices=0;for(S32 face=0;face<volume->getNumVolumeFaces();++face)vertices+=std::size_t(llmax(0,volume->getVolumeFace(face).mNumVertices));
-        if(vertices<3)continue;
-        const auto* skin=mesh->getSkinInfo();
-        const bool rigged=skin!=nullptr;
-        LLMatrix4a palette[LL_MAX_JOINTS_PER_MESH_OBJECT];
-        int jointFeet[LL_MAX_JOINTS_PER_MESH_OBJECT];
-        U32 joints=0;
-        if(rigged){
-            // The mesh came from our attachment tree. Linked shoe pieces can
-            // lack the root prim's attachment flag and still use our skeleton.
-            if(mesh->getControlAvatar())continue;
-            joints=LLSkinningUtil::getMeshJointCount(skin);
-            if(joints==0||joints>LL_MAX_JOINTS_PER_MESH_OBJECT||skin->mInvBindMatrix.size()<joints)continue;
-            bool moves=false;
-            for(U32 joint=0;joint<joints;++joint){
-                jointFeet[joint]=AurexaShoeContact::jointFoot(skin->mJointNames[joint]);
-                moves|=jointFeet[joint]>=0;
-            }
-            // Rigged hair, tops and the like never touch the floor.
-            if(!moves)continue;
-            LLSkinningUtil::initSkinningMatrixPalette(palette,S32(joints),skin,av);
-        }
-        // Meshes that move with the feet (shoes, and the feet of a mesh body)
-        // are read more closely than loose objects near them.
-        const S32 meshBudget=rigged?6000:2048;
-        F32 low=noSole,high=-noSole;
-        for(auto& footSamples:samples)footSamples.clear();
-        for(S32 face=0;face<volume->getNumVolumeFaces();++face){
-            if(face>=mesh->getNumTEs())continue;
-            const auto* te=mesh->getTE(U8(face));if(!te)continue;
-            const auto* material=te->getGLTFRenderMaterial();
-            if(!AurexaShoeContact::visibleFace(te->getColor().mV[3],material!=nullptr,
-                material&&material->mAlphaMode==LLGLTFMaterial::ALPHA_MODE_OPAQUE,material?material->mBaseColor.mV[3]:1.f))continue;
-            const auto& geometry=volume->getVolumeFace(face);if(!geometry.mPositions)continue;
-            const S32 faceSamples=AurexaShoeContact::faceSamples(geometry.mNumVertices,S32(llmin<std::size_t>(vertices,std::size_t(S32_MAX))),meshBudget);
-            for(S32 sample=0;sample<faceSamples && budget>0;++sample){
-                const S32 i=AurexaShoeContact::sampleVertex(geometry.mNumVertices,sample,faceSamples);
-                if(i<0)continue;
-                --budget;
-                LLVector3 p;
-                int riggedFoot=-1;
-                if(rigged){
-                    if(!geometry.mWeights)continue;
-                    auto* weights=geometry.mWeights[i].getF32ptr();
-                    if(!AurexaShoeContact::validSkinWeights(weights,S32(joints)))continue;
-                    riggedFoot=AurexaShoeContact::weightedFoot(weights,jointFeet);
-                    // Only what is skinned to a foot or lower leg: this is how the
-                    // bare feet of a full mesh body are measured without the rest of it.
-                    if(riggedFoot<0)continue;
-                    LLMatrix4a transform;LLVector4a bound,posed;
-                    LLSkinningUtil::getPerVertexSkinMatrix(weights,palette,false,transform,joints);
-                    skin->mBindShapeMatrix.affineTransform(geometry.mPositions[i],bound);
-                    transform.affineTransform(bound,posed);p=LLVector3(posed.getF32ptr());
-                }else p=mesh->volumePositionToAgent(LLVector3(geometry.mPositions[i].getF32ptr()));
-                if(!p.isFinite())continue;
-                low=llmin(low,p.mV[VZ]);high=llmax(high,p.mV[VZ]);
-                const LLVector3 leftDelta=p-feet[0],rightDelta=p-feet[1];
-                const F32 dl=leftDelta.mV[VX]*leftDelta.mV[VX]+leftDelta.mV[VY]*leftDelta.mV[VY];
-                const F32 dr=rightDelta.mV[VX]*rightDelta.mV[VX]+rightDelta.mV[VY]*rightDelta.mV[VY];
-                const S32 foot=AurexaShoeContact::sampleFoot(dl,dr,leftDelta.mV[VZ],rightDelta.mV[VZ],riggedFoot);
-                if(foot>=0)samples[foot].push_back(p.mV[VZ]);
-            }
-        }
-        // Loose objects taller than a boot (skirts, gowns, props) are not shoes.
-        // Rigged meshes only counted foot vertices above, so a body is fine here.
-        if(low>high||(!rigged&&high-low>1.25f)||high<llmin(feet[0].mV[VZ],feet[1].mV[VZ])-1.f)continue;
-        ++nearby;
-        for(S32 f=0;f<2;++f){
-            counts[f]+=S32(samples[f].size());
-            if(AurexaShoeContact::lowerSole(samples[f],soles[f]))riggedSoles[f]=rigged;
-        }
-    }
-    if(!loading)loadingSince=0.;
-    else{
-        if(loadingSince==0.)loadingSince=now;
-        // A download that never finishes doesn't hold you up forever.
-        if(now-loadingSince<15.){message="Waiting for your shoes to finish loading...";next=now+.5;return;}
-    }
-    // Ground on whichever feet were measured and stand over a readable floor.
-    // The foot that needs the most lift is the planted one: a raised foot
-    // (an idle that lifts a heel) never pulls you down into the floor.
-    if(!std::isfinite(soles[0]) && !std::isfinite(soles[1])){message=llformat("Shoe scan: %d loaded objects, %d candidates, %d/%d foot samples. Stand still while shoes and feet load.",inspected,nearby,counts[0],counts[1]);return;}
-    F32 correction=-noSole;
-    F64 floorHeight[2]={0.,0.};
-    bool grounded[2]={false,false};
-    auto& world=LLWorld::instance();
-    for(S32 f=0;f<2;++f){
-        if(!std::isfinite(soles[f]))continue;
-        const LLVector3d foot=gAgent.getPosGlobalFromAgent(feet[f]);
-        const LLVector3d start=foot+LLVector3d(0.,0.,.7),end=foot-LLVector3d(0.,0.,.65);
-        LLVector3d ground;
-        LLVector3 normal;
-        const F32 hit=world.resolveStepHeightGlobal(av,start,end,ground,normal,nullptr);
-        if(!world.getRegionFromPosGlobal(start)||!std::isfinite(hit)||hit<=0.f||hit>=1.f||
-            !ground.isFinite()||!normal.isFinite()||normal.mV[VZ]<.7f)continue;
-        floorHeight[f]=ground.mdV[VZ];grounded[f]=true;
-        correction=llmax(correction,gAgent.getPosAgentFromGlobal(ground).mV[VZ]-soles[f]);
-    }
-    if(!grounded[0]&&!grounded[1]){message="Holding height: uncertain or steep contact surface.";return;}
-    // A foot on a step is fine: the higher floor decides (correction is the larger of the two).
-    if(grounded[0]&&grounded[1]&&std::abs(floorHeight[0]-floorHeight[1])>.45){message="Holding height: feet are on very different surfaces.";return;}
-    if(once){
-        // Snap once also becomes the held height for this outfit.
-        lockedBase=current+correction;
-        lockedSignature=signature;
-        pending.clear();
-        last=llclamp(current+correction+gSavedSettings.getF32("AurexaShoeBias"),-.3f,gSavedSettings.getF32("AurexaShoeMaxOffset"));
-        av->setHoverOffset(LLVector3(0.f,0.f,last),true);once=false;
-        if(!automatic)running=false;
-        message=llformat("Snapped loaded shoe geometry to ground: %.3f m",last);return;
-    }
-    // Measure a few times while you stand, then settle on the middle value and
-    // hold it. The base does not depend on the current height (the soles move
-    // with it), so measurements agree however high you stand right now.
-    if(signature!=pendingSignature){pending.clear();pendingSignature=signature;}
-    pending.push_back(current+correction);
-    if(pending.size()<AurexaShoeContact::settleSamples){
-        message=llformat("Measuring your %s... %d/%d. Stand still.",riggedSoles[0]||riggedSoles[1]?"shoes":"footwear",
-            S32(pending.size()),S32(AurexaShoeContact::settleSamples));
-        next=now+.25;
+    // Only while you stand. A kneel or a sit on the floor isn't on its soles.
+    const F32 legs = upright(av);
+    if (av.isSitting() || gAgent.getFlying() || av.getVelocity().length() > .2f || legs < (job.byHand ? .35f : .7f))
+    {
+        if (job.on && job.byHand && now - job.since > 4.) giveUp("Stand still, then press it again.");
+        else if (job.on && job.byHand) say(State::Working, "Stand still for a second...");
+        else say(State::Waiting, "Holding your height until you stand still.");
+        job.readings.clear();
+        if (!job.byHand) job.since = now;
+        keeper.resting = llmax(keeper.resting, now + .6);
         return;
     }
-    lockedBase=AurexaShoeContact::settledHeight(pending);
-    lockedSignature=signature;
-    pending.clear();
-    const F32 target=llclamp(lockedBase+gSavedSettings.getF32("AurexaShoeBias"),-.3f,gSavedSettings.getF32("AurexaShoeMaxOffset"));
-    glideHeight(*av,current,target,now);
-    message=llformat("%s measured • holding %.3f m",riggedSoles[0]||riggedSoles[1]?"Rigged shoe or foot":"Unrigged shoe",target);
+
+    if (now >= keeper.nextOutfit)
+    {
+        keeper.nextOutfit = now + .5;
+        const size_t outfit = onYourFeet(av);
+        if (outfit != keeper.outfit)
+        {
+            keeper.outfit = outfit;
+            keeper.outfitSince = now;
+        }
+    }
+    if (job.on) { runJob(av, current, now); return; }
+    if (!on || now < keeper.resting) return;
+
+    // Something else on your feet: look again once it has all come in.
+    if (!std::isfinite(keeper.held) || keeper.outfit != keeper.heldOutfit)
+    {
+        if (now - keeper.outfitSince < 1.) return;
+        if (stillArriving(av, now)) { say(State::Waiting, "Waiting for everything you wear to come in."); return; }
+        keeper.watch.reset();
+        startJob(false, false, now);
+        return;
+    }
+    if (keeper.gliding || now < keeper.nextWatch) return;
+    keeper.nextWatch = now + .5;
+    // A walk ends on another floor: start watching afresh.
+    if (const LLVector3d here = av.getPositionGlobal(); (here - keeper.watchedFrom).lengthSquared() > 1.)
+    {
+        keeper.watchedFrom = here;
+        keeper.watch.reset();
+    }
+    F32 soles[2];
+    switch (followSoles(av, keeper.soles, soles))
+    {
+    case Follow::Changed: startJob(false, false, now); keeper.resting = now + 4.; return;
+    case Follow::CantTell: return;
+    case Follow::Fine: break;
+    }
+    const F32 needed = heightNeeded(av, soles, current);
+    if (!std::isfinite(needed)) return;
+    keeper.gap = current - needed;
+    if (keeper.watch.wantsFix(needed - keeper.held, now)) startJob(false, false, now);
+    else say(State::Right, "Your soles are on the floor, and they stay there.");
 }

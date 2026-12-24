@@ -14,7 +14,8 @@
 namespace AeloCursors
 {
 enum class Style { Viewer, Aelo, Frosted, Rose, PixelBlush=4096, InkMischief, KoiGarden, Meridian, Sidekick, Trace, Rift, WildCard,
-                   Graffiti, Switchboard, Papercraft, Ghostlight, Typeset, Drift, Chroma, Frequency };
+                   Graffiti, Switchboard, Papercraft, Ghostlight, Typeset, Drift, Chroma, Frequency, Mono,
+                   NoirStudio, Aura, Oxblood, Archive, Afterimage, MilkAndHoney, Titanium, BlushIndex };
 struct Design
 {
     ECursorType type;
@@ -65,9 +66,10 @@ inline constexpr std::array<std::string_view, 36> themePacks{
 inline constexpr std::size_t designCount = designs.size() + themePacks.size() * themedDesigns;
 inline constexpr std::size_t firstThemeStyle = std::size_t(Style::Rose) + 1;
 // Generated-only native themes reserve a cache slot without claiming bundled files.
-inline constexpr std::array<std::string_view,16> generatedThemes{
+inline constexpr std::array<std::string_view,25> generatedThemes{
     "pixel_blush", "ink_mischief", "koi_garden", "meridian", "sidekick", "trace", "rift", "wildcard",
-    "graffiti", "switchboard", "papercraft", "ghostlight", "typeset", "drift", "chroma", "frequency"};
+    "graffiti", "switchboard", "papercraft", "ghostlight", "typeset", "drift", "chroma", "frequency", "mono",
+    "noir_studio", "aura", "oxblood", "archive", "afterimage", "milk_and_honey", "titanium", "blush_index"};
 inline constexpr std::size_t firstGeneratedStyle = std::size_t(Style::PixelBlush);
 // The OS cursor caches have a separate slot for each wing position, including
 // resized pointers on Windows. Animation never replaces handles in use.
@@ -75,7 +77,7 @@ inline constexpr std::size_t dragonflyPoses = 3;
 inline constexpr std::size_t firstPose = themePacks.size()+generatedThemes.size();
 inline constexpr std::size_t generatedStyleCount = firstPose+dragonflyPoses;
 inline std::size_t wingFrame=0;
-static_assert(std::size_t(Style::Frequency) == firstGeneratedStyle + generatedThemes.size() - 1);
+static_assert(std::size_t(Style::BlushIndex) == firstGeneratedStyle + generatedThemes.size() - 1);
 inline std::size_t generatedIndex(Style selected)
 {
     if(selected==Style::KoiGarden && wingFrame) return firstPose+wingFrame-1;
@@ -437,19 +439,19 @@ inline GeneratedArtwork switchboardPointer()
 {
     return signaturePointer("switchboard",0x5357495443484200ULL,[](float x,float y,bool link)
     {
-        constexpr unsigned walnut=0x301e17u, bone=0xffefd3u, copper=0xe27d41u, mint=0x75f6c1u;
+        constexpr unsigned ink=0x1b120cu, cream=0xfff0d6u, brass=0xd09a52u;
         const float t=.6f*x+.8f*y,s=.8f*x-.6f*y;
         const float trim=std::min(.44f*t-std::abs(s),14.f+.6f*std::abs(s)-t);
         unsigned color=0;
-        if(t>-.6f && trim>-.98f)color=trim<.14f?walnut:trim<1.4f?copper:bone;
+        if(t>-.6f && trim>-.98f)color=trim<.14f?ink:trim<1.4f?brass:cream;
         const float u=x-14.f,v=y-18.f,r=std::hypot(u,v);
         if(r<8.6f)
         {
-            // Machined reel, with the three cutouts advancing over a link.
-            const float a=link?v:u,b=link?-u:v;
-            const float hole=std::min(std::hypot(a,b+4.6f),std::hypot(std::abs(a)-4.f,b-2.3f));
-            color=r>7.3f?walnut:r>6.6f?bone:hole<1.95f?walnut:r<1.65f?(link?mint:copper):
-                  link?mint:v<0.f?bone:0xceae7cu;
+            // A lamp from the board in its steel ring. It lights over a link.
+            const float shine=std::hypot(u+2.f,v+2.4f);
+            color=r>7.4f?ink:r>5.7f?(v+u<0.f?0xf4ead8u:0x9c8a72u):r>5.f?ink:
+                  link?(shine<2.6f?0xfff6c8u:shine<5.2f?0xffd04au:0xffa41eu):
+                       (shine<1.5f?0xffc878u:shine<4.4f?0xb9641cu:0x7a3a10u);
         }
         return color;
     });
@@ -517,6 +519,192 @@ inline GeneratedArtwork driftPointer()
             if(d<radius+.9f)color=d>radius || chevron || cursor?white:blue;
         }
         return color;
+    });
+}
+
+// The dark four. Each is a small thing from its HUD, lit from the left, with
+// its hot spot at the very tip. Over a link the red wakes up.
+inline unsigned toned(unsigned a, unsigned b, float k)
+{
+    k = std::clamp(k, 0.f, 1.f);
+    unsigned out = 0;
+    for (int shift = 0; shift <= 16; shift += 8)
+    {
+        const float x = float((a >> shift) & 255u), y = float((b >> shift) & 255u);
+        out |= unsigned(std::lround(x + (y - x) * k)) << shift;
+    }
+    return out;
+}
+// How far inside a straight thorn that runs from a to its tip at b. Below zero is outside.
+inline float insideThorn(float x, float y, float ax, float ay, float bx, float by, float half)
+{
+    const float dx = bx - ax, dy = by - ay, length = std::max(.01f, std::hypot(dx, dy));
+    const float along = ((x - ax) * dx + (y - ay) * dy) / length, side = std::abs((x - ax) * dy - (y - ay) * dx) / length;
+    return std::min(half * (1.f - along / length) - side, along + .6f);
+}
+
+// A raven's feather: black vane, pale edge, and a quill of bone.
+inline GeneratedArtwork murmurPointer()
+{
+    return signaturePointer("murmur",0x4D55524D55520200ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned edge=0xC9C1B2u, dark=0x0F0F12u, sheen=0x555966u, bone=0xEFE5D0u, ember=0xFF5A34u;
+        const float d=.6f*x+.8f*y, bow=.8f*x-.6f*y+.0085f*d*d, side=std::abs(bow);
+        if(d<-.6f || d>27.5f)return 0u;
+        // The quill is the point, and runs on through the vane.
+        const float quill=d<7.f?.19f*d+.10f:std::max(.36f,1.43f-.052f*(d-7.f));
+        float vane=d<4.6f?0.f:std::min(1.15f*(d-4.6f),std::min(5.3f,std::sqrt(std::max(0.f,27.2f-d))*1.75f))*(bow<0.f?1.f:.80f);
+        // The wind has parted it in three places.
+        const float barb=d-side*.80f;
+        for(const float at:{bow<0.f?8.6f:12.4f,bow<0.f?16.2f:99.f})
+            if(std::abs(barb-at)<.30f*(side-1.5f))vane=std::min(vane,1.5f);
+        const float in=std::max(quill-side,vane-side);
+        if(in<-.95f)return 0u;
+        if(side<quill+.05f)return bow<-.2f*quill?toned(bone,0xFFFFFFu,.25f):link && d>6.f?ember:toned(bone,0x6E6350u,.50f);
+        if(in<0.f)return d<5.2f?dark:edge;
+        const float ridge=std::fmod(barb+40.f,1.8f)<.60f?.36f:0.f;
+        return toned(dark,sheen,(bow<0.f?.60f:.20f)-.08f*side+ridge);
+    });
+}
+
+// A thorn cut from old bone, with iron barbs at its root and a drop that gathers there.
+inline GeneratedArtwork thornPointer()
+{
+    return signaturePointer("thorn",0x54484F524E000200ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned edge=0x0A0809u, bone=0xF3E9D4u, shade=0x8C7A60u, iron=0x6B635Bu, blood=0xC4151Cu;
+        const float d=.6f*x+.8f*y, bow=.8f*x-.6f*y+.010f*d*d, side=std::abs(bow);
+        const float spike=std::min(.255f*d+.05f-side,17.6f-d+.35f*std::sin(bow*2.6f));
+        const float barbs=std::max(insideThorn(x,y,8.2f,13.2f,2.1f,17.4f,1.5f),insideThorn(x,y,11.2f,11.6f,18.4f,10.4f,1.5f));
+        // The drop hangs from the root and swells over a link.
+        const float u=x-(link?11.9f:11.6f),v=y-(link?20.6f:19.6f),r=link?2.75f:1.85f;
+        const float drop=v<-.35f*r?std::min((v+2.5f*r)*.45f,r)-std::abs(u):r-std::hypot(u,v);
+        if(drop>-.9f && drop>std::max(spike,-.9f))
+            return drop<0.f?edge:std::hypot(u+.36f*r,v+.12f*r)<.27f*r?0xFF9A86u:toned(blood,0x5A070Cu,(u+v)/(2.2f*r)+.25f);
+        if(spike>-.95f && spike>=barbs)
+        {
+            if(spike<0.f)return edge;
+            const float grain=std::fmod(d*.9f+side*1.7f,3.4f)<.5f?.18f:0.f;
+            return bow<-.10f*d?toned(bone,0xFFFFFFu,.35f):toned(bone,shade,.52f+bow/(.42f*d+.6f)+grain+(d>13.5f?.22f:0.f));
+        }
+        if(barbs<-.9f)return 0u;
+        return barbs<0.f?edge:toned(0xCFC3B0u,iron,.55f+.35f*(x-y*.5f>4.f));
+    });
+}
+
+// A death's-head moth at rest is already an arrow. Over a link it opens its wings.
+inline GeneratedArtwork vesperPointer()
+{
+    return signaturePointer("vesper",0x5645535045520200ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned edge=0x0B0A0Eu, pale=0xE9E4EFu, ash=0x7E7689u, dusk=0x2B2733u, bone=0xF6EFDFu;
+        const float d=.6f*x+.8f*y, s=.8f*x-.6f*y, side=std::abs(s);
+        // The skull on its back, and garnets for eyes when it is awake.
+        const float sx=side/1.75f,sy=(d-6.7f)/2.15f,skull=1.f-std::hypot(sx*(d>7.4f?1.25f:1.f),sy);
+        if(skull>0.f)
+        {
+            if(std::hypot(side-.72f,d-6.7f)<.56f)return link?0xE0243Fu:edge;
+            return d>8.0f && std::fmod(side+.2f,.8f)<.3f?ash:s<0.f?bone:toned(bone,ash,.35f);
+        }
+        // The body, ringed, runs out past the wings.
+        const float body=d<3.f?.40f*d+.12f:std::min(1.75f,(23.6f-d)*.42f)-side;
+        const float trunk=d<3.f?.40f*d+.12f-side:body;
+        if(trunk>0.f && d>9.6f)return std::fmod(d,2.2f)<.95f?edge:toned(0xCDBFA3u,0x5F5566u,.35f+.28f*s);
+        // Wings swept back from the head, scalloped at the hem.
+        const float slope=link?.70f:.50f,hem=(link?15.6f:17.4f)+(link?.10f:.42f)*side+.42f*std::cos(side*2.3f);
+        const float wing=std::min(slope*d+.10f-side,hem-d);
+        const float in=std::max(wing,trunk);
+        if(in<-.95f)return 0u;
+        if(in<0.f)return edge;
+        if(wing<1.05f && slope*d-side<1.05f)return s<0.f?pale:toned(pale,ash,.45f);
+        // Two pale bands and an eye spot on dusty ground.
+        const float across=d-.36f*side+.35f*std::sin(side*2.1f);
+        if(std::abs(across-11.2f)<.55f || std::abs(across-14.4f)<.45f)return s<0.f?toned(pale,ash,.22f):toned(pale,ash,.62f);
+        return toned(ash,dusk,(s<0.f?.38f:.72f)+(std::fmod(side*1.9f+d*.3f,1.5f)<.45f?.24f:0.f));
+    });
+}
+
+// Worn steel folded like a zipper's stop, and the pull that hangs from it.
+// Over a link the red stitch on the leather shows.
+inline GeneratedArtwork seamPointer()
+{
+    return signaturePointer("seam",0x5345414D5A495200ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned edge=0x09080Au, bright=0xF3EFE8u, steel=0x9B958Du, deep=0x4B4642u, hide=0x2A2628u, red=0xDE3136u;
+        const float d=.6f*x+.8f*y, s=.8f*x-.6f*y, side=std::abs(s);
+        const float head=std::min(.37f*d+.05f-side,12.9f+.55f*side-d);
+        if(head>-.95f)
+        {
+            if(head<0.f)return edge;
+            // Teeth bitten into the right edge.
+            if(s>0.f && d>4.5f && head<1.15f && std::fmod(d,2.5f)<1.05f)return edge;
+            return s<0.f?toned(bright,steel,side/(.37f*d+.5f)*.8f):side<.45f?bright:toned(steel,deep,side/(.37f*d+.5f));
+        }
+        // The ring, then a tab of leather.
+        const float ring=std::abs(std::hypot(s,d-14.6f)-1.95f);
+        if(ring<.62f)return toned(bright,deep,.5f+.24f*s);
+        const float wide=2.75f+.05f*(d-17.f),tab=std::min(std::min(wide-side,d-16.2f),26.2f-d-.12f*side*side);
+        if(tab<-.9f)return ring<1.35f?edge:0u;
+        if(tab<0.f)return edge;
+        const float u=s,v=d-21.f;
+        if(std::min(std::abs(u-v*.72f),std::abs(u+v*.72f))<.52f && std::abs(v)<2.2f)return link?red:0x8E8378u;
+        if(tab>.55f && tab<1.05f && std::fmod(d,1.9f)<1.f)return 0xC9BFB1u;
+        return toned(0x4A4447u,hide,.5f+.22f*s);
+    });
+}
+
+// A splinter of the view, black behind the glass, that broke where it was held.
+// Over a link the pieces drift apart and light comes through from the other side.
+inline GeneratedArtwork voidPointer()
+{
+    return signaturePointer("void",0x564F494400000200ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned edge=0x04020Au, rim=0xF9F6FFu, violet=0xA78BFFu, deep=0x4B3A8Cu, black=0x0B0718u;
+        // How far inside a piece a point is, and how much light its nearest side gets.
+        // Corners run clockwise on screen.
+        float in=-9.f,light=0.f;
+        const auto piece=[&](float px,float py,std::initializer_list<std::pair<float,float>> corners)
+        {
+            float least=99.f,lit=0.f;
+            auto a=corners.end()-1;
+            for(auto b=corners.begin();b!=corners.end();a=b++)
+            {
+                const float dx=b->first-a->first,dy=b->second-a->second,length=std::hypot(dx,dy);
+                const float side=(dx*(py-a->second)-dy*(px-a->first))/length;
+                if(side<least){least=side;lit=(.35f*dy+.94f*dx)/length;}
+            }
+            if(least>in){in=least;light=lit;}
+        };
+        const float gone=link?1.8f:0.f;
+        piece(x,y,{{0.f,0.f},{16.2f,12.f},{7.9f,14.f},{2.6f,20.8f}});
+        piece(x-.35f*gone,y-.65f*gone,{{8.9f,15.3f},{12.6f,14.3f},{14.9f,24.6f}});
+        piece(x+.25f*gone,y-.9f*gone,{{5.4f,20.f},{7.7f,16.9f},{9.1f,22.4f}});
+        piece(x-1.1f*gone,y-.2f*gone,{{15.3f,14.9f},{18.6f,14.2f},{17.f,18.4f}});
+        if(in<-1.f)return 0u;
+        if(in<0.f)return edge;
+        if(in<(light>.4f?1.f:.7f))return light>.4f?rim:light>-.6f?violet:deep;
+        // Stars a long way behind it, and one crack through the glass.
+        for(const auto& star:{std::pair{4.2f,9.2f},std::pair{8.f,10.6f},std::pair{4.6f,14.4f},std::pair{12.4f,17.6f}})
+            if(std::hypot(x-star.first,y-star.second)<(link?.75f:.45f))return rim;
+        if(std::abs(x*.86f-y*.50f+.9f+.35f*std::sin(y*1.3f))<.24f)return link?rim:deep;
+        const float cloud=.5f+.5f*std::sin(x*.55f+y*.32f);
+        return link?toned(violet,deep,.25f+.75f*cloud):toned(0x2A1D58u,black,.35f+.65f*cloud);
+    });
+}
+
+inline GeneratedArtwork monoPointer()
+{
+    return signaturePointer("mono",0x4D4F4E4F4449414CULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned black=0x09090Bu, pearl=0xF9F9FAu, silver=0xBCBCC7u;
+        // A white stylus with a polished inner fold. Over a link, its ring
+        // closes on the mark without moving the tip.
+        const float t=.55f*x+.835f*y,s=.835f*x-.55f*y;
+        const float edge=std::min(.39f*t-std::abs(s),13.f+.49f*std::abs(s)-t);
+        if(edge>-.96f)return edge<0.f?black:s<-.6f?pearl:s<.2f?silver:0xE2E2ECu;
+        const float d=std::hypot(x-17.f,y-6.f);
+        if(link && d<5.4f)return d>4.35f?black:d>3.1f?pearl:d>1.25f?black:silver;
+        return 0u;
     });
 }
 

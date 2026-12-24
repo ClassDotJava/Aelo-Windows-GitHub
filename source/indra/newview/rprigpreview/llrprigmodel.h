@@ -71,6 +71,13 @@ private:
     std::vector<Joint> mJoints;
     std::unordered_map<std::string, int> mNames;
     std::vector<glm::quat> mLivePose;
+    // Where each joint sits and how large it is in that pose. Face and hand
+    // animations move bones as well as turning them, so a pose held with its
+    // turns alone leaves a mesh head pulled out of shape.
+    std::vector<glm::vec3> mLivePlace, mLiveSize;
+    // The standard skeleton's joint places while this rig follows an avatar
+    // as it is now (captureSelf with its current offsets); empty otherwise.
+    std::vector<glm::vec3> mRest;
 };
 
 struct Vertex
@@ -101,6 +108,8 @@ struct Surface
     int textureFace = -1;
     // Vertices with no weights at all (shown in amber in the weights view).
     std::vector<std::uint8_t> unweighted;
+    // An unrigged part of something worn, carried whole by one joint.
+    bool rigid = false;
 };
 
 struct ImportedModel
@@ -111,6 +120,12 @@ struct ImportedModel
     // covers, so the system body stays hidden under them.
     std::vector<Surface> hidden;
     std::string error;
+    // From something worn: part of it was still loading when it was read
+    // (read it again shortly), some of its mesh was below its finest detail,
+    // and which baked textures its faces show (a bit per baked index, hidden
+    // faces included): the system body part under each is hidden in-world.
+    bool pending = false, coarse = false;
+    unsigned bakes = 0;
     glm::vec3 boundsMin{0.f}, boundsMax{0.f};
     std::size_t triangles = 0;
     std::size_t unweighted = 0;

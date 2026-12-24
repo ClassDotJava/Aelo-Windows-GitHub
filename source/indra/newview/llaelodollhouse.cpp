@@ -932,7 +932,7 @@ void LLFloaterAeloDollhouse::draw()
         const LLRect& box = key->getRect();
         const bool over = key->getEnabled() && AeloRPDraw::hovered(this, key);
         const LLColor4 tone = (over ? lerp(fill, c.text, .12f) : fill) % (key->getEnabled() ? 1.f : .45f);
-        AurexaProfileDraw::rounded(box, F32(box.getHeight()) * .5f, tone, tone);
+        AeloRPDraw::rounded(box, F32(box.getHeight()) * .5f, tone, tone);
     };
     const bool live = !jobs.empty();
     round(play, live ? c.accent : c.raised);
@@ -942,7 +942,7 @@ void LLFloaterAeloDollhouse::draw()
     {
         const auto* chip = button("job_" + std::to_string(i));
         const LLColor4 fill = i == 0 ? c.soft : AeloRPDraw::hovered(this, chip) ? c.hover : c.raised;
-        AurexaProfileDraw::rounded(chip->getRect(), 11.f, fill, fill);
+        AeloRPDraw::rounded(chip->getRect(), 11.f, fill, fill);
     }
     LLFloater::draw();
 

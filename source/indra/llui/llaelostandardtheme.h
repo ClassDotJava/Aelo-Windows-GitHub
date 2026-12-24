@@ -996,7 +996,7 @@ inline constexpr U32 badgeHue(AeloIcons::Icon icon)
             return 0x2F66E8; // blue: talking and home
         case Icon::Map: case Icon::Minimap: case Icon::Pin: case Icon::Discover: case Icon::Search:
             return 0x4A56D8; // indigo: finding the way
-        case Icon::People: case Icon::Groups: case Icon::Profile: case Icon::Activity: case Icon::Land: case Icon::Performance:
+        case Icon::People: case Icon::Groups: case Icon::FriendsOnly: case Icon::BlockList: case Icon::Profile: case Icon::Activity: case Icon::Land: case Icon::Performance:
             return 0x14804F; // green: people and places
         case Icon::Folder: case Icon::FolderOpen: case Icon::Package: case Icon::Sort: case Icon::Roleplay:
         case Icon::Document: case Icon::Calendar: case Icon::Shoe:
@@ -1056,7 +1056,7 @@ inline Badge badgeFor(AeloIcons::Icon icon, bool active, const Look& t = look)
         {
             case Icon::Folder: case Icon::FolderOpen: case Icon::Package: base = 0xAF5B05; detail = 0xFFC642; break;
             case Icon::Chat: case Icon::Nearby: base = 0x135DBB; detail = 0x24B7DF; break;
-            case Icon::People: case Icon::Groups: base = 0x5943BA; detail = 0x9286F4; break;
+            case Icon::People: case Icon::Groups: case Icon::FriendsOnly: case Icon::BlockList: base = 0x5943BA; detail = 0x9286F4; break;
             case Icon::Photo: case Icon::Panorama: case Icon::Image: base = 0x264D87; detail = 0x169AD2; break;
             case Icon::Sky: case Icon::Weather: case Icon::Moon: case Icon::Bell: base = 0xAF5105; detail = 0xFFBF42; break;
             case Icon::Map: case Icon::Minimap: case Icon::Pin: base = 0x08775C; detail = 0x32CFA0; break;
@@ -1079,7 +1079,7 @@ inline Badge badgeFor(AeloIcons::Icon icon, bool active, const Look& t = look)
             case Icon::Chat: case Icon::Nearby: hue = AeloAppearance::rgb(0x108243); break;
             case Icon::Folder: case Icon::FolderOpen: case Icon::Package: hue = AeloAppearance::rgb(0x1264CF); break;
             case Icon::Photo: case Icon::Image: hue = AeloAppearance::rgb(0xE5ECF4); break;
-            case Icon::People: case Icon::Groups: hue = AeloAppearance::rgb(0xCB4541); break;
+            case Icon::People: case Icon::Groups: case Icon::FriendsOnly: case Icon::BlockList: hue = AeloAppearance::rgb(0xCB4541); break;
             case Icon::Voice: case Icon::Music: hue = AeloAppearance::rgb(0x8741C5); break;
             case Icon::Map: case Icon::Minimap: hue = AeloAppearance::rgb(0x067777); break;
             case Icon::Sky: case Icon::Weather: hue = AeloAppearance::rgb(0x0756AD); break;

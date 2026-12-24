@@ -219,7 +219,8 @@ typedef struct AeloRenderEnvironment {
      * tone: user exposure [0.1,8], exposure min and max [0.05,16] (equal
      *       values fix it), metering coefficient [0.01,4].
      * curve: tone curve (0 PBR Neutral, 1 ACES Hill), curve mix [0,1],
-     *        reserved, vibrance [-1,1].
+     *        colour of the code on waiting skin (0xRRGGBB as a whole number,
+     *        0 for the usual green), vibrance [-1,1].
      * grade: strength [0,1], contrast [0.5,2], saturation [0,2.5],
      *        warmth [-1,1]. Strength 0 skips the grade.
      * levels: black [0,0.4], white [0.5,1], gamma [0.5,2], fade [0,1]. */

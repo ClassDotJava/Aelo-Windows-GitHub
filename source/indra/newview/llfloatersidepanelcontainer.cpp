@@ -29,6 +29,7 @@
 #include "llfloaterreg.h"
 #include "llfloatersidepanelcontainer.h"
 #include "llaelofloaterredirect.h"
+#include "llaeloavatareditor.h"
 #include "llnotificationsutil.h"
 #include "llpaneleditwearable.h"
 
@@ -197,6 +198,9 @@ LLPanel* LLFloaterSidePanelContainer::openChildPanel(std::string_view panel_name
 
 void LLFloaterSidePanelContainer::showPanel(std::string_view floater_name, const LLSD& key)
 {
+    // Aelo: "Edit shape" opens the avatar editor.
+    if (floater_name == "appearance" && key.isMap() && key["type"].asString() == "edit_shape" &&
+        LLFloaterAeloAvatarEditor::open(LLWearableType::WT_SHAPE)) return;
     if (AeloFloaterRedirect::find(floater_name))
     {
         LLFloaterReg::showInstance(floater_name, key);

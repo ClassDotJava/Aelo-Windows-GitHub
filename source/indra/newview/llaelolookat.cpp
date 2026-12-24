@@ -1,6 +1,7 @@
 /** Look at: your privacy, who is looking at you, and clear markers. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llaelolookat.h"
+#include "llaeloclosekey.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaurexaprofiledraw.h"
 #include "llaeloavatarportrait.h"
@@ -148,7 +149,7 @@ void draw(S32 width, S32 height)
         const S32 w = AeloRPDraw::textWidth(label, atMe) + 18;
         const LLRect pill(spot.mX + r + 6, spot.mY + 10, spot.mX + r + 6 + w, spot.mY - 10);
         const LLColor4 glass(0.f, 0.f, 0.f, .58f);
-        AurexaProfileDraw::rounded(pill, 10.f, glass, glass);
+        AeloRPDraw::rounded(pill, 10.f, glass, glass);
         AurexaProfileDraw::ellipse(LLRect(pill.mLeft + 7, pill.getCenterY() + 3, pill.mLeft + 13, pill.getCenterY() - 3), colour);
         AeloRPDraw::text(label, pill.mLeft + 17, pill.getCenterY(), LLColor4::white, atMe, w - 20);
         if (++drawn >= 24) break;
@@ -198,15 +199,9 @@ void Floater::draw()
     const auto c = AeloRPDraw::colors();
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
     getChild<LLButton>("t_close")->setEnabled(value("t_share"));
-    if (auto* close = findChild<LLButton>("llfloater_close_btn")) { const LLRect box(W - 40, H - 12, W - 12, H - 40); if (close->getRect() != box) close->setShape(box); }
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    {
-        LLColor4 face = c.surface, rim = c.rim; face.mV[VALPHA] = .98f; rim.mV[VALPHA] = 1.f;
-        AurexaProfileDraw::rounded(getLocalRect(), 14.f, rim, rim);
-        LLRect inner = getLocalRect(); inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner, 13.f, face, face);
-    }
-    gl_rect_2d(1, H - 52, W - 1, H - 53, c.text % .08f);
+    AeloCloseKey::place(this, LLRect(W - 40, H - 12, W - 12, H - 40));
+    if (!AeloRPDraw::window(this, 14.f, {53, 44 + AeloRPDraw::textWidth("Look at", true, false), W - 40}))
+        gl_rect_2d(1, H - 52, W - 1, H - 53, c.text % .08f);
     LLFloater::draw();
 
     AeloRPDraw::icon("path:2,12 5,8 8.5,5.6 12,5 15.5,5.6 19,8 22,12 19,16 15.5,18.4 12,19 8.5,18.4 5,16 2,12|c12,12,3", LLRect(16, H - 16, 36, H - 36), c.text);
@@ -214,7 +209,7 @@ void Floater::draw()
     if (auto* close = findChild<LLButton>("llfloater_close_btn"); close && close->getVisible())
     {
         const auto& b = close->getRect();
-        if (AeloRPDraw::hovered(this, close)) AurexaProfileDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
+        if (AeloRPDraw::hovered(this, close)) AeloRPDraw::rounded(b, 8.f, c.text % .1f, c.text % .1f);
         AeloRPDraw::icon("close", LLRect(b.getCenterX() - 8, b.getCenterY() + 8, b.getCenterX() + 8, b.getCenterY() - 8), c.text, 2.f);
     }
     const auto heading = [&](const char* text, const char* first) { AeloRPDraw::text(text, 16, getChild<LLButton>(first)->getRect().mTop + 14, c.muted, true, W - 32); };
@@ -225,14 +220,10 @@ void Floater::draw()
         auto* button = getChild<LLButton>(item.button);
         const auto& b = button->getRect();
         const bool enabled = button->getEnabled(), on = value(item.button);
-        if (AeloRPDraw::hovered(this, button) && enabled) AurexaProfileDraw::rounded(b, 9.f, c.text % .05f, c.text % .05f);
+        if (AeloRPDraw::hovered(this, button) && enabled) AeloRPDraw::rounded(b, 9.f, c.text % .05f, c.text % .05f);
         AeloRPDraw::text(item.label, b.mLeft + 8, b.getCenterY() + 8, enabled ? c.text : c.muted, false, b.getWidth() - 70);
         AeloRPDraw::text(item.hint, b.mLeft + 8, b.getCenterY() - 9, c.muted, false, b.getWidth() - 70);
-        const LLRect sw(b.mRight - 48, b.getCenterY() + 11, b.mRight - 8, b.getCenterY() - 11);
-        const LLColor4 track = (on ? c.accent : c.track) % (enabled ? 1.f : .45f);
-        AurexaProfileDraw::rounded(sw, 11.f, track, track);
-        const S32 knob = on ? sw.mRight - 11 : sw.mLeft + 11;
-        AurexaProfileDraw::ellipse(LLRect(knob - 8, sw.getCenterY() + 8, knob + 8, sw.getCenterY() - 8), LLColor4::white % (enabled ? 1.f : .6f));
+        AeloRPDraw::toggle(button, LLRect(b.mRight - 48, b.getCenterY() + 11, b.mRight - 8, b.getCenterY() - 11), on, enabled ? 1.f : .45f);
     }
     // Looking at you now
     const S32 listTop = getChild<LLButton>("t_notify")->getRect().mBottom - 22;

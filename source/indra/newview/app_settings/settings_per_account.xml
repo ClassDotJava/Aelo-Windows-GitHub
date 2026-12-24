@@ -1,6 +1,48 @@
 <?xml version='1.0' encoding='utf-8'?>
 <llsd>
   <map>
+    <key>AeloPhotoVaultAutoSave</key>
+    <map>
+      <key>Comment</key><string>Keep completed photos as local PNG originals in Inventory / Photos, separately from Photo Studio folder exports. Never uploads.</string>
+      <key>Persist</key><integer>1</integer>
+      <key>Type</key><string>Boolean</string>
+      <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloThornSequence</key>
+    <map>
+        <key>Comment</key><string>Thorn camera shots, timing and pinned items for this account.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>LLSD</string>
+        <key>Value</key><map />
+    </map>
+    <key>AeloVesperCircle</key>
+    <map>
+        <key>Comment</key><string>Conversations selected for the Vesper Quiet Circle.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>LLSD</string>
+        <key>Value</key><array />
+    </map>
+    <key>AeloVesperFolders</key>
+    <map>
+        <key>Comment</key><string>Inventory folders pinned in Vesper.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>LLSD</string>
+        <key>Value</key><array />
+    </map>
+    <key>AeloSeamPins</key>
+    <map>
+        <key>Comment</key><string>Tools pinned to the Seam workspace sleeve for this account.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>LLSD</string>
+        <key>Value</key><array><string>inventory</string><string>outfits</string><string>chat</string></array>
+    </map>
+    <key>AeloMonoGlide</key>
+    <map>
+        <key>Comment</key><string>MONO camera views and Glide timing for this account.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>LLSD</string>
+        <key>Value</key><map />
+    </map>
     <key>AeloFrequencySkies</key>
     <map>
         <key>Comment</key><string>Captured personal skies and weather for the two Frequency scene mixer endpoints.</string>
@@ -24,7 +66,7 @@
     </map>
     <key>AeloSwitchboardPresets</key>
     <map>
-        <key>Comment</key><string>Switchboard direct lines and five favorite tool IDs. No conversations or names.</string>
+        <key>Comment</key><string>Switchboard cords between tools, ten speed dial tools and two switches. No conversations or names.</string>
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>LLSD</string>
         <key>Value</key><map />
@@ -51,6 +93,17 @@
     <map>
       <key>Comment</key>
       <string>Starfall planets and constellations saved by this resident on this device.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloShopInvite</key>
+    <map>
+      <key>Comment</key>
+      <string>The invitation to the shop: how often it came, when it may come again, and whether it was told not to.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -249,6 +302,17 @@
       <string>LLSD</string>
       <key>Value</key>
       <array />
+    </map>
+    <key>AeloToolStrips</key>
+    <map>
+      <key>Comment</key>
+      <string>The tools on each Signature HUD's own strip, and where the strip stands.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
     </map>
     <key>RPOrbitToolLayouts</key>
     <map>
@@ -532,6 +596,17 @@
       <string>Boolean</string>
       <key>Value</key>
       <integer>0</integer>
+    </map>
+    <key>AeloShoeNudges</key>
+    <map>
+      <key>Comment</key>
+      <string>How much higher or lower you like each pair of shoes, in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
     </map>
     <key>AvatarHoverOffsetZ</key>
     <map>
@@ -1039,6 +1114,50 @@
       <key>Value</key>
       <map />
     </map>
+    <key>AeloPhotoFXState</key>
+    <map>
+      <key>Comment</key>
+      <string>Photo mode: the look, lamps, words and frame you left on.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloFaceKept</key>
+    <map>
+      <key>Comment</key>
+      <string>Photo mode's face tool: expressions you kept, by name.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloPhotoSkies</key>
+    <map>
+      <key>Comment</key>
+      <string>Photo mode's sky tool: skies you kept, by name.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloPhotoLooks</key>
+    <map>
+      <key>Comment</key>
+      <string>Photo mode: looks you saved, as look codes.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <array />
+    </map>
     <key>AeloPhotoScenes</key>
     <map>
       <key>Comment</key>
@@ -1072,6 +1191,39 @@
       <key>Value</key>
       <boolean>0</boolean>
     </map>
+    <key>AeloMomentsHere</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Moments: the land where I posted "until I leave". Empty when there is none. Used to end it once I have left.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>String</string>
+      <key>Value</key>
+      <string></string>
+    </map>
+    <key>AeloMomentsJoined</key>
+    <map>
+      <key>Comment</key>
+      <string>Aelo Moments has been started on the phone. Until then Aelo is not asked for any.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
+    </map>
+    <key>AeloActivityShareMusic</key>
+    <map>
+      <key>Comment</key>
+      <string>Share the song my music app is playing with those I share my activity with. Off until switched on in Activity.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>0</boolean>
+    </map>
     <key>AeloActivityShareWatch</key>
     <map>
       <key>Comment</key>
@@ -1097,7 +1249,7 @@
     <key>AeloShareSpotify</key>
     <map>
       <key>Comment</key>
-      <string>Share playing Spotify metadata with nearby Aelo users, requires connected shop account</string>
+      <string>Set by the viewer: my song shows above my head while I share my activity and my music with everyone on Aelo.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>

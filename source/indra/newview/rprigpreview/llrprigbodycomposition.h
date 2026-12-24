@@ -43,6 +43,8 @@ inline BodyPolicy::Coverage coverage(const ImportedModel& model, const Rig& rig)
     for (std::size_t index = 0; index < total; ++index)
     {
         const auto& surface = index < model.surfaces.size() ? model.surfaces[index] : model.hidden[index - model.surfaces.size()];
+        // An unrigged part (a hat, an earring) rides on one joint: it covers nothing of the body.
+        if (surface.rigid) continue;
         const int fallback = surface.skinLayer == LLAvatarAppearanceDefines::TEX_HEAD_BODYPAINT ? 0 : 1;
         for (const auto vertexIndex : surface.indices)
         {

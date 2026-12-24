@@ -2,6 +2,7 @@
 #pragma once
 #include "llaelonativepixels.h"
 #include "llaelocursors.h"
+#include "llaelopremiumatelier.h"
 #include <limits>
 
 namespace AeloNativePixels
@@ -24,6 +25,68 @@ inline void fingerprint(AeloCursors::PixelCursor& cursor)
     for(const auto value:cursor.rgba){hash^=value;hash*=1099511628211ull;}
     cursor.fingerprint=hash;
 }
+
+// The same nib and 3,2 hotspot as the crafted pointers. The illustration
+// sits clear of the tip and changes pose on a link, with no timer or extra
+// OS cursor handles. Decode both poses once, before the badge sheet uploads.
+inline AeloCursors::GeneratedArtwork atelierCursors(const std::string& theme,
+    const unsigned char* atlas,int width,int height)
+{
+    const auto* profile=AeloAtelier::find(theme);
+    constexpr auto grid=AeloAtelier::sheets[AeloAtelier::Badge];
+    constexpr int cell=grid.width/grid.columns;
+    static_assert(cell==grid.height/grid.rows);
+    if(!profile||!atlas||width!=grid.width||height!=grid.height)return {};
+
+    const auto arrow=[profile](float x,float y,bool link)->unsigned
+    {
+        // signaturePointer supplies coordinates relative to the tip.
+        static constexpr std::array<std::array<float,2>,7> shape{{
+            {0,0},{0,22},{6,17},{11,27},{15,25},{10,15},{19,15}}};
+        const auto inside=[](float px,float py){
+            bool hit=false;
+            for(std::size_t i=0,j=shape.size()-1;i<shape.size();j=i++)
+            {
+                const auto& a=shape[i];
+                const auto& b=shape[j];
+                if((a[1]>py)!=(b[1]>py)&&px<(b[0]-a[0])*(py-a[1])/(b[1]-a[1])+a[0])
+                    hit=!hit;
+            }
+            return hit;
+        };
+        if(inside(x,y))return link?profile->accent:profile->ink;
+        if(inside(x-.9f,y)||inside(x+.9f,y)||inside(x,y-.9f)||inside(x,y+.9f))
+            return profile->body;
+        return 0u;
+    };
+    auto result=AeloCursors::signaturePointer(theme.c_str(),0,arrow);
+    for(bool link:{false,true})
+    {
+        // Atlas coordinates run from the top left, LLImageRaw from the bottom.
+        // Crop first so no neighboring animation frame can bleed into the art.
+        const int top=link?height/2:0;
+        Image pose{cell,cell,std::vector<unsigned char>(cell*cell*4)};
+        for(int y=0;y<cell;++y)
+            std::copy_n(atlas+std::size_t(height-top-cell+y)*width*4,cell*4,
+                        pose.rgba.data()+std::size_t(y)*cell*4);
+        for(auto& frame:link?result.link:result.pointer)
+        {
+            const int side=frame.side/2;
+            const auto badge=resize(pose,side,side,true);
+            if(!valid(badge))return {};
+            for(int y=0;y<side;++y)for(int x=0;x<side;++x)
+            {
+                const auto* src=badge.rgba.data()+(std::size_t(side-1-y)*side+x)*4;
+                auto* dst=frame.rgba.data()+(std::size_t(y)*frame.side+side+x)*4;
+                for(int c=0;c<4;++c)
+                    dst[c]=static_cast<unsigned char>(src[c]+(dst[c]*(255-src[3])+127)/255);
+            }
+            fingerprint(frame);
+        }
+    }
+    return result;
+}
+
 inline AeloCursors::GeneratedArtwork cursors(const Image& source,const std::string& theme,const Tip* overrideTip=nullptr)
 {
     AeloCursors::GeneratedArtwork result;

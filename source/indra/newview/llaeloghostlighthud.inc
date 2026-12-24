@@ -101,6 +101,8 @@ public:
     bool overlayOpen() const override {return mPage!=Page::World || mPeeking;}
     S32 height() const override {return mFloor;}
     LLRect voiceBox() const override {return mHead<.06f?LLRect():mBox[Talk];}
+    void toolSeats(S32 places,std::vector<LLRect>& seats) const override;
+    void drawToolSeat(const LLRect& seat,const std::string& title,AeloIcons::Icon glyph,const AeloToolSeat::Face& face) override;
     LLRect allToolsBox() const override
     {
         if(overlayOpen() || mQuiet || mSight || mSide<.06f)return {};

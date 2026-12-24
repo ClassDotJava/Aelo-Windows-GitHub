@@ -4,6 +4,8 @@
 #include "llrpflowbenchmark.h"
 #include "rpspaces/llrpspaces.h"
 #include "llaeloappearance.h"
+#include "llaurexaglass.h"
+#include "llfloateraurexarp.h" // AeloRPDraw
 #include "llagent.h"
 #include "llagentcamera.h"
 #include "llbutton.h"
@@ -150,7 +152,10 @@ class Status final : public LLFloater
             getChild<LLButton>("status")->setLabel(status());
             getChild<LLButton>("status")->setToolTip(details());
         }
-        AeloAppearance::surface(getLocalRect(), AeloAppearance::Material::Popover, 1.f, false, 10.f);
+        if (AeloNativePremium::isSignature(AurexaGlass::premiumStyle()))
+            AeloRPDraw::card(getLocalRect(), false, 10.f); // the theme's own sheet
+        else
+            AeloAppearance::surface(getLocalRect(), AeloAppearance::Material::Popover, 1.f, false, 10.f);
         LLView::draw();
     }
 

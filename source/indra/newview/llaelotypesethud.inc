@@ -45,6 +45,8 @@ class Hud final : public SignaturePanel
     LLUUID mAccount;
     LLRect mSheet,mIndex,mDrop,mAll;
     SignatureRest::Part mHead,mSide,mEdge,mFoot;
+    // How far the type case of dropped tools reaches under the index.
+    mutable S32 mCase=0;
     SignatureRest::Arrival mPlace;
     SignatureRest::Note mNote;
     // How far a block has slid off the sheet. Boxes keep their printed place.
@@ -503,7 +505,7 @@ class Hud final : public SignaturePanel
         LLAvatarName avatar;
         mName=LLAvatarNameCache::get(gAgentID,&avatar)?avatar.getDisplayName():"My profile";
         mBalance=!gStatusBar || gSavedSettings.getBOOL("ObscureBalanceInStatusBar")?"L$ ****":
-            "L$ "+std::to_string(gStatusBar->getBalance());
+            AeloWallet::shown("L$ "+std::to_string(gStatusBar->getBalance()));
         mRegion=!mHidden && gAgent.getRegion()?gAgent.getRegion()->getName():"Location hidden";
         const auto* parcel=LLViewerParcelMgr::getInstance()->getAgentParcel();
         mParcel=!mHidden && parcel?parcel->getName():"";
@@ -551,6 +553,8 @@ public:
     bool overlayOpen() const override {return mPage>=0 || mDrag || mProof;}
     S32 height() const override {return mFold?0:mFloor+mRise/2;}
     LLRect voiceBox() const override {return overlayOpen()?LLRect():mBox[Voice];}
+    void toolSeats(S32 places,std::vector<LLRect>& seats) const override;
+    void drawToolSeat(const LLRect& seat,const std::string& title,AeloIcons::Icon glyph,const AeloToolSeat::Face& face) override;
     LLRect allToolsBox() const override {return overlayOpen() || mFold?LLRect():mAll;}
     void settings() override {mFold=false;turn(Settings);}
     void drawAllTools(const LLRect& r,bool over,bool down) override
@@ -795,11 +799,11 @@ void Hud::paintTop()
 bool Hud::rest(bool covered,bool focused,F64 now,F32 dt)
 {
     const bool here=focused && !covered;
-    const bool keep=!SignatureRest::allowed() || overlayOpen() || mFold || mGrab>=0;
+    const bool keep=!SignatureRest::allowed() || overlayOpen() || mFold || mGrab>=0 || mArranging;
     const F32 was[]={mHead,mSide,mEdge,mFoot};
     const bool head=here && (SignatureRest::near_(mBox[Headline],mX,mY,mHead>.5f?18:4) ||
         SignatureRest::near_(mBox[Orb],mX,mY,mHead>.5f?46:10));
-    const bool side=here && mX>=0 && mX<(mSide>.5f?mIndex.getWidth()+24:22) && mY<mIndex.mTop+26 && mY>mIndex.mBottom-26;
+    const bool side=here && mX>=0 && mX<(mSide>.5f?mIndex.getWidth()+24:22) && mY<mIndex.mTop+26 && mY>mIndex.mBottom-mCase-26;
     const bool edge=here && mX>=mW-(mEdge>.5f?mDrop.getWidth()+24:20) && mY<mDrop.mTop+26 && mY>mDrop.mBottom-26;
     const bool foot=here && mY>=0 && mY<(mFoot>.5f?mFloor+26:20);
     if(mPlace.step(now,dt) && !overlayOpen())sound("arrive");

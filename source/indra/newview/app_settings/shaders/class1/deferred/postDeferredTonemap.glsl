@@ -49,7 +49,10 @@ uniform vec4 aurexa_levels; // black, white, gamma, lifted blacks
 uniform vec2 aurexa_lut_params; // blend, animation seed
 uniform sampler2D aurexa_lut;
 uniform float aurexa_rp_desaturation;
+uniform vec4 aeloMurmurFilm; // amount, exposure in stops, silver, moonlight
 uniform vec4 aurexa_grade; // strength, contrast, saturation, warmth
+uniform vec4 aeloSeamSplit; // old and new finishes, diagonal position (0 when idle), light
+uniform vec4 aeloSeamPrevious;
 uniform int aurexa_cutout; // diffuseRect alpha is photo coverage only in this pass
 uniform int aurexa_black_background; // preserve the live isolation backdrop
 uniform vec4 aeloTraceView; // coverage, motion clock, signal color, gamma-only pass
@@ -63,6 +66,12 @@ uniform vec4 aeloWeatherDrift; // integrated X/Y travel in metres (wrapped parti
 uniform vec4 aeloWeatherState; // snow cover, seconds, floor height, ground animation clock
 uniform vec4 aeloWeatherSteps[16]; // footstep xyz (agent frame), age in seconds
 uniform vec4 aeloWeatherBodies[16]; // nearby avatars: xy centre, feet height, body height (0: unused)
+uniform vec4 aeloWeatherBodyState[16]; // each of them: wet, snow dusting, in the open (0-1), a number of their own
+uniform vec4 aeloWeatherBodyTurn[16]; // the way each faces: cosine, sine
+uniform vec4 aeloWeatherFall; // rain and snow in the open, whatever roof the camera is under
+uniform sampler2D diffuseMap; // roofs: the highest thing over each square metre around the camera
+uniform sampler2D normalMap;  // the surface as it is shaded: curves, and the detail of skin and cloth
+uniform vec4 aeloWeatherRoof; // middle square x and y, lowest height held, 0: no map, else 1 + how far indoors the camera is
 uniform vec4 aeloWeatherSun; // direction to the light (agent frame), glow
 uniform vec3 aeloWeatherFogTint; // sky-lit haze colour, linear
 uniform vec4 aeloWeatherMood; // overcast, storm, lightning flash, distant detail on
@@ -147,19 +156,174 @@ vec2 aeloWeatherStepRipples(vec3 world,out float press)
 }
 // True inside a nearby avatar: a soft-edged column from just above the feet to
 // a little over the head, so ground effects never paint skin or clothes.
-float aeloWeatherOnBody(vec3 world)
+// Also says whose body it is, and where on them: x ahead of them, y to their
+// left, z above their feet.
+float aeloWeatherBody(vec3 world,out int who,out vec3 place)
 {
-    float body=0.0;
+    float body=0.0;who=0;place=vec3(0.0);
     for(int i=0;i<16;++i)
     {
         vec4 b=aeloWeatherBodies[i];
         if(b.w<=0.0)continue;
-        float across=length(world.xy-b.xy);
+        vec2 away=world.xy-b.xy;
+        float across=length(away);
         float above=world.z-b.z;
         float inside=(1.0-smoothstep(0.45,0.7,across))*smoothstep(0.02,0.1,above)*(1.0-smoothstep(b.w+0.25,b.w+0.45,above));
-        body=max(body,inside);
+        if(inside>body)
+        {
+            body=inside;who=i;
+            vec2 turn=aeloWeatherBodyTurn[i].xy;
+            place=vec3(away.x*turn.x+away.y*turn.y,away.y*turn.x-away.x*turn.y,above);
+        }
     }
     return body;
+}
+float aeloWeatherOnBody(vec3 world)
+{
+    int who;vec3 place;
+    return aeloWeatherBody(world,who,place);
+}
+// 1 under a roof, 0 in the open. The edge is soft and leans outward, as eaves do:
+// a floor indoors is dry right up to the wall.
+float aeloWeatherRoofed(vec3 world)
+{
+    if(aeloWeatherRoof.w<0.5)return 0.0;
+    float guess=aeloWeatherRoof.w-1.0;
+    vec2 at=world.xy-0.5;
+    vec2 low=floor(at),part=at-low;
+    float covered=0.0;
+    for(int i=0;i<4;++i)
+    {
+        vec2 corner=vec2(float(i&1),float(i>>1));
+        vec2 square=low+corner;
+        // Beyond the map the sky is open.
+        if(max(abs(square.x-aeloWeatherRoof.x),abs(square.y-aeloWeatherRoof.y))>30.5)continue;
+        vec4 t=texelFetch(diffuseMap,ivec2(mod(square,64.0)),0);
+        float top=aeloWeatherRoof.z+(t.r*65280.0+t.g*255.0)/65535.0*72.0;
+        // A roof is something with room under it: a table or a kerb is not one.
+        float over=t.a<0.5?guess:(t.b>0.5&&top>world.z+1.0?1.0:0.0);
+        covered+=over*mix(1.0-part.x,part.x,corner.x)*mix(1.0-part.y,part.y,corner.y);
+    }
+    return smoothstep(0.03,0.3,covered);
+}
+// The surface as it is shaded, in the world's directions. What the depth of the
+// picture gives instead is flat from one triangle to the next, and a shine
+// laid on that looks like cut glass. facet: that flat direction, used where
+// the two disagree (an outline) or nothing better is known.
+vec3 aeloWeatherSurface(vec3 facet,vec3 direction)
+{
+    vec2 fenc=textureLod(normalMap,vary_fragcoord,0.0).xy*4.0-2.0;
+    float f=dot(fenc,fenc);
+    vec3 n=mat3(aeloWeatherInvView)*vec3(fenc*sqrt(max(1.0-f/4.0,0.0)),1.0-f/2.0);
+    float size=length(n);
+    if(size<0.5)return facet;
+    n/=size;
+    return dot(n,direction)<0.0&&dot(n,facet)>0.3?n:facet;
+}
+// Beads of rain running down a steep surface. p in metres: across, up.
+// x: the bead, y: the wet line it leaves, zw: where in the bead this is.
+// grain: the metres one dot of the screen covers here.
+vec4 aeloWeatherRun(vec2 p,float clock,float amount,float key,float grain)
+{
+    vec4 result=vec4(0.0);
+    for(int layer=0;layer<3;++layer)
+    {
+        float lane=layer==0?0.013:layer==1?0.021:0.034;
+        float across=p.x/lane+key*31.0+float(layer)*7.3;
+        float column=floor(across);
+        vec3 h=aeloWeatherHash(vec3(column,float(layer)*3.1+key*17.0,1.7));
+        float gap=mix(0.16,0.42,h.y);   // metres from one bead to the next in a lane
+        float pace=mix(0.05,0.22,h.x);  // metres a second; they hang, then run
+        float along=(p.y+pace*(clock+0.6*sin(clock*0.8+h.z*6.283)))/gap+h.z;
+        vec3 k=aeloWeatherHash(vec3(column,floor(along),float(layer)+key*5.0));
+        if(k.x>amount*0.3+0.02)continue; // a few in light rain, more in a downpour
+        float above=fract(along)*gap;   // metres over the bead's lower end
+        float size=mix(0.0022,0.0040,k.y)*(layer==2?1.25:1.0);
+        float r=max(size,grain*0.9);
+        float thin=size/r;
+        // The path wanders a little, as water does on skin.
+        float x=(fract(across)-0.5)*lane+sin((p.y+above*0.4)*38.0+h.z*6.283)*lane*0.16;
+        vec2 inBead=vec2(x,(above-r)*0.72)/r; // longer than it is wide
+        float bead=(1.0-smoothstep(0.65,1.0,length(inBead)))*thin*thin;
+        float tail=mix(0.06,0.15,k.z);
+        float fade=clamp(1.0-(above-r)/tail,0.0,1.0);
+        float width=max(size*0.55*fade,grain*0.55);
+        float streak=(1.0-smoothstep(width*0.4,width,abs(x)))*fade*fade*step(r,above)*min(1.0,size*0.55/width);
+        if(bead>result.x)result.zw=inBead;
+        result.x=max(result.x,bead);
+        result.y=max(result.y,streak);
+    }
+    return result;
+}
+// Drops that cling where they landed, more of them the wetter the surface, each
+// one replaced now and then. x: the drop, zw: where in the drop this is.
+vec4 aeloWeatherCling(vec2 p,float clock,float wet,float key,float grain)
+{
+    vec4 result=vec4(0.0);
+    for(int layer=0;layer<2;++layer)
+    {
+        float pitch=layer==0?0.0075:0.013;
+        vec2 q=p/pitch+key*23.0+float(layer)*5.7;
+        vec2 cell=floor(q);
+        vec3 k=aeloWeatherHash(vec3(cell,key*9.0+float(layer)*2.9));
+        float every=mix(7.0,15.0,k.z);
+        float beat=clock/every+k.x;
+        vec3 each=aeloWeatherHash(vec3(cell+floor(beat)*vec2(5.3,1.9),float(layer)+key*4.0));
+        if(each.x>wet*(layer==0?0.045:0.09))continue;
+        float turn=fract(beat);
+        float size=pitch*mix(0.14,0.30,each.y)*smoothstep(0.0,0.08,turn)*(1.0-smoothstep(0.9,1.0,turn));
+        float r=max(size,grain*0.8);
+        float thin=min(1.0,size/r);
+        vec2 inDrop=((fract(q)-0.5-(each.yz-0.5)*0.4)*pitch)/r;
+        float drop=(1.0-smoothstep(0.7,1.0,length(inDrop)))*thin*thin;
+        if(drop>result.x)result.zw=inDrop;
+        result.x=max(result.x,drop);
+    }
+    return result;
+}
+// Snowflakes that have landed. p in metres on a surface.
+// x: the flake, which shrinks as it melts; y: the drop of water it leaves for a moment.
+vec2 aeloWeatherFlakes(vec2 p,float clock,float amount,float key,float grain)
+{
+    vec2 q=p/0.021+key*19.0;          // one may land on every two centimetres or so
+    vec2 cell=floor(q);
+    vec3 k=aeloWeatherHash(vec3(cell,key*7.0+2.3));
+    float every=mix(2.6,6.5,k.y);     // seconds between flakes here
+    float beat=clock/every+k.x;
+    float age=fract(beat)*every;      // since the last one landed
+    vec3 each=aeloWeatherHash(vec3(cell+floor(beat)*vec2(3.1,7.7),key*3.0+5.1));
+    if(each.z>amount*0.9+0.06)return vec2(0.0); // fewer in light snow
+    float life=mix(1.3,2.9,each.x);
+    vec2 from=(fract(q)-0.5-(each.yx-0.5)*0.5)*0.021;
+    float away=length(from);
+    float size=mix(0.0022,0.0046,each.y);
+    float melt=smoothstep(0.55,1.0,age/life);
+    float r=max(size*(1.0-0.75*melt),grain*0.8);
+    float thin=min(1.0,size/r);
+    // A landed flake is a small soft clump, never a drawn star: its edge is
+    // uneven, and it thins out towards it.
+    float lumps=aeloWeatherNoise(from/max(size,0.0001)*1.7+each.xy*31.0);
+    float reach=r*mix(1.0,0.60+0.40*lumps,smoothstep(2.0,4.0,r/max(grain,0.00001)));
+    float flake=(1.0-smoothstep(reach*0.30,reach,away))*step(age,life)*(1.0-0.5*melt)*thin*thin;
+    float after=age-life;
+    float drop=(1.0-smoothstep(size*0.2,size*0.5,away))*step(0.0,after)*(1.0-smoothstep(0.0,1.2,after))*thin*thin;
+    return vec2(flake,drop);
+}
+// How high the snow lies at a spot, in metres: broad drifts, long ridges the
+// wind has combed along its way, and fine ripples up close.
+// grain: the metres one dot of the screen covers there.
+float aeloSnowHeight(vec2 p,float grain)
+{
+    vec2 wind=normalize(aeloWeatherWind.xy+vec2(0.0001,0.0));
+    vec2 q=vec2(dot(p,wind),dot(p,vec2(-wind.y,wind.x)));
+    float drifts=aeloWeatherFbm(p*0.42+vec2(3.7,1.3));
+    // Pillows: rounded heaps a stride or two across.
+    float pillows=aeloWeatherNoise(p*1.15+vec2(5.1,8.4)+drifts*1.3);
+    pillows=pillows*pillows*(3.0-2.0*pillows);
+    float ridges=aeloWeatherNoise(vec2(q.x*0.9,q.y*3.4)+drifts*2.5);
+    float combed=aeloWeatherNoise(vec2(q.x*3.0,q.y*13.0)+ridges*1.7);
+    float grit=aeloWeatherNoise(p*41.0)*(1.0-smoothstep(0.004,0.012,grain));
+    return drifts*0.36+pillows*0.11*(1.0-smoothstep(0.25,0.9,grain))+ridges*0.06*(1.0-smoothstep(0.1,0.4,grain))+combed*0.009*(1.0-smoothstep(0.015,0.06,grain))+grit*0.0016;
 }
 // Water reflection: march the reflected ray through the depth buffer.
 vec3 aeloWeatherReflect(vec3 world,vec3 direction,vec3 normal,vec3 fallback)
@@ -288,20 +452,22 @@ vec2 aeloPrecipitation(vec3 eye,vec3 ray,float surface,float pixelAngle,float am
         float gleam;
         if(snow)
         {
-            // Small flakes are common, big clumps rare. Each is a turning,
-            // uneven clump, and one right at the lens goes soft.
-            float radius=(wide?0.80:1.0)*mix(0.0052,0.0125,size*size);
+            // Small flakes are common, big clumps rare. A falling flake is a
+            // soft speck with no outline to speak of: it smears a little along
+            // its way, catches the light as it tumbles, and one right at the
+            // lens goes soft. A shape with an edge, turning, reads as a cut-out.
+            float radius=(wide?0.80:1.0)*mix(0.0030,0.0085,size*size);
             float blur=max(depth,0.0)*pixelAngle*0.75+(wide?0.0:0.0062/max(depth,0.3));
-            vec3 side=normalize(cross(ray,vec3(0.0,0.0,1.0))+vec3(0.0001,0.0,0.0));
-            vec2 flat2=vec2(dot(miss,side),dot(miss,cross(side,ray)));
-            float turn=seed.x*6.28318+clock*(fract(seed.y*9.7)>0.5?1.0:-1.0)*6.28318*(1.0+floor(seed.z*3.0))*64.0/1024.0*0.25;
-            flat2=mat2(cos(turn),-sin(turn),sin(turn),cos(turn))*flat2;
-            flat2.y*=1.0+0.5*fract(seed.x*31.7);
-            float angle=atan(flat2.y,flat2.x+0.00001);
-            float edge=radius*(1.0+0.10*sin(angle*3.0+seed.y*6.28)+0.07*sin(angle*5.0+seed.x*6.28));
-            coverage=1.0-smoothstep(0.12*edge,edge+blur,length(flat2));
-            coverage*=edge*edge/(edge*edge+0.5*blur*blur);
-            gleam=mix(0.82,1.12,seed.y);
+            vec3 travel=vec3(aeloWeatherWind.xy/scale,-speed)*0.006;
+            vec3 axis=travel-ray*dot(travel,ray);
+            float t=clamp(-dot(miss,axis)/max(dot(axis,axis),1e-8),-0.5,0.5);
+            float off=length(miss+t*axis);
+            float reach=radius+blur;
+            coverage=exp(-off*off/(reach*reach)*2.4);
+            coverage*=radius*radius/(radius*radius+0.5*blur*blur);
+            // Whole turns in 1024 seconds, so nothing jumps when the clock comes round.
+            float turn=seed.x*6.28318+clock*6.28318*(256.0+128.0*floor(seed.z*3.0))/1024.0;
+            gleam=mix(0.80,1.06,seed.y)*(0.90+0.16*abs(sin(turn)));
         }
         else
         {
@@ -312,13 +478,17 @@ vec2 aeloPrecipitation(vec3 eye,vec3 ray,float surface,float pixelAngle,float am
             vec3 axis=travel-ray*dot(travel,ray);
             float t=clamp(-dot(miss,axis)/max(dot(axis,axis),1e-8),-1.0,1.0);
             depth+=t*dot(travel,ray);
-            // Two to four millimetres of water, spread over at least a pixel.
-            float width=mix(0.0013,0.0030,size*size)*(wide?1.15:1.0);
+            // One to three millimetres of water, spread over at least a pixel.
+            float width=mix(0.0010,0.0024,size*size)*(wide?1.15:1.0);
             float drawn=max(width,max(depth,0.0)*finest);
             float off=length(miss+t*axis)/drawn;
             coverage=exp(-off*off*1.1);
             coverage*=smoothstep(-1.0,-0.2,t)*(1.0-smoothstep(0.35,1.0,t));
             coverage*=mix(0.62,1.0,width/drawn)*min(1.0,sqrt(width/drawn)*1.35);
+            // Most of the rain you only half see: a few streaks catch the
+            // light, the rest are a faint smear. Every one as plain as the
+            // next is what makes rain look drawn on.
+            coverage*=mix(0.30,1.0,seed.y*seed.y);
             // A drop is a tiny lens: bright down one side, dark down the other.
             gleam=mix(0.62,1.25,seed.x)*(0.85+0.3*t);
         }
@@ -447,7 +617,17 @@ vec3 aeloWeatherColor(vec3 color)
     vec3 normal=normalize(cross(dFdx(world),dFdy(world))+vec3(0.000001));
     if(dot(normal,direction)>0.0)normal=-normal;
 
-    float onBody=isSky?0.0:aeloWeatherOnBody(world);
+    // Where the picture jumps from one thing to another (an outline) the
+    // direction of the surface means nothing: fine detail stays off it.
+    float skew=length(dFdx(world))+length(dFdy(world));
+    vec3 shape=cross(dFdx(world),dFdy(world));
+    shape=normalize(shape+vec3(0.0,0.0,1.0e-12));
+    if(dot(shape,direction)>0.0)shape=-shape;
+    int who=0;vec3 place=vec3(0.0);
+    float onBody=isSky?0.0:aeloWeatherBody(world,who,place);
+    // Under a roof the floor is dry and no snow lies on it.
+    float roofed=isSky||distanceToSurface>70.0?0.0:aeloWeatherRoofed(world);
+    soak*=1.0-roofed*(1.0-onBody);
     if(!isSky&&distanceToSurface<220.0)
     {
         // Avatars get the weather as clothes and hair would: a little damp in
@@ -464,7 +644,8 @@ vec3 aeloWeatherColor(vec3 color)
             // Puddles collect in hollows: a slow noise field that grows as the ground soaks.
             float field=aeloWeatherFbm(world.xy*0.33);
             float puddle=smoothstep(0.70-0.30*soak,0.74-0.26*soak,field)*flatness*smoothstep(0.15,0.5,soak);
-            float damp=soak*mix(mix(0.25,1.0,upward),0.4,onBody);
+            // People are wet by the rain that reaches them, not by the ground: see below.
+            float damp=soak*mix(0.25,1.0,upward)*(1.0-onBody);
             // Wet ground is darker and slightly richer in colour.
             color=mix(color,color*color*1.6,0.12*damp);
             color*=1.0-0.34*damp-0.30*puddle;
@@ -474,7 +655,7 @@ vec3 aeloWeatherColor(vec3 color)
             vec3 waterNormal=normalize(mix(normal,surface,flatness));
             float facing=max(dot(-direction,waterNormal),0.0);
             float fresnel=0.02+0.98*pow(1.0-facing,5.0);
-            float shine=puddle*0.95+damp*flatness*0.35+onBody*damp*upward*0.1;
+            float shine=puddle*0.95+damp*flatness*0.35;
             if(shine>0.01)
             {
                 vec3 skyColor=mix(air*1.15,aeloWeatherUnder(texture(diffuseRect,vec2(vary_fragcoord.x,0.96)).rgb*dim,seen,aim*1.25,daylight),0.5);
@@ -496,28 +677,178 @@ vec3 aeloWeatherColor(vec3 color)
             float drift=aeloWeatherFbm(world.xy*0.9+vec2(3.7,1.3));
             float snowDepth=clamp(snowCover*1.35-(1.0-upward)*1.4-(0.55-drift)*0.7*(1.0-snowCover),0.0,1.0)*upward;
             snowDepth*=1.0-0.7*press;
-            // On avatars: only the most level parts, patchy, and never thick.
-            float dusting=0.45*smoothstep(0.75,0.95,normal.z)*smoothstep(0.35,0.65,aeloWeatherFbm(world.xy*16.0+world.z*3.0));
-            snowDepth=mix(snowDepth,min(snowDepth,dusting),onBody);
-            // Snow is a bright layer of its own: it follows the light and shadow
-            // around it only gently, so the pattern underneath does not show through.
-            float light=clamp(mix(1.0,lum/0.22,0.3),0.35,2.2)*(1.0-0.14*gloom-0.2*storm);
-            // Soft drifts: the surface swells, catches light on one side and
-            // holds blue shade on the other. Grain shows up close.
-            float close0=1.0-smoothstep(14.0,60.0,distanceToSurface);
-            vec2 at=world.xy*0.9+vec2(3.7,1.3);
-            vec2 swell=vec2(aeloWeatherFbm(at+vec2(0.16,0.0)),aeloWeatherFbm(at+vec2(0.0,0.16)))-drift;
-            vec2 grit=(vec2(aeloWeatherNoise(world.xy*34.0),aeloWeatherNoise(world.yx*34.0+9.1))-0.5)*(1.0-smoothstep(3.0,12.0,distanceToSurface));
-            vec3 snowNormal=normalize(vec3(-(swell*2.1+grit*0.20)*close0*(1.0-onBody),1.0));
-            vec2 lamp=normalize(aeloWeatherSun.xy+vec2(0.0001));
-            float lean=clamp(dot(snowNormal.xy,lamp)*1.5,-0.5,0.5);
-            light*=1.0+lean*mix(0.55,0.28,gloom);
-            vec3 snowColor=(mix(vec3(0.86,0.90,0.98),vec3(0.70,0.80,1.0),clamp(-lean*1.1,0.0,1.0))*light*0.86+air*0.18)*(0.94+0.06*drift);
-            float sparkle=step(0.9965,aeloWeatherHash(vec3(floor(world.xy*70.0),floor(time*1.5))).x)*pow(max(dot(-direction,normal),0.0),2.0);
-            snowColor=aeloWeatherUnder(snowColor,seen,aim*1.05,max(daylight,0.5));
-            color=mix(color,snowColor,snowDepth)+vec3(sparkle*snowDepth*light*0.8);
+            // On people it gathers where they face the sky: hair, shoulders, the tops of
+            // arms. The more has gathered, the further down the sides it reaches.
+            float gathered=aeloWeatherBodyState[who].y;
+            float dusting=onBody<=0.0?0.0:smoothstep(mix(1.05,0.50,gathered),mix(1.25,0.85,gathered),shape.z+(aeloWeatherFbm(place.xy*22.0+place.z*5.0)-0.5)*0.35)*min(1.0,gathered*3.0)*0.85;
+            // Under a roof none lies.
+            snowDepth=mix(snowDepth*(1.0-roofed),dusting,onBody);
+            // Snow is a layer with an edge, not a wash: where it is thin it breaks
+            // into patches, and the pattern underneath never shows through it.
+            float metres=distanceToSurface*2.0*abs(aeloWeatherInvProjection[1][1])/float(textureSize(depthMap,0).y);
+            float lying=mix(smoothstep(0.10,0.30,snowDepth+(aeloWeatherNoise(world.xy*7.0)-0.5)*0.16*(1.0-smoothstep(0.5,0.9,snowDepth))),snowDepth,onBody);
+            if(lying>0.0)
+            {
+                float light=clamp(mix(1.0,lum/0.22,0.3),0.35,2.2)*(1.0-0.14*gloom-0.2*storm);
+                // Its shape: light rakes across the drifts and ridges, and the hollows
+                // between them hold blue shade.
+                float reach=max(0.012,metres*2.0);
+                vec3 lie=vec3(aeloSnowHeight(world.xy,metres),aeloSnowHeight(world.xy+vec2(reach,0.0),metres),aeloSnowHeight(world.xy+vec2(0.0,reach),metres));
+                float far0=1.0-smoothstep(60.0,200.0,distanceToSurface);
+                vec3 snowNormal=normalize(vec3((vec2(lie.x)-lie.yz)/reach*far0*(1.0-onBody),1.0));
+                vec3 sunWay=normalize(aeloWeatherSun.xyz+vec3(0.0,0.0,0.0001));
+                vec2 lamp=normalize(sunWay.xy+vec2(0.0001));
+                float toward=dot(snowNormal.xy,lamp)/snowNormal.z;
+                float lit=clamp(1.0+toward*mix(1.9,1.25,gloom),0.25,1.8);
+                float hollow=(1.0-smoothstep(0.16,0.34,lie.x))*far0*(1.0-onBody);
+                float shade=clamp((1.0-lit)*1.25+hollow*0.5,0.0,1.0);
+                // Something standing in it sinks in a little: a soft shade round its foot.
+                float sunk=0.0;
+                if(onBody<0.5&&distanceToSurface<28.0&&upward>0.6)
+                {
+                    for(int i=0;i<4;++i)
+                    {
+                        vec2 way=i==0?vec2(1.0,0.0):i==1?vec2(-1.0,0.0):i==2?vec2(0.0,1.0):vec2(0.0,-1.0);
+                        vec3 beside=world+vec3(way*0.17,0.09);
+                        vec4 clip=aeloWeatherProjection*(aeloWeatherView*vec4(beside,1.0));
+                        if(clip.w<=0.0)continue;
+                        vec2 uv=clip.xy/clip.w*0.5+0.5;
+                        if(any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0))))continue;
+                        vec4 seenThere=aeloWeatherInvProjection*vec4(uv*2.0-1.0,texture(depthMap,uv).r*2.0-1.0,1.0);
+                        float nearer=length(beside-origin)-length(seenThere.xyz/max(abs(seenThere.w),0.00001));
+                        sunk+=smoothstep(0.02,0.10,nearer)*(1.0-smoothstep(0.35,0.8,nearer));
+                    }
+                    sunk=min(sunk*0.5,1.0);
+                }
+                shade=clamp(shade+sunk*0.55,0.0,1.0);
+                // The rim of a patch has thickness: a line of shade along its edge.
+                float rim=smoothstep(0.0,0.35,lying)*(1.0-smoothstep(0.35,0.95,lying))*(1.0-onBody);
+                vec3 snowColor=mix(vec3(0.95,0.96,1.0),vec3(0.56,0.69,0.97),shade)*light*(0.44+0.50*lit)*(1.0-0.16*hollow)*(1.0-0.22*rim-0.20*sunk)+air*0.15;
+                // Crystals. Each catches the light from one way only, so they wink
+                // as you move; under cloud there are fewer and they are fainter.
+                vec3 halfway=normalize(sunWay*mix(1.0,0.4,gloom)-direction+vec3(0.0,0.0,0.5));
+                float glitter=0.0;
+                for(int i=0;i<2;++i)
+                {
+                    float pitch=(i==0?0.011:0.05)*exp2(ceil(log2(max(1.0,metres*2.2/(i==0?0.011:0.05)))));
+                    vec2 q=(onBody>0.5?place.xy+place.z*0.37:world.xy)/pitch;
+                    vec3 k=aeloWeatherHash(vec3(floor(q),float(i)*7.3+1.1));
+                    vec3 facet=normalize(k-0.5+vec3(0.0,0.0,0.3));
+                    glitter+=pow(max(dot(facet,halfway),0.0),52.0)*(1.0-smoothstep(0.12,0.40,length(fract(q)-0.5-(k.yx-0.5)*0.4)))*(i==0?1.0:0.7);
+                }
+                glitter*=(1.0-smoothstep(25.0,70.0,distanceToSurface))*mix(1.0,0.45,gloom);
+                snowColor=aeloWeatherUnder(snowColor,seen,aim*1.05,max(daylight,0.5));
+                color=mix(color,snowColor,lying)+vec3(0.95,0.97,1.0)*glitter*lying*light*3.0;
+            }
             // Prints read as soft blue shadows in the snow.
             color=mix(color,color*vec3(0.62,0.7,0.86),press*smoothstep(0.1,0.4,snowCover));
+        }
+        // People out in it. Rain gathers in beads that hang, run down and leave a
+        // wet line; skin and cloth take a sheen while they are soaked; snowflakes
+        // land, sit a moment and melt into a drop. The fine parts show up close
+        // only: further off a bead is smaller than a dot of the screen.
+        vec4 bodyState=aeloWeatherBodyState[who];
+        if(onBody>0.0&&distanceToSurface<45.0&&bodyState.x+bodyState.z*(aeloWeatherFall.x+aeloWeatherFall.y)>0.0)
+        {
+            float wet=bodyState.x;
+            float rainOn=aeloWeatherFall.x*bodyState.z,snowOn=aeloWeatherFall.y*bodyState.z;
+            float grain=distanceToSurface*2.0*abs(aeloWeatherInvProjection[1][1])/float(textureSize(depthMap,0).y);
+            float fine=(1.0-smoothstep(0.004,0.011,grain))*(1.0-smoothstep(8.0,20.0,skew/max(grain,0.00001)))*onBody;
+            float bodyClock=mod(aeloWeatherWind.z,1024.0);
+            vec3 lamp=air*1.5+vec3(0.05/seen);
+            // The surface as the body has it: ahead, to the side, up.
+            vec2 turn=aeloWeatherBodyTurn[who].xy;
+            vec3 lean=vec3(shape.x*turn.x+shape.y*turn.y,shape.y*turn.x-shape.x*turn.y,shape.z);
+            vec3 faces=lean*lean;
+            if(wet>0.0)
+            {
+                // Soaked. Water lies on skin as a thin, uneven film: it follows
+                // the real curve of the body, gathers where it runs down and
+                // breaks up where it has run off. One even coat with a glowing
+                // outline is what glass looks like. So: hardly darker, the sky
+                // mirrored only where the skin turns up to it, and small glints
+                // on the curve that the grain of the skin breaks up.
+                float soaked=wet*onBody;
+                float detail=1.0-smoothstep(0.003,0.010,grain);
+                float calm=1.0-smoothstep(8.0,20.0,skew/max(grain,0.00001));
+                vec3 curve=aeloWeatherSurface(shape,direction);
+                float own=bodyState.w*11.0;
+                vec2 sides=faces.xy/(faces.x+faces.y+0.00001);
+                float runs=aeloWeatherNoise(vec2(place.y*64.0+own,place.z*8.0))*sides.x
+                          +aeloWeatherNoise(vec2(place.x*64.0+own+5.3,place.z*8.0+3.1))*sides.y;
+                runs=mix(0.75,runs,smoothstep(0.05,0.40,faces.x+faces.y));
+                float patches=aeloWeatherNoise(vec2(place.x+place.y,place.z)*11.0+own);
+                float film=mix(0.70,clamp(mix(0.35,1.0,runs)*mix(0.65,1.2,patches),0.0,1.0),detail)*mix(0.55,1.0,wet);
+                color=mix(color,color*color*1.5,0.08*soaked)*(1.0-0.07*soaked*film);
+                vec2 wobble=vec2(aeloWeatherNoise(vec2(place.x+place.y*0.73,place.z)*230.0+own),
+                                 aeloWeatherNoise(vec2(place.y-place.x*0.61,place.z)*230.0+own+17.0))-0.5;
+                vec3 across=normalize(cross(curve,vec3(0.0,0.0,1.0))+vec3(0.0001,0.0,0.0));
+                vec3 rough=normalize(curve+(across*wobble.x+cross(curve,across)*wobble.y)*0.22*detail);
+                // Water mirrors a little head on and a lot at a glance, but only
+                // what is there to mirror: the sky above, never the ground.
+                float mirror=0.022+0.978*pow(1.0-max(dot(-direction,rough),0.0),5.0);
+                float skyward=smoothstep(-0.10,0.55,reflect(direction,rough).z);
+                vec3 sheen=air*skyward*min(mirror,0.6)*0.85;
+                // The brightest of the sky overhead, as a soft glint on whatever curve turns it your way...
+                vec3 overhead=normalize(vec3(0.0,0.0,1.0)-direction);
+                sheen+=air*pow(max(dot(rough,overhead),0.0),70.0)*0.38;
+                // ...and the sun or moon, when it is out, as a small hard one.
+                vec3 toLight=normalize(normalize(aeloWeatherSun.xyz+vec3(0.0,0.0,0.0001))-direction);
+                sheen+=aeloWeatherFogTint*aeloWeatherSun.w*pow(max(dot(rough,toLight),0.0),160.0)*1.1;
+                color+=sheen*film*soaked*calm;
+            }
+            // Water on them: drops that cling and beads that run. They stay a
+            // while after the rain stops reaching them, then dry away.
+            float running=clamp(max(rainOn,(wet-0.35)*0.9),0.0,1.0);
+            if(wet*fine>0.0)
+            {
+                vec2 share=pow(faces.xy,vec2(4.0));
+                share/=share.x+share.y+0.00001;
+                float steep=1.0-smoothstep(0.55,0.9,abs(lean.z));
+                vec4 run=aeloWeatherRun(place.yz,bodyClock,running,bodyState.w,grain)*share.x
+                        +aeloWeatherRun(place.xz,bodyClock,running,bodyState.w+0.37,grain)*share.y;
+                vec4 cling=aeloWeatherCling(place.yz,bodyClock,wet,bodyState.w,grain)*share.x
+                          +aeloWeatherCling(place.xz,bodyClock,wet,bodyState.w+0.37,grain)*share.y;
+                float bead=run.x*steep*fine*step(0.001,running),streak=run.y*steep*fine*step(0.001,running);
+                float drop=cling.x*steep*fine*(1.0-bead);
+                // A wet line: darker, with a thin glint down the middle.
+                color=color*(1.0-0.22*streak)+lamp*streak*streak*0.10;
+                // A drop is a small lens: dark at its lower edge, a bright dot toward the light.
+                vec2 inside=bead>drop?run.zw:cling.zw;
+                float water=max(bead,drop);
+                // The glint sits on the side the light comes from and is small;
+                // a big white dot in the same place on every drop is a glass bead.
+                float edge=smoothstep(0.35,1.0,length(inside))*smoothstep(-0.9,0.2,-inside.y);
+                vec3 sunny=normalize(aeloWeatherSun.xyz+vec3(0.0,0.0,0.0001));
+                vec2 lit=vec2(clamp(dot(sunny,cross(vec3(0.0,0.0,1.0),shape)),-1.0,1.0)*0.34*aeloWeatherSun.w,0.40);
+                float spot=pow(max(1.0-length(inside-lit)*2.1,0.0),2.0);
+                color=mix(color,color*0.70,water*edge*0.65)+lamp*water*(0.04+0.50*spot);
+            }
+            if(rainOn>0.0&&fine>0.0)
+            {
+                // Drops landing on the head and shoulders: a speck of spray, gone at once.
+                // (A ring that spreads is what a pond does, not hair or skin.)
+                vec2 q=place.xy*46.0;
+                float beat=bodyClock*5.0;
+                vec3 k=aeloWeatherHash(vec3(floor(q),floor(beat)+bodyState.w*40.0));
+                float ring=length(fract(q)-0.5-(k.yz-0.5)*0.5)*2.0;
+                float age=fract(beat);
+                float hit=(1.0-smoothstep(0.04,0.20+0.30*age,ring))*(1.0-age)*(1.0-age)*step(1.0-0.16*rainOn,k.x);
+                color+=lamp*hit*smoothstep(0.45,0.85,lean.z)*fine*0.38;
+            }
+            if(snowOn>0.0&&fine>0.0)
+            {
+                vec3 part=pow(faces,vec3(3.0));
+                part/=part.x+part.y+part.z+0.00001;
+                vec2 landed=aeloWeatherFlakes(place.yz,bodyClock,snowOn,bodyState.w,grain)*part.x
+                           +aeloWeatherFlakes(place.xz,bodyClock,snowOn,bodyState.w+0.37,grain)*part.y
+                           +aeloWeatherFlakes(place.xy,bodyClock,snowOn,bodyState.w+0.71,grain)*part.z;
+                // Most land on what faces the sky.
+                float lands=mix(0.3,1.0,smoothstep(-0.2,0.6,lean.z))*fine;
+                vec3 white=vec3(0.90,0.94,1.0)*clamp(mix(1.0,lum/0.22,0.25),0.5,1.8)*0.9*(1.0-0.14*gloom)+air*0.25;
+                color=mix(color,aeloWeatherUnder(white,seen,aim*1.05,max(daylight,0.5)),landed.x*lands*0.92);
+                color+=lamp*landed.y*lands*0.5;
+            }
         }
     }
 
@@ -566,7 +897,7 @@ vec3 aeloWeatherColor(vec3 color)
         float behind=dot(color,vec3(0.2126,0.7152,0.0722)),front=dot(ambient,vec3(0.2126,0.7152,0.0722));
         float pale=smoothstep(0.45,0.95,behind/max(front,0.001));
         vec3 streak=mix(ambient*drops.y*1.08,color*mix(0.50,0.82,clamp(drops.y-0.4,0.0,1.0)),pale);
-        color=mix(color,streak,drops.x*mix(0.50,0.62,pale)*(0.60+0.40*rain));
+        color=mix(color,streak,drops.x*mix(0.44,0.54,pale)*(0.60+0.40*rain));
     }
     float snow=aeloWeather.y;
     if(snow>0.0)
@@ -611,7 +942,6 @@ vec3 aeloLookView(vec2 uv,float depth)
 // light of whatever they hit (bounce light and colour bleeding), tell how much
 // open sky a point sees (ambient occlusion), and check the path to the sun just
 // above the surface (contact shadows under feet, hands and small objects).
-uniform sampler2D normalMap;
 uniform vec4 aeloRay;    // traced on, rays per pixel, contact shadow strength, noise seed
 uniform vec4 aeloRaySun; // direction to the sun or moon in view space, its strength
 vec3 aeloRayNormal(vec2 uv)
@@ -907,15 +1237,15 @@ vec3 aeloToneMapAgX(vec3 color)
     c=pow(max(c,vec3(0.0)),vec3(2.2));
     return clamp(mix(exposed,c,tonemap_mix),0.0,1.0);
 }
-vec3 aurexaColorGrade(vec3 color)
+vec3 aurexaColorGrade(vec3 color, vec4 settings)
 {
-    if (aurexa_grade.x <= 0.0) return color;
+    if (settings.x <= 0.0) return color;
     vec3 c = linear_to_srgb(clamp(color, vec3(0.0), vec3(1.0)));
     // Gentle S-curve preserves pure black and white instead of hard clipping them.
-    c += (aurexa_grade.y - 1.0) * 2.0 * (c - 0.5) * c * (1.0 - c);
+    c += (settings.y - 1.0) * 2.0 * (c - 0.5) * c * (1.0 - c);
     float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = mix(vec3(y), c, aurexa_grade.z);
-    c *= vec3(1.0 + 0.10 * aurexa_grade.w, 1.0 + 0.02 * aurexa_grade.w, 1.0 - 0.10 * aurexa_grade.w);
+    c = mix(vec3(y), c, settings.z);
+    c *= vec3(1.0 + 0.10 * settings.w, 1.0 + 0.02 * settings.w, 1.0 - 0.10 * settings.w);
     c = clamp((c-aurexa_levels.x)/max(.05,aurexa_levels.y-aurexa_levels.x),0.0,1.0);
     c = pow(c,vec3(1.0/max(.2,aurexa_levels.z)));
     float maximum=max(c.r,max(c.g,c.b)),minimum=min(c.r,min(c.g,c.b));
@@ -944,7 +1274,34 @@ vec3 aurexaColorGrade(vec3 color)
     vec3 low = c / 12.92;
     vec3 high = pow((c + 0.055) / 1.055, vec3(2.4));
     vec3 linearColor = mix(low, high, step(vec3(0.04045), c));
-    return mix(color, linearColor, aurexa_grade.x);
+    return mix(color, linearColor, settings.x);
+}
+
+// Screen and overlay are defined on display colours. Keep the light on the
+// same side of the cut as its print, even if the HUD ticks after the world.
+vec3 aeloSeamPrint(vec3 c, float finish, float blade)
+{
+    if (finish > 1.5)
+    {
+        vec3 blue = vec3(26.0, 54.0, 200.0) / 255.0;
+        vec3 overlay = mix(2.0 * c * blue, 1.0 - 2.0 * (1.0 - c) * (1.0 - blue), step(vec3(0.5), c));
+        c = mix(c, overlay, 0.62);
+        float band = max(0.0, 1.0 - abs((1.0 - vary_fragcoord.y) * 720.0 - 453.0) / 23.0);
+        c += vec3(230.0, 40.0, 52.0) * (0.5 / 255.0) * band;
+    }
+    else if (finish > 0.5)
+    {
+        c += (1.0 - c) * vec3(120.0, 140.0, 172.0) * (0.36 / 255.0);
+        c = mix(c, min(2.0 * c, vec3(1.0)), 0.24);
+    }
+    if (aeloSeamSplit.w > 0.0)
+    {
+        float d = abs(blade);
+        float core = 1.0 - smoothstep(0.65, 1.85, d);
+        float glow = 1.0 - smoothstep(22.0, 24.0, d);
+        c += (vec3(0.9 * core) + vec3(200.0, 215.0, 255.0) * (0.16 / 255.0) * glow) * aeloSeamSplit.w;
+    }
+    return clamp(c, 0.0, 1.0);
 }
 
 #ifdef GAMMA_CORRECT
@@ -1037,8 +1394,19 @@ void main()
         frag_color = vec4(0.0, 0.0, 0.0, diff.a);
         return;
     }
-    if(aurexa_grade.x>0.0 && aurexa_fx.z>0.0){
-        vec2 delta=(vary_fragcoord-.5)*aurexa_fx.z*aurexa_grade.x*.006;
+    float blade = 0.0;
+    if (aeloSeamSplit.z > 0.0)
+    {
+        // Signed distance to .6*x + y = cut, in the 1280 x 720 design's units.
+        vec2 size = vec2(textureSize(diffuseRect, 0));
+        vec2 axis = size * vec2(0.6, 1.0);
+        float scale = min(size.x / 1280.0, size.y / 720.0);
+        blade = dot(vec2(vary_fragcoord.x, 1.0 - vary_fragcoord.y) - aeloSeamSplit.z, axis)
+                / (length(vec2(0.6, 1.0)) * scale);
+    }
+    vec4 settings = blade < 0.0 ? aeloSeamPrevious : aurexa_grade;
+    if(settings.x>0.0 && aurexa_fx.z>0.0){
+        vec2 delta=(vary_fragcoord-.5)*aurexa_fx.z*(blade<0.0?aeloSeamPrevious.x:aurexa_grade.x)*.006;
         vec4 red=texture(diffuseRect,clamp(vary_fragcoord+delta,0.0,1.0));
         vec4 blue=texture(diffuseRect,clamp(vary_fragcoord-delta,0.0,1.0));
         // Shift color inside opaque subjects, never across the cutout or hair
@@ -1056,9 +1424,9 @@ void main()
     diff.rgb=aeloWeatherColor(diff.rgb);
     if(lookHere)diff.rgb=aeloLookAir(diff.rgb);
 #ifndef NO_POST
-    diff.rgb = aurexaColorGrade(lookHere&&aeloRealismMode.x>0.5?aeloToneMapAgX(diff.rgb):toneMap(diff.rgb));
+    diff.rgb = aurexaColorGrade(lookHere&&aeloRealismMode.x>0.5?aeloToneMapAgX(diff.rgb):toneMap(diff.rgb), settings);
 #else
-    diff.rgb = aurexaColorGrade(clamp(diff.rgb, vec3(0.0), vec3(1.0)));
+    diff.rgb = aurexaColorGrade(clamp(diff.rgb, vec3(0.0), vec3(1.0)), settings);
 #endif
 
 #ifdef GAMMA_CORRECT
@@ -1070,6 +1438,34 @@ void main()
 
 #endif
 
+    float finish = blade < 0.0 ? aeloSeamSplit.x : aeloSeamSplit.y;
+    if (finish > 0.5 || aeloSeamSplit.w > 0.0)
+    {
+#ifdef GAMMA_CORRECT
+        diff.rgb = aeloSeamPrint(diff.rgb, finish, blade);
+#else
+        diff.rgb = srgb_to_linear(aeloSeamPrint(linear_to_srgb(diff.rgb), finish, blade));
+#endif
+    }
+    if (aeloMurmurFilm.x > 0.0)
+    {
+        // Develop the negative in display space, including when CAS will
+        // perform the final gamma conversion after this pass.
+        vec3 picture = clamp(diff.rgb, 0.0, 1.0);
+#ifndef GAMMA_CORRECT
+        picture = linear_to_srgb(picture);
+#endif
+        float silver = dot(picture, vec3(0.2126, 0.7152, 0.0722));
+        vec3 printColor = mix(vec3(silver), picture, 1.2 * (1.0 - aeloMurmurFilm.z));
+        printColor = (printColor * exp2(aeloMurmurFilm.y) - 0.5) * 1.09 + 0.5;
+        float altitude = clamp(vary_fragcoord.y, 0.0, 1.0);
+        vec3 tint = mix(vec3(0.208, 0.224, 0.451), vec3(0.361, 0.529, 0.816), altitude);
+        printColor = mix(printColor, tint, aeloMurmurFilm.w * (0.30 + 0.50 * altitude));
+        diff.rgb = mix(picture, clamp(printColor, 0.0, 1.0), aeloMurmurFilm.x);
+#ifndef GAMMA_CORRECT
+        diff.rgb = srgb_to_linear(diff.rgb);
+#endif
+    }
     if (aurexa_rp_desaturation > 0.0)
     {
         float gray = dot(diff.rgb, vec3(0.2126, 0.7152, 0.0722));

@@ -41,7 +41,6 @@
 #include "lliconctrl.h"
 
 #include "llpanellogin.h"
-#include "llaurexaalpha.h"
 #include "lluiimage.h"
 #include "llrender.h"
 #include "llrender2dutils.h"
@@ -1034,7 +1033,6 @@ void LLPanelLogin::handleMediaEvent(LLPluginClassMedia* self, EMediaEvent event)
 // static
 void LLPanelLogin::onClickConnect(bool commit_fields)
 {
-    if (!AurexaAlpha::allowLogin()) return;
 #if LL_VELOPACK
     // In theory, you should never be able to get here.
     // If there's a required update, try as you might you're not supposed to actually close the downloading update dialog.
@@ -1793,7 +1791,6 @@ AurexaLoginBackground::Artwork AurexaLoginBackground::drawFlux(int width, int he
 
 void LLPanelLogin::draw()
 {
-    AurexaAlpha::poll();
     AeloHudPack::revision();
     AurexaThemePalette::updateEnvironment();
     // A style switch keeps the live editors, selection and saved credentials.

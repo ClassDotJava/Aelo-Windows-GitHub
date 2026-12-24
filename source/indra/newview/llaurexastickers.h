@@ -23,6 +23,8 @@ LLSD library(const std::string& search="",const std::string& category="all");
 void undo();void redo();void copy();void paste();void flip(bool horizontal);void favorite(const std::string&);
 void preview(const LLSD&,LLView*,S32,S32);void dropPreview();
 void cancelPreview();
+// The shop has not answered yet; what you own and placed is here; it differs from what was saved.
+bool waiting();bool ready();bool unsaved();
 }
 class LLFloaterAurexaStickers final:public LLFloater {
 public:explicit LLFloaterAurexaStickers(const LLSD& key):LLFloater(key){}bool postBuild() override;void onOpen(const LLSD&) override;void onClose(bool) override;void draw() override;

@@ -3,6 +3,7 @@
 #include "llaeloappearance.h"
 #include "llaurexainventoryactivate.h"
 #include "llfloateraurexarpinventory.h"
+#include "llfloateraurexarp.h" // AeloRPDraw: the theme's own shapes
 #include "llaurexarp.h"
 #include "llaurexarpfood.h"
 
@@ -621,13 +622,10 @@ private:
         if (!folder) return;
         const S32 left=std::min(8u,row.depth)*13+6;
         const S32 right=mWidth-scrollWidth;
-        if (AeloAppearance::enabled())
-        {
-            const F32 tint = mFocus == row.id ? .19f : mHover == row.id ? .12f : .035f;
-            AeloAppearance::shape(LLRect(2, top - 1, right - 2, top - sectionHeight + 1),
-                6.f, AurexaProfileDraw::mix(palette.surface, palette.accent, tint));
-        }
-        else gl_rect_2d(0,top,right,top-sectionHeight,(mFocus==row.id||mHover==row.id)?palette.frame:palette.surface);
+        const F32 tint=mFocus==row.id?.19f:mHover==row.id?.12f:.035f;
+        const auto face=AurexaProfileDraw::mix(palette.surface,palette.accent,tint);
+        gl_rect_2d(0,top,right,top-sectionHeight,palette.surface); // a heading that stays on top hides what scrolls under it
+        AeloRPDraw::rounded(LLRect(2,top-1,right-2,top-sectionHeight+1),6.f,face,face);
         const auto* font=LLFontGL::getFontSansSerifSmall();
         if (row.expandable) text(font,row.open?"▾":"▸",left,top-17,16,palette.accent);
         const auto image=LLUI::getUIImage("Inv_FolderClosed");
@@ -644,22 +642,14 @@ private:
         const S32 width=mColumnWidth-mGap,bottom=top-mRowHeight+mGap;
         const LLUUID id=kind==Kind::Folder?mResults->childFolders[index].id:mResults->items[index];
         const bool selected=mSelection.count(id)||mFocus==id;
-        const auto card=LLUI::getUIImage("Rounded_Rect");
         const auto& edge=(selected||mHover==id)?palette.accent:palette.frame;
-        if (AeloAppearance::enabled())
         {
-            LLRect box(x, top, x + width, bottom);
-            AeloAppearance::shape(box, 12.f, edge);
-            box.stretch(selected ? -2 : -1);
-            AeloAppearance::shape(box, 11.f, AurexaProfileDraw::mix(palette.surface, palette.accent,
-                selected ? .14f : mHover == id ? .075f : .025f));
+            LLRect box(x,top,x+width,bottom);
+            AeloRPDraw::rounded(box,12.f,edge,edge);
+            box.stretch(selected?-2:-1);
+            const auto face=AurexaProfileDraw::mix(palette.surface,palette.accent,selected?.14f:mHover==id?.075f:.025f);
+            AeloRPDraw::rounded(box,11.f,face,face);
         }
-        else if (card.notNull())
-        {
-            card->drawSolid(x,bottom,width,top-bottom,edge);
-            card->drawSolid(x+1,bottom+1,width-2,top-bottom-2,palette.surface);
-        }
-        else gl_rect_2d(x,top,x+width,bottom,palette.surface);
         const auto* regular=LLFontGL::getFontSansSerif();
         const auto* small=LLFontGL::getFontSansSerifSmall();
         if (kind==Kind::Folder)

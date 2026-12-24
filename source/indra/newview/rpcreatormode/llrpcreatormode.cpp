@@ -2,21 +2,24 @@
 #include "llviewerprecompiledheaders.h"
 #include "llrpcreatormode.h"
 #include "llrpbuildtools.h"
+#include "llrpcreatorpanel.h"
+#include "llrpcreatorphotos.h"
+#include "llrpcreatorrack.h"
+#include "llrpcreatorstage.h"
+#include "llrpcreatorupload.h"
 #include "../rpmodemanager/llrpmodemanager.h"
 #include "llaelobuildtools.h"
-#include "llaelooriginmotion.h"
 #include "llaeloflycam.h"
 #include "llaelophotostudio.h"
 #include "llaurexarp.h"
 #include "llaurexarlv.h"
 #include "llaurexacomponents.h"
-#include "llaurexathemepalette.h"
 #include "llagent.h"
 #include "llagentcamera.h"
 #include "llbutton.h"
 #include "llcheckboxctrl.h"
-#include "llcombobox.h"
 #include "lldraghandle.h"
+#include "llfloatermodelpreview.h"
 #include "llfloaterreg.h"
 #include "llfocusmgr.h"
 #include "lllineeditor.h"
@@ -26,14 +29,12 @@
 #include "llpanel.h"
 #include "llrphudlayout.h"
 #include "llrptopbar.h"
-#include "llscrolllistctrl.h"
 #include "llselectmgr.h"
 #include "llstartup.h"
-#include "lltabcontainer.h"
-#include "lltextbox.h"
 #include "lltexteditor.h"
+#include "lltoolcomp.h"
 #include "lltoolmgr.h"
-#include "lltooltip.h"
+#include "lltoolpie.h"
 #include "llviewercontrol.h"
 #include "llviewerobject.h"
 #include "llviewerobjectlist.h"
@@ -42,8 +43,7 @@
 #include "llviewerwindow.h"
 #include <algorithm>
 #include <array>
-#include <memory>
-#include <limits>
+#include <sstream>
 #include <string_view>
 #include <type_traits>
 
@@ -58,50 +58,17 @@ public:
     explicit CreatorSurface(const Params& params):LLPanel(params){setBackgroundVisible(false);}
     void draw()override
     {
-        const auto& tokens=AurexaThemePalette::current();
-        const auto alpha=getDrawContext().mAlpha;
-        AurexaProfileDraw::rounded(getLocalRect(),8.f,tokens.surface%alpha,tokens.surface%alpha);
+        RPCreatorDraw::glass(getLocalRect());
         LLPanel::draw();
     }
 };
 static_assert(!std::is_same_v<CreatorSurface::Params,LLPanel::Params>);
 LLDefaultChildRegistry::Register<CreatorSurface> creatorSurface("rp_creator_surface");
-class CreatorToolButton final:public LLButton
-{
-public:
-    struct Params:public LLInitParam::Block<Params,LLButton::Params>{};
-    explicit CreatorToolButton(const Params& params):LLButton(params){}
-    bool handleToolTip(S32, S32, MASK)override
-    {
-        if(!gSavedSettings.getBOOL("BasicUITooltips"))return true;
-        const auto message=getToolTip();
-        if(message.empty())return false;
-        LLToolTipMgr::instance().show(LLToolTip::Params().message(message)
-            .sticky_rect(calcScreenRect()).delay_time(.2f)
-            .visible_time_near(std::numeric_limits<F32>::max())
-            .visible_time_over(std::numeric_limits<F32>::max()).visible_time_far(0.f));
-        return true;
-    }
-};
-struct Tool { const char* id; const char* label; const char* glyph; };
-constexpr std::array tools{
-    Tool{"select", "Select", "Command_Build_Icon"},
-    Tool{"move", "Move", "Command_Move_Icon"},
-    Tool{"rotate", "Rotate", "Command_Build_Icon"},
-    Tool{"scale", "Scale", "Command_Build_Icon"},
-    Tool{"surface", "Place on surface", "Command_Build_Icon"},
-    Tool{"face", "Select face", "Inv_Texture"},
-    Tool{"link", "Link", "Command_Build_Icon"},
-    Tool{"texture", "Texture", "Inv_Texture"},
-    Tool{"material", "Material", "Inv_Material"},
-    Tool{"script", "Content and scripts", "Inv_Script"},
-    Tool{"mesh", "Bulk mesh upload", "Inv_Mesh"},
-    Tool{"upload", "Upload image", "Inv_Texture"},
-    Tool{"rig", "Rig Preview", "Command_Appearance_Icon"},
-    Tool{"packaging", "Packaging", "Command_Inventory_Icon"}};
 constexpr std::array<const char*, 5> presets{"Builder", "Texturer", "Mesh and Clothing", "Scripter", "Product Photography"};
 RPModeManager::Snapshot previous;
 bool running = false, changing = false, restorePending = false;
+// The simple inspector is the default; "All settings" opens the complete editor.
+bool fullEditor = false, fullAfterRebuild = false;
 bool targetRoleplay = false;
 bool disposePending = false;
 bool savedStudio = true, leaveAfterRebuild = false, restoreCameraAfterRebuild = true;
@@ -111,7 +78,6 @@ LLHandle<LLContextMenu> quickMenu;
 LLUUID contextObject, contextRegion;
 S32 contextFace = -1, contextX = 0, contextY = 0;
 LLRect inspectorRect;
-std::string statusText;
 std::string contextSelection;
 boost::signals2::scoped_connection selectionConnection;
 
@@ -178,7 +144,7 @@ bool contextValid()
     return selected->findNode(object) != nullptr && !contextSelection.empty() && contextSelection==selectionKey();
 }
 
-class Workspace final : public LLFloater
+class Workspace final : public LLFloater, public LLRPCreatorScreen
 {
 public:
     explicit Workspace(const LLSD& key) : LLFloater(key) {}
@@ -192,22 +158,36 @@ public:
     }
     bool handleRightMouseDown(S32 x,S32 y,MASK mask) override { return LLPanel::handleRightMouseDown(x,y,mask); }
     bool handleScrollWheel(S32 x,S32 y,S32 clicks) override { return LLPanel::handleScrollWheel(x,y,clicks); }
+
+    const RPHudLayout::CreatorLayout& areas() const override { return mAreas; }
+    bool full() const override { return fullEditor; }
+    void setFull(bool on) override;
+    const std::string& hand() const override { return mHand; }
+    void setHand(const std::string& id) override;
+    LLRPCreatorPanel& panel() override { return *mPanel; }
+    void adopt();
     void layout();
     void selectionChanged();
-    void refreshCommands();
+    void holdTool();
+    void letGo() { mHold = nullptr; }
+    void setPreset(const std::string& value);
+    void showNotes() { getChild<LLPanel>("notes_panel")->setVisible(true); getChild<LLTextEditor>("project_note")->setFocus(true); }
+    void say(const std::string& text) { mStage->say(text); }
     bool dirtyNote() const { return mNoteDirty; }
     void saveNote();
-    void setPreset(const std::string& value);
     void resetAccount()
     {
         mNoteObject.setNull();mNoteDirty=false;mLoadingNote=true;
         getChild<LLTextEditor>("project_note")->setText(LLStringExplicit(""));mLoadingNote=false;
     }
-    void setStatus(const std::string& text) { getChild<LLTextBox>("status")->setText(text); }
 private:
     bool mBuilt = false, mNoteDirty = false, mLoadingNote = false;
     LLUUID mNoteObject;
-    std::array<LLButton*, tools.size()> mTools{};
+    std::string mHand;
+    LLObjectSelectionHandle mHold; // keeps what you picked while no tool window is open
+    RPHudLayout::CreatorLayout mAreas{};
+    LLRPCreatorStage* mStage = nullptr;
+    LLRPCreatorPanel* mPanel = nullptr;
 };
 
 Workspace* workspace() { return LLFloaterReg::findTypedInstance<Workspace>("aelo_creator_mode"); }
@@ -217,7 +197,7 @@ void disposeWorkspace()
     LLFloaterReg::destroyInstance("aelo_creator_setup");
     LLFloaterReg::destroyInstance("aelo_creator_mode");
     if(auto* menu=quickMenu.get())delete menu;
-    quickMenu.markDead();contextSelection.clear();statusText.clear();disposePending=false;
+    quickMenu.markDead();contextSelection.clear();LLRPCreatorRack::instance().close();RPCreatorSky::restore();RPCreatorFlat::restore();disposePending=false;
 }
 
 bool Workspace::postBuild()
@@ -225,60 +205,17 @@ bool Workspace::postBuild()
     setMouseOpaque(false); setCanDrag(false); setCanResize(false); setCanMinimize(false);
     setFocusStealsFrontmost(false);
     if (auto* drag = getDragHandle()) drag->setVisible(false);
-    auto* choices = getChild<LLComboBox>("preset");
-    for (const auto* name : presets) choices->add(name, LLSD(name));
-    choices->setCommitCallback([this](LLUICtrl* control, const LLSD&) { setPreset(control->getValue().asString()); });
-    getChild<LLButton>("mode")->setClickedCallback([](LLUICtrl*, const LLSD&) { RPCreatorMode::toggle(); });
-    getChild<LLButton>("classic")->setClickedCallback([](LLUICtrl*, const LLSD&) { RPCreatorMode::classic(); });
-    getChild<LLButton>("creator_inspector")->setClickedCallback([](LLUICtrl*,const LLSD&){RPCreatorMode::classic(false);});
-    getChild<LLButton>("find_command")->setClickedCallback([](LLUICtrl*,const LLSD&){RPCreatorMode::action("find");});
-    getChild<LLButton>("notifications")->setClickedCallback([](LLUICtrl*,const LLSD&){LLFloaterReg::showInstance("notification_well_window");});
-    getChild<LLButton>("notes")->setClickedCallback([this](LLUICtrl*,const LLSD&){getChild<LLPanel>("notes_panel")->setVisible(true);});
-    getChild<LLButton>("close_commands")->setClickedCallback([this](LLUICtrl*,const LLSD&){getChild<LLPanel>("command_panel")->setVisible(false);});
+    // The stage is behind everything else and lets the world have empty clicks.
+    mStage = new LLRPCreatorStage(*this);
+    addChild(mStage);
+    mPanel = new LLRPCreatorPanel();
+    mPanel->build();
+    addChild(mPanel);
+    sendChildToFront(getChild<LLPanel>("notes_panel"));
     getChild<LLButton>("close_notes")->setClickedCallback([this](LLUICtrl*,const LLSD&){getChild<LLPanel>("notes_panel")->setVisible(false);});
-    getChild<LLButton>("setup")->setClickedCallback([](LLUICtrl*, const LLSD&) { LLFloaterReg::showInstance("aelo_creator_setup"); });
-    getChild<LLButton>("undo")->setClickedCallback([](LLUICtrl*, const LLSD&) { RPCreatorMode::action("undo"); });
-    getChild<LLButton>("redo")->setClickedCallback([](LLUICtrl*, const LLSD&) { RPCreatorMode::action("redo"); });
-    getChild<LLButton>("save_layout")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
-        auto data = settings();
-        const auto area = getRect();
-        const auto key = std::to_string(area.getWidth()) + "x" + std::to_string(area.getHeight());
-        const auto preset = getChild<LLComboBox>("preset")->getValue().asString();
-        if(data["layouts"].size()>=64&&!data["layouts"].has(key)){RPCreatorMode::notify("The local work-area layout limit is 64.");return;}
-        auto& layout = data["layouts"][key][preset];
-        if (const auto* build = editor(false))
-        {
-            layout["width"] = build->getRect().getWidth();
-            layout["height"] = build->getRect().getHeight();
-        }
-        layout["compact"] = getChild<LLCheckBoxCtrl>("compact")->get();
-        data["schema"] = 1; saveSettings(data);
-        RPCreatorMode::notify("Workspace layout saved locally for this work area.");
-    });
-    getChild<LLCheckBoxCtrl>("compact")->setCommitCallback([this](LLUICtrl*, const LLSD&) { layout(); });
     getChild<LLButton>("save_note")->setClickedCallback([this](LLUICtrl*, const LLSD&) { saveNote(); });
     getChild<LLTextEditor>("project_note")->setKeystrokeCallback([this](LLTextEditor*) { if (!mLoadingNote) mNoteDirty = true; });
-    getChild<LLLineEditor>("command_query")->setKeystrokeCallback([this](LLLineEditor*, void*) { refreshCommands(); }, nullptr);
-    auto* commands = getChild<LLScrollListCtrl>("commands");
-    commands->setDoubleClickCallback([this]() {
-        if (auto* row = getChild<LLScrollListCtrl>("commands")->getFirstSelected())
-            RPCreatorMode::action(row->getValue().asString());
-    });
-    getChild<LLButton>("run_command")->setClickedCallback([this](LLUICtrl*, const LLSD&) {
-        if (auto* row = getChild<LLScrollListCtrl>("commands")->getFirstSelected())
-            RPCreatorMode::action(row->getValue().asString());
-    });
-    for (size_t i = 0; i < tools.size(); ++i)
-    {
-        CreatorToolButton::Params params;
-        params.name(std::string("creator_") + tools[i].id);
-        params.label(""); params.tool_tip(tools[i].label);
-        params.image_overlay(LLUI::getUIImage(tools[i].glyph));
-        auto* button = LLUICtrlFactory::create<CreatorToolButton>(params);
-        button->setClickedCallback([i](LLUICtrl*, const LLSD&) { RPCreatorMode::action(tools[i].id); });
-        getChild<LLPanel>("dock")->addChild(button); mTools[i] = button;
-    }
-    mBuilt = true; refreshCommands(); layout(); return true;
+    mBuilt = true; layout(); return true;
 }
 
 void Workspace::reshape(S32 width, S32 height, bool fromParent)
@@ -291,81 +228,83 @@ void Workspace::layout()
 {
     const S32 width = getRect().getWidth(), height = getRect().getHeight();
     if (width < 200 || height < 220) return;
-    const S32 gap = 8, inset = 12;
-    const bool compact = getChild<LLCheckBoxCtrl>("compact")->get();
-    const auto layoutKey=std::to_string(width)+"x"+std::to_string(height);
-    const auto preset=getChild<LLComboBox>("preset")->getValue().asString();
-    const auto saved=settings()["layouts"][layoutKey][preset];
-    auto fit = RPHudLayout::creatorWorkspace(width, height, compact,saved["width"].asInteger(),static_cast<S32>(mTools.size()));
-    if(saved["height"].isInteger())fit.inspector.bottom=llmax(100,fit.inspector.top-llmax(470,saved["height"].asInteger()));
-    const auto place = [](LLView* view, const RPHudLayout::Bounds& box) { view->setShape(LLRect(box.left, box.top, box.right, box.bottom)); };
-    place(getChild<LLPanel>("top"), fit.header);
-    place(getChild<LLPanel>("dock"), fit.dock);
-    place(getChild<LLPanel>("bottom"), fit.status);
-    // Header uses a wrapping second row on narrow logical work areas.
-    const S32 headerWidth = fit.header.width();
-    getChild<LLButton>("mode")->setShape(LLRect(8, fit.header.height()-8, 110, fit.header.height()-40));
-    getChild<LLComboBox>("preset")->setShape(LLRect(118, fit.header.height()-8, llmin(338, headerWidth-8), fit.header.height()-40));
-    getChild<LLButton>("classic")->setShape(LLRect(llmax(8,headerWidth-208), 38, llmax(100,headerWidth-108), 8));
-    getChild<LLButton>("setup")->setShape(LLRect(llmax(108,headerWidth-100), 38, headerWidth-8, 8));
-    const bool wide=headerWidth>=1160;
-    for(const auto* name:{"notes","creator_inspector"})getChild<LLButton>(name)->setVisible(wide);
-    getChild<LLButton>("find_command")->setShape(wide?LLRect(346,38,470,8):LLRect(8,38,132,8));
-    getChild<LLButton>("notifications")->setShape(wide?LLRect(710,38,834,8):LLRect(140,38,264,8));
-    getChild<LLTextBox>("selection")->setShape(LLRect(fit.dock.right+16,fit.header.bottom-12,llmax(fit.dock.right+32,fit.inspector.left-16),fit.header.bottom-38));
-    const S32 size = fit.button;
-    for (size_t i = 0; i < mTools.size(); ++i)
-    {
-        const S32 row = static_cast<S32>(i) / fit.columns, column = static_cast<S32>(i) % fit.columns;
-        const S32 top = fit.dock.height() - gap - row*(size+gap);
-        mTools[i]->setShape(LLRect(gap+column*(size+gap),top,gap+column*(size+gap)+size,top-size));
-    }
-    const S32 bottomWidth = fit.status.width();
-    const S32 buttonTop = fit.status.height()-8;
-    const auto box = [buttonTop](S32 left,S32 span) { return LLRect(left,buttonTop,left+span,buttonTop-28); };
-    getChild<LLCheckBoxCtrl>("snap")->setShape(box(8,68));
-    getChild<LLButton>("undo")->setShape(box(80,64));
-    getChild<LLButton>("redo")->setShape(box(152,64));
-    getChild<LLCheckBoxCtrl>("compact")->setShape(box(224,100));
-    getChild<LLButton>("save_layout")->setShape(box(llmax(8,bottomWidth-124),116));
-    getChild<LLTextBox>("status")->setShape(LLRect(8,buttonTop-36,llmax(80,bottomWidth-8),8));
-    const S32 paletteWidth = llmin(420,llmax(220,width-2*inset));
-    const S32 paletteLeft = llmax(inset, (width-paletteWidth)/2);
-    getChild<LLPanel>("command_panel")->setShape(LLRect(paletteLeft,height-120,paletteLeft+paletteWidth,llmax(130,height-490)));
-    if (!fit.inspector.width()) return;
-    localRectToScreen(LLRect(fit.inspector.left,fit.inspector.top,fit.inspector.right,fit.inspector.bottom), &inspectorRect);
+    mAreas = RPHudLayout::creatorWorkspace(width, height, fullEditor);
+    const LLRect side(mAreas.panel.left, mAreas.panel.top, mAreas.panel.right, mAreas.panel.bottom);
+    mStage->setShape(getLocalRect());
+    // The complete editor takes the panel's place, so only one of them is ever there.
+    mPanel->setVisible(!fullEditor);
+    if (fullEditor) LLRPCreatorRack::instance().unpeek();
+    if (!fullEditor) mPanel->setShape(side);
+    auto* notes = getChild<LLPanel>("notes_panel");
+    const S32 edge = side.mLeft - 14, high = height - 16;
+    notes->setShape(LLRect(edge - notes->getRect().getWidth(), high, edge, high - notes->getRect().getHeight()));
+    localRectToScreen(side, &inspectorRect);
     if (gFloaterView) gFloaterView->screenRectToLocal(inspectorRect,&inspectorRect);
-    if (auto* build = editor(false); build && build->creatorInspector()) build->setShape(inspectorRect);
+    if (auto* build = editor(false); build && fullEditor && build->creatorInspector()) build->setShape(inspectorRect);
 }
 
-void Workspace::refreshCommands()
+// The plain pointer picks things with a click. The viewer's own handles appear
+// only while you move things by hand.
+void Workspace::holdTool()
 {
-    auto* list = getChild<LLScrollListCtrl>("commands"); list->deleteAllItems();
-    std::string query = getChild<LLLineEditor>("command_query")->getText(); LLStringUtil::toLower(query);
-    const auto add = [&](const std::string& id,const std::string& label) {
-        std::string text=label;LLStringUtil::toLower(text);if(!query.empty()&&text.find(query)==std::string::npos)return;
-        LLSD row;row["value"]=id;row["columns"][0]["column"]="label";row["columns"][0]["value"]=label;list->addElement(row);
-    };
-    for (const auto& tool:tools) add(tool.id,tool.label);
-    for (const auto* name:presets) add(std::string("preset:")+name,std::string("Workspace: ")+name);
-    for (const auto* name:{"position","permissions","features","content","find","notes","undo","redo","classic","creator_inspector"}) add(name,name);
+    if (fullEditor || !gBasicToolset) return;
+    LLTool* tool = LLToolPie::getInstance();
+    if (!mHand.empty() && !AurexaRLV::blocked("edit"))
+        tool = mHand == "rotate" ? static_cast<LLTool*>(LLToolCompRotate::getInstance())
+            : mHand == "scale" ? static_cast<LLTool*>(LLToolCompScale::getInstance()) : static_cast<LLTool*>(LLToolCompTranslate::getInstance());
+    LLToolMgr::getInstance()->setCurrentToolset(gBasicToolset);
+    gBasicToolset->selectTool(tool);
+}
+
+void Workspace::setHand(const std::string& id)
+{
+    if (!id.empty() && AurexaRLV::blocked("edit")) { RPCreatorMode::notify("Editing is restricted by RLV."); return; }
+    if (fullEditor) setFull(false);
+    mHand = id;
+    holdTool();
+}
+
+void Workspace::setFull(bool on)
+{
+    if (on == fullEditor)
+    {
+        if (on) editor();
+        return;
+    }
+    if (on && AurexaRLV::blocked("edit")) { RPCreatorMode::notify("Editing is restricted by RLV."); return; }
+    gFocusMgr.setKeyboardFocus(nullptr);
+    fullEditor = on;
+    if (on) mHand.clear();
+    layout();
+    if (on)
+    {
+        if (editor()) return;
+        fullEditor = false;
+        layout();
+        return;
+    }
+    if (auto* build = editor(false)) build->setVisible(false);
+    holdTool();
+}
+
+// The edit window is already open with the tool you picked: give it its place.
+void Workspace::adopt()
+{
+    auto* build = editor(false);
+    if (!build || fullEditor) return;
+    if (AurexaRLV::blocked("edit")) { build->setVisible(false); return; }
+    fullEditor = true;
+    layout();
+    build->updatePopup(LLCoordGL(), gKeyboard ? gKeyboard->currentMask(true) : MASK_NONE);
+    build->dirty();
+    RPBuildTools::inspect(*build, inspectorRect);
 }
 
 void Workspace::setPreset(const std::string& value)
 {
     if (std::find(presets.begin(),presets.end(),value)==presets.end()) return;
-    auto data=settings();data["preset"]=value;saveSettings(data);
-    getChild<LLComboBox>("preset")->setValue(value);
-    const auto area=getRect();
-    const auto key=std::to_string(area.getWidth())+"x"+std::to_string(area.getHeight());
-    const auto saved=data["layouts"][key][value];
-    if (saved.has("compact")) getChild<LLCheckBoxCtrl>("compact")->set(saved["compact"].asBoolean());
-    layout();
-    if(value=="Texturer") RPCreatorMode::action("face");
-    else if(value=="Mesh and Clothing") RPCreatorMode::action("rig");
-    else if(value=="Scripter") RPCreatorMode::action("content");
-    else if(value=="Product Photography") RPCreatorMode::action("photo");
-    else RPCreatorMode::action("position");
+    auto data=settings();data["start"]=value;saveSettings(data);
+    if(value=="Builder")mPanel->showWall();else mPanel->show(LLRPCreatorPanel::Tab::Textures);
 }
 
 void Workspace::saveNote()
@@ -381,7 +320,6 @@ void Workspace::saveNote()
 void Workspace::selectionChanged()
 {
     auto selection=LLSelectMgr::instance().getSelection();
-    const auto* node=selection->getFirstRootNode();
     auto* object=selection->getFirstObject();
     const LLUUID id=object?object->getID():LLUUID::null;
     // A selection change never discards an unsaved note for the previous object.
@@ -391,11 +329,9 @@ void Workspace::selectionChanged()
         getChild<LLTextEditor>("project_note")->setText(settings()["notes"][id.asString()].asString());
         mLoadingNote=false;
     }
-    getChild<LLTextBox>("selection")->setText(node?node->mName:"Select an object to inspect it");
+    mHold=selection;
     getChild<LLButton>("save_note")->setEnabled(mNoteObject.notNull());
     getChild<LLTextEditor>("project_note")->setEnabled(mNoteObject.notNull());
-    getChild<LLButton>("undo")->setEnabled(LLSelectMgr::instance().canUndo());
-    getChild<LLButton>("redo")->setEnabled(LLSelectMgr::instance().canRedo());
 }
 
 class Setup final:public LLFloater
@@ -434,9 +370,10 @@ bool RPCreatorMode::available()
 }
 void RPCreatorMode::notify(const std::string& text)
 {
-    statusText=text;if(auto* ui=workspace())ui->setStatus(text);
+    if(auto* ui=workspace())ui->say(text);
 }
 LLRect RPCreatorMode::inspectorBounds(){return running?inspectorRect:LLRect();}
+bool RPCreatorMode::simpleInspector(){return running&&!fullEditor;}
 
 void RPCreatorMode::toggle()
 {
@@ -450,7 +387,8 @@ void RPCreatorMode::toggle()
     if(AeloFlycam::active())AeloFlycam::stop(false);
     savedStudio=gSavedSettings.getBOOL("AeloScrollableBuildTools");
     gSavedSettings.setBOOL("AeloCreatorModeEnabled",true);
-    running=true;AurexaRP::setCreatorPaused(true);
+    running=true;fullEditor=false;AurexaRP::setCreatorPaused(true);
+    if(auto* build=editor(false))build->setVisible(false);
     RPTopBar::selectToolProfile("Build");
     auto* ui=LLFloaterReg::showTypedInstance<Workspace>("aelo_creator_mode");
     if(!ui){running=false;AurexaRP::setCreatorPaused(false);previous.restore(false);changing=false;return;}
@@ -459,11 +397,12 @@ void RPCreatorMode::toggle()
     LLFloaterReg::hideInstance("aurexa_rp_hud");
     selectionConnection=LLSelectMgr::instance().mUpdateSignal.connect([](){if(auto* current=workspace())current->selectionChanged();});
     ui->selectionChanged();
-    const auto preset=settings()["preset"].asString();
-    ui->setPreset(preset.empty()?"Builder":preset);
-    if(!savedStudio)classic(false);
-    if(!settings()["setup_complete"].asBoolean())LLFloaterReg::showInstance("aelo_creator_setup");
-    notify("Creator Mode · Your theme and normal edit permissions are unchanged.");
+    const auto preset=settings()["start"].asString();
+    LLRPCreatorRack::instance().open();
+    ui->setPreset(preset.empty()?"Mesh and Clothing":preset);
+    ui->setHand("");
+    // The complete editor behind "All settings" is Edit Studio.
+    if(!savedStudio){fullAfterRebuild=false;pendingClassic=0;}
     changing=false;
 }
 
@@ -472,6 +411,11 @@ void RPCreatorMode::leave(bool restoreCamera)
     if(!running||changing)return;
     if(AeloPhoto::cameraMode())
     {LLNotificationsUtil::add("GenericAlert",LLSD().with("MESSAGE","Finish Photo Studio before leaving Creator Mode. Your current photo and creator workspaces will stay open."));return;}
+    if(restoreCamera)LLRPCreatorPhotos::instance().stop();
+    // Copies on their way would lose their place, so the first try only says so. A second one means it.
+    static F64 toldAt=-100.;
+    if(const F64 now=LLTimer::getElapsedSeconds();restoreCamera&&LLRPCreatorRack::instance().busy()&&now-toldAt>8.)
+    {toldAt=now;targetRoleplay=false;notify("Still working. Leave again to stop now. What is missing can be made later.");return;}
     if(auto* ui=workspace();ui&&ui->dirtyNote())
     {
         if(restorePending)return;
@@ -493,11 +437,13 @@ void RPCreatorMode::leave(bool restoreCamera)
     }
     pendingClassic=-1;
     changing=true;selectionConnection.disconnect();
+    if(auto* ui=workspace())ui->letGo();
+    LLRPCreatorRack::instance().close();RPCreatorSky::restore();RPCreatorFlat::restore();
     if(auto* menu=quickMenu.get())menu->setVisible(false);
     if(auto* build=editor(false)){build->setCreatorInspector(false);build->setVisible(false);}
     LLFloaterReg::hideInstance("aelo_creator_setup");
     LLFloaterReg::hideInstance("aelo_creator_mode");
-    running=false;AurexaRP::setCreatorPaused(false);
+    running=false;fullEditor=false;AurexaRP::setCreatorPaused(false);
     previous.restore(restoreCamera);
     if(AurexaRP::active())LLFloaterReg::showInstance("aurexa_rp_hud");
     inspectorRect=LLRect();contextObject.setNull();changing=false;disposePending=true;
@@ -515,13 +461,15 @@ void RPCreatorMode::classic(bool useClassic)
     if(LLModalDialog::activeCount()||gFocusMgr.getMouseCapture())return;
     if(auto* field=dynamic_cast<LLLineEditor*>(gFocusMgr.getKeyboardFocus()))field->onCommit();
     gFocusMgr.setKeyboardFocus(nullptr);
-    pendingClassic=useClassic?1:0;
+    pendingClassic=useClassic?1:0;fullAfterRebuild=!useClassic;
 }
 
 void RPCreatorMode::update()
 {
     if(disposePending){if(!running)disposeWorkspace();else disposePending=false;}
     if(running&&!previous.sameSession()){shutdown();return;}
+    // What you paid for arrives and is told, with this workspace open or not.
+    LLRPCreatorUpload::instance().refresh();
     if(pendingClassic>=0)
     {
         if(gFocusMgr.getMouseCapture()||LLModalDialog::activeCount()||AeloPhoto::cameraMode())return;
@@ -536,17 +484,31 @@ void RPCreatorMode::update()
             if(running)previous.replaceWindow(old,*build);
             if(!before.isEmpty())build->setShape(before);
             build->setCreatorInspector(running&&!useClassic);
+            if(auto* ui=workspace();ui&&running)
+            {
+                fullEditor=!useClassic&&fullAfterRebuild&&!leaveAfterRebuild;
+                ui->layout();
+                if(!useClassic&&!fullEditor){build->setVisible(false);ui->holdTool();}
+                if(useClassic)notify("Classic Edit is open in its own window.");
+            }
         }
-        notify(useClassic?"Classic Edit is active. Choose Creator inspector to return.":"Creator inspector restored.");
         if(leaveAfterRebuild){leaveAfterRebuild=false;changing=false;leave(restoreCameraAfterRebuild);return;}
     }
     if(!running)return;
     if(!gSavedSettings.getBOOL("AeloCreatorModeEnabled")){if(!AeloPhoto::cameraMode())leave(false);return;}
+    RPCreatorFlat::keep();
     auto* ui=workspace();if(!ui)return;
     const bool visible=available()&&!gAgentCamera.cameraMouselook()&&!AeloPhoto::cameraMode()&&gViewerWindow->getUIVisibility();
     ui->setVisible(visible);
-    if(auto* build=editor(false);build&&build->creatorInspector())build->setVisible(visible);
-    if(!visible){if(auto* menu=quickMenu.get())menu->setVisible(false);contextObject.setNull();return;}
+    if(auto* build=editor(false))
+    {
+        // Edit in a menu opens the complete editor, so give it its place here.
+        if(visible&&!fullEditor&&build->getVisible()&&gSavedSettings.getBOOL("AeloScrollableBuildTools"))ui->adopt();
+        else if(fullEditor&&build->creatorInspector())build->setVisible(visible);
+    }
+    LLRPCreatorRack::instance().refresh();
+    if(visible)LLRPCreatorPhotos::instance().refresh();
+    if(!visible){LLRPCreatorPhotos::instance().stop();LLRPCreatorRack::instance().unpeek();if(auto* menu=quickMenu.get())menu->setVisible(false);contextObject.setNull();return;}
     const LLRect area=gFloaterView?gFloaterView->getLocalRect():gViewerWindow->getWindowRectScaled();
     if(ui->getRect()!=area)ui->setShape(area);
 }
@@ -560,8 +522,9 @@ void RPCreatorMode::shutdown()
         if(auto* build=editor(false)){build->setCreatorInspector(false);build->setVisible(false);}
         gSavedSettings.setBOOL("AeloScrollableBuildTools",savedStudio);
     }
-    selectionConnection.disconnect();running=false;changing=false;restorePending=false;targetRoleplay=false;pendingClassic=-1;
-    leaveAfterRebuild=false;
+    LLRPCreatorRack::instance().close();LLRPCreatorUpload::instance().clear();RPCreatorSky::restore();RPCreatorFlat::restore();
+    selectionConnection.disconnect();running=false;fullEditor=false;changing=false;restorePending=false;targetRoleplay=false;pendingClassic=-1;
+    leaveAfterRebuild=false;fullAfterRebuild=false;
     previous.clear();AurexaRP::setCreatorPaused(false);
     if(auto* menu=quickMenu.get())menu->setVisible(false);
     contextObject.setNull();inspectorRect=LLRect();
@@ -570,6 +533,7 @@ void RPCreatorMode::shutdown()
 
 bool RPCreatorMode::keyDown(KEY key,MASK mask,bool repeated)
 {
+    if(key==KEY_ESCAPE&&mask==MASK_NONE&&running&&LLRPCreatorPhotos::instance().busy()){LLRPCreatorPhotos::instance().stop();return true;}
     // An unmodified typing key never consults creator settings or allocates.
     if(mask==MASK_NONE)return false;
     if(LLModalDialog::activeCount()||gFocusMgr.getMouseCapture())return false;
@@ -578,6 +542,9 @@ bool RPCreatorMode::keyDown(KEY key,MASK mask,bool repeated)
     if(key==shortcut&&mask==modifiers){if(!repeated)toggle();return true;}
     if(!running)return false;
     if(key=='K'&&mask==(MASK_CONTROL|MASK_ALT)){if(!repeated)action("find");return true;}
+    // Undo what the panel did, unless you are typing.
+    if(key=='Z'&&mask==MASK_CONTROL&&!gFocusMgr.getKeyboardFocus()&&LLRPCreatorRack::instance().canUndo())
+    {if(!repeated)LLRPCreatorRack::instance().undo();return true;}
     if(key=='T'&&mask==(MASK_CONTROL|MASK_ALT)){if(!repeated)action("texture");return true;}
     return false;
 }
@@ -585,16 +552,28 @@ bool RPCreatorMode::keyDown(KEY key,MASK mask,bool repeated)
 void RPCreatorMode::action(const std::string& id)
 {
     if(!running||!available())return;
+    if(id!="find"&&id!="notes")LLRPCreatorPhotos::instance().stop(); // every other tool needs the world the way it is
     if(id=="classic"){classic();return;}
-    if(id=="creator_inspector"){classic(false);return;}
-    if(id=="find")
+    auto* ui=workspace();if(!ui)return;
+    if(id=="creator_inspector")
     {
-        if(auto* ui=workspace())
-        {ui->getChild<LLPanel>("command_panel")->setVisible(true);ui->refreshCommands();ui->getChild<LLLineEditor>("command_query")->setFocus(true);}
+        if(gSavedSettings.getBOOL("AeloScrollableBuildTools"))ui->setFull(true);else classic(false);
         return;
     }
-    if(id=="notes"){if(auto* ui=workspace())ui->getChild<LLPanel>("notes_panel")->setVisible(true);return;}
-    if(id.starts_with("preset:")){if(auto* ui=workspace())ui->setPreset(id.substr(7));return;}
+    if(id=="find")
+    {
+        ui->setFull(false);
+        auto& panel=ui->panel();
+        panel.show(panel.open()==LLRPCreatorPanel::Open::Tools?LLRPCreatorPanel::Open::None:LLRPCreatorPanel::Open::Tools);
+        return;
+    }
+    if(id=="notes"){ui->showNotes();return;}
+    if(id=="setup"){LLFloaterReg::showInstance("aelo_creator_setup");return;}
+    if(id=="wells"){LLFloaterReg::showInstance("notification_well_window");return;}
+    if(id.starts_with("preset:")){ui->setPreset(id.substr(7));return;}
+    if(!fullEditor&&(id=="move"||id=="rotate"||id=="scale")){ui->setHand(id);return;}
+    if(id=="away"){native("Object.Take",LLSD(),"Object.VisibleTake");return;}
+    if(id=="create"){if(!AurexaRLV::blocked("edit")){if(native("Tools.SelectTool",LLSD("create"))&&gSavedSettings.getBOOL("AeloScrollableBuildTools"))ui->adopt();}else notify("Editing is restricted by RLV.");return;}
     if(id=="undo"||id=="redo")
     {
         auto& manager=LLSelectMgr::instance();
@@ -618,17 +597,37 @@ void RPCreatorMode::action(const std::string& id)
         else native(id=="link"?"Tools.Link":"Tools.Unlink",LLSD(),id=="link"?"Tools.EnableLink":"Tools.EnableUnlink");
         return;
     }
-    if(id=="upload"){native("File.UploadImage",LLSD(),"File.EnableUpload");return;}
-    if(id=="mesh"){LLFloaterReg::showInstance("aurexa_creator",LLSD("mesh"));return;}
+    if(id=="upload"){ui->setFull(false);ui->panel().show(LLRPCreatorPanel::Open::Upload);return;}
+    if(id=="mesh"){LLFloaterModelPreview::showModelPreview();return;}
     if(id=="rig"){LLFloaterReg::showInstance("aurexa_creator",LLSD("rig_preview"));return;}
     if(id=="packaging"){LLFloaterReg::showInstance("aurexa_creator",LLSD("packaging"));return;}
     if(id=="photo"){LLFloaterReg::showInstance("aelo_photo_studio");return;}
     if(id=="surface"){LLFloaterReg::showInstance("aelo_surface_placement");return;}
-    if(auto* build=editor())build->creatorAction(id);
+    ui->setFull(true);
+    if(fullEditor)if(auto* build=editor(false))build->creatorAction(id);
+}
+
+bool RPCreatorMode::drop(const std::string& files,bool commit)
+{
+    auto* ui=running&&available()?workspace():nullptr;
+    if(!ui||!ui->getVisible()||LLModalDialog::activeCount())return false;
+    std::vector<std::string> list;
+    std::string line;
+    std::istringstream lines(files);
+    while(std::getline(lines,line)&&list.size()<200)
+        if(!line.empty()&&line!="aelo-files-v1"&&line.find('\0')==std::string::npos)list.push_back(line);
+    if(list.empty())return false;
+    auto& uploads=LLRPCreatorUpload::instance();
+    if(!commit){uploads.hover(S32(list.size()));return true;}
+    ui->setFull(false);
+    ui->panel().show(LLRPCreatorPanel::Open::Upload);
+    uploads.add(list);
+    return true;
 }
 
 bool RPCreatorMode::showContext(const LLPickInfo& pick)
 {
+    if(running&&LLRPCreatorPhotos::instance().busy())return true; // the meshes are hidden or having their picture taken
     if(!running||!gSavedSettings.getBOOL("AeloCreatorQuickActions")||!available()||LLModalDialog::activeCount()
         ||(pick.mKeyMask&(MASK_ALT|MASK_SHIFT))||!LLMenuGL::sMenuContainer)return false;
     auto object=pick.getObject();
@@ -663,7 +662,9 @@ bool RPCreatorMode::showContext(const LLPickInfo& pick)
             if(id=="more") {if(gMenuObject)gMenuObject->show(contextX,contextY);return;}
             if(id=="texture_face"||id=="texture_all")
             {
-                if(auto* build=editor())
+                auto* ui=workspace();if(!ui)return;
+                ui->setFull(true);
+                if(auto* build=fullEditor?editor(false):nullptr)
                 {
                     if(id=="texture_face")build->creatorFace(contextFace);else build->creatorAllFaces();
                     build->creatorAction("texture");
@@ -674,7 +675,7 @@ bool RPCreatorMode::showContext(const LLPickInfo& pick)
         });
         menu->addChild(item);
     };
-    add("Edit inspector","select");
+    add("All settings","select");
     if(contextFace>=0){add("Texture this face","texture_face");add("Texture all faces","texture_all");}
     else add("Texture","texture");
     add("Material and color","material");add("Size and position","position");

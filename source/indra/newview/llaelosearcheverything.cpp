@@ -715,12 +715,8 @@ void LLFloaterAeloSearchEverything::draw()
     mHits.clear();
     AeloMotion::step(mOpen, AeloMotion::snappy);
     const F32 a = mOpen.alpha();
-    const LLColor4 onAccent = c.light ? LLColor4::white : LLColor4(.05f, .06f, .08f, 1.f);
 
-    AurexaProfileDraw::rounded(getLocalRect(), 18.f, c.rim % a, c.rim % a);
-    LLRect inner = getLocalRect();
-    inner.stretch(-1);
-    AurexaProfileDraw::rounded(inner, 17.f, c.surface % a, c.surface % a);
+    AeloRPDraw::window(this, 18.f, {}, a);
     AeloRPDraw::icon("path:c11,11,6|20,20 16,16", LLRect(20, H - 22, 40, H - 42), c.muted % a);
 
     // Filter chips, with how many each one found.
@@ -742,8 +738,8 @@ void LLFloaterAeloSearchEverything::draw()
             const LLRect box(x, H - 76, x + w, H - 104);
             const bool on = S32(mShow) == k, over = box.pointInRect(mMouseX, mMouseY);
             const LLColor4 face = on ? c.accent : c.text % (over ? .12f : .06f);
-            AurexaProfileDraw::rounded(box, 14.f, face % a, face % a);
-            AeloRPDraw::text(labels[size_t(k)], box.getCenterX(), box.getCenterY(), (on ? onAccent : c.muted) % a, true, w, 1);
+            AeloRPDraw::rounded(box, 14.f, face % a, face % a);
+            AeloRPDraw::text(labels[size_t(k)], box.getCenterX(), box.getCenterY(), (on ? c.on : c.muted) % a, true, w, 1);
             mHits.push_back({box, [this, k] { choose(Show(k)); }});
             x += w + 6;
         }
@@ -777,7 +773,7 @@ void LLFloaterAeloSearchEverything::draw()
         if (!mResults.empty())
         {
             const S32 top = origin - ll_round(mSelectY.value);
-            AurexaProfileDraw::rounded(LLRect(10, top, W - 10, top - rowHeight), 12.f, c.accent % (.16f * a), c.accent % (.16f * a));
+            AeloRPDraw::rounded(LLRect(10, top, W - 10, top - rowHeight), 12.f, c.accent % (.16f * a), c.accent % (.16f * a));
         }
         S32 y = origin, asked = 0;
         lastKind = -1;
@@ -796,7 +792,7 @@ void LLFloaterAeloSearchEverything::draw()
             LLRect touch(box);
             touch.intersectWith(list);
             const bool selected = S32(i) == mSelected, over = inside && box.pointInRect(mMouseX, mMouseY);
-            if (over && !selected) AurexaProfileDraw::rounded(box, 12.f, c.text % (.05f * a), c.text % (.05f * a));
+            if (over && !selected) AeloRPDraw::rounded(box, 12.f, c.text % (.05f * a), c.text % (.05f * a));
             const S32 middle = box.getCenterY();
             if (r.more != Show::Count)
             {
@@ -816,8 +812,8 @@ void LLFloaterAeloSearchEverything::draw()
                 const LLRect key(right - w, middle + 14, right, middle - 14);
                 const bool on = inside && key.pointInRect(mMouseX, mMouseY);
                 const LLColor4 face = main ? AurexaProfileDraw::mix(c.accent, c.text, on ? .15f : 0.f) : c.text % (on ? .20f : .10f);
-                AurexaProfileDraw::rounded(key, 10.f, face % a, face % a);
-                AeloRPDraw::text(label, key.getCenterX(), middle, (main ? onAccent : c.text) % a, true, w, 1);
+                AeloRPDraw::rounded(key, 10.f, face % a, face % a);
+                AeloRPDraw::text(label, key.getCenterX(), middle, (main ? c.on : c.text) % a, true, w, 1);
                 LLRect keyTouch(key);
                 keyTouch.intersectWith(list);
                 mHits.push_back({keyTouch, [this, i, also] { run(i, also); }});

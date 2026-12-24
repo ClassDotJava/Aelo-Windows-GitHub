@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<floater name="aelo_decorator" title="" width="376" height="760" layout="topleft"
+         single_instance="true" reuse_instance="true" can_resize="false" can_minimize="false"
+         can_close="false" can_drag_on_left="false" background_visible="false" mouse_opaque="false"
+         save_rect="false" save_visibility="false" auto_focus="false" />

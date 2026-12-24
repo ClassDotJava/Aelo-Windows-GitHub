@@ -4,6 +4,8 @@
 #include "llrpspacesoverview.h"
 #include "llrptopbar.h"
 #include "llaeloappearance.h"
+#include "llaurexaglass.h"
+#include "llfloateraurexarp.h" // AeloRPDraw
 #include "llagentcamera.h"
 #include "llaelophotostudio.h"
 #include "llbutton.h"
@@ -71,7 +73,10 @@ class Switcher final : public LLFloater
                 }
             }
         }
-        AeloAppearance::surface(getLocalRect(), AeloAppearance::Material::Popover, 1.f, false, 10.f);
+        if (AeloNativePremium::isSignature(AurexaGlass::premiumStyle()))
+            AeloRPDraw::card(getLocalRect(), false, 10.f); // the theme's own sheet
+        else
+            AeloAppearance::surface(getLocalRect(), AeloAppearance::Material::Popover, 1.f, false, 10.f);
         LLView::draw();
     }
 

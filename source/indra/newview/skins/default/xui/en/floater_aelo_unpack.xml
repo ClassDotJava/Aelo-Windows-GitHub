@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_unpack" title="Unpacked" width="428" height="360" min_width="428" min_height="360"
+         can_resize="false" can_minimize="false" single_instance="true" reuse_instance="true" save_rect="true"
+         layout="topleft" help_topic="aelo_unpack">
+  <!-- Drawn in code (llaelounpack.cpp). One window for everything objects hand you:
+       each sender's things arrive as a parcel, and the window is as tall as what it holds. -->
+</floater>

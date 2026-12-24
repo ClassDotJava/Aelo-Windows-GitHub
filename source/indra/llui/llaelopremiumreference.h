@@ -382,7 +382,8 @@ template<class Emit> void mesh(const Profile& p,Patch patch,double seconds,bool 
             mesh(p,Patch{0,from.x,from.y,to.x-from.x,to.y-from.y,x,y,r-x,b-y},seconds,true,emit,detailed);
         };
         keep(patch.sx,0,cut,ah);keep(cut,0,aw,top);keep(cut,bottom,aw,ah);
-        const float angle=.31f*(1.f-std::cos(2.f*phase));
+        // A short chain accelerates through the bottom of its arc.
+        const float angle=.29f*(1.f-std::cos(4.f*phase+.31f*std::sin(phase)));
         const float pivotX=.977f*aw,pivotY=top;
         const auto charm=[&](float x,float y){
             const float dx=x-pivotX,dy=y-pivotY;
@@ -428,6 +429,10 @@ template<class Emit> void mesh(const Profile& p,Patch patch,double seconds,bool 
     const int columns=moving ? std::clamp(int(patch.w/(detailed?6:12)),plantPanes?(detailed?32:22):(detailed?10:6),detailed?48:24) : 1;
     const int rows=moving ? (detailed?18:10) : 1;
     const float s=std::sin(phase), c=std::cos(phase);
+    // Precompute the force once for each flexible cap. The actual influence
+    // is masked per vertex below, leaving seams and mounting points rigid.
+    const float gust=flexible?std::sin(3.f*phase+.53f*std::sin(phase)+.21f*std::sin(5.f*phase)):0.f;
+    const float lag=flexible?std::sin(3.f*phase-.81f+.53f*std::sin(phase)):0.f;
     const auto vertex=[&](int col,int row)
     {
         const float u=float(col)/float(columns),v=float(row)/float(rows);
@@ -461,22 +466,23 @@ template<class Emit> void mesh(const Profile& p,Patch patch,double seconds,bool 
                 switch (p.kind)
                 {
                 case 0: // Linear travel of the exposed left piston rod.
-                    dx=.017f*std::sin(2.f*phase)*spot(.107f,.678f,.027f,.068f); break;
+                    dx=.031f*std::sin(4.f*phase+.55f*std::sin(4.f*phase))*spot(.107f,.678f,.027f,.068f); break;
                 case 1: // Free tails below the rigid wax seal.
-                    dx=.019f*s*spot(.922f,.858f,.030f,.118f); break;
+                    dx=(.026f*lag+.010f*gust)*spot(.922f,.858f,.030f,.118f); break;
                 case 2: // Jellyfish umbrella and tentacles inside the tank.
-                    dy=.021f*s*spot(.139f,.459f,.035f,.108f);
-                    dx=.027f*std::sin(2.f*phase+3.f*y)*spot(.118f,.646f,.039f,.147f); break;
+                    dy=.032f*std::sin(3.f*phase-.36f*gust)*spot(.139f,.459f,.035f,.108f);
+                    dx=.044f*std::sin(3.f*phase-6.f*(y-.46f))*spot(.118f,.646f,.039f,.147f); break;
                 case 3: // Curtain hem beyond the tieback.
-                    dy=.050f*s*spot(.958f,.881f,.045f,.172f);
-                    dx=.024f*c*spot(.976f,.845f,.025f,.144f); break;
+                    dy=(.038f*s+.039f*lag)*spot(.958f,.881f,.045f,.172f);
+                    dx=(.019f*c+.021f*gust)*spot(.976f,.845f,.025f,.144f); break;
                 case 4: // Bronze glazing bars separate the three fern fronds. Pin each bar and the plant roots.
                 {
-                    const float wind=std::sin(2.f*phase+.85f*std::sin(phase));
+                    const float wind=.76f*std::sin(2.f*phase+.85f*std::sin(phase))+.24f*gust;
                     if(left){
                         const float leaf=bell(y,.562f,.225f);
                         const float a=bell(x,.096f,.0178f),b=bell(x,.134f,.0118f);
-                        dx=leaf*(.062f*a*wind+.041f*b*std::sin(2.f*phase-1.16f));
+                        dx=leaf*(.062f*a*wind+.041f*b*lag);
+                        dy=leaf*(.013f*a*lag+.011f*b*wind);
                     }else{
                         const float flower=spot(.888f,.382f,.025f,.165f);
                         const float side=spot(.912f,.390f,.010f,.110f);
@@ -486,18 +492,18 @@ template<class Emit> void mesh(const Profile& p,Patch patch,double seconds,bool 
                     break;
                 }
                 case 7: // Flex only the pointed outer wings of the paper crane.
-                    dy=-.052f*s*spot(.950f,.166f,.029f,.235f)
-                       +.045f*s*spot(.985f,.463f,.026f,.083f);
-                    dx=.025f*c*spot(.950f,.166f,.029f,.235f); break;
+                    dy=-.075f*gust*spot(.950f,.166f,.029f,.235f)
+                       +.034f*lag*spot(.985f,.463f,.026f,.083f);
+                    dx=.025f*lag*spot(.950f,.166f,.029f,.235f); break;
                 case 8: // Velvet ribbon and its lower tail beside the brooch.
-                    dy=.042f*s*spot(.867f,.882f,.030f,.130f)
-                       -.047f*s*spot(.931f,.908f,.033f,.143f);
-                    dx=.046f*c*spot(.939f,.868f,.033f,.143f); break;
+                    dy=.051f*lag*spot(.867f,.882f,.030f,.130f)
+                       -.047f*gust*spot(.931f,.908f,.033f,.143f);
+                    dx=.046f*lag*spot(.939f,.868f,.033f,.143f); break;
                 case 10: // Ripple within the water, below the bottle shoulder.
-                    dy=.012f*std::sin(2.f*phase+30.f*x)*spot(.158f,.616f,.028f,.088f); break;
+                    dy=.024f*std::sin(2.f*phase-85.f*(x-.126f))*spot(.158f,.616f,.028f,.088f); break;
                 case 11: // A gust passes from the rosemary to the thyme and basil. Pots stay on the basket.
                 {
-                    const float sway=std::sin(2.f*phase+.66f*std::sin(phase));
+                    const float sway=.70f*std::sin(2.f*phase+.66f*std::sin(phase))+.30f*gust;
                     const float herb=std::clamp((.515f-y)/.355f,0.f,1.f);
                     const float rosemary=bell(x,.061f,.055f)*herb;
                     const float thyme=bell(x,.121f,.049f)*std::clamp((.60f-y)/.33f,0.f,1.f);
@@ -505,7 +511,8 @@ template<class Emit> void mesh(const Profile& p,Patch patch,double seconds,bool 
                     dx=.115f*sway*rosemary+.079f*std::sin(2.f*phase-.74f)*thyme
                        +.077f*std::sin(2.f*phase-1.30f)*basil
                        +.099f*std::sin(3.f*phase+4.f*y)*spot(.896f,.170f,.049f,.177f);
-                    dy=.036f*std::cos(3.f*phase)*spot(.906f,.091f,.037f,.095f);
+                    dy=.036f*std::cos(3.f*phase)*spot(.906f,.091f,.037f,.095f)
+                       +.017f*lag*rosemary-.014f*gust*basil;
                     break;
                 }
                 case 12: // The painted cloud drifts inside the pavilion, under its fixed ribs.
@@ -515,18 +522,18 @@ template<class Emit> void mesh(const Profile& p,Patch patch,double seconds,bool 
                     break;
                 }
                 case 13: // Two wing tips with the bat's face and feet anchored.
-                    dy=.025f*s*spot(.973f,.140f,.023f,.103f)
-                       -.013f*s*spot(.852f,.271f,.022f,.065f); break;
+                    dy=.036f*std::sin(7.f*phase+1.12f*gust)*spot(.973f,.140f,.023f,.103f)
+                       -.018f*std::sin(7.f*phase+1.12f*gust-.28f)*spot(.852f,.271f,.022f,.065f); break;
                 case 15: // The folded canopy lifts from the shop wall and the tree bends from its trunk.
-                    dx=.085f*std::sin(2.f*phase)*spot(.172f,.305f,.031f,.153f);
+                    dx=(.054f*std::sin(2.f*phase)+.031f*gust)*spot(.172f,.305f,.031f,.153f);
                     dy=.046f*std::sin(2.f*phase-.5f)*spot(.121f,.679f,.037f,.092f)
                        +.042f*std::sin(3.f*phase+.4f)*spot(.934f,.050f,.013f,.067f); break;
                 case 21: // Rock only the floating lotus, inside the right well.
-                    dy=.031f*std::sin(phase*3.f)*spot(.937f,.343f,.041f,.216f);
+                    dy=.039f*std::sin(phase*3.f-5.f*(y-.343f))*spot(.937f,.343f,.041f,.216f);
                     dx=.019f*std::cos(phase*2.f)*spot(.943f,.426f,.041f,.258f); break;
                 case 18: // Fern fronds and flower petals, clear of the terrarium.
-                    dx=.020f*s*spot(.061f,.262f,.026f,.125f)
-                       +.013f*c*spot(.922f,.516f,.023f,.078f); break;
+                    dx=.054f*gust*spot(.061f,.262f,.026f,.125f)
+                       +.037f*lag*spot(.922f,.516f,.023f,.078f); break;
                 default: break;
                 }
                 // End caps can be compressed independently of tray height.
@@ -583,14 +590,22 @@ template<class Emit> void mesh(const Profile& p,Patch patch,double seconds,bool 
         }
         return Vertex{px,py,std::clamp(sx,0.f,aw),std::clamp(sy,0.f,ah)};
     };
+    // The four cells meeting at an interior vertex use exactly the same
+    // sample. Carry one scanline forward instead of evaluating it four times.
+    std::array<Vertex,49> scanline;
+    for(int col=0;col<=columns;++col)scanline[col]=vertex(col,0);
     for (int r=0;r<rows;++r)
     {
+        auto d=vertex(0,r+1);
         for (int col=0;col<columns;++col)
         {
-            const auto a=vertex(col,r), b=vertex(col+1,r), d=vertex(col,r+1), e=vertex(col+1,r+1);
+            const auto a=scanline[col], b=scanline[col+1], e=vertex(col+1,r+1);
             emit(a,b,e);
             emit(a,e,d);
+            scanline[col]=d;
+            d=e;
         }
+        scanline[columns]=d;
     }
     if(motion && patch.asset==0 && p.kind==17 && right)
     {
@@ -650,7 +665,150 @@ template<class Emit> void mesh(const Profile& p,Patch patch,double seconds,bool 
         }
     }
 }
-template<class Emit> void scene(const Profile& p,Part part,int width,int height,double seconds,bool motion,Emit emit)
+namespace DockDetail
+{
+// These anchors are pixels on the original, uncropped masters. The caller
+// maps them through the same two fitted ends used by the underlying paint.
+template<class P> void glint(const P& art,Point p,float length,Tint tint)
+{
+    const float s=length*(.38f+.62f*tint.a);
+    art.stroke({p.x-s,p.y},{p.x+s,p.y},2.7f,tint);
+    art.stroke({p.x,p.y-.76f*s},{p.x,p.y+.76f*s},3.4f,tint);
+    art.glow(p,s*.76f,AeloLivingDock::opacity(tint,.6f));
+}
+
+template<class P> void reel(const P& art,Point p,float radius,float angle,Tint tint)
+{
+    // Overwrite only the toothed hub. Leave the cassette window, spools
+    // and printed highlights in the backing untouched.
+    const Tint hub{.10f,.05f,.08f,.94f*tint.a};
+    art.oval(p,radius,radius,hub,hub,12);
+    for(int i=0;i<6;++i)
+    {
+        const float a=angle+float(i)*AeloLivingDock::turn/6.f;
+        const float x=radius*std::cos(a),y=radius*std::sin(a);
+        art.stroke({p.x+.52f*x,p.y+.52f*y},{p.x+x,p.y+y},.4f*radius,
+                   i?tint:Tint{1.f,1.f,.93f,tint.a});
+    }
+}
+
+template<class P> void afterhours(const P& art,float phase,float lift,float flash)
+{
+    // The meter's six lamps run up the slanted side of the tape deck.
+    for(float x:{1211.f,1262.f})reel(art,{x,118.f},9.f,4.f*phase,{1.f,.73f,.48f,lift});
+    const float level=3.2f+1.5f*std::sin(16.f*phase)+.85f*std::sin(29.f*phase)+2.8f*flash;
+    for(int j=0;j<6;++j)
+    {
+        const float y=138.f-10.f*float(j),x=1322.f-.8f*float(j);
+        const float lit=std::clamp(level-float(j),0.f,1.f);
+        art.stroke({x,y},{x+27.f,y},5.f,{.24f+.76f*lit,.08f+(j==5?.23f:.6f)*lit,.13f,lift});
+    }
+    // Follow the painted wisps up from the coffee, fading before the crop.
+    for(int strand=0;strand<3;++strand)
+    {
+        Point last{1432.f,78.f};
+        for(int j=1;j<=12;++j)
+        {
+            const float u=float(j)/12.f;
+            const float bend=std::sin(8.f*u-5.f*phase+float(strand)*1.8f);
+            const Point next{1432.f+u*(16.f*float(strand-1)+17.f*bend),78.f-63.f*u};
+            const float vapor=std::sin(3.141593f*(u-.04f))*(.43f+.19f*bend);
+            art.stroke(last,next,3.6f+4.f*u,{1.f,.92f,.82f,lift*vapor});
+            last=next;
+        }
+    }
+    art.glow({322,154},20.f,{1.f,.56f,.12f,lift*(.65f+.24f*std::sin(11.f*phase))});
+    const float sweep=.5f+.5f*std::sin(4.f*phase);
+    const Point arm{331.f-55.f*sweep*sweep,49.f+56.f*sweep};
+    art.glow(arm,10.f,{1.f,.95f,.78f,lift*.86f});
+    if(flash>.01f)
+    {
+        glint(art,{261,126},35.f,{1.f,.95f,.77f,flash});
+        art.glow({1201,170},30.f,{1.f,.61f,.19f,flash});
+    }
+}
+
+template<class P> void glasshouse(const P& art,float phase,float lift,float flash)
+{
+    art.glow({212,104},61.f,{1.f,.74f,.29f,.75f*lift});
+    art.glow({1359,94},56.f,{1.f,.84f,.51f,.51f*lift});
+    if(flash>.01f)glint(art,{212,104},36.f,{1.f,1.f,.84f,flash});
+
+    // The butterfly lifts from the fern and banks in front of the lantern.
+    // Hinge two different lobes on each wing around the body.
+    const float flight=3.f*phase,beat=.63f+.37f*std::cos(29.f*phase);
+    const Point thorax{91.f+lift*(28.f-41.f*std::cos(flight)),
+                       125.f-lift*(36.f+38.f*std::sin(flight))};
+    const float bank=-.28f+.49f*std::sin(flight+.6f);
+    const float c=std::cos(bank),s=std::sin(bank);
+    const auto move=[&](float x,float y){
+        return Point{thorax.x+c*x-s*y,thorax.y+s*x+c*y};
+    };
+    const Tint gold{1.f,.69f,.21f,lift},tip{1.f,.98f,.79f,lift},root{.55f,.23f,.055f,lift};
+    art.glow(thorax,32.f,{1.f,.84f,.37f,.51f*lift});
+    for(float side:{-beat,beat})
+    {
+        const Point high=move(29.f*side,-23.f),low=move(26.f*side,8.f);
+        const Point crest=move(17.f*side,-20.f),fold=move(23.f*side,-4.f);
+        const Point tail=move(17.f*side,21.f),back=move(10.f*side,13.f);
+        art.face(thorax,crest,high,root,gold,tip);
+        art.face(thorax,high,fold,root,tip,gold);
+        art.face(thorax,fold,low,root,gold,tip);
+        art.face(thorax,low,back,root,tip,gold);
+        art.face(back,low,tail,gold,gold,tip);
+        art.stroke(thorax,fold,1.8f,root);
+        art.stroke(crest,high,2.5f,tip);
+    }
+    art.stroke(move(0,-9),move(0,11),4.f,{.29f,.15f,.07f,lift});
+
+    // Unfurl pink side petals within the existing glass cloche, following
+    // the sway of the painted stems beneath them.
+    const float wind=std::sin(2.f*phase+.85f*std::sin(phase));
+    for(Point flower: {Point{1341,95},Point{1369,88},Point{1384,105}})
+    {
+        flower.x+=wind*(flower.x<1380?11.f:6.f);
+        for(float side:{-1.f,1.f})
+        {
+            const float x=side*(10.f+13.f*lift+5.f*flash);
+            const Point outer{flower.x+x,flower.y-14.f+7.f*lift};
+            const Point inner{flower.x+.46f*x,flower.y-15.f};
+            art.face(flower,outer,inner,{.73f,.21f,.24f,lift},{1.f,.90f,.77f,lift},{1.f,.58f,.58f,lift});
+        }
+        art.glow(flower,14.f,{1.f,.96f,.76f,.66f*lift});
+    }
+}
+
+template<class P> void staticHearts(const P& art,float phase,float lift,float flash)
+{
+    // The viewer cap ends before the master's third LED. Only light the
+    // two physical lenses that stay clear of the first live key.
+    art.glow({297,134},18.f,{1.f,.21f,.66f,.53f*lift});
+    for(int j=0;j<2;++j)
+    {
+        const float x=289.f+17.f*float(j);
+        const float level=.66f+.3f*std::sin(19.f*phase-1.8f*float(j));
+        art.stroke({x,149},{x,149.f-(16.f+10.f*float(j))*std::max(flash,level)},
+                   8.f,{1.f,.72f,.89f,lift});
+    }
+    reel(art,{1250.7f,112.2f},11.f,4.f*phase,{.96f,.84f,.86f,lift});
+    reel(art,{1333.2f,96.9f},11.f,5.f*phase+.42f,{.96f,.84f,.86f,lift});
+    // Walk a pink specular glint along the painted chain links.
+    constexpr Point links[]={{1187,178},{1255,189},{1312,176},{1374,141},{1422,68},{1487,125}};
+    for(int j=0;j<6;++j)
+    {
+        const float k=std::max(0.f,std::cos(5.f*phase-.86f*float(j)));
+        if(k>.1f)glint(art,links[j],j?17.f:11.f,{1.f,.85f,1.f,lift*k*k*k});
+    }
+    if(flash>.01f)
+    {
+        glint(art,{96,42},22.f,{1.f,.85f,1.f,flash});
+        glint(art,{265,137},17.f,{1.f,.85f,1.f,flash});
+    }
+}
+}
+
+template<class Emit> void scene(const Profile& p,Part part,int width,int height,double seconds,bool motion,Emit emit,
+                                float action=0.f,float strike=1.f)
 {
     if (!motion || width<20 || height<20) return;
     if(part==Part::Window){
@@ -672,9 +830,7 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
         AeloCrafted::halo({14.f+(w-28.f)*along,part==Part::Header?-5.f:3.f},5.f,color,emit);
         return;
     }
-    // Lo-Fi's disc is a separate authored layer. Its deck, arm and cup are
-    // already painted in the backing, so drawing additional effects doubles them.
-    if (part!=Part::Dock || p.kind==6) return;
+    if(part!=Part::Dock)return;
     const auto source=p.art[0];
     const float sw=float(source.width()),sh=float(source.height());
     const auto [l,r]=AeloDockFit::ends(w,h*sw*p.leftEnd/sh,h*sw*p.rightEnd/sh);
@@ -684,8 +840,20 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
         if (x>1.f-p.rightEnd) return Point{w-r+(x-1.f+p.rightEnd)/p.rightEnd*r,y*h};
         return Point{l+(x-p.leftEnd)/(1.f-p.leftEnd-p.rightEnd)*(w-l-r),y*h};
     };
+    if(action>.001f && (p.kind==4 || p.kind==6 || p.kind==9))
+    {
+        const auto anchor=[&](float x,float y){return map((x-float(source.left))/sw,(y-float(source.top))/sh);};
+        const float scale=std::min({h/sh,l/(sw*p.leftEnd),r/(sw*p.rightEnd)});
+        const AeloLivingDock::Paint<decltype(anchor),Emit> art{scale,anchor,emit};
+        const float lift=std::min(1.f,1.65f*action);
+        const float flash=std::clamp(6.75f*strike*(1.f-strike)*(1.f-strike),0.f,1.f);
+        if(p.kind==4)DockDetail::glasshouse(art,phase,lift,flash);
+        if(p.kind==6)DockDetail::afterhours(art,phase,lift,flash);
+        if(p.kind==9)DockDetail::staticHearts(art,phase,lift,flash);
+    }
+    if(p.kind==6)return; // The vinyl itself is rendered by the turntable atlas.
     if(p.kind==21){AeloKoiGarden::wakes(h,phase,map,emit);return;}
-    if (AeloLivingDock::draw(p.kind,phase,time,h,map,emit)) return;
+    if (AeloLivingDock::draw(p.kind,phase,time,h,map,emit,action)) return;
     const auto light=[&](float x,float y,float radius,Tint color)
     { AeloCrafted::halo(map(x,y),radius*h,color,emit); };
     const auto line=[&](float x1,float y1,float x2,float y2,float weight,Tint color)
@@ -696,10 +864,16 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
     case 20: // Catch the hand-turned edge of each punched registration hole.
         for (const float x : {.021f, .979f})
         {
-            const float angle=phase*2.f+(x<.5f?0.f:2.4f);
-            const float u=x+.0071f*std::cos(angle),v=.515f+.09f*std::sin(angle);
-            light(u,v,.064f,{.92f,.94f,1.f,.47f});
-            line(u-.0019f,v,u+.0019f,v,.016f,{1.f,.98f,.88f,.76f});
+            const float angle=phase*3.f+(x<.5f?0.f:2.4f);
+            // A small rolling arc follows the grommet lip, the dark hole remains open.
+            for(int i=0;i<6;++i)
+            {
+                const float a=angle-.19f*float(i),b=a-.19f;
+                const float u=x+.0071f*std::cos(a),v=.515f+.09f*std::sin(a);
+                if(!i)light(u,v,.058f,{.92f,.94f,1.f,.38f+.49f*action});
+                line(u,v,x+.0071f*std::cos(b),.515f+.09f*std::sin(b),.017f,
+                     {1.f,.96f,.83f,.91f-.14f*float(i)});
+            }
         }
         break;
     case 0: // A charge follows the existing tilted coil inside the reactor.
@@ -719,12 +893,30 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
                  {.67f,1.f,1.f,.60f*std::sin(3.14159265f*k)});
         }
         for(int j=0;j<6;++j){
-            const float level=.5f+.5f*std::cos(4.f*phase-1.08f*float(j)),y=.580f-.040f*float(j);
+            const float level=std::max(action,.5f+.5f*std::cos(4.f*phase-1.08f*float(j))),y=.580f-.040f*float(j);
             line(.8195f,y,.8255f,y,.025f,{.01f+.72f*level,.28f+.72f*level,
                  .30f+.70f*level,.76f});
         }
         break;
     }
+    case 11: // Steam rises from the actual spout, fanning out along the painted vapour.
+        for(int strand=0;strand<2;++strand)
+        {
+            const auto curl=[&](float u){
+                const float bend=std::sin(6.8f*u-phase*4.f+float(strand)*1.6f);
+                return Point{.858f+.043f*u*u+.016f*u*bend,.402f-u*.368f};
+            };
+            auto prev=curl(0.f);
+            for(int j=1;j<=14;++j)
+            {
+                const float u=float(j)/14.f;
+                const auto next=curl(u);
+                const float steam=(.36f+.26f*action)*std::sin(3.14159265f*(u-.035f));
+                line(prev.x,prev.y,next.x,next.y,.013f+.021f*u,{1.f,.96f,.89f,steam});
+                prev=next;
+            }
+        }
+        break;
     case 4: // Leaves stay behind the glass. Rain tracks down individual panes.
         for (int j=0;j<12;++j)
         {
@@ -732,7 +924,7 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
             const float k=std::fmod(time/(j%2?2.f:3.f)+.381966f*float(j),1.f);
             const float progress=.35f*k+.65f*k*k;
             const float x=panes[j],y=.379f+.421f*progress;
-            const float alpha=.82f*std::sin(3.14159265f*k);
+            const float alpha=(.79f+.18f*action)*std::sin(3.14159265f*k);
             line(x+.0013f,y-.065f,x,y,.013f,{.70f,.88f,.89f,.77f*alpha});
             light(x,y,.024f,{.81f,.96f,1.f,alpha});
             line(x,y-.012f,x+.0003f,y+.004f,.014f,{.86f,.98f,1.f,alpha});
@@ -743,7 +935,7 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
         for(int j=0;j<10;++j)
         {
             const float a=-1.57079633f+.62831853f*float(j);
-            const float wave=.5f+.5f*std::cos(2.f*phase-a);
+            const float wave=std::max(action*.85f,.5f+.5f*std::cos(3.f*phase-a));
             const float glow=.91f*wave*wave;
             const Tint lightColor{.99f,.63f+.23f*wave,1.f,glow};
             const Tint shadeColor{.12f,.035f,.22f,.60f*(1.f-wave)};
@@ -775,7 +967,7 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
         {
             constexpr float cx[]{.074f,.093f,.123f,.153f,.174f},cy[]{.424f,.296f,.249f,.296f,.424f};
             const float rx=moon==2?.0114f:.0088f,ry=moon==2?.084f:.068f;
-            const float sun=phase+.59f*float(moon-2);
+            const float sun=phase*2.f+.72f*float(moon-2);
             const float sunX=std::sin(sun),sunZ=std::cos(sun);
             std::array<std::array<Colored,16>,4> rings;
             for(int ring=0;ring<4;++ring){
@@ -783,7 +975,7 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
                 for(int edge=0;edge<16;++edge){
                     const float angle=float(edge)*.392699082f,x=radius*std::cos(angle),y=radius*std::sin(angle);
                     const float shade=std::clamp(.5f-2.3f*(x*sunX+z*sunZ),0.f,1.f);
-                    rings[ring][edge]=paint(cx[moon]+rx*x,cy[moon]+ry*y,{.075f,.065f,.12f,.79f*shade});
+                    rings[ring][edge]=paint(cx[moon]+rx*x,cy[moon]+ry*y,{.075f,.065f,.12f,.79f*shade*(1.f-.75f*action)});
                 }
             }
             for(int band=0;band<3;++band)for(int edge=0;edge<16;++edge){
@@ -810,9 +1002,13 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
             {{"11111111111","11000000011","10100000101","10010001001","10001110001","10000000001","11111111111"}},
             {{"00110001100","01111011110","11111111111","11111111111","01111111110","00111111100","00001110000"}}
         }};
+        // The next message scans down the LCD one row at a time. On action
+        // the keypad chases the signal and the display answers with a heart.
         const int message=int(time/2.f)%3;
+        const float scan=std::fmod(time,2.f);
         for(int row=0;row<7;++row){
-            const char* bits=patterns[std::size_t(message)][std::size_t(row)];
+            const int pose=action>.34f?2:scan<.035f*float(row)?(message+2)%3:message;
+            const char* bits=patterns[std::size_t(pose)][std::size_t(row)];
             for(int x=0;x<11;){
                 if(bits[x]!='1'){++x;continue;}
                 const int first=x++;while(x<11 && bits[x]=='1')++x;
@@ -823,6 +1019,13 @@ template<class Emit> void scene(const Profile& p,Part part,int width,int height,
         for(int j=0;j<3;++j)
             box(.06f+float(j)*.052f,.17f-.036f*float(j),.09f+float(j)*.052f,.18f,{1.f,.73f,.86f,.91f});
         box(.77f,.08f,.92f,.13f,{1.f,.68f,.86f,.92f});
+        for(int row=0;row<3;++row)for(int col=0;col<3;++col)
+        {
+            const float led=.5f+.5f*std::cos(phase*6.f-.66f*float(row*3+col));
+            const float x=.116f+.024f*float(col)+.011f*float(row);
+            const float y=.70f-.023f*float(col)+.042f*float(row);
+            light(x,y,.042f,{1.f,.92f,.97f,.69f*led*led+.30f*action});
+        }
         break;
     }
     default: break;

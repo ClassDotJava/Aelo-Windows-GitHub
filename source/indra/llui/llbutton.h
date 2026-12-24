@@ -37,6 +37,8 @@
 #include "lluiimage.h"
 #include "lluistring.h"
 
+namespace AeloKeyMotion { struct Pose; }
+
 //
 // Constants
 //
@@ -219,6 +221,10 @@ public:
     void            setHighlight(bool b);
     bool            isHighlighted() const { return mNeedsHighlight; }
     F32             aurexaReleaseGlow() const;
+    AeloKeyMotion::Pose premiumGesturePose(const LLRect& face, std::string_view id, bool over,
+                                          bool held, F32 alpha, bool hud) const;
+    void            drawPremiumGesture(const LLRect& face, const AeloKeyMotion::Pose& pose,
+                                       F32 alpha, S32 atlasSlot = -1, S32 dock = -1) const;
     void            setAeloMarked(bool marked) { mAeloMarked = marked; }
     void            setFlashing( bool b, bool force_flashing = false );
     bool            getFlashing() const     { return mFlashing; }
@@ -302,6 +308,7 @@ public:
     void        setAutoResize(bool auto_resize) { mAutoResize = auto_resize; }
 
 protected:
+    void drawWithDockEdge(S32 dock, F32 magnification, bool editing = false);
     LLPointer<LLUIImage> getImageUnselected() const { return mImageUnselected; }
     LLPointer<LLUIImage> getImageSelected() const   { return mImageSelected; }
     virtual void getOverlayImageSize(S32& overlay_width, S32& overlay_height);

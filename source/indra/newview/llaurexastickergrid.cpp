@@ -6,6 +6,7 @@
 #include "llfontgl.h"
 #include "lllocalcliprect.h"
 #include "llrender2dutils.h"
+#include "llui.h"
 namespace
 {
 constexpr S32 rowHeight = 124, tileWidth = 104, gutter = 12;
@@ -46,13 +47,16 @@ void LLAurexaStickerGrid::draw(){
  mScroll = llclamp(mScroll, 0, grid.maximum);
  const S32 visible = (getRect().getHeight() + rowHeight - 1) / rowHeight;
  const S32 labelWidth = llclamp(grid.cell - 13, 1, 88);
+ S32 mx = 0, my = 0;
+ LLUI::getInstance()->getMousePositionLocal(this, &mx, &my);
+ const S32 preview = mDragging || isScrolling() ? -1 : index(mx, my);
  auto* font=LLFontGL::getFontSansSerifSmall();
  for(S32 row=0;row<visible;++row)for(S32 col=0;col<grid.columns;++col){
   const S32 i=(mScroll+row)*grid.columns+col;if(i>=mRows.size())break;const auto& entry=mRows[i];const S32 x=col*grid.cell,y=getRect().getHeight()-(row+1)*rowHeight;
   gl_rect_2d(x+3,y+120,x+grid.cell-3,y+4,p.frame);gl_rect_2d(x+5,y+118,x+grid.cell-5,y+6,p.surface);
-  // The texture-fetch/decode workers cache atlas mipmaps. Only visible poster
-  // cells are requested; scrolling never decodes an entire library on this thread.
-  if(auto image=AurexaStickers::image(entry["id"].asString(),false,entry["variant"].asInteger()))image->draw(x+(grid.cell-78)/2,y+34,78,78,LLColor4::white%(entry["owned"].asBoolean()?1.f:.38f));
+  // Preview just the hovered design. The atlas sampler also handles reduced motion.
+  if(auto image=AurexaStickers::image(entry["id"].asString(), i == preview, entry["variant"].asInteger()))
+   image->draw(x+(grid.cell-78)/2,y+34,78,78,LLColor4::white%(entry["owned"].asBoolean()||i==preview?1.f:.38f));
   font->renderUTF8(entry["name"].asString(),0,F32(x+8),F32(y+22),p.text,LLFontGL::LEFT,LLFontGL::BASELINE,LLFontGL::NORMAL,LLFontGL::NO_SHADOW,S32_MAX,labelWidth,nullptr,true);
   font->renderUTF8(entry["owned"].asBoolean()?"Owned":"Locked · Shop",0,F32(x+8),F32(y+9),p.muted,LLFontGL::LEFT,LLFontGL::BASELINE,LLFontGL::NORMAL,LLFontGL::NO_SHADOW,S32_MAX,labelWidth,nullptr,true);
  }

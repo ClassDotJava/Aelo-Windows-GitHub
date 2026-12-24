@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<floater name="aelo_acoustics" title="Aelo · Wall audio" width="480" height="340" can_resize="false" layout="topleft">
- <text name="heading" left="24" top="40" width="432" height="30" font="SansSerifLarge">Sound that follows the room.</text>
- <text name="intro" left="24" top="80" width="432" height="42" word_wrap="true">Experimental local acoustics. Loaded, opaque walls reduce sounds reaching your chosen listening position.</text>
- <check_box name="objects" left="24" top="136" width="432" height="24" label="Muffle nearby object sounds" control_name="AeloWallObjects" />
- <check_box name="voice" left="24" top="171" width="432" height="24" label="Make nearby voices quieter behind walls" control_name="AeloWallVoice" />
- <slider name="strength" left="24" top="211" width="432" height="24" label="Strength" label_width="90" min_val="0" max_val="1" increment="0.05" decimal_digits="2" control_name="AeloWallStrength" />
- <text name="details" left="24" top="259" width="432" height="65" word_wrap="true">Voice uses volume reduction, not a muffling filter. Private/group calls are unchanged. Object filtering needs OpenAL EFX; without it, volume reduction is used. Turn both options off to restore normal sound.</text>
+<floater name="aelo_acoustics" title="Aelo · Wall audio" width="480" height="424" can_resize="false" layout="topleft">
+ <text name="heading" left="24" top="40" width="432" height="30" font="SansSerifLarge">Sound that stays in the room.</text>
+ <text name="intro" left="24" top="78" width="432" height="56" word_wrap="true">Walls, floors, doors and glass between you and a sound make it quiet and dull. An open doorway lets it through. Only you hear the difference.</text>
+ <check_box name="objects" left="24" top="144" width="432" height="24" label="Muffle sounds behind walls" control_name="AeloWallObjects" />
+ <check_box name="voice" left="24" top="176" width="432" height="24" label="Make nearby voices quieter behind walls" control_name="AeloWallVoice" />
+ <slider name="strength" left="24" top="214" width="432" height="24" label="Strength" label_width="90" min_val="0" max_val="1" increment="0.05" decimal_digits="2" control_name="AeloWallStrength" />
+ <text name="ear_label" left="24" top="258" width="110" height="20">Listen from</text>
+ <radio_group name="ear" control_name="MediaSoundsEarLocation" left="134" top="254" width="320" height="24" layout="topleft">
+  <radio_item name="camera" label="My camera" value="0" left="0" top="0" width="130" height="24" />
+  <radio_item name="avatar" label="My avatar" value="1" left="140" top="0" width="130" height="24" />
+ </radio_group>
+ <text name="details" left="24" top="296" width="432" height="112" word_wrap="true">Walls count from where you stand, wherever the camera is: you hear the outside when you go outside. "Listen from" only sets how loud a sound is and which side it comes from.
+
+Voices only get quieter; they cannot be made dull. Music streams and private calls are not changed. Turn both boxes off for normal sound.</text>
 </floater>

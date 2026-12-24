@@ -1353,7 +1353,7 @@ fn validates_the_viewer_look() {
         |env| env.tone[2] = env.tone[1] * 0.5,
         |env| env.tone[3] = f32::NAN,
         |env| env.curve[0] = 0.5,
-        |env| env.curve[2] = 1.0,
+        |env| env.curve[2] = 0.5,
         |env| env.grade[1] = 3.0,
         |env| env.levels[1] = 0.2,
     ];

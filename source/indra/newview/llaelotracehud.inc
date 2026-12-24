@@ -231,6 +231,10 @@ class Hud final : public LLPanel
     bool canExpand() const { return mW>=900 && mH>=556; }
     bool wideExplorer() const { return mExplorer && canExpand(); }
     S32 rail() const { return wideExplorer()?(mW>=1250?228:208):52; }
+    // A new place is typed into the scene, under the tabs.
+    SignatureRest::Arrival mPlace;
+    S32 mRow=-1;
+    bool signClear() const { return !hasPanel() && !mFan && mH>=titleHeight+statusHeight+220; }
     bool chromeAt(S32 x,S32 y) const
     {
         return !hasPanel() && !mFan && (x<rail() || y<statusHeight || y>=mH-titleHeight);
@@ -381,6 +385,9 @@ class Hud final : public LLPanel
 public:
     S32 workspaceInset() const { return mCity?0:rail(); }
     bool overlayOpen() const { return sheet() || mFan; }
+    // Tools dropped on this HUD: where they sit in its artwork, and how each is painted.
+    void toolSeats(S32 places,std::vector<LLRect>& seats) const;
+    void drawToolSeat(const LLRect& seat,const std::string& title,AeloIcons::Icon glyph,const AeloToolSeat::Face& face);
     LLRect allToolsBox() const
     {
         const auto& terminal=mBox[Tools];
@@ -595,7 +602,7 @@ void Hud::refresh()
     LLAvatarName name;
     mName=LLAvatarNameCache::get(gAgentID,&name)?name.getDisplayName():"My profile";
     mBalance=gStatusBar && !gSavedSettings.getBOOL("ObscureBalanceInStatusBar")
-        ?"L$ "+std::to_string(gStatusBar->getBalance()):"L$ ••••";
+        ?AeloWallet::shown("L$ "+std::to_string(gStatusBar->getBalance())):"L$ ••••";
     mWorn=gInventory.isInventoryUsable()?LLAppearanceMgr::instance().getBaseOutfitUUID():LLUUID::null;
     // Freeze list order while a panel is open. Actions recheck the live item
     // and permissions, so a change to online status cannot retarget a click.
@@ -1282,9 +1289,18 @@ void Hud::tick(const LLCoordGL& mouse,bool covered,bool fresh)
         stopAim();
         closePage();
         mSummon=mTime;
+        mPlace.reset();
+        mRow=-1;
         playTrace("on");
     }
     advanceLaunch();
+    // What is read in the city has been read: it isn't announced again later.
+    if(mPlace.step(now,dt))
+    {
+        mRow+=2;
+        if(signClear())playTrace("arrive");
+        else mPlace.age=SignatureRest::Arrival::stay;
+    }
     if(mPress!=Press::Idle)
     {
         // Actual click dispatch already tested UI coverage, including transparent
@@ -1372,6 +1388,7 @@ void Hud::draw()
         }
     }
     AeloTraceView::rendered=false;
+    if(signClear())PlaceSigns::trace(mPlace,(rail()+mW)/2,mH-titleHeight-14,llmin(760,mW-rail()-28),mRow,mSignal,mMotion);
     if(sheet())assemblePanel();
     if(mEcho!=none)terminalEcho();
     if(!mHint.empty() && mNow<mHintUntil)

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-only
+#pragma once
 // Included before the Signature HUDs. What they share while you play: pieces
 // that step back when nobody uses them, the sign for a place you just reached
 // and one line that says what a tool does. Each HUD draws these its own way.

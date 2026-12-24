@@ -1,9 +1,15 @@
 /** Phone camera UI over the existing native camera/render paths. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "rpphotostudio.h"
+#include "llaeloface.h"
+#include "llaelotrack.h"
+#include "llaelocamerafollow.h"
 #include "rpphotolayout.h"
 #include "rpphotosheet.h"
+#include "rpphotosky.h"
+#include "llaelophotofx.h"
 #include "llaelophotostudio.h"
+#include "llaelophotovault.h"
 #include "llaelophotopolicy.h"
 #include "llsdutil_math.h"
 #include "llinventorysettings.h"
@@ -96,6 +102,7 @@ class Shutter final : public LLButton
 public:
     explicit Shutter(const Params& p):LLButton(p){}
     std::function<bool()> busy;
+    std::function<F32()> progress; // a strip or loop being taken, 0 to 1
     void draw() override
     {
         const auto r=getLocalRect();const F32 cx=F32(r.getWidth())*.5f,cy=F32(r.getHeight())*.5f;
@@ -108,6 +115,13 @@ public:
         const bool pressed=gFocusMgr.getMouseCapture()==this;
         const F32 grey=pressed?.78f:isHighlighted()?.92f:1.f;
         photoDisc(cx,cy,radius-(pressed?10.f:7.f),LLColor4(grey,grey,grey,alpha));
+        if(const F32 done=progress?progress():0.f;done>0.f)
+        {
+            gGL.color4f(.96f,.27f,.30f,alpha);gGL.begin(LLRender::TRIANGLE_STRIP);
+            const S32 steps=llmax(2,S32(llmin(done,1.f)*64.f));
+            for(S32 i=0;i<=steps;++i){const F32 angle=F_PI*.5f-F_TWO_PI*llmin(done,1.f)*F32(i)/F32(steps);gGL.vertex2f(cx+(radius-4.f)*std::cos(angle),cy+(radius-4.f)*std::sin(angle));gGL.vertex2f(cx+radius*std::cos(angle),cy+radius*std::sin(angle));}
+            gGL.end();
+        }
         // A travelling arc while earlier photos are still being developed or saved.
         if(busy&&busy()&&!AeloAppearance::tokens.reduceMotion)
         {
@@ -119,43 +133,13 @@ public:
         gGL.color4f(1,1,1,1);
     }
 };
-// Latest photo, cover-fitted, with this session's count.
+// The last few photos as a small pile of prints.
 class Thumb final : public LLButton
 {
 public:
     explicit Thumb(const Params& p):LLButton(p){}
-    std::function<LLViewerTexture*()> texture;
-    std::function<RPPhotoCapturePolicy::UV()> uv;
-    std::function<F64()> aspect;
-    std::function<S32()> count;
-    void draw() override
-    {
-        const auto r=getLocalRect();const S32 w=r.getWidth(),h=r.getHeight();const F32 alpha=getDrawContext().mAlpha;
-        const LLColor4 ink=LLUIColorTable::instance().getColor("AurexaText"),surface=LLUIColorTable::instance().getColor("FloaterDefaultBackgroundColor"),accent=LLUIColorTable::instance().getColor("AurexaAccent");
-        (void)surface;
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        const LLRect frame(0,h,w,0);
-        const LLColor4 rim=LLColor4(1.f,1.f,1.f,(isHighlighted()?.95f:.75f)*alpha);
-        AurexaProfileDraw::rounded(frame,15.f,rim,rim);
-        LLRect inner(frame);inner.stretch(-2);
-        auto* image=texture?texture():nullptr;
-        if(image&&w>6&&h>6){const auto c=RPPhotoCapturePolicy::cover(uv?uv():RPPhotoCapturePolicy::UV(),aspect?aspect():1.,F64(inner.getWidth())/F64(inner.getHeight()));
-            AurexaProfileDraw::rounded(inner,13.f,LLColor4::white%alpha,LLColor4::white%alpha,image,uvRect(c));}
-        else
-        {
-            const LLColor4 well(.08f,.09f,.12f,.85f*alpha);AurexaProfileDraw::rounded(inner,13.f,well,well);
-            LLColor4 muted=ink;muted.mV[3]=.6f*alpha;
-            LLFontGL::getFontSansSerifSmall()->renderUTF8(std::string("Gallery"),0,w/2,h/2,muted,LLFontGL::HCENTER,LLFontGL::VCENTER);
-        }
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        if(const S32 n=count?count():0;n>0)
-        {
-            const std::string label=n>99?std::string("99+"):std::to_string(n);
-            photoDisc(F32(w-6),F32(h-6),10.f,accent%alpha);
-            LLFontGL::getFontSansSerifSmall()->renderUTF8(label,0,w-6,h-6,LLColor4(.06f,.07f,.1f,alpha),LLFontGL::HCENTER,LLFontGL::VCENTER);
-        }
-        gGL.color4f(1,1,1,1);
-    }
+    std::function<void(const LLRect&)> paint;
+    void draw() override {if(paint)paint(getLocalRect());}
 };
 class Preview final : public LLPanel
 {
@@ -233,7 +217,6 @@ private:LLAssetType::EType mType;
 constexpr const char* graphicKeys[]={"RenderHDREnabled","RenderExposure","RenderCASSharpness","RenderDepthOfField","CameraFNumber","RenderShadowDetail","RenderShadowResolutionScale","RenderDeferredSSAO","RenderReflectionProbeDetail","RenderGlow",
  "AeloStableShadowFilter","AeloShadowSharpness","RenderShadowBlurSize","AeloPrecisionAO","AeloContactDepth","AeloMaterialGlints","RenderGlowStrength"};
 constexpr const char* contents[]={"camera_content","posing_content","composition_content","lighting_content","effects_content","scenes_content","output_content","rp_library_content","rp_graphics_content","rp_windlight_content"};
-constexpr const char* toolIds[RPPhotoStudio::kTools]={"rp_pose","rp_windlight","rp_more_light","rp_graphics","rp_looks","rp_frame","rp_camera","rp_scenes","rp_shared","rp_export"};
 constexpr S32 galleryLimit=8;
 }
 
@@ -243,11 +226,9 @@ RPPhotoStudio::Controller::Controller(LLFloaterAeloPhotoStudio& host):mHost(host
     auto* ui=LLUICtrlFactory::create<LLPanel>(panelParams);
     if(!ui->buildFromFile("panel_rp_photo_studio.xml")){delete ui;return;}
     mUI=ui->getHandle();mHost.addChild(ui);ui->setVisible(false);
-    for(const auto& entry:std::map<std::string,std::string>{{"rp_classic","classic"},{"rp_exit","exit"},{"rp_keep_view","keep-view"},{"rp_pose","library"},{"rp_windlight","windlight"},{"rp_graphics","graphics"},{"rp_frame","composition"},{"rp_scenes","scenes"},{"rp_shared","shared"},{"rp_camera","camera"},{"rp_export","output"},{"rp_drawer_close","close"},{"rp_retake","back"},{"rp_save","save"},{"rp_share","share"},{"rp_open_folder","open-folder"},{"rp_change_folder","change-folder"},{"rp_play_preset","preset"},{"rp_play_animation","animation"},{"rp_stop_animation","stop-animation"},{"rp_edit_joints","posing"},{"rp_refresh_library","refresh-library"},{"rp_reset_graphics","reset-graphics"}})
+    ui->getChild<LLButton>("rp_photo_vault")->setClickedCallback([this](LLUICtrl*,const LLSD&){command("photo-vault");});
+    for(const auto& entry:std::map<std::string,std::string>{{"rp_drawer_close","close"},{"rp_retake","back"},{"rp_save","save"},{"rp_share","share"},{"rp_open_folder","open-folder"},{"rp_change_folder","change-folder"},{"rp_play_preset","preset"},{"rp_play_animation","animation"},{"rp_stop_animation","stop-animation"},{"rp_edit_joints","posing"},{"rp_refresh_library","refresh-library"},{"rp_reset_graphics","reset-graphics"}})
         ui->getChild<LLButton>(entry.first)->setClickedCallback([this,action=entry.second](LLUICtrl*,const LLSD&){command(action);});
-    for(const char* name:{"Photo","Portrait","Transparent","Selfie","Pro"})ui->getChild<LLButton>(std::string("rp_mode_")+name)->setClickedCallback([this,name](LLUICtrl*,const LLSD&){mode(name);});
-    for(const auto& lens:std::map<std::string,F32>{{"rp_lens_05",18.f},{"rp_lens_1",35.f},{"rp_lens_2",70.f},{"rp_lens_4",140.f}})
-        ui->getChild<LLButton>(lens.first)->setClickedCallback([this,mm=lens.second](LLUICtrl*,const LLSD&){mHost.getChild<LLSpinCtrl>("lens_mm")->setValue(mm);mHost.applyLens();});
     ui->getChild<LLComboBox>("rp_timer")->setCommitCallback([this](LLUICtrl* ctrl,const LLSD&){mHost.getChild<LLSpinCtrl>("countdown")->setValue(ctrl->getValue().asInteger());});
     ui->getChild<LLCheckBoxCtrl>("rp_guides")->setCommitCallback([](LLUICtrl* ctrl,const LLSD&){gSavedSettings.setBOOL("AurexaCreatorPhotoGuides",ctrl->getValue().asBoolean());});
     ui->getChild<LLComboBox>("rp_aspect")->setCommitCallback([this](LLUICtrl* ctrl,const LLSD&){
@@ -270,13 +251,11 @@ RPPhotoStudio::Controller::Controller(LLFloaterAeloPhotoStudio& host):mHost(host
             }
             if(name=="RenderGlowStrength"&&source->getValue().asReal()>0.)gSavedSettings.setBOOL("RenderGlow",true);
             graphics();mHost.status("Graphics updated for this photo session. Exit restores your settings.");}});}
-    for(const char* key:{"rp_sun_elevation","rp_sun_azimuth","rp_clouds","rp_haze"})ui->getChild<LLUICtrl>(key)->setCommitCallback([this](LLUICtrl*,const LLSD&){
-        if(!active()||AurexaRLV::blocked("setenv")){mHost.status("Environment changes are restricted.");return;}
-        auto current=LLEnvironment::instance().getCurrentSky();if(!current)return;
-        auto sky=current->buildClone();auto* ui=mUI.get();const F32 elevation=F32(ui->getChild<LLSpinCtrl>("rp_sun_elevation")->getValue().asReal())*DEG_TO_RAD,azimuth=F32(ui->getChild<LLSpinCtrl>("rp_sun_azimuth")->getValue().asReal())*DEG_TO_RAD;
-        LLQuaternion rotation;rotation.shortestArc(LLVector3::x_axis,LLVector3(std::cos(elevation)*std::cos(azimuth),std::cos(elevation)*std::sin(azimuth),std::sin(elevation)));sky->setSunRotation(rotation);
-        sky->setCloudShadow(F32(ui->getChild<LLSliderCtrl>("rp_clouds")->getValue().asReal()));sky->setHazeDensity(F32(ui->getChild<LLSliderCtrl>("rp_haze")->getValue().asReal()));sky->update();
-        auto& env=LLEnvironment::instance();cancelEnvironment();++mHost.mLookRequest;env.setEnvironment(LLEnvironment::ENV_LOCAL,sky);env.setSelectedEnvironment(LLEnvironment::ENV_LOCAL,LLEnvironment::TRANSITION_FAST);mHost.status("Personal Windlight updated. Your previous environment is restored on exit.");});
+    // Each of these changes only its own part of the sky, in place, as the Sky tool does. This page counts the sun's direction from east.
+    for(const auto& [key,dial]:std::map<std::string,int>{{"rp_sun_elevation",RPPhotoSkyPolicy::SunHeight},{"rp_sun_azimuth",RPPhotoSkyPolicy::SunCompass},{"rp_clouds",RPPhotoSkyPolicy::CloudCover},{"rp_haze",RPPhotoSkyPolicy::Haze}})ui->getChild<LLUICtrl>(key)->setCommitCallback([this,dial=dial](LLUICtrl* ctrl,const LLSD&){
+        if(!active()||!skyAllowed())return;
+        const F32 value=F32(ctrl->getValue().asReal());RPPhotoSky::set(dial,dial==RPPhotoSkyPolicy::SunCompass?90.f-value:value);
+        mHost.status("Personal Windlight updated. Your previous environment is restored on exit.");});
     for(const char* id:{"rp_sky","rp_water","rp_day"})ui->getChild<LLComboBox>(id)->setCommitCallback([this](LLUICtrl* ctrl,const LLSD&){
         if(!active()||AurexaRLV::blocked("setenv")){mHost.status("Environment changes are restricted.");return;}
         LLUUID asset(ctrl->getValue().asString());if(asset.isNull())return;
@@ -290,17 +269,15 @@ RPPhotoStudio::Controller::Controller(LLFloaterAeloPhotoStudio& host):mHost(host
             auto& applied=host->mStudio->mAppliedEnvironment;applied[kind]=asset.asString();for(S32 other=0;other<3;++other)if(other!=kind&&(kind==2||other==2))applied[other].clear();
             host->mStudio->windlight();host->status("Personal environment preset applied.");});});
     auto* anchor=ui->getChild<LLPanel>("rp_shutter_anchor");LLButton::Params params;params.name="rp_shutter";params.rect=anchor->getLocalRect();params.label="";
-    auto* shutter=new Shutter(params);mShutter=shutter->getHandle();anchor->addChild(shutter);shutter->setFollowsAll();shutter->setToolTip(std::string("Take photo · Space / Enter. Hold to select a timer."));shutter->setHeldDownDelay(.45f);
+    auto* shutter=new Shutter(params);mShutter=shutter->getHandle();anchor->addChild(shutter);shutter->setFollowsAll();shutter->setToolTip(std::string("Take photo · Space / Enter. Hold to change the timer."));shutter->setHeldDownDelay(.45f);
     shutter->busy=[this](){return mJobs>0;};
+    shutter->progress=[this](){return mSequence==Sequence::Loop?F32((LLFrameTimer::getElapsedSeconds()-mSequenceAt)/3.):mSequence==Sequence::Strip?F32(mSequenceShots.size())/4.f:0.f;};
     shutter->setMouseDownCallback([this](LLUICtrl*,const LLSD&){mHeld=false;});
-    shutter->setHeldDownCallback([this](LLUICtrl*,const LLSD&){if(mHeld)return;mHeld=true;mUI.get()->getChild<LLComboBox>("rp_timer")->showList();mHost.status("Choose a shutter timer: Off, 3 seconds or 10 seconds.");});
+    shutter->setHeldDownCallback([this](LLUICtrl*,const LLSD&){if(mHeld)return;mHeld=true;cycleTimer();});
     shutter->setClickedCallback([this](LLUICtrl*,const LLSD&){if(!mHeld)mHost.capture(false);mHeld=false;});
     auto* galleryAnchor=ui->getChild<LLPanel>("rp_gallery_anchor");LLButton::Params thumbParams;thumbParams.name="rp_gallery";thumbParams.rect=galleryAnchor->getLocalRect();thumbParams.label="";
     auto* thumb=new Thumb(thumbParams);mThumb=thumb->getHandle();galleryAnchor->addChild(thumb);thumb->setFollowsAll();thumb->setToolTip(std::string("Gallery · this session's photos"));
-    thumb->texture=[this]()->LLViewerTexture*{return mShots.empty()?nullptr:mShots.front().thumb.get();};
-    thumb->uv=[this](){return mShots.empty()?RPPhotoCapturePolicy::UV():mShots.front().thumbUV;};
-    thumb->aspect=[this](){return mShots.empty()?1.:mShots.front().aspect;};
-    thumb->count=[this](){return S32(mShots.size());};
+    thumb->paint=[this](const LLRect& rect){drawPrints(rect);};
     thumb->setClickedCallback([this](LLUICtrl*,const LLSD&){command("review");});
     auto* surface=ui->getChild<LLPanel>("rp_review_surface");auto* preview=new Preview;mReviewPreview=preview->getHandle();preview->setRect(surface->getLocalRect());preview->setFollowsAll();preview->texture=[this](){return selectedTexture();};preview->region=[this](){return selectedRegion();};preview->aspect=[this](){return selectedAspect();};surface->addChild(preview);
     auto* stripAnchor=ui->getChild<LLPanel>("rp_filmstrip_anchor");auto* strip=new Filmstrip;mFilmstrip=strip->getHandle();strip->setRect(stripAnchor->getLocalRect());strip->setFollowsAll();stripAnchor->addChild(strip);
@@ -326,8 +303,8 @@ RPPhotoStudio::Controller::Controller(LLFloaterAeloPhotoStudio& host):mHost(host
         });
         sheet->setVisible(false);page->addChildInBack(sheet);mSheets.emplace_back(id,sheet->getHandle());
     }
-    ui->getChild<LLButton>("rp_looks")->setClickedCallback([this](LLUICtrl*,const LLSD&){showPage("effects");});
-    ui->getChild<LLButton>("rp_more_light")->setClickedCallback([this](LLUICtrl*,const LLSD&){showPage("lighting");});
+    // The full sky editor, without leaving the camera.
+    ui->getChild<LLButton>("rp_fine_tune_sky")->setClickedCallback([this](LLUICtrl*,const LLSD&){if(AurexaRLV::blocked("setenv")){mHost.status("Environment changes are restricted.");return;}mHost.showHelper("env_adjust_snapshot");mHost.status("Fine-tune sky and water is open. Your changes are personal to your view.");});
     ui->getChild<LLButton>("rp_refresh_eep")->setClickedCallback([this](LLUICtrl*,const LLSD&){LLInventoryModelBackgroundFetch::instance().start(gInventory.getRootFolderID(),true);mLibraryDirty=true;windlight();mHost.status("Loading your inventory EEP presets. Built-in lighting remains available.");});
     mStatusPill=ui->getChild<LLView>("rp_status_pill")->getHandle();
     {
@@ -338,8 +315,7 @@ RPPhotoStudio::Controller::Controller(LLFloaterAeloPhotoStudio& host):mHost(host
         // Glass replaces the flat panel backgrounds; the drawn keys replace these classic buttons and lists.
         for(const char* id:{"rp_phone_bottom","rp_status_pill","rp_phone_drawer","rp_phone_review"})if(auto* panel=ui->findChild<LLPanel>(id))panel->setBackgroundVisible(false);
         ui->getChild<LLView>("rp_phone_bottom")->setMouseOpaque(false);
-        for(const char* id:{"rp_lens_05","rp_lens_1","rp_lens_2","rp_lens_4","rp_mode_Photo","rp_mode_Portrait","rp_mode_Transparent","rp_mode_Selfie","rp_mode_Pro",
-            "rp_timer","rp_guides","rp_aspect","rp_quality","rp_drawer_close","rp_retake","rp_open_folder","rp_save","rp_share"})ui->getChild<LLView>(id)->setVisible(false);
+        for(const char* id:{"rp_timer","rp_guides","rp_aspect","rp_quality","rp_drawer_close","rp_retake","rp_open_folder","rp_save","rp_share"})ui->getChild<LLView>(id)->setVisible(false);
     }
     // Added last, so it draws above every Studio control.
     auto* overlay=new Overlay;mOverlay=overlay->getHandle();overlay->setRect(ui->getLocalRect());overlay->setFollowsAll();overlay->paint=[this](const LLRect& rect){drawOverlay(rect);};ui->addChild(overlay);
@@ -354,9 +330,15 @@ bool RPPhotoStudio::Controller::begin()
     mShots.clear();mSelected=0;mJobs=0;++mVisit;mFastTicket=0;mFlashAt=-1.;mStatusAt=0.;mPlan={};mCancel=std::make_shared<std::atomic<bool>>(false);mFolder=RPPhotoCapture::folder();
     mUI.get()->setVisible(true);gInventory.addObserver(this);mObserved=true;
     AeloPhoto::setPointerTest([this](S32 x,S32 y){return coversPoint(x,y);});
-    mUI.get()->getChild<LLCheckBoxCtrl>("rp_guides")->setValue(true);mUI.get()->getChild<LLComboBox>("rp_timer")->setValue("0");
+    AeloTrack::setPointerTest([this](S32 x,S32 y){return coversPoint(x,y);});
+    mUI.get()->getChild<LLComboBox>("rp_timer")->setValue("0");
     mUI.get()->getChild<LLComboBox>("rp_builtin_pose")->setValue("t_pose");
-    for(const char* name:{"Photo","Portrait","Transparent","Selfie","Pro"})mUI.get()->getChild<LLButton>(std::string("rp_mode_")+name)->setToggleState(std::string(name)=="Photo");
+    mFly=false;mTool.clear();mBackTool.clear();mLabelKey.clear();mScroll=mFilmShown=0.f;mFilmTo=-10000.f;mModeShown=-1.f;mDialShown=-1000.f;mFlyAt=0.;mSequence=Sequence::None;mSequenceShots.clear();mSplitKept=-1.f;
+    AeloPhotoFX::begin();
+    AeloFace::clear();AeloTrack::clear();AeloCameraFollow::stop();mFaceView=false;
+    RPPhotoSky::begin();mSkyPart=SkyWhole;mSkyGrab=-1;
+    if(mHost.getChild<LLCheckBoxCtrl>("cutout")->getValue().asBoolean())mMode="Cut-out";
+    mUI.get()->getChild<LLLineEditor>("rp_words")->setText(AeloPhotoFX::state().words);mUI.get()->getChild<LLLineEditor>("rp_caption")->setText(AeloPhotoFX::state().caption);mUI.get()->getChild<LLLineEditor>("rp_look_name")->setText(std::string());
     std::string aspect=gSavedSettings.getString("RPPhotoStudioAspect");if(aspect.empty())aspect="screen";
     mUI.get()->getChild<LLComboBox>("rp_aspect")->setValue(aspect);mHost.getChild<LLComboBox>("aspect")->setValue(aspect);
     mHost.getChild<LLSpinCtrl>("countdown")->setValue(0);mHost.getChild<LLCheckBoxCtrl>("keep_look")->setValue(false);
@@ -365,15 +347,21 @@ bool RPPhotoStudio::Controller::begin()
 }
 void RPPhotoStudio::Controller::ready()
 {
-    mState.send(Event::Ready);showPage("");AeloMotionRender::open(*mUI.get(),nullptr,mAnchor);
-    notify(gSavedSettings.getBOOL("RPPhotoStudioAutoSave")?"Space or Enter takes a photo · saved to "+RPPhotoCapturePolicy::shortPath(mFolder,48):"Space or Enter takes a photo · auto-save is off");
+    mState.send(Event::Ready);showPage("");
+    // A clean picture first; guide lines are one key away.
+    auto* guides=mUI.get()->getChild<LLCheckBoxCtrl>("rp_guides");guides->setValue(false);guides->onCommit();
+    AeloMotionRender::open(*mUI.get(),nullptr,mAnchor);
+    if(AeloPhotoVault::enabled())notify("Space or Enter takes a photo · Auto-save to Photo Vault is on");
+    else notify(gSavedSettings.getBOOL("RPPhotoStudioAutoSave")?"Space or Enter takes a photo · saved to "+RPPhotoCapturePolicy::shortPath(mFolder,48):"Space or Enter takes a photo · auto-save is off");
 }
 void RPPhotoStudio::Controller::stopAnimation(){if(mPosePlayback&&mPosePlayback==AeloPoseStand::playbackGeneration())AeloPoseStand::stop();mPosePlayback=0;}
 void RPPhotoStudio::Controller::finish()
 {
-    if(!active())return;AeloPhoto::setPointerTest({});mState.send(Event::Exit);stopAnimation();if(mObserved){gInventory.removeObserver(this);mObserved=false;}
-    // Drop queued developing work and GPU readback buffers; files already written stay.
+    if(!active())return;AeloPhoto::setPointerTest({});AeloTrack::setPointerTest({});mState.send(Event::Exit);stopAnimation();if(mObserved){gInventory.removeObserver(this);mObserved=false;}
+    // Cancel session previews, folder exports and outstanding GPU readbacks.
+    // Already captured vault photos finish developing independently.
     if(mCancel)mCancel->store(true);RPPhotoCapture::release();mFastTicket=0;mJobs=0;mShots.clear();mSelected=0;mPlan={};
+    RPPhotoSky::finish();AeloPhotoFX::finish();AeloFace::clear();AeloTrack::clear();AeloCameraFollow::stop();mDrag=nullptr;mLive.clear();mTool.clear();mSequence=Sequence::None;mSequenceShots.clear();mLabels=RPPhotoCard::Labels();mLabelTextures.fill(nullptr);
     mRestore.finish();if(auto* ui=mUI.get())ui->setVisible(false);
     if(auto* preview=dynamic_cast<Preview*>(mReviewPreview.get()))preview->release();
     for(const auto& [id,handle]:mSheets)if(auto* sheet=dynamic_cast<Sheet*>(handle.get()))sheet->restore();
@@ -404,6 +392,7 @@ void RPPhotoStudio::Controller::command(const std::string& action)
     if(action=="classic"){requestExit(false,true);return;}
     if(action=="exit"||action=="keep-view"){requestExit(action=="keep-view");return;}
     if(action=="save"){saveCopy();return;}
+    if(action=="photo-vault"){mHost.showHelper("aelo_inventory_flow",LLSD().with("photo_vault",true));return;}
     if(action=="open-folder"){openFolder();return;}
     if(action=="change-folder"){chooseFolder();return;}
     if(action=="share"){mHost.showHelper("snapshot");mHost.status("Standard sharing tools take their own snapshot; your photo stays in the gallery.");return;}
@@ -415,24 +404,59 @@ void RPPhotoStudio::Controller::command(const std::string& action)
     if(action=="review"){
         if(mShots.empty()&&mHost.mPhoto.isNull()){notify("Take a photo first. Your photos from this session appear in the gallery.");return;}
         if(mState.state()==State::Live)mState.send(Event::Review);mSelected=0;showPage("review");return;}
-    if(action=="back"||action=="close"){if(mState.state()==State::Reviewing||mState.state()==State::Editing)mState.send(Event::Back);showPage("");return;}
+    if(action=="back"||action=="close"){if(mState.state()==State::Reviewing||mState.state()==State::Editing)mState.send(Event::Back);const auto before=action=="close"?mBackTool:std::string();showPage("");
+        if(!before.empty())openTool(before);return;}
+    if(!mTool.empty()||mPage.empty())mBackTool=mTool;
     if(action=="posing")stopAnimation();showPage(action);
 }
 void RPPhotoStudio::Controller::mode(const std::string& name)
 {
-    if(mState.state()==State::Capturing)return;
+    if(mState.state()==State::Capturing||mMode==name)return;
     if(mState.state()==State::Reviewing||mState.state()==State::Editing)mState.send(Event::Back);
+    const bool cut=name=="Cut-out",wasCut=mMode=="Cut-out",strip=name=="Strip",wasStrip=mMode=="Strip";
     mMode=name;
-    for(const char* value:{"Photo","Portrait","Transparent","Selfie","Pro"})mUI.get()->getChild<LLButton>(std::string("rp_mode_")+value)->setToggleState(name==value);
-    const bool transparent=name=="Transparent";
-    mHost.getChild<LLCheckBoxCtrl>("cutout")->setValue(transparent);
-    if(transparent){mHost.getChild<LLCheckBoxCtrl>("keep_self")->setValue(true);AurexaVisibility::keptSubjects().insert(gAgent.getID());}
-    mHost.isolate();
-    if(name=="Portrait"){gSavedSettings.setBOOL("RenderDepthOfField",true);gSavedSettings.setF32("CameraFNumber",2.8f);mHost.getChild<LLComboBox>("aspect")->setValue("portrait");mUI.get()->getChild<LLComboBox>("rp_aspect")->setValue("portrait");mHost.syncAspect();mHost.getChild<LLButton>("focus_self")->onCommit();}
-    if(name=="Selfie"){
-        mHost.getChild<LLButton>("focus_self")->onCommit();auto state=AeloFlycam::capture();
-        LLVector3d target;if(AeloPhoto::focusTarget(target)){const auto forward=gAgent.getAtAxis();const LLVector3d position=target+LLVector3d(forward)*2.;const auto delta=target-position;state["position"]=ll_sd_from_vector3d(position);state["yaw"]=std::atan2(delta.mdV[1],delta.mdV[0]);state["pitch"]=0.;state["focus_distance"]=2.;AeloFlycam::restore(state);}}
-    showPage(transparent?"output":name=="Pro"?"camera":"");mHost.status(name+" mode · temporary settings restore when you leave Studio.");
+    AeloPhotoFX::state().trails=name=="Trails";
+    // These two need movement, so people held still are let go.
+    if(name=="Trails"||name=="Loop")if(auto* still=mHost.getChild<LLCheckBoxCtrl>("freeze_avatars");still->getValue().asBoolean()){still->setValue(false);still->onCommit();}
+    if(cut||wasCut)
+    {
+        mHost.getChild<LLCheckBoxCtrl>("cutout")->setValue(cut);
+        if(cut){mHost.getChild<LLCheckBoxCtrl>("keep_self")->setValue(true);AurexaVisibility::keptSubjects().insert(gAgent.getID());}
+        mHost.isolate();
+    }
+    // Booth strips are always 4:3; your own shape comes back afterwards.
+    if(strip||wasStrip){mHost.getChild<LLComboBox>("aspect")->setValue(strip?LLSD("classic"):mUI.get()->getChild<LLComboBox>("rp_aspect")->getValue());mHost.syncAspect();}
+    notify(strip?"Four shots, each with its own effect. Change your pose between them.":name=="Trails"?"Your movement leaves coloured echoes. Dance, then shoot.":name=="Loop"?"A three second moving picture. Loops always save to your photo folder.":cut?"Just you, no background. Choose who stays under More.":"One photo");
+}
+void RPPhotoStudio::Controller::quickShot(const std::string& name)
+{
+    if(mState.state()==State::Capturing)return;
+    if(name=="Pro"){command("camera");return;}
+    mHost.getChild<LLButton>("focus_self")->onCommit();
+    if(name=="Portrait")
+    {
+        setLens(85.f);auto& fx=AeloPhotoFX::state();fx.now.fx[AeloPhotoLooks::Blur]=.9f;fx.hidden[AeloPhotoLooks::Blur]=false;
+        if(mMode!="Strip"){auto* aspect=mUI.get()->getChild<LLComboBox>("rp_aspect");aspect->setValue("portrait");aspect->onCommit();}
+        notify("Portrait: 85 mm, soft background, 4:5.");return;
+    }
+    auto state=AeloFlycam::capture();LLVector3d target;
+    if(AeloPhoto::focusTarget(target)){const auto forward=gAgent.getAtAxis();const LLVector3d position=target+LLVector3d(forward)*2.;const auto delta=target-position;state["position"]=ll_sd_from_vector3d(position);state["yaw"]=std::atan2(delta.mdV[1],delta.mdV[0]);state["pitch"]=0.;state["focus_distance"]=2.;AeloFlycam::restore(state);}
+    notify("Selfie: the camera faces you.");
+}
+void RPPhotoStudio::Controller::cycleTimer()
+{
+    auto* timer=mUI.get()->getChild<LLComboBox>("rp_timer");const S32 now=timer->getValue().asInteger();
+    timer->setValue(now==0?"3":now==3?"10":"0");timer->onCommit();
+    notify(now==0?"Timer: 3 seconds":now==3?"Timer: 10 seconds":"Timer off");
+}
+bool RPPhotoStudio::Controller::closeTool()
+{
+    if(!active()||mReview)return false;
+    if(mSequence!=Sequence::None){captured(false);notify("Stopped. Nothing was saved.");return true;}
+    if(!mMenu.empty()){mMenu.clear();return true;}
+    if(!mTool.empty()){mTool.clear();return true;}
+    if(!mPage.empty()){command("close");return true;}
+    return false;
 }
 F64 RPPhotoStudio::Controller::frameAspect() const
 {
@@ -461,6 +485,11 @@ bool RPPhotoStudio::Controller::capture()
 bool RPPhotoStudio::Controller::shoot(bool cutout,S32& width,S32& height)
 {
     if(mState.state()!=State::Capturing)return false;
+    auto& fx=AeloPhotoFX::state();fx.peek.reset();
+    // The before and after line is never in a photo.
+    if(mSplitKept<0.f)mSplitKept=fx.split;
+    fx.split=0.f;
+    if(mMode=="Strip"||mMode=="Loop"){beginSequence(mMode=="Strip"?Sequence::Strip:Sequence::Loop);return false;}
     mPlan=plan();
     if(!mPlan.valid()){captured(false);notify("The camera view is not ready yet. Try again in a moment.");return false;}
     if(!mForceRender)
@@ -486,8 +515,11 @@ void RPPhotoStudio::Controller::developed(LLPointer<LLImageRaw> photo,bool cutou
 }
 void RPPhotoStudio::Controller::captured(bool success)
 {
+    AeloPhotoBoost::end();
     if(mState.state()!=State::Capturing)return;
     if(!success){RPPhotoCapture::cancel();mFastTicket=0;mForceRender=false;}
+    auto& fx=AeloPhotoFX::state();fx.only.reset();if(mSplitKept>=0.f)fx.split=mSplitKept;mSplitKept=-1.f;
+    mSequence=Sequence::None;mSequenceShots.clear();
     // The shot is in hand; developing continues in the background, so the camera is live again.
     mState.send(success?Event::Complete:Event::Fail);if(success)mState.send(Event::Back);
     layout();
@@ -495,18 +527,75 @@ void RPPhotoStudio::Controller::captured(bool success)
 void RPPhotoStudio::Controller::develop(LLPointer<LLImageRaw> photo)
 {
     if(photo.isNull())return;
-    RPPhotoCapture::Job job;job.raw=photo;job.width=mPlan.width;job.height=mPlan.height;job.cancel=mCancel;
-    job.save=gSavedSettings.getBOOL("RPPhotoStudioAutoSave");
-    if(job.save){mFolder=RPPhotoCapture::folder();job.path=RPPhotoCapture::reserve(mFolder,RPPhotoCapturePolicy::extension(gSavedSettings.getString("RPPhotoStudioFormat"),photo->getComponents()==4));job.save=!job.path.empty();}
+    RPPhotoCapture::Job job;job.raw=photo;job.width=mPlan.width;job.height=mPlan.height;
+    if((mMode=="Photo"||mMode=="Trails")&&photo->getComponents()==3){job.frame=RPPhotoCard::Frame(AeloPhotoFX::state().frame);job.labels=mLabels;job.style={AeloPhotoFX::state().frameInk,AeloPhotoFX::state().framePaper,AeloPhotoFX::state().frameInkRGB,AeloPhotoFX::state().framePaperRGB};}
+    post(std::move(job));
+}
+// Four shots or a short film, read from finished frames one after another.
+void RPPhotoStudio::Controller::beginSequence(Sequence kind)
+{
+    const F64 now=LLFrameTimer::getElapsedSeconds();
+    mSequence=kind;mSequenceShots.clear();mSequenceAt=mSequenceNext=now;mFastTicket=0;
+    if(kind==Sequence::Strip)AeloPhotoFX::state().only=AeloPhotoLooks::stripFx[0];
+    else if(!gSavedSettings.getBOOL("QuietSnapshotsToDisk"))make_ui_sound("UISndSnapshot");
+}
+void RPPhotoStudio::Controller::stepSequence()
+{
+    if(mState.state()!=State::Capturing){mSequence=Sequence::None;mSequenceShots.clear();return;}
+    const bool strip=mSequence==Sequence::Strip;const F64 now=LLFrameTimer::getElapsedSeconds();
+    constexpr size_t loopFrames=30;constexpr F64 loopLength=3.;
+    if(mFastTicket)
+    {
+        U64 ticket=0;LLPointer<LLImageRaw> image;const auto result=RPPhotoCapture::poll(ticket,image);
+        if(result==RPPhotoCapture::Poll::Waiting)return;
+        mFastTicket=0;
+        auto kept=result==RPPhotoCapture::Poll::Ready?RPPhotoCapture::shrink(image.get(),strip?1440:540):LLPointer<LLImageRaw>();
+        if(kept.isNull()){captured(false);notify("The view stopped before this was finished. Try again.");return;}
+        mSequenceShots.push_back(kept);
+        if(strip&&mSequenceShots.size()<4){AeloPhotoFX::state().only=AeloPhotoLooks::stripFx[mSequenceShots.size()];mSequenceNext=now+AeloPhotoLooks::stripGap;}
+    }
+    if(strip?mSequenceShots.size()>=4:(mSequenceShots.size()>=loopFrames||(now-mSequenceAt>loopLength&&mSequenceShots.size()>=4))){endSequence();return;}
+    if(now<mSequenceNext)return;
+    mFastTicket=mState.generation();
+    if(!RPPhotoCapture::arm(mFastTicket,frameAspect())){mFastTicket=0;return;}
+    if(strip){mFlashAt=now;if(!gSavedSettings.getBOOL("QuietSnapshotsToDisk"))make_ui_sound("UISndSnapshot");}
+    else mSequenceNext=llmax(mSequenceNext+loopLength/F64(loopFrames),now);
+}
+void RPPhotoStudio::Controller::endSequence()
+{
+    RPPhotoCapture::Job job;
+    if(mSequence==Sequence::Strip){job.strip=mSequenceShots;job.labels=mLabels;job.style={AeloPhotoFX::state().frameInk,AeloPhotoFX::state().framePaper,AeloPhotoFX::state().frameInkRGB,AeloPhotoFX::state().framePaperRGB};}
+    else{job.loop=mSequenceShots;job.hundredths=llclamp(S32(std::lround((LLFrameTimer::getElapsedSeconds()-mSequenceAt)*100./F64(mSequenceShots.size()))),4,40);}
+    post(std::move(job));captured(true);
+}
+void RPPhotoStudio::Controller::post(RPPhotoCapture::Job job)
+{
+    job.cancel=mCancel;const bool moving=!job.loop.empty();
+    // A loop's photo is only its poster frame. A strip is one finished photo.
+    job.keepForVault=!moving&&!mHost.mSessionPreview&&AeloPhotoVault::enabled();
+    const S32 components=job.raw.notNull()?job.raw->getComponents():3;
+    job.save=moving||gSavedSettings.getBOOL("RPPhotoStudioAutoSave");
+    if(job.save){mFolder=RPPhotoCapture::folder();job.path=RPPhotoCapture::reserve(mFolder,moving?std::string("gif"):RPPhotoCapturePolicy::extension(gSavedSettings.getString("RPPhotoStudioFormat"),components==4));job.save=!job.path.empty();}
     ++mJobs;
     const auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");
     const auto handle=mHost.getHandle();const auto account=mAccount;const U64 visit=mVisit;const std::string reserved=job.path;
-    const bool posted=main&&worker&&main->postTo(worker,[job](){return RPPhotoCapture::develop(job);},[handle,account,visit,reserved](RPPhotoCapture::Developed result){
+    const auto complete=[handle,account,visit,reserved,vault=job.keepForVault](RPPhotoCapture::Developed result)
+    {
         RPPhotoCapture::forget(reserved);
+        if(account.isNull()||account!=gAgent.getID())return;
+        // The full-resolution result is final here. Keep this independent of
+        // the transient gallery, which can disappear while the worker runs.
+        if(vault&&result.photo.notNull()&&AeloPhotoVault::enabled())
+        {
+            const bool png=result.saved&&result.path.size()>4&&result.path.compare(result.path.size()-4,4,".png")==0;
+            if(png)AeloPhotoVault::capture(result.photo,result.path);
+            else AeloPhotoVault::capture(result.photo);
+        }
         auto* host=dynamic_cast<LLFloaterAeloPhotoStudio*>(handle.get());
-        if(!host||!host->mStudio||account!=gAgent.getID())return;
-        host->mStudio->finished(visit,std::move(result));});
-    if(!posted){RPPhotoCapture::forget(reserved);finished(mVisit,RPPhotoCapture::develop(job));}
+        if(host&&host->mStudio)host->mStudio->finished(visit,std::move(result));
+    };
+    const bool posted=main&&worker&&main->postTo(worker,[job](){return RPPhotoCapture::develop(job);},complete);
+    if(!posted)complete(RPPhotoCapture::develop(job));
 }
 void RPPhotoStudio::Controller::finished(U64 visit,RPPhotoCapture::Developed result)
 {
@@ -519,22 +608,23 @@ void RPPhotoStudio::Controller::finished(U64 visit,RPPhotoCapture::Developed res
     mShots.erase(std::remove_if(mShots.begin(),mShots.end(),[](const Shot& shot){return shot.path.empty();}),mShots.end());
     Shot shot;shot.path=result.path;shot.view=uploadPreview(result.view);shot.thumb=uploadPreview(result.thumb);
     shot.viewUV=RPPhotoCapturePolicy::used(result.viewFit);shot.thumbUV=RPPhotoCapturePolicy::used(result.thumbFit);shot.aspect=result.previewFit.aspect;
-    mShots.insert(mShots.begin(),shot);if(S32(mShots.size())>galleryLimit)mShots.resize(size_t(galleryLimit));mSelected=0;
+    mShots.insert(mShots.begin(),shot);if(S32(mShots.size())>galleryLimit)mShots.resize(size_t(galleryLimit));mSelected=0;mFlyAt=LLFrameTimer::getElapsedSeconds();
     const std::string size=std::to_string(result.photo->getWidth())+" × "+std::to_string(result.photo->getHeight());
     if(result.saved)notify("Saved "+gDirUtilp->getBaseFileName(result.path)+" · "+size);
-    else if(!gSavedSettings.getBOOL("RPPhotoStudioAutoSave"))notify("Photo ready · "+size+" · open the gallery to save it");
-    else notify((result.error.empty()?std::string("The photo was not saved."):result.error)+" It is in the gallery; use Save a copy.");
+    else if(!gSavedSettings.getBOOL("RPPhotoStudioAutoSave"))notify("Photo ready · "+size+" · open the gallery to save a copy");
+    else notify((result.error.empty()?std::string("Could not save to the photo folder."):result.error)+" Use Save a copy in the gallery.");
     refreshGallery();
     if(gSavedSettings.getBOOL("RPPhotoStudioReviewAfterShot")&&mState.state()==State::Live)command("review");
 }
 void RPPhotoStudio::Controller::saveCopy()
 {
-    if(mSelected==0&&mHost.mPhoto.notNull()){mHost.savePhoto();return;}
+    const auto isGif=[](const std::string& path){return path.size()>4&&path.compare(path.size()-4,4,".gif")==0;};
+    if(mSelected==0&&mHost.mPhoto.notNull()&&(mShots.empty()||!isGif(mShots.front().path))){mHost.savePhoto();return;}
     if(mSelected<0||mSelected>=S32(mShots.size())||mShots[size_t(mSelected)].path.empty()){notify("Take a photo first. Your saved photos from this session appear here.");return;}
     const std::string from=mShots[size_t(mSelected)].path;
     const bool jpeg=from.size()>4&&from.compare(from.size()-4,4,".jpg")==0;
     auto& picker=LLFilePicker::instance();
-    if(!picker.getSaveFile(jpeg?LLFilePicker::FFSAVE_JPEG:LLFilePicker::FFSAVE_PNG,gDirUtilp->getBaseFileName(from)))return;
+    if(!picker.getSaveFile(jpeg?LLFilePicker::FFSAVE_JPEG:isGif(from)?LLFilePicker::FFSAVE_ALL:LLFilePicker::FFSAVE_PNG,gDirUtilp->getBaseFileName(from)))return;
     const std::string to=picker.getFirstFile();if(to.empty()||to==from)return;
     const auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");
     const auto handle=mHost.getHandle();
@@ -582,7 +672,9 @@ void RPPhotoStudio::Controller::refreshGallery()
     if(mSelected>=0&&mSelected<n&&!mShots[size_t(mSelected)].path.empty())heading+=" · "+gDirUtilp->getBaseFileName(mShots[size_t(mSelected)].path);
     ui->getChild<LLTextBox>("rp_review_heading")->setText(heading);
     if(mFolder.empty())mFolder=RPPhotoCapture::folder();
-    ui->getChild<LLTextBox>("rp_review_folder")->setText(autosave?"Every photo saves to "+RPPhotoCapturePolicy::shortPath(mFolder,96):"Auto-save is off · use Save a copy to keep the latest photo");
+    mVaultAuto=AeloPhotoVault::enabled();
+    const std::string vault=mVaultAuto?"Photo Vault on":"Photo Vault off";
+    ui->getChild<LLTextBox>("rp_review_folder")->setText(vault+(autosave?" · Folder copies in "+RPPhotoCapturePolicy::shortPath(mFolder,80):" · Folder copies off"));
     const bool saved=mSelected>=0&&mSelected<n&&!mShots[size_t(mSelected)].path.empty();
     ui->getChild<LLButton>("rp_save")->setLabel(saved||!(mSelected==0&&mHost.mPhoto.notNull())?"Save a copy…":"Save…");
     ui->getChild<LLButton>("rp_save")->setEnabled(saved||(mSelected==0&&mHost.mPhoto.notNull()));
@@ -590,6 +682,7 @@ void RPPhotoStudio::Controller::refreshGallery()
 void RPPhotoStudio::Controller::showPage(const std::string& page)
 {
     if(!page.empty())AeloFlycam::setNavigation(false);
+    if(!page.empty())mTool.clear();
     mPage=page;mReview=page=="review";mHost.mClean=false;mHost.mDockOpen=false;
     auto* ui=mUI.get();ui->getChild<LLView>("rp_phone_review")->setVisible(mReview);
     if(mReview)refreshGallery();
@@ -603,7 +696,7 @@ void RPPhotoStudio::Controller::showPage(const std::string& page)
 }
 void RPPhotoStudio::Controller::legacyPage(const std::string& page,bool open)
 {
-    if(!active()||!open)return;mPage=page;mReview=false;
+    if(!active()||!open)return;mPage=page;mReview=false;mTool.clear();
     mUI.get()->getChild<LLView>("rp_phone_review")->setVisible(false);mUI.get()->getChild<LLView>("rp_phone_drawer")->setVisible(false);
 }
 void RPPhotoStudio::Controller::graphics()
@@ -630,6 +723,11 @@ void RPPhotoStudio::Controller::playAnimation(bool preset)
     if(AeloPoseStand::active()&&(!mPosePlayback||mPosePlayback!=AeloPoseStand::playbackGeneration())){mHost.status("Another Pose Stand session is active. Stop it there before starting a Studio pose.");return;}
     const bool ok=preset?AeloPoseStand::playPreset(value.asString()):AeloPoseStand::playInventoryAnimation(value.asUUID());
     if(ok)mPosePlayback=AeloPoseStand::playbackGeneration();mHost.status(ok?"Playing your pose. Stop it here, or exit Studio to return to your AO.":"Pose unavailable: wait for your avatar, finish local joint posing, or load the animation first.");
+}
+bool RPPhotoStudio::Controller::skyAllowed()
+{
+    if(AurexaRLV::blocked("setenv")){mHost.status("Environment changes are restricted.");return false;}
+    cancelEnvironment();++mHost.mLookRequest;return true;
 }
 void RPPhotoStudio::Controller::windlight()
 {
@@ -689,18 +787,13 @@ void RPPhotoStudio::Controller::reflow(S32 width)
 void RPPhotoStudio::Controller::layout()
 {
     if(!active()||!mHost.getParent())return;auto* ui=mUI.get();const auto bounds=mHost.getParent()->getLocalRect();const S32 w=bounds.getWidth(),h=bounds.getHeight();
-    if(mHost.getRect()!=bounds)mHost.setShape(bounds);ui->setShape(bounds);const auto plan=RPPhotoStudio::layout(w,h);mLayout=plan;
+    if(mHost.getRect()!=bounds)mHost.setShape(bounds);ui->setShape(bounds);const auto plan=RPPhotoStudio::layout(w,h,!mPage.empty());mLayout=plan;
     // A full-screen frame follows the window's shape.
     if(mBounds!=bounds&&mHost.getChild<LLComboBox>("aspect")->getValue().asString()=="screen")mHost.syncAspect();
     if(auto* canvas=mHost.mPoseOverlay.get()){const bool show=!mHost.mClean&&!mHost.mSubjectPick&&mPage=="posing";if(!show&&gFocusMgr.childHasMouseCapture(canvas))gFocusMgr.setMouseCapture(nullptr);canvas->setVisible(show);}
     auto place=[&](const char* id,const Rect& r){ui->getChild<LLView>(id)->setShape(LLRect(r.x,r.y+r.h,r.x+r.w,r.y));};
-    place("rp_phone_header",plan.header);place("rp_brand",plan.brand);place("rp_classic",plan.classic);place("rp_exit",plan.exit);place("rp_keep_view",plan.keep);
-    ui->getChild<LLButton>("rp_keep_view")->setLabel(plan.compact?"Keep view":"Exit & keep view");place("rp_phone_quick",plan.quick);
-    ui->getChild<LLButton>("rp_mode_Transparent")->setLabel(w<650?"PNG alpha":"Transparent");
-    S32 n=0;for(const char* id:toolIds)place(id,plan.actions[n++]);
-    place("rp_phone_bottom",plan.bottom);n=0;for(const char* id:{"rp_lens_05","rp_lens_1","rp_lens_2","rp_lens_4"})place(id,plan.lenses[n++]);
-    n=0;for(const char* name:{"Photo","Portrait","Transparent","Selfie","Pro"})place((std::string("rp_mode_")+name).c_str(),plan.modes[n++]);
-    place("rp_shutter_anchor",plan.shutter);place("rp_gallery_anchor",plan.gallery);place("rp_timer",plan.timer);place("rp_guides",plan.guides);place("rp_aspect",plan.aspect);place("rp_quality",plan.quality);
+    place("rp_phone_bottom",plan.bottom);
+    place("rp_shutter_anchor",plan.shutter);place("rp_gallery_anchor",plan.gallery);
     place("rp_status_pill",plan.status);ui->getChild<LLView>("rp_status")->setShape(LLRect(14,plan.status.h-5,llmax(15,plan.status.w-14),3));
     place("rp_phone_drawer",plan.drawer);place("rp_drawer_heading",plan.drawerTitle);place("rp_drawer_close",plan.drawerClose);place("rp_extra_tabs",plan.tabs);
     const S32 drawerW=plan.drawer.w,drawerH=plan.drawer.h,dx=plan.drawer.x,dy=plan.drawer.y;
@@ -712,13 +805,13 @@ void RPPhotoStudio::Controller::layout()
     mHost.getChild<LLView>("collapse")->setVisible(false);if(auto* panel=dynamic_cast<LLPanel*>(dock))panel->setBackgroundVisible(false);
     for(const char* id:{"workspace_topbar","workspace_rail","workspace_capturebar","workspace_restore"})mHost.getChild<LLView>(id)->setVisible(false);
     // The bar and tool keys are drawn; the deck panel only carries the shutter and gallery key.
-    ui->getChild<LLView>("rp_phone_header")->setVisible(false);ui->getChild<LLView>("rp_phone_quick")->setVisible(false);ui->getChild<LLView>("rp_phone_bottom")->setVisible(!mHost.mClean&&!mReview);
+    ui->getChild<LLView>("rp_phone_bottom")->setVisible(!mHost.mClean&&!mReview);
     if(mReview||mHost.mClean)mMenu.clear();
     if(auto* status=mStatusPill.get())status->setVisible(!mHost.mClean&&!mReview&&mStatusAt>0.&&LLFrameTimer::getElapsedSeconds()-mStatusAt<4.5);
     ui->getChild<LLView>("rp_phone_drawer")->setVisible(!mHost.mClean&&!mHost.mSubjectPick&&(mPage=="library"||mPage=="windlight"||mPage=="graphics"));
-    if(mHost.mClean){mHost.getChild<LLView>("workspace_restore")->setVisible(true);}
-    place("rp_phone_review",plan.review);place("rp_review_heading",plan.reviewTitle);place("rp_review_surface",plan.reviewSurface);place("rp_filmstrip_anchor",plan.filmstrip);place("rp_review_folder",plan.folder);
-    n=0;for(const char* id:{"rp_autosave","rp_review_after","rp_format","rp_change_folder"})place(id,plan.reviewOptions[n++]);
+    mHost.getChild<LLView>("workspace_restore")->setVisible(false); // hidden view shows only the picture
+    place("rp_phone_review",plan.review);place("rp_review_heading",plan.reviewTitle);place("rp_photo_vault",plan.reviewVault);place("rp_review_surface",plan.reviewSurface);place("rp_filmstrip_anchor",plan.filmstrip);place("rp_review_folder",plan.folder);
+    S32 n=0;for(const char* id:{"rp_autosave","rp_review_after","rp_format","rp_change_folder"})place(id,plan.reviewOptions[n++]);
     n=0;for(const char* id:{"rp_retake","rp_open_folder","rp_save","rp_share"})place(id,plan.reviewActions[n++]);
     if(auto* overlay=mOverlay.get())overlay->setShape(LLRect(0,h,w,0));
     if(auto* chrome=mChrome.get())chrome->setShape(LLRect(0,h,w,0));
@@ -729,12 +822,14 @@ void RPPhotoStudio::Controller::layout()
 void RPPhotoStudio::Controller::update()
 {
     if(!active())return;
+    if(mReview&&mVaultAuto!=AeloPhotoVault::enabled())refreshGallery();
     if(mHost.getParent()&&mBounds!=mHost.getParent()->getLocalRect())layout();
     if(mLibraryDirty&&mPage=="library"&&LLFrameTimer::getElapsedSeconds()>=mLibraryRefreshAt)library();
     if(mLibraryDirty&&mPage=="windlight"&&LLFrameTimer::getElapsedSeconds()>=mLibraryRefreshAt)windlight();
     if(mPosePlayback&&mPosePlayback!=AeloPoseStand::playbackGeneration()){mPosePlayback=0;mHost.status("The Studio animation ended or another pose took over. Choose a pose to play again.");}
     // Collect an instant shot as soon as its pixel copy has finished on the GPU.
-    if(mFastTicket)
+    if(mSequence!=Sequence::None)stepSequence();
+    else if(mFastTicket)
     {
         U64 ticket=0;LLPointer<LLImageRaw> image;
         const auto result=RPPhotoCapture::poll(ticket,image);
@@ -753,7 +848,7 @@ void RPPhotoStudio::Controller::update()
     const F64 now=LLFrameTimer::getElapsedSeconds();
     if(auto* status=mStatusPill.get()){const bool show=!mHost.mClean&&!mReview&&mStatusAt>0.&&now-mStatusAt<4.5;if(status->getVisible()!=show)status->setVisible(show);}
     // Keep the retained UI buffer repainting while something on screen moves.
-    const bool moving=(mFlashAt>0.&&now-mFlashAt<.3)||mState.state()==State::Capturing||mJobs>0;
+    const bool moving=(mFlashAt>0.&&now-mFlashAt<.3)||mState.state()==State::Capturing||mJobs>0||(!mHost.mClean&&!mReview);
     if(moving)if(auto* overlay=mOverlay.get())overlay->dirtyRect();
 }
 void RPPhotoStudio::Controller::drawOverlay(const LLRect& rect)
@@ -765,7 +860,7 @@ void RPPhotoStudio::Controller::drawOverlay(const LLRect& rect)
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     if(mState.state()==State::Capturing&&mHost.mCaptureAt>0.)
     {
-        const F64 remaining=mHost.mCaptureAt-now-settleDelay();
+        const F64 remaining=mHost.mCaptureAt-now-settleDelay()-AeloPhotoBoost::settle();
         if(remaining>.05&&mHost.getChild<LLSpinCtrl>("countdown")->getValue().asInteger()>0)
         {
             LLColor4 backing=surface;backing.mV[3]=.78f;photoDisc(F32(cx),F32(cy),58.f,backing);

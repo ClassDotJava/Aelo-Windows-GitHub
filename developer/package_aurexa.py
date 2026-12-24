@@ -36,10 +36,16 @@ def manifest_command(python,source,stage,options):
 def source_files(source,kit):
     # Include only repository-tracked source plus the update's declared overlay.
     # Never sweep arbitrary untracked files, caches, logs or local credentials.
-    tracked=subprocess.check_output(['git','ls-files','-z'],cwd=source).decode('utf-8').split('\0')
-    names={n for n in tracked if n}
+    def listed(*flags):
+        found=subprocess.check_output(['git','ls-files','-z',*flags],cwd=source).decode('utf-8').split('\0')
+        return {n for n in found if n}
     payload=json.loads((kit/'source-lock.json').read_text(encoding='utf-8'))['prepared_083_themes_sha256']
-    names.update(payload)
+    # Upstream files this update removes (a window Aelo replaced, say) are gone from the
+    # checkout the viewer was built from, so its source leaves them out as well.
+    # Everything the update itself ships must still be there.
+    retired=listed('--deleted')-set(payload)
+    if retired:print('Source export leaves out '+str(len(retired))+' upstream files this update removes.',flush=True)
+    names=(listed()-retired)|set(payload)
     for name in sorted(names):
         path=source/name
         if path.is_symlink():raise RuntimeError('Source export refuses symlinks: '+name)
@@ -151,16 +157,21 @@ def leave_out_downloaded_art(textures,source,nsis_script=None):
     newview=source/'indra/newview'
     listing=newview/'app_settings/aurexa_shop_art_downloads.json'
     if not listing.is_file():return 0
-    files=json.loads(listing.read_text(encoding='utf-8'))['files']
+    listed=json.loads(listing.read_text(encoding='utf-8'))
+    files=listed['files']
     art=newview/'skins/default/textures'
-    folders={name.rsplit('/',1)[0] for name in files}
-    unlisted=sorted(folder+'/'+path.name for folder in folders for path in (art/folder).glob('*.png')
-                    if not path.stem.endswith('-preview') and folder+'/'+path.name not in files)
+    # Every full-size picture in a whole folder downloads. Theme art shares its
+    # folders with pictures that ship, so there only the listed ones are checked.
+    folders=set(listed['whole_folders']) if 'whole_folders' in listed else {name.rsplit('/',1)[0] for name in files}
+    unlisted=sorted(folder+'/'+path.name for folder in folders for path in (art/folder).glob('*')
+                    if path.suffix in ('.png','.jpg') and not path.stem.endswith('-preview') and folder+'/'+path.name not in files)
+    # The public source has no plain copies of newer pictures. One that isn't
+    # here can't end up in an installer, and the viewer downloads it anyway.
     changed=sorted(name for name,entry in files.items()
-                   if not (art/name).is_file() or file_sha256(art/name)!=entry['sha256'])
+                   if (art/name).is_file() and file_sha256(art/name)!=entry.get('art',entry['sha256']))
     if unlisted or changed:
         raise RuntimeError('Shop art changed since it was put online ('+(unlisted+changed)[0]+'). '
-                           'Run: python tools/publish_shop_art.py --upload, register the source, then build again.')
+                           'Run: py -3.12 tools/publish_shop_art.py --upload, register the source, then build again.')
     saved=0
     for name in files:
         path=textures/name
@@ -205,6 +216,23 @@ def check_release_number(source,kit,exe):
                            'No installer was made. Run the build again.')
     return expected[0]
 
+# NSIS keeps a solid installer's files in one block, uncompressed, until it has
+# them all, and no block can pass 2 GB: makensis then stops with "Internal
+# compiler error #12345: error mmapping datablock". Leave room for the uninstaller.
+SOLID_PAYLOAD_LIMIT=2000<<20
+
+def fit_compressor(stage,script,limit=SOLID_PAYLOAD_LIMIT):
+    """Solid LZMA makes the smallest setup, but only while the files total under
+    2 GB. Past that, each file is compressed on its own. Returns the size of the
+    files when the compressor was changed, else 0."""
+    payload=sum(path.stat().st_size for path in stage.rglob('*') if path.is_file())
+    if payload<=limit:return 0
+    text=script.read_text(encoding='utf-8',errors='surrogateescape')
+    eased=re.sub(r'(?im)^(\s*SetCompressor\b[^\r\n]*?)\s+/SOLID\b',r'\1',text,count=1)
+    if eased==text:return 0
+    script.write_text(eased,encoding='utf-8',errors='surrogateescape')
+    return payload
+
 def build_installer(kit,source,work,python,environment,run,nsis,quick=False):
     options=cache_options(source/'build-vc170-64/CMakeCache.txt')
     if options.get('VIEWER_CHANNEL')!='Aelo Viewer':raise RuntimeError('Refusing to package a non-Aelo build.')
@@ -226,6 +254,10 @@ def build_installer(kit,source,work,python,environment,run,nsis,quick=False):
         script=stage/'aurexa_setup.nsi';text=script.read_text(encoding='utf-8',errors='surrogateescape')
         script.write_text(re.sub(r'(?im)^\s*SetCompressor\b[^\r\n]*','SetCompressor zlib',text,count=1),encoding='utf-8',errors='surrogateescape')
         print('Quick installer: lighter compression for testing.',flush=True)
+    else:
+        payload=fit_compressor(stage,stage/'aurexa_setup.nsi')
+        if payload:print('Installer files total '+format(payload/(1<<20),'.0f')+' MB: more than one solid block can hold (NSIS stops at 2 GB), '
+                         'so each file is compressed on its own. The setup file is larger.',flush=True)
     run([nsis,'/V3',stage/'aurexa_setup.nsi'],stage,environment)
     installers=list(stage.glob('AeloViewer_*_Setup.exe'))
     if len(installers)!=1 or installers[0].stat().st_size<1024:

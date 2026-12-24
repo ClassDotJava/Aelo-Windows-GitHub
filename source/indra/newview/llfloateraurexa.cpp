@@ -319,8 +319,16 @@ void LLFloaterAurexa::layoutRedesign()
         const LLRect box(width - 44, height - 10, width - 12, height - 42);
         if (close->getRect() != box) close->setShape(box);
     }
+    // Minimize stands beside the close button, never under it.
+    auto* minimize = themedFrame ? nullptr : findChild<LLButton>("llfloater_minimize_btn", false);
+    const bool minimizes = minimize && minimize->getVisible();
+    if (minimizes)
+    {
+        const LLRect box(width - 80, height - 10, width - 48, height - 42);
+        if (minimize->getRect() != box) minimize->setShape(box);
+    }
     const S32 toolsTop = height;
-    S32 toolsRight = width - (themedFrame ? 12 : 56);
+    S32 toolsRight = width - (themedFrame ? 12 : minimizes ? 92 : 56);
     const auto placeAction = [&](const char* name, S32 buttonWidth)
     {
         place(name, LLRect(toolsRight - buttonWidth, toolsTop - 10, toolsRight, toolsTop - 42));
@@ -485,8 +493,8 @@ void LLFloaterAurexa::paintRedesign()
         if (hasCount)
         {
             const LLRect badge(box.mRight - 8 - w, box.getCenterY() + 9, box.mRight - 8, box.getCenterY() - 9);
-            AurexaProfileDraw::rounded(badge, 9.f, c.accent, c.accent);
-            const LLColor4 badgeInk = material ? AeloAppearance::readable(LLColor4::white, c.accent, 4.6f) : LLColor4::white;
+            AeloRPDraw::rounded(badge, 9.f, c.accent, c.accent);
+            const LLColor4 badgeInk = material ? AeloAppearance::readable(LLColor4::white, c.accent, 4.6f) : c.on;
             AeloRPDraw::text(count, badge.getCenterX(), badge.getCenterY(), badgeInk, false, w, 1);
         }
     };
@@ -500,11 +508,11 @@ void LLFloaterAurexa::paintRedesign()
         const auto& box = button->getRect();
         const bool hover = AeloRPDraw::hovered(this, button);
         const LLColor4 rim = c.text % .14f;
-        AurexaProfileDraw::rounded(box, 14.f, rim, rim);
+        AeloRPDraw::rounded(box, 14.f, rim, rim);
         LLRect face(box);
         face.stretch(-1);
         const LLColor4 fill = AurexaProfileDraw::mix(c.surface, c.text, on ? .10f : hover ? .05f : 0.f);
-        AurexaProfileDraw::rounded(face, 13.f, fill, fill);
+        AeloRPDraw::rounded(face, 13.f, fill, fill);
         LLColor4 ink = on ? c.text : c.muted;
         if (material)
         {

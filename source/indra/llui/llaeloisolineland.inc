@@ -42,6 +42,7 @@ inline bool lively()
 }
 inline F32 glide(const void* who, Part part, F32 target, AeloFluid::Feel feel = AeloFluid::smooth)
 {
+    if (artwork.id == "seam" && (!SignatureFinish::worldMotion || !lively())) return target;
     return who && !AeloAppearance::tokens.reduceMotion && (!(isMeridian(artwork.id) || isSidekick(artwork.id)) || lively()) ? AeloFluid::follow(who, part, target, feel) : target;
 }
 inline F32 unit(F32 v) { return llclamp(v, 0.f, 1.f); }
@@ -264,6 +265,8 @@ inline void foot(const LLRect& box, const LLColor4& ink, F32 t)
 // behind it. The hill is decoration above the card; the card itself is unchanged.
 inline void crest(const void* who, const LLRect& box, F32 radius, F32 rise, const Paper& p, F32 alpha, F32 heat = 0.f)
 {
+    // Menus and tips need their full width for labels and shortcut keys.
+    if (SignatureFinish::nightEdition(p)) return SignatureFinish::nightCard(p, box, alpha, heat);
     if (p.signatureFinish()) return SignatureFinish::window(p,box,alpha);
     if (p.trace) return TraceStyle::window(box,alpha);
     if (box.isEmpty() || alpha <= 0.f) return;
@@ -545,6 +548,7 @@ inline void button(const void* who, const LLRect& box, F32 radius, const Paper& 
 // The row being pointed at or chosen in a menu, a list or a folder.
 inline void row(const LLRect& box, const Paper& p, F32 hover, F32 chosen, F32 alpha)
 {
+    if (SignatureFinish::nightEdition(p)) return SignatureFinish::Night::row(p, box, unit(hover), unit(chosen), alpha);
     if (p.signatureFinish())
     {
         const F32 lit=unit(hover+chosen);
@@ -599,8 +603,9 @@ inline void field(const LLRect& box, F32 focus, const Paper& p, F32 alpha)
 {
     const F32 radius = llmin(10.f, box.getHeight() * .34f);
     focus = unit(focus);
+    if (SignatureFinish::nightEdition(p)) return SignatureFinish::Night::field(p,box,focus,alpha);
     if (p.world == Paper::World::Chroma) return SignatureFinish::Liquid::field(p,box,focus,alpha);
-    if (p.world == Paper::World::Drift)
+    if (p.world == Paper::World::Drift || p.world == Paper::World::Mono)
         return SignatureFinish::plate(p,box,AurexaProfileDraw::mix(p.rule,SignatureFinish::accent(p),focus),p.raised,alpha,llmin(16.f,.5f*box.getHeight()));
     if (p.signatureFinish()) return SignatureFinish::plate(p,box,AurexaProfileDraw::mix(p.rule,SignatureFinish::accent(p),focus),p.face,alpha);
     if (p.trace) return TraceStyle::plate(box,AurexaProfileDraw::mix(p.rule,TraceStyle::accent(),focus),p.face,alpha);
@@ -718,6 +723,8 @@ inline void track(const LLRect& box, bool across, F32 place, bool held, F32 lift
     place = llclamp(place, from, to);
     if (p.signatureFinish())
     {
+        if(SignatureFinish::nightEdition(p))
+            return SignatureFinish::Night::slider(p,box,across,from,to,place,knob,held?1.f:unit(lift),alpha);
         if(p.world==Paper::World::Chroma)
             return SignatureFinish::Liquid::slider(p,box,across,from,to,place,knob,held?1.f:unit(lift),alpha);
         const S32 mid=ll_round(middle);
@@ -725,6 +732,17 @@ inline void track(const LLRect& box, bool across, F32 place, bool held, F32 lift
             if(b>a)gl_rect_2d(across?LLRect(a,mid+1,b,mid-1):LLRect(mid-1,b,mid+1,a),col%alpha);
         };
         line(ll_round(from),ll_round(to),p.rule);
+        if(p.world==Paper::World::Mono)
+        {
+            const F32 hot=held?1.f:unit(lift);
+            const F32 x=across?place:middle,y=across?middle:place;
+            const auto active=AurexaProfileDraw::mix(p.ink,SignatureFinish::accent(p),hot);
+            line(ll_round(from),ll_round(place),active);
+            const S32 diameter=ll_round(2.f*knob);
+            dot(x,y,diameter+2,p.face%alpha);
+            dot(x,y,diameter-2+ll_round(2.f*hot),active%alpha);
+            return;
+        }
         if(p.world==Paper::World::Drift)
         {
             const auto color=AurexaProfileDraw::mix(p.ink,SignatureFinish::accent(p),held?1.f:unit(lift));

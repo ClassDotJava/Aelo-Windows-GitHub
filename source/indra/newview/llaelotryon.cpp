@@ -1,7 +1,9 @@
 /** Aelo Try On (the Try-On Queue). SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaelotryon.h"
+#include "llaeloclosekey.h"
 
+#include "llaelologindraw.h"
 #include "llaelomotion.h"
 #include "llagent.h"
 #include "llappearancemgr.h"
@@ -26,6 +28,7 @@ namespace
 {
 // Layout (design/try-on-portals-2026/tryon-v2.html).
 constexpr S32 header = 72, pad = 24, sideWidth = 330, gap = 12, cardHeight = 150, pictureHeight = 112, footer = 112;
+const std::string headerLine = "Drag clothing folders here, or right-click them in your inventory";
 const LLColor4 heartPink(1.f, .56f, .76f, 1.f);
 
 const char* const heartIcon = "path:12,20 4.5,12.5 3.5,9 4.5,6 7.5,4.5 10.5,5.5 12,7.5 13.5,5.5 16.5,4.5 19.5,6 20.5,9 19.5,12.5 12,20";
@@ -35,7 +38,6 @@ const char* const rightIcon = "path:9.5,5 16.5,12 9.5,19";
 const char* const plusIcon = "path:12,5 12,19|5,12 19,12";
 const char* const hangerIcon = "path:12,7 12,5.5 13.5,4 15,5.5 13,8 12,9|12,9 3,15 4,17 20,17 21,15 12,9";
 
-LLColor4 onAccent(const AeloRPDraw::Colors& c) { return c.light ? LLColor4::white : LLColor4(.05f, .06f, .08f, 1.f); }
 
 bool wearable(LLAssetType::EType type)
 {
@@ -347,18 +349,18 @@ void LLFloaterAeloTryOn::button(const LLRect& box, const std::string& label, boo
     if (primary)
     {
         const LLColor4 face = enabled ? (over ? AurexaProfileDraw::mix(c.accent, LLColor4::white, .12f) : c.accent) : c.accent % .35f;
-        AurexaProfileDraw::rounded(box, 12.f, face, face);
-        ink = onAccent(c);
+        AeloRPDraw::rounded(box, 12.f, face, face);
+        ink = c.on;
     }
     else
     {
         const LLColor4 edge = on ? c.accent : c.text % (over ? .3f : .16f);
-        AurexaProfileDraw::rounded(box, 12.f, edge, edge);
+        AeloRPDraw::rounded(box, 12.f, edge, edge);
         LLRect hole = box;
         hole.stretch(-1);
         LLColor4 inside = over ? AurexaProfileDraw::mix(c.surface, c.text, .06f) : c.surface;
         if (on) inside = AurexaProfileDraw::mix(c.surface, c.accent, .18f);
-        AurexaProfileDraw::rounded(hole, 11.f, inside, inside);
+        AeloRPDraw::rounded(hole, 11.f, inside, inside);
     }
     // Icon and label sit together in the middle.
     const S32 iconSize = icon.empty() ? 0 : 16, space = icon.empty() ? 0 : 8;
@@ -404,21 +406,9 @@ void LLFloaterAeloTryOn::draw()
     }
     if (mAutoNext && now - mWearingSince > 30.) firstLook();
 
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    {
-        LLColor4 face = c.surface, rim = mDropHover ? c.accent : c.rim;
-        face.mV[VALPHA] = .99f;
-        rim.mV[VALPHA] = 1.f;
-        AurexaProfileDraw::rounded(getLocalRect(), 16.f, rim, rim);
-        LLRect inner = getLocalRect();
-        inner.stretch(mDropHover ? -2 : -1);
-        AurexaProfileDraw::rounded(inner, 15.f, face, face);
-    }
-    if (auto* close = findChild<LLButton>("llfloater_close_btn"))
-    {
-        const LLRect box(W - pad - 44, H - 14, W - pad, H - 58);
-        if (close->getRect() != box) close->setShape(box);
-    }
+    AeloRPDraw::window(this, 16.f, {header, pad + AeloRPDraw::textWidth(headerLine, false), W - pad - 200});
+    if (mDropHover) AeloLoginDraw::ring(getLocalRect(), AeloRPDraw::corners(getLocalRect(), 16.f), 2.f, c.accent);
+    AeloCloseKey::place(this, LLRect(W - pad - 44, H - 14, W - pad, H - 58));
     LLFloater::draw();
 
     drawHeader(W, H);
@@ -437,7 +427,7 @@ void LLFloaterAeloTryOn::draw()
         const S32 w = AeloRPDraw::textWidth(mStatus, false) + 36;
         const S32 cx = mLooks.size() < 2 ? W / 2 : (pad + mSideLeft - pad) / 2;
         const LLRect toast(cx - w / 2, H - header - 22, cx + w / 2, H - header - 54);
-        AurexaProfileDraw::rounded(toast, 16.f, LLColor4(0.f, 0.f, 0.f, .75f * fade), LLColor4(0.f, 0.f, 0.f, .75f * fade));
+        AeloRPDraw::rounded(toast, 16.f, LLColor4(0.f, 0.f, 0.f, .75f * fade), LLColor4(0.f, 0.f, 0.f, .75f * fade));
         AeloRPDraw::text(mStatus, toast.getCenterX(), toast.getCenterY(), LLColor4(1.f, 1.f, 1.f, fade), false, w - 16, 1);
     }
 }
@@ -446,7 +436,7 @@ void LLFloaterAeloTryOn::drawHeader(S32 W, S32 H)
 {
     const auto c = AeloRPDraw::colors();
     AeloRPDraw::text("Try On", pad, H - 28, c.text, true, 300, 0, false);
-    AeloRPDraw::text("Drag clothing folders here, or right-click them in your inventory", pad, H - 50, c.muted, false, W - 2 * pad - 260);
+    AeloRPDraw::text(headerLine, pad, H - 50, c.muted, false, W - 2 * pad - 260);
     // Side by side: this look next to the one before it.
     const bool canCompare = mPrevious >= 0 && mPrevious < S32(mLooks.size()) && mPrevious != mIndex;
     const LLRect side(W - pad - 44 - 12 - 140, H - 14, W - pad - 44 - 12, H - 58);
@@ -455,10 +445,10 @@ void LLFloaterAeloTryOn::drawHeader(S32 W, S32 H)
     {
         const auto& b = close->getRect();
         const auto edge = c.text % (AeloRPDraw::hovered(this, close) ? .3f : .16f);
-        AurexaProfileDraw::rounded(b, 12.f, edge, edge);
+        AeloRPDraw::rounded(b, 12.f, edge, edge);
         LLRect hole = b;
         hole.stretch(-1);
-        AurexaProfileDraw::rounded(hole, 11.f, c.surface, c.surface);
+        AeloRPDraw::rounded(hole, 11.f, c.surface, c.surface);
         AeloRPDraw::icon("close", LLRect(b.getCenterX() - 8, b.getCenterY() + 8, b.getCenterX() + 8, b.getCenterY() - 8), c.text, 2.f);
     }
 }
@@ -470,11 +460,11 @@ void LLFloaterAeloTryOn::drawEmpty(const LLRect& area)
     LLRect zone = area;
     zone.stretch(-8);
     const LLColor4 edge = mDropHover ? c.accent : c.text % .18f;
-    AurexaProfileDraw::rounded(zone, 20.f, edge, edge);
+    AeloRPDraw::rounded(zone, 20.f, edge, edge);
     LLRect hole = zone;
     hole.stretch(mDropHover ? -2 : -1);
     const LLColor4 inside = mDropHover ? AurexaProfileDraw::mix(c.surface, c.accent, .12f) : AurexaProfileDraw::mix(c.surface, c.text, .02f);
-    AurexaProfileDraw::rounded(hole, 19.f, inside, inside);
+    AeloRPDraw::rounded(hole, 19.f, inside, inside);
     const S32 cx = zone.getCenterX(), cy = zone.getCenterY();
     roundIcon(LLRect(cx - 36, cy + 110, cx + 36, cy + 38), hangerIcon, c.accent % .18f, c.accent, 1.6f);
     AeloRPDraw::text("Drag clothing folders here", cx, cy + 10, c.text, true, zone.getWidth() - 40, 1, false);
@@ -489,21 +479,21 @@ void LLFloaterAeloTryOn::drawShot(const LLRect& box, S32 index, const std::strin
     const auto c = AeloRPDraw::colors();
     const Look& look = mLooks[size_t(index)];
     // A soft spotlight in the theme's colour behind you.
-    AurexaProfileDraw::rounded(box, 20.f, AurexaProfileDraw::mix(c.surface, c.accent, .3f), AurexaProfileDraw::mix(c.surface, c.text, .03f));
+    AeloRPDraw::rounded(box, 20.f, AurexaProfileDraw::mix(c.surface, c.accent, .3f), AurexaProfileDraw::mix(c.surface, c.text, .03f));
     if (look.picture.texture)
     {
         // The new picture fades in (Reduce motion shows it at once).
         const F32 t = AeloMotion::reduced() ? 1.f : AeloMotion::easeOut(F32((LLFrameTimer::getElapsedSeconds() - look.picture.at) / .25));
         const auto uv = AurexaProfileDraw::cover(look.picture.width, look.picture.height, box.getWidth(), box.getHeight());
         const LLColor4 tint(1.f, 1.f, 1.f, t);
-        AurexaProfileDraw::rounded(box, 20.f, tint, tint, look.picture.texture.get(), uv);
+        AeloRPDraw::rounded(box, 20.f, tint, tint, look.picture.texture.get(), uv);
     }
     else drawFigure(LLRect(box.mLeft, box.mTop - 24, box.mRight, box.mBottom + 24), c.accent % .25f);
 
     const LLColor4 dark(0.f, 0.f, 0.f, .5f);
     const S32 tw = AeloRPDraw::textWidth(tag, true) + 20;
     const LLRect label(box.mLeft + 14, box.mTop - 14, box.mLeft + 14 + tw, box.mTop - 38);
-    AurexaProfileDraw::rounded(label, 8.f, dark, dark);
+    AeloRPDraw::rounded(label, 8.f, dark, dark);
     AeloRPDraw::text(tag, label.getCenterX(), label.getCenterY(), LLColor4::white, true, tw, 1);
 
     if (index == mIndex && dressing())
@@ -512,7 +502,7 @@ void LLFloaterAeloTryOn::drawShot(const LLRect& box, S32 index, const std::strin
         const std::string note = busy() ? "Dressing you\xE2\x80\xA6" : "Loading every piece\xE2\x80\xA6";
         const S32 w = AeloRPDraw::textWidth(note, false) + 32;
         const LLRect chip(box.getCenterX() - w / 2, box.mBottom + 50, box.getCenterX() + w / 2, box.mBottom + 18);
-        AurexaProfileDraw::rounded(chip, 16.f, LLColor4(0.f, 0.f, 0.f, .65f), LLColor4(0.f, 0.f, 0.f, .65f));
+        AeloRPDraw::rounded(chip, 16.f, LLColor4(0.f, 0.f, 0.f, .65f), LLColor4(0.f, 0.f, 0.f, .65f));
         AeloRPDraw::text(note, chip.getCenterX(), chip.getCenterY(), LLColor4::white, false, w - 12, 1);
     }
     if (!arrows) return;
@@ -576,7 +566,7 @@ void LLFloaterAeloTryOn::drawStage(const LLRect& area)
     {
         const S32 w = i == mIndex ? 20 : 7;
         const LLColor4 dot = i == mIndex ? c.accent : c.text % .2f;
-        AurexaProfileDraw::rounded(LLRect(x, dotsY + 4, x + w, dotsY - 3), 3.5f, dot, dot);
+        AeloRPDraw::rounded(LLRect(x, dotsY + 4, x + w, dotsY - 3), 3.5f, dot, dot);
         x += w + 6;
     }
 }
@@ -610,10 +600,10 @@ void LLFloaterAeloTryOn::drawLooks(const LLRect& area)
             {
                 // Drop more folders here.
                 const LLColor4 edge = mDropHover || over ? c.accent % .8f : c.text % .2f;
-                AurexaProfileDraw::rounded(card, 14.f, edge, edge);
+                AeloRPDraw::rounded(card, 14.f, edge, edge);
                 LLRect hole = card;
                 hole.stretch(-1);
-                AurexaProfileDraw::rounded(hole, 13.f, c.surface, c.surface);
+                AeloRPDraw::rounded(hole, 13.f, c.surface, c.surface);
                 roundIcon(LLRect(card.getCenterX() - 16, card.getCenterY() + 34, card.getCenterX() + 16, card.getCenterY() + 2), plusIcon,
                     c.text % .06f, c.muted);
                 AeloRPDraw::text("Drag clothing", card.getCenterX(), card.getCenterY() - 18, c.muted, false, cw - 16, 1);
@@ -625,24 +615,24 @@ void LLFloaterAeloTryOn::drawLooks(const LLRect& area)
             const bool current = i == mIndex;
             const F32 dim = look.mark == Mark::Pass && !current ? .45f : 1.f;
             const LLColor4 ring = current ? c.accent : over ? c.text % .3f : c.text % .06f;
-            AurexaProfileDraw::rounded(card, 14.f, ring, ring);
+            AeloRPDraw::rounded(card, 14.f, ring, ring);
             LLRect face = card;
             face.stretch(current ? -2 : -1);
-            AurexaProfileDraw::rounded(face, 13.f, AurexaProfileDraw::mix(c.surface, c.text, .04f), AurexaProfileDraw::mix(c.surface, c.text, .04f));
+            AeloRPDraw::rounded(face, 13.f, AurexaProfileDraw::mix(c.surface, c.text, .04f), AurexaProfileDraw::mix(c.surface, c.text, .04f));
             const LLRect pic(face.mLeft, face.mTop, face.mRight, face.mTop - pictureHeight);
-            AurexaProfileDraw::rounded(pic, 12.f, AurexaProfileDraw::mix(c.surface, c.accent, .28f) % dim, AurexaProfileDraw::mix(c.surface, c.text, .03f) % dim);
+            AeloRPDraw::rounded(pic, 12.f, AurexaProfileDraw::mix(c.surface, c.accent, .28f) % dim, AurexaProfileDraw::mix(c.surface, c.text, .03f) % dim);
             if (look.picture.texture)
             {
                 const auto uv = AurexaProfileDraw::cover(look.picture.width, look.picture.height, pic.getWidth(), pic.getHeight());
                 const LLColor4 tint(1.f, 1.f, 1.f, dim);
-                AurexaProfileDraw::rounded(pic, 12.f, tint, tint, look.picture.texture.get(), uv);
+                AeloRPDraw::rounded(pic, 12.f, tint, tint, look.picture.texture.get(), uv);
             }
             else drawFigure(LLRect(pic.mLeft, pic.mTop - 8, pic.mRight, pic.mBottom + 4), c.accent % (.3f * dim));
             AeloRPDraw::text(look.name, face.mLeft + 10, face.mBottom + 18, c.text % dim, true, face.getWidth() - 20);
             if (i == 0)
             {
                 const LLRect tag(pic.mLeft + 8, pic.mTop - 8, pic.mLeft + 58, pic.mTop - 28);
-                AurexaProfileDraw::rounded(tag, 6.f, LLColor4(0.f, 0.f, 0.f, .55f), LLColor4(0.f, 0.f, 0.f, .55f));
+                AeloRPDraw::rounded(tag, 6.f, LLColor4(0.f, 0.f, 0.f, .55f), LLColor4(0.f, 0.f, 0.f, .55f));
                 AeloRPDraw::text("START", tag.getCenterX(), tag.getCenterY(), LLColor4::white, true, 50, 1);
             }
             if (look.mark == Mark::Love)

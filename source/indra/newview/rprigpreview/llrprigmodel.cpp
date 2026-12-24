@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llrprigmodel.h"
+#include "llrprigsubject.h"
 
 #include "llagent.h"
 #include "lldir.h"
@@ -23,6 +24,17 @@ glm::quat quat(const LLQuaternion& value)
 {
     return {value.mQ[3], value.mQ[0], value.mQ[1], value.mQ[2]};
 }
+
+LLVOAvatar* chosen = nullptr;
+}
+
+Subject::Subject(LLVOAvatar* avatar) : mBefore(chosen) { chosen = avatar; }
+Subject::~Subject() { chosen = mBefore; }
+
+LLVOAvatar* Subject::avatar()
+{
+    if (chosen) return chosen->isDead() ? nullptr : chosen;
+    return isAgentAvatarValid() ? gAgentAvatarp.get() : nullptr;
 }
 
 bool Rig::loadStandard()
@@ -88,13 +100,23 @@ bool Rig::loadStandard()
 bool Rig::captureSelf(const Rig& standard, bool currentOffsets)
 {
     *this = standard;
-    if (!gAgent.getRegion() || !isAgentAvatarValid() || !gAgentAvatarp->isBuilt())
+    mLivePose.clear();
+    mLivePlace.clear();
+    mLiveSize.clear();
+    mRest.clear();
+    auto* avatar = Subject::avatar();
+    if (!gAgent.getRegion() || !avatar || !avatar->isBuilt())
     {
         return false;
     }
+    if (currentOffsets)
+    {
+        mRest.reserve(mJoints.size());
+        for (const auto& joint : mJoints) mRest.push_back(joint.position);
+    }
     for (auto& joint : mJoints)
     {
-        if (auto* live = gAgentAvatarp->getJoint(joint.name))
+        if (auto* live = avatar->getJoint(joint.name))
         {
             LLUUID source;
             LLVector3 overrideValue;
@@ -113,19 +135,46 @@ bool Rig::captureSelf(const Rig& standard, bool currentOffsets)
 bool Rig::captureLivePose()
 {
     mLivePose.clear();
-    if (!gAgent.getRegion() || !isAgentAvatarValid() || !gAgentAvatarp->isBuilt()) return false;
+    mLivePlace.clear();
+    mLiveSize.clear();
+    auto* avatar = Subject::avatar();
+    if (!gAgent.getRegion() || !avatar || !avatar->isBuilt()) return false;
     mLivePose.reserve(mJoints.size());
-    for (const auto& joint : mJoints)
+    // A rig that follows the avatar reads where every joint is as well: mesh
+    // heads move their face bones, and the turns alone would bend the face.
+    const bool placed = mRest.size() == mJoints.size();
+    if (placed)
     {
+        mLivePlace.reserve(mJoints.size());
+        mLiveSize.reserve(mJoints.size());
+    }
+    const auto finite = [](const glm::vec3& value) { return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z); };
+    for (std::size_t i = 0; i < mJoints.size(); ++i)
+    {
+        const auto& joint = mJoints[i];
         glm::quat rotation = joint.rotation;
-        if (auto* live = gAgentAvatarp->getJoint(joint.name))
+        glm::vec3 place = joint.position, size = joint.scale;
+        if (auto* live = avatar->getJoint(joint.name))
         {
             // Local rotation relative to the parent joint; the pelvis is
             // relative to the avatar, so which way you face doesn't matter.
             const LLQuaternion& q = live->getRotation();
             rotation = glm::quat(q.mQ[VW], q.mQ[VX], q.mQ[VY], q.mQ[VZ]);
+            if (placed)
+            {
+                // The avatar's origin is at the pelvis; the preview's is the floor.
+                const auto now = joint.parent < 0 ? mRest[i] + vec(live->getPosition()) : vec(live->getPosition());
+                const auto large = vec(live->getScale());
+                if (finite(now)) place = now;
+                if (finite(large)) size = large;
+            }
         }
         mLivePose.push_back(rotation);
+        if (placed)
+        {
+            mLivePlace.push_back(place);
+            mLiveSize.push_back(size);
+        }
     }
     // With no animation playing (between outfits, or when a stand stops) every
     // joint rests at zero: the T-pose. Then the caller uses the renderer's stand.
@@ -135,12 +184,14 @@ bool Rig::captureLivePose()
         const std::string_view name(mJoints[i].name);
         if (name != "mShoulderLeft" && name != "mShoulderRight" && name != "mElbowLeft" && name != "mElbowRight") continue;
         ++arms;
-        auto* live = gAgentAvatarp->getJoint(mJoints[i].name);
+        auto* live = avatar->getJoint(mJoints[i].name);
         if (live && std::abs(live->getRotation().mQ[VW]) > .995f) ++resting;
     }
     if (arms == 4 && resting == 4)
     {
         mLivePose.clear();
+        mLivePlace.clear();
+        mLiveSize.clear();
         return false;
     }
     return true;
@@ -156,6 +207,10 @@ std::map<std::string, std::string, std::less<>> Rig::aliases() const
 Rig Rig::withJointPositions(const std::vector<std::pair<int, glm::vec3>>& positions) const
 {
     Rig moved = *this;
+    // Its joints are placed by the file now, not by an avatar.
+    moved.mRest.clear();
+    moved.mLivePlace.clear();
+    moved.mLiveSize.clear();
     for (const auto& [joint, position] : positions)
         if (joint >= 0 && std::size_t(joint) < moved.mJoints.size()) moved.mJoints[std::size_t(joint)].position = position;
     return moved;
@@ -257,11 +312,15 @@ void Rig::sample(Motion motion, Hand hand, float phase, std::vector<JointPose>& 
         if (motion == Motion::MyPose && hasLivePose())
         {
             rotation = mLivePose[i];
+            // Where the joint is and how large, as the avatar has it right now.
+            const bool placed = mLivePlace.size() == mJoints.size() && mLiveSize.size() == mJoints.size();
+            if (placed) position = mLivePlace[i];
             auto& held = pose[i];
             if (joint.parent >= 0)
             {
                 const auto& parent = pose[joint.parent];
-                held.position = parent.position + parent.rotation * (position * mJoints[joint.parent].scale);
+                held.position = parent.position + parent.rotation *
+                    (position * (placed ? mLiveSize[std::size_t(joint.parent)] : mJoints[joint.parent].scale));
                 held.rotation = parent.rotation * rotation;
             }
             else
@@ -269,7 +328,8 @@ void Rig::sample(Motion motion, Hand hand, float phase, std::vector<JointPose>& 
                 held.position = position;
                 held.rotation = rotation;
             }
-            held.matrix = glm::scale(glm::translate(glm::mat4(1.f), held.position) * glm::mat4_cast(held.rotation), joint.scale);
+            held.matrix = glm::scale(glm::translate(glm::mat4(1.f), held.position) * glm::mat4_cast(held.rotation),
+                placed ? mLiveSize[i] : joint.scale);
             continue;
         }
         if (name.starts_with("mShoulder"))

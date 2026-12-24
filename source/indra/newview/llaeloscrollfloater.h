@@ -110,8 +110,8 @@ protected:
 private:
     bool scrollHidden() const
     {
-        if constexpr (std::is_same_v<Base, LLFloater>) return this->isMinimized();
-        return false;
+        if constexpr (std::is_base_of_v<LLFloater, Base>) return this->isMinimized();
+        else return false;
     }
 
     struct Bar

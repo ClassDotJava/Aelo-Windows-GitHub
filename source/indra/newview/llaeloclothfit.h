@@ -203,7 +203,14 @@ inline Rig findCloth(const Mesh& mesh, const std::atomic<bool>* stop = nullptr, 
     for (int i = 0; i < welded; ++i) piece[i] = root(i);
     if (stopped()) return rig;
 
-    struct Part { int points = 0, below = 0, deep = 0; Vec low{1.e9f, 1.e9f, 1.e9f}, high{-1.e9f, -1.e9f, -1.e9f}; bool cloth = false, small0 = false, shut = false; };
+    struct Part
+    {
+        int points = 0, below = 0, deep = 0, left = 0, right = 0;
+        std::uint64_t bands = 0, deepBands = 0;  // 4 cm each down the legs: where it is, and where it is between them
+        float between = -1.e9f;                  // the highest of it that is between the legs
+        Vec low{1.e9f, 1.e9f, 1.e9f}, high{-1.e9f, -1.e9f, -1.e9f};
+        bool cloth = false, small0 = false, shut = false, leg = false;
+    };
     std::unordered_map<int, Part> parts;
     // A cape hangs from the shoulders, well clear of the chest and the back,
     // and has no sleeves.
@@ -254,15 +261,40 @@ inline Rig findCloth(const Mesh& mesh, const std::atomic<bool>* stop = nullptr, 
         ++one.points;
         one.low = {(std::min)(one.low.x, p.x), (std::min)(one.low.y, p.y), (std::min)(one.low.z, p.z)};
         one.high = {(std::max)(one.high.x, p.x), (std::max)(one.high.y, p.y), (std::max)(one.high.z, p.z)};
-        if (p.y < start - .04f) { ++one.below; if (p.y < mesh.waist - .04f && gap[i] < -.028f) ++one.deep; }
+        if (p.y < start - .04f) ++one.below;
+        if (p.y >= mesh.waist - .04f) continue;
+        const std::uint64_t band = std::uint64_t(1) << std::clamp(int((mesh.waist - .04f - p.y) * 25.f), 0, 63);
+        one.bands |= band;
+        if (gap[i] < -.028f)
+        {
+            ++one.deep;
+            one.deepBands |= band;
+            one.between = (std::max)(one.between, p.y);
+        }
+        const float side = p.x - outline.middle(p.y).x;
+        if (side > .01f) ++one.left;
+        else if (side < -.01f) ++one.right;
+    }
+    // Between the legs: it goes round one of them, not round both. Wide legs
+    // are only between them along the inside seam, but all the way down.
+    const auto many = [](std::uint64_t bits) { int n = 0; for (; bits; bits &= bits - 1) ++n; return n; };
+    float crotch = -1.e9f;
+    for (auto& [id, one] : parts)
+    {
+        one.small0 = length(one.high - one.low) < .07f;
+        const int along = many(one.deepBands);
+        one.leg = !one.small0 && one.deep > 0 && (one.deep * 12 > one.below || (along >= 3 && along * 2 >= many(one.bands)));
+        if (one.leg) crotch = (std::max)(crotch, one.between);
     }
     float top = -1.e9f, low0 = 1.e9f;
     for (auto& [id, one] : parts)
     {
-        const Vec size = one.high - one.low;
-        one.small0 = length(size) < .07f;
-        // Between the legs: it goes round one of them, not round both.
-        one.cloth = !one.small0 && one.below > one.points / 50 && one.deep * 12 <= one.below && one.low.y < start - .06f && !(rig.net.high && one.shut);
+        // Pants are often sewn from pieces: a seat, a front and a back for each
+        // leg, cuffs and pockets. All of that goes with the legs. Only what goes
+        // round both legs, and well below the seat, is a skirt over them.
+        const bool aside = (std::min)(one.left, one.right) * 10 <= one.left + one.right;
+        const bool pants = one.leg || (crotch > -1.e8f && (aside || one.low.y > crotch - .06f));
+        one.cloth = !one.small0 && !pants && one.below > one.points / 50 && one.low.y < start - .06f && !(rig.net.high && one.shut);
         if (!one.cloth) continue;
         top = (std::max)(top, one.high.y);
         low0 = (std::min)(low0, one.low.y);

@@ -1,6 +1,7 @@
 /** Life-sim Roleplay dashboard: one window for every Roleplay page. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraurexarp.h"
+#include "llaeloclosekey.h"
 #include "llaelorplabels.h"
 #include "llaurexarp.h"
 #include "llaurexarpfood.h"
@@ -766,11 +767,7 @@ void LLFloaterAeloRPDashboard::draw()
     const bool on = AurexaRP::active();
     const auto& raw = AurexaRP::stats();
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
-    if (auto* close = findChild<LLButton>("llfloater_close_btn"))
-    {
-        const LLRect box(W - 44, H - 10, W - 12, H - 42);
-        if (close->getRect() != box) close->setShape(box);
-    }
+    AeloCloseKey::place(this, LLRect(W - 44, H - 10, W - 12, H - 42));
 
     // Fill what each page shows before drawing its buttons.
     mHelpers = LLSD::emptyArray();
@@ -820,27 +817,19 @@ void LLFloaterAeloRPDashboard::draw()
     // Controls follow Roleplay turning on or off and the zone selection.
     showControls();
 
-    // The window itself: an opaque card so nothing behind shows through.
-    {
-        LLColor4 face = c.surface;
-        face.mV[VALPHA] = 1.f;
-        LLColor4 rim = c.rim;
-        rim.mV[VALPHA] = 1.f;
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        AurexaProfileDraw::rounded(getLocalRect(), 14.f, rim, rim);
-        LLRect inner = getLocalRect();
-        inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner, 13.f, face, face);
-    }
+    // The window itself, opaque so nothing behind shows through.
+    const S32 at = pageIndex(mPage), after = 20 + AeloRPDraw::textWidth("Roleplay", true, false) + 12;
+    const bool waiting = on && AurexaRP::paused();
+    const bool ruled = AeloRPDraw::window(this, 14.f, {53, after + AeloRPDraw::textWidth(pageTitles[at], false),
+        W - 60 - (waiting ? AeloRPDraw::textWidth("Needs paused", false) + 6 : 0)});
     LLFloater::draw();
 
     // Header and frame lines
     AeloRPDraw::text("Roleplay", 20, H - 26, c.text, true, 120, 0, false);
-    const S32 at = pageIndex(mPage);
-    AeloRPDraw::text(pageTitles[at], 20 + AeloRPDraw::textWidth("Roleplay", true, false) + 12, H - 26, c.muted, false, 200);
-    if (on && AurexaRP::paused())
-        AeloRPDraw::text("Needs paused", W - 60, H - 26, c.warn, false, 200, 2);
-    gl_rect_2d(0, H - 52, W, H - 53, c.text % .08f);
+    AeloRPDraw::text(pageTitles[at], after, H - 26, c.muted, false, 200);
+    if (waiting) AeloRPDraw::text("Needs paused", W - 60, H - 26, c.warn, false, 200, 2);
+    if (!ruled) gl_rect_2d(0, H - 52, W, H - 53, c.text % .08f);
+    AeloCloseKey::paint(this);
     gl_rect_2d(220, H - 52, 221, 0, c.text % .08f);
 
     // Sidebar
@@ -860,10 +849,7 @@ void LLFloaterAeloRPDashboard::draw()
         const auto box = power->getRect();
         AeloRPDraw::wash(this, power, false, 10.f);
         const LLRect track(box.mRight - 50, box.getCenterY() + 10, box.mRight - 14, box.getCenterY() - 10);
-        const LLColor4 fill = on ? c.accent : c.track;
-        AurexaProfileDraw::rounded(track, 10.f, fill, fill);
-        const S32 knob = on ? track.mRight - 10 : track.mLeft + 10;
-        AurexaProfileDraw::ellipse(LLRect(knob - 8, track.getCenterY() + 8, knob + 8, track.getCenterY() - 8), LLColor4::white);
+        AeloRPDraw::toggle(power, track, on);
         AeloRPDraw::text(on ? "Roleplay on" : "Roleplay off", box.mLeft + 12, box.getCenterY(), c.text, true, box.getWidth() - 70);
     }
 
@@ -911,9 +897,9 @@ void LLFloaterAeloRPDashboard::draw()
                 visible.intersectWith(list);
                 mRowHits.emplace_back(visible, zone["id"].asString());
                 const bool on = zone["id"].asString() == mZone;
-                if (on) AurexaProfileDraw::rounded(row, 10.f, c.accent % .14f, c.accent % .14f);
+                if (on) AeloRPDraw::rounded(row, 10.f, c.accent % .14f, c.accent % .14f);
                 const auto colour = hexColor(zone["color"].asString(), c.accent);
-                AurexaProfileDraw::rounded(LLRect(row.mLeft + 12, row.getCenterY() + 15, row.mLeft + 42, row.getCenterY() - 15), 8.f, colour, colour);
+                AeloRPDraw::rounded(LLRect(row.mLeft + 12, row.getCenterY() + 15, row.mLeft + 42, row.getCenterY() - 15), 8.f, colour, colour);
                 const double duration = zone["duration"].isDefined() ? zone["duration"].asReal() : 12.;
                 std::string detail = roomTitle(zone["type"].asString()) + " zone \xC2\xB7 " + std::to_string(S32(duration + .5)) + " s";
                 AeloRPDraw::text(zone["name"].asString(), row.mLeft + 54, row.getCenterY() + 9, c.text, true, 280);
@@ -939,7 +925,7 @@ void LLFloaterAeloRPDashboard::draw()
         {
             const auto& zone = zones[index];
             const auto colour = hexColor(zone["color"].asString(), c.accent);
-            AurexaProfileDraw::rounded(LLRect(660, H - 64, 696, H - 100), 8.f, colour, colour);
+            AeloRPDraw::rounded(LLRect(660, H - 64, 696, H - 100), 8.f, colour, colour);
             AeloRPDraw::outlined(this, getChild<LLButton>("i_edit_shape"), "Edit shape");
             AeloRPDraw::outlined(this, getChild<LLButton>("i_show"), "Move it");
             AeloRPDraw::text("WHAT THIS ROOM IS", 660, getChild<LLButton>("i_type_0")->getRect().mTop + 12, c.muted, true, 300);
@@ -1025,12 +1011,12 @@ void LLFloaterAeloRPDashboard::draw()
                 AeloRPDraw::text("\xE2\x96\xB2 going up", left + 70, top - 14, c.good, false, 100);
             AeloRPDraw::text(word(raw[need]), barRight, top - 14, isLow ? c.warn : c.muted, false, 100, 2);
             const LLRect track(left, top - 28, barRight, top - 36);
-            AurexaProfileDraw::rounded(track, 4.f, c.track, c.track);
+            AeloRPDraw::rounded(track, 4.f, c.track, c.track);
             const S32 fillRight = left + S32(F64(barRight - left) * std::clamp(raw[need], 0., 100.) / 100.);
             if (fillRight > left + 2)
             {
                 const LLColor4 bar = critical ? c.bad : isLow ? c.warnFill : c.bar;
-                AurexaProfileDraw::rounded(LLRect(left, top - 28, fillRight, top - 36), 4.f, bar, bar);
+                AeloRPDraw::rounded(LLRect(left, top - 28, fillRight, top - 36), 4.f, bar, bar);
             }
             // The fix: the nearest labelled thing that helps, in one click.
             const auto& helper = mHelpers[i];

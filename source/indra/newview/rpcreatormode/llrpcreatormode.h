@@ -19,8 +19,10 @@ void shutdown();
 bool keyDown(KEY key, MASK mask, bool repeated = false);
 bool showContext(const LLPickInfo& pick);
 void action(const std::string& id);
+bool drop(const std::string& files, bool commit); // files from your computer, held over the viewer or let go
 void classic(bool useClassic = true);
 void notify(const std::string& text);
 LLRect inspectorBounds();
+bool simpleInspector(); // true while the native edit window should stay closed
 void registerUI();
 }

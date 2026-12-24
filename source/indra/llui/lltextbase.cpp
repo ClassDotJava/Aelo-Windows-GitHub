@@ -3717,8 +3717,10 @@ F32 LLNormalTextSegment::drawClippedSegment(S32 seg_start, S32 seg_end, S32 sele
     LLColor4 color = (mEditor.getReadOnly() ? mStyle->getReadOnlyColor() : mStyle->getColor())  % (alpha * mStyle->getAlpha());
     if (mEditor.getName().find("aurexa_pack_text") != 0) color = AurexaGlass::ink(color, &mEditor);
     const std::string& editor_name=mEditor.getName();
+    const auto* nameInk=AurexaTextFX::NameTarget::forEditor(&mEditor);
+    AurexaTextFX::Scope labelInk(nameInk?*nameInk:AurexaTextFX::settings());
     AurexaTextFX::GlyphScope glyph_ink(!mStyle->isLink() &&
-        (AurexaTextFX::glyphs() || editor_name=="aurexa_pack_text_message" || editor_name=="aurexa_pack_text_body" || editor_name=="aurexa_pack_text_preview"));
+        (nameInk || AurexaTextFX::glyphs() || editor_name=="aurexa_pack_text_message" || editor_name=="aurexa_pack_text_body" || editor_name=="aurexa_pack_text_preview"));
     // Cached font vertices would freeze the animation on its first frame.
     bool use_font_buffers = useFontBuffers() && !AurexaTextFX::active();
     AurexaTextFX::markUIAnimation();

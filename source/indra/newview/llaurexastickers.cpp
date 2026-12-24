@@ -125,6 +125,10 @@ StickerPositions stickerPositions(const LLSD& entries,const LLRect& box,std::spa
 }
 
 std::map<std::string,LLSD> metadata,local;LLSD owned=LLSD::emptyArray(),draft=LLSD::emptyArray(),original=LLSD::emptyArray();
+// The shop builds its list in the same turn as registerItems. Recognize
+// native listings while the worker reads the bundled atlas definitions.
+// Never load image paths, atlas geometry or ownership from this set.
+std::set<std::string> pendingNativeIDs;
 LLUUID account,session;bool edit=false,busy=false,dragging=false,verified=false;S32 selected=-1,revision=0;U64 generation=0,libraryGeneration=0;F32 offsetX=0,offsetY=0;std::string message="Connect Decoration Shop to load your sticker collection.",pendingItem;
 LLHandle<LLView> dragView,profileView;
 std::array<LLRect,placementLimit> editorZones;
@@ -213,8 +217,34 @@ bool AurexaStickers::freePlacement()
 void AurexaStickers::registerItems(const LLSD& entries){
  ++libraryGeneration;
  static bool localLoaded=false,pending=false;static LLSD waiting;
- if(!localLoaded)for(const auto& row:llsd::inArray(entries))if(waiting.size()<2048)waiting.append(row);
- if(!localLoaded&&!pending){auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");if(main&&worker){const auto file=gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS,"aurexa_stickers.json");pending=true;if(!main->postTo(worker,[file](){return AurexaRP::readJSON(file);},[](const LLSD& rows){pending=false;localLoaded=true;for(const auto& row:llsd::inArray(rows))if(safe(row["id"].asString())){local[row["id"].asString()]=row;metadata[row["id"].asString()]=row;}const auto saved=waiting;waiting=LLSD::emptyArray();registerItems(saved);})){pending=false;}}}
+ if(!localLoaded)for(const auto& row:llsd::inArray(entries)){
+  if(waiting.size()>=2048)break;
+  if(row["kind"].asString()!="sticker")continue;
+  waiting.append(row);
+  const auto id=row["id"].asString();
+  if(row["native_sticker"].asBoolean() && !row["custom"].asBoolean() &&
+     !id.starts_with("custom_") && safe(id))pendingNativeIDs.insert(id);
+ }
+ if(!localLoaded&&!pending){
+  auto main=LL::WorkQueue::getInstance("mainloop"),worker=LL::WorkQueue::getInstance("General");
+  if(main&&worker){
+   const auto file=gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS,"aurexa_stickers.json");
+   pending=true;
+   if(!main->postTo(worker,[file](){return AurexaRP::readJSON(file);},[](const LLSD& rows){
+    pending=false;
+    localLoaded=true;
+    for(const auto& row:llsd::inArray(rows))if(safe(row["id"].asString())){
+     const auto id=row["id"].asString();
+     local[id]=row;
+     metadata[id]=row;
+    }
+    pendingNativeIDs.clear();
+    const auto saved=waiting;
+    waiting=LLSD::emptyArray();
+    registerItems(saved);
+   }))pending=false;
+  }
+ }
  for(const auto& row:llsd::inArray(entries)){
   const auto id=row["id"].asString();if(row["kind"].asString()!="sticker"||!safe(id))continue;
   if(local.count(id)){metadata[id]=local[id];metadata[id]["name"]=row["name"];continue;}
@@ -226,7 +256,7 @@ void AurexaStickers::registerItems(const LLSD& entries){
   if(metadata.size()<2048||metadata.count(id))metadata[id]=row;
  }
 }
-bool AurexaStickers::isSticker(const std::string& item){return metadata.count(item)!=0;}
+bool AurexaStickers::isSticker(const std::string& item){return metadata.count(item)!=0 || pendingNativeIDs.count(item)!=0;}
 LLUIImagePtr AurexaStickers::image(const std::string& id,bool animate,int variant){
  auto found=metadata.find(id);if(found==metadata.end())return LLUIImagePtr();const auto& item=found->second;const bool native=local.count(id)!=0;const auto key=native?id:AurexaShop::stickerAssetURL(item["asset"].asString());if(key.empty())return LLUIImagePtr();
  auto loaded=cache.find(key);if(loaded==cache.end()){
@@ -257,11 +287,20 @@ LLUIImagePtr AurexaStickers::image(const std::string& id,bool animate,int varian
  const auto atlas=v.image->getImage();
  const F32 dx=llmin(w*.125f,.5f/llmax(1,atlas->getWidth(0)));
  const F32 dy=llmin(h*.125f,.5f/llmax(1,atlas->getHeight(0)));
- v.image->setClipRegion(LLRectf(clip.mLeft+(cell%cols)*w+dx,clip.mTop-(cell/cols)*h-dy,clip.mLeft+(cell%cols+1)*w-dx,clip.mTop-(cell/cols+1)*h+dy));
+ const LLRectf next(clip.mLeft+(cell%cols)*w+dx,clip.mTop-(cell/cols)*h-dy,
+                    clip.mLeft+(cell%cols+1)*w-dx,clip.mTop-(cell/cols+1)*h+dy);
+ // Most redraws are between cels. Preserve the display list until the
+ // selected cell changes or the deferred source finishes decoding.
+ const LLRectf& previous=v.image->getClipRegion();
+ if(previous.mLeft!=next.mLeft || previous.mRight!=next.mRight ||
+    previous.mBottom!=next.mBottom || previous.mTop!=next.mTop ||
+    v.image->getWidth()<=0 || v.image->getHeight()<=0)
+  v.image->setClipRegion(next);
  if(now>=v.stats){v.stats=now+.5;if(auto* texture=dynamic_cast<LLViewerFetchedTexture*>(atlas.get()))texture->addTextureStats(F32(cols)*F32(rows)*256.f*256.f);}
  return v.image;
 }
 LLSD AurexaStickers::items(){return current()?owned:LLSD();}LLSD AurexaStickers::placements(){return current()?draft:LLSD();}LLSD AurexaStickers::selection(){return current()&&selected>=0&&selected<draft.size()?draft[selected]:LLSD();}std::string AurexaStickers::status(){return message;}bool AurexaStickers::editing(){return current();}
+bool AurexaStickers::waiting(){return current()&&busy;}bool AurexaStickers::ready(){return current()&&verified;}bool AurexaStickers::unsaved(){return ready()&&!llsd_equals(draft,original);}
 void AurexaStickers::open(const std::string& item){LLFloaterReg::showInstance("aurexa_stickers",LLSD(item));LLAvatarActions::showProfile(gAgent.getID());}
 void AurexaStickers::begin(const std::string& item){pendingItem=item;load();}
 void AurexaStickers::load(){
@@ -364,19 +403,16 @@ void AurexaStickers::draw(const LLUUID& avatar,LLView* panel,std::span<const LLR
  if(!layoutValid(entries))return;
  if(own&&ghost.isMap()&&entries.size()<editorLimit())entries.append(ghost);
  const auto positions=stickerPositions(entries,box,safeZones);
- int animations=0;
  for(S32 i=0;i<entries.size();++i){
   const auto& [x,y,size,rotation]=positions[i];
   if(size<16)continue;
   const auto& row=entries[i];
   const auto id=row["item"].asString();
-  const auto meta=metadata.find(id);
-  const bool animated=meta!=metadata.end()&&meta->second["frames"].asInteger()>1;
-  // Moving a sticker to its next frame is cheap: a profile can play up to 12 at once.
-  const bool animate=layer==Layer::Legacy || (animated&&animations++<12);
   const bool top=row["layer"].asString()=="top";
   if((layer==Layer::Top&&!top)||(layer==Layer::Behind&&top))continue;
-  const auto art=image(id,animate,row["variant"].asInteger());if(!art)continue;
+  // The profile placement limit bounds sampling work. Let the whole layout
+  // play together, including placements beyond the twelve legacy slots.
+  const auto art=image(id,true,row["variant"].asInteger());if(!art)continue;
   const F32 opacity=row.has("opacity")?F32(row["opacity"].asReal()):1.f;
   const auto scale=LLUI::getScaleFactor();
   const auto origin=gGL.getUITranslation();
@@ -386,7 +422,9 @@ void AurexaStickers::draw(const LLUUID& avatar,LLView* panel,std::span<const LLR
   gGL.rotatef(rotation,0,0,1);gGL.pushMatrix();gGL.scalef(row["flip_x"].asBoolean()?-1.f:1.f,row["flip_y"].asBoolean()?-1.f:1.f,1);
   const LLRect target(-size/2,size/2,size/2,-size/2);
   static LLCachedControl<bool> sharp(gSavedSettings,"AeloSafeThemeFrames",true);
-  if(!sharp||AurexaProfileDraw::densityFits(target,art->getWidth(),art->getHeight()))
+  // The UV guard trims half a texel per edge. Count that pixel when
+  // comparing a 256px cell with a 128px placement on a 2x display.
+  if(!sharp||AurexaProfileDraw::densityFits(target,art->getWidth()+1,art->getHeight()+1))
    art->draw(target,LLColor4::white%(opacity*(i>=draft.size()&&own?.55f:1.f)));
   else if(art->getWidth()>0&&art->getHeight()>0){
    const auto& theme=AurexaThemePalette::current();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only
 #include "llviewerprecompiledheaders.h"
 #include "llaelosurfaceplacement.h"
+#include "llaeloclosekey.h"
 #include "llaurexarlv.h"
 #include "llfloateraurexarp.h" // AeloRPDraw: shared redesign drawing
 #include "llaurexaprofiledraw.h"
@@ -277,16 +278,10 @@ void Floater::draw()
     for(const auto* name:{"face_0","face_1","face_2","turn_m90","turn_m15","turn_p15","turn_p90","turn","gap","grid"})
         getChildView(name)->setEnabled(state.preview);
     getChild<LLTextBox>("status")->setText(state.message);
-    if(auto* close=findChild<LLButton>("llfloater_close_btn")){const LLRect box(W-40,H-12,W-12,H-40);if(close->getRect()!=box)close->setShape(box);}
+    AeloCloseKey::place(this, LLRect(W-40,H-12,W-12,H-40));
     // Card and chrome under the controls.
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    {
-        LLColor4 face=c.surface,rim=c.rim;face.mV[VALPHA]=.98f;rim.mV[VALPHA]=1.f;
-        AurexaProfileDraw::rounded(getLocalRect(),14.f,rim,rim);
-        LLRect inner=getLocalRect();inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner,13.f,face,face);
-    }
-    gl_rect_2d(1,H-52,W-1,H-53,c.text%.08f);
+    if(!AeloRPDraw::window(this,14.f,{53,44+AeloRPDraw::textWidth("Place on a surface",true,false),W-40}))
+        gl_rect_2d(1,H-52,W-1,H-53,c.text%.08f);
     const LLRect objectCard(12,H-64,W-12,H-(linked||faceMode?146:120));
     AeloRPDraw::card(objectCard,problem.empty(),12.f);
     LLFloater::draw();
@@ -297,7 +292,7 @@ void Floater::draw()
     if(auto* close=findChild<LLButton>("llfloater_close_btn");close&&close->getVisible())
     {
         const auto& b=close->getRect();
-        if(AeloRPDraw::hovered(this,close))AurexaProfileDraw::rounded(b,8.f,c.text%.1f,c.text%.1f);
+        if(AeloRPDraw::hovered(this,close))AeloRPDraw::rounded(b,8.f,c.text%.1f,c.text%.1f);
         AeloRPDraw::icon("close",LLRect(b.getCenterX()-8,b.getCenterY()+8,b.getCenterX()+8,b.getCenterY()-8),c.text,2.f);
     }
     // 1 · Your object
@@ -334,8 +329,8 @@ void Floater::draw()
             const auto& b=chip->getRect();
             const bool on=face==keys[i];
             const F32 alpha=state.preview?1.f:.45f;
-            if(on)AurexaProfileDraw::rounded(b,15.f,c.text%alpha,c.text%alpha);
-            else{const LLColor4 line=c.text%(.16f*alpha);AurexaProfileDraw::rounded(b,15.f,line,line);LLRect hole(b);hole.stretch(-1);AurexaProfileDraw::rounded(hole,14.f,c.surface,c.surface);}
+            if(on)AeloRPDraw::rounded(b,15.f,c.text%alpha,c.text%alpha);
+            else{const LLColor4 line=c.text%(.16f*alpha);AeloRPDraw::rounded(b,15.f,line,line);LLRect hole(b);hole.stretch(-1);AeloRPDraw::rounded(hole,14.f,c.surface,c.surface);}
             AeloRPDraw::text(faces[i].second,b.getCenterX(),b.getCenterY(),on?c.surface:c.muted%alpha,on,b.getWidth(),1);
         }
         const auto row=[&](const char* label,const char* control,const char* hint)

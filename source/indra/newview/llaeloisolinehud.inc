@@ -413,7 +413,7 @@ void Orbit::drawRidge()
     else if (away > .5) life.begin(now - .38);                   // back from mouselook: it only rises
     if (mRidgeStyle != style)
     {
-        if (!mRidgeStyle.empty()) { mRidgeBefore = ridgePalette(mRidgeStyle); life.sweepAt = now; }
+        if (!mRidgeStyle.empty()) { mRidgeBefore = ridgePalette(mRidgeStyle); life.sweepAt = now; AurexaAudio::playSignature("sweep"); }
         mRidgeStyle = style;
         mRidgePaper = ridgePalette(style);
     }
@@ -424,11 +424,16 @@ void Orbit::drawRidge()
     }
     if (mRidgeParcel != mParcelID || mRidgePlace != mRegionID)
     {
-        if (mRidgePlace.notNull()) life.arriveAt = now;
+        if (mRidgePlace.notNull() && life.since(life.arriveAt) > 1.3f) life.arriveAt = now;
         mRidgeParcel = mParcelID;
         mRidgePlace = mRegionID;
     }
     surveyRidge(now);
+    // The place you have just come to stands up from the land, and the wave
+    // that tells you so runs along under its name.
+    const auto& place = mLiving.place;
+    const bool sign = place.standing() && mPage == Page::None;
+    if (sign && place.age == 0.f && life.since(life.arriveAt) > 1.3f) life.arriveAt = now;
 
     // The state of every real button.
     const auto* capture = gFocusMgr.getMouseCapture();
@@ -509,18 +514,16 @@ void Orbit::drawRidge()
     // Words and readings.
     const bool story = !mRidgePlan.label.isEmpty();
     const bool hide = gSavedSettings.getBOOL("ObscureBalanceInStatusBar");
-    mBarBalance.set(hide ? std::string("L$ \xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2") : mBalanceLabel);
+    mBarBalance.set(hide ? std::string("L$ \xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2") : AeloWallet::shown(mBalanceLabel));
     mRidgeSpeed.set(mFPS > 0 ? mPerfLabel + " \xC2\xB7 " + std::to_string(mFPS) : mPerfLabel);
     c.place = story ? &mRPPlace.wide : &mRegionCaption.wide;
     c.detail = story ? &mRPRoom.wide : &mHaloParcelCaption.wide;
     c.time = story ? &mRPClock.wide : &mClockCaption.wide;
     c.balance = &mBarBalance.wide;
     c.speed = &mRidgeSpeed.wide;
-    const F32 gain = F32(now - mBalanceSince);
-    c.balanceGlow = !hide && mBalanceDelta && gain < 1.8f;
+    c.balanceGlow = AeloWallet::change() != 0;
     if (c.balanceGlow)
-        c.balanceColor = AurexaProfileDraw::mix(mRidgePaper.muted, mBalanceDelta > 0 ? AeloAppearance::rgb(0x2DA67D) : Ridge::signal(),
-            1.f - gain / 1.8f);
+        c.balanceColor = AeloWallet::tone(AeloWallet::change(), mRidgePaper.muted);
     c.speedColor = AeloAppearance::rgb(mPerfLabel == "Poor" ? 0xED4D26 : mPerfLabel == "Busy" ? 0xD49325 : mPerfLabel == "Stable" ? 0x2DA67D : 0x8D919A);
     c.statusColor = gAgent.isDoNotDisturb() ? theme.fills[0] : gAgent.getAFK() ? theme.fills[1] : mCreating ? theme.fills[3] : theme.fills[2];
     c.quiet = gAgent.isDoNotDisturb();
@@ -589,6 +592,24 @@ void Orbit::drawRidge()
         for (const auto& person : mRidgePeople)
             if (&person.stand == &who) { AeloAvatarPortrait::draw(person.id, person.name, box, alpha); break; }
     };
+    // Letters that are turned need a font whose glyphs are filtered.
+    const auto* carved = LLFontGL::getFont(LLFontDescriptor("SansSerif", "AeloDrift24", U8(LLFontGL::FILTER_GLYPHS | LLFontGL::BOLD)));
+    pen.carve = [carved](const LLWString& one, F32 x, F32 y, F32 turn, F32 size, const LLColor4& tone)
+    {
+        const AurexaProfileDraw::Placed placed(x, y, turn, size, size, carved->getWidthF32(one.c_str()) * .5f);
+        carved->render(one, 0, 0.f, 0.f, tone, LLFontGL::LEFT, LLFontGL::VCENTER);
+    };
+    pen.spread = [carved](const LLWString& text) { return carved->getWidthF32(text.c_str()); };
+    c.parcel = nullptr;
+    if (place.standing())
+    {
+        mRidgeSign.set(place.name);
+        mRidgeSignDetail.set(place.detail);
+        if (!mRidgeSignDetail.wide.empty()) c.parcel = &mRidgeSignDetail.wide;
+        Ridge::seat(life.knoll, mRidgePlan, mRidgeSign.wide, c.parcel != nullptr, pen);
+    }
+    life.knoll.age = place.age;
+    life.knoll.step(sign && place.age < place.stay - .5f && (still || place.age > .34f), dt, still);
     Ridge::Painter(mRidgePlan, life, c, mRidgeLand, mRidgePaper, mRidgeBefore, pen).draw();
     if (life.busy()) dirtyRect();
 }

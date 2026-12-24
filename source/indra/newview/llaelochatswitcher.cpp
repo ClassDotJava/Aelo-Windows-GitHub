@@ -245,7 +245,7 @@ void LLFloaterAeloChatSwitcher::draw()
     const auto c = AeloRPDraw::colors();
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    AeloRPDraw::card(getLocalRect(), false, 18.f);
+    AeloRPDraw::window(this, 18.f);
     const LLRect box(46, H - 12, W - 70, H - 48);
     if (field->getRect() != box) field->setShape(box);
     gl_rect_2d(1, H - 58, W - 1, H - 59, c.text % .08f);
@@ -257,7 +257,7 @@ void LLFloaterAeloChatSwitcher::draw()
         AeloRPDraw::text("Jump to a chat or person", box.mLeft + 4, box.getCenterY(), c.muted, false, box.getWidth(), 0, false);
     {
         const LLRect esc(W - 56, H - 20, W - 18, H - 40);
-        AurexaProfileDraw::rounded(esc, 6.f, c.text % .08f, c.text % .08f);
+        AeloRPDraw::rounded(esc, 6.f, c.text % .08f, c.text % .08f);
         AeloRPDraw::text("Esc", esc.getCenterX(), esc.getCenterY(), c.muted, true, 36, 1);
     }
 
@@ -288,14 +288,14 @@ void LLFloaterAeloChatSwitcher::draw()
             LLRect visible = row;
             visible.intersectWith(area);
             if (!isScrolling() && visible.pointInRect(mx, my) && (mx != mLastMouseX || my != mLastMouseY)) mSelected = i;
-            if (i == mSelected) AurexaProfileDraw::rounded(row, 12.f, c.accent % .18f, c.accent % .18f);
+            if (i == mSelected) AeloRPDraw::rounded(row, 12.f, c.accent % .18f, c.accent % .18f);
             mHits.emplace_back(visible, i);
             const S32 cy = row.getCenterY();
             const LLRect circle(row.mLeft + 12, cy + 18, row.mLeft + 48, cy - 18);
             if (r.avatar.notNull()) AeloAvatarPortrait::draw(r.avatar, r.name, circle);
             else
             {
-                AurexaProfileDraw::rounded(circle, 10.f, c.accent % .3f, c.accent % .3f);
+                AeloRPDraw::rounded(circle, 10.f, c.accent % .3f, c.accent % .3f);
                 AeloRPDraw::text(r.name.empty() ? std::string("?") : r.name.substr(0, 1), circle.getCenterX(), cy, c.text, true, 30, 1, false);
             }
             constexpr const char* kinds[]{"Chat", "Friend", "Nearby", "Group"};

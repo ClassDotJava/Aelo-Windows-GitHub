@@ -35,6 +35,7 @@
 #include "llaurexarpobjects.h"
 #include "llaurexarpobjectpicker.h"
 #include "llaurexarpfood.h"
+#include "llaelofullscreen.h"
 #include "llaelophotostudio.h"
 #include "llaelophotomatch.h"
 #include "llaelophotosession.h"
@@ -51,6 +52,7 @@
 #include "rpoutfitcatalog/llrpoutfitcatalog.h"
 #include "rpstorebuilder/llrpstorebuilder.h"
 #include "llaeloflycam.h"
+#include "llaelorightlook.h"
 #include "llaurexasound.h"
 #include "llaurexahelp.h"
 #include "llviewerwindow.h"
@@ -1328,6 +1330,20 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
             is_toolmgr_action = true;
             return LLToolCamera::getInstance()->handleMouseDown(x, y, mask);
         }
+        // A HUD kept in view in photo mode works as it always does: its buttons take the click,
+        // before head focus or the flying camera can.
+        if (down && AeloPhoto::cameraMode() && (clicktype == CLICK_LEFT || clicktype == CLICK_DOUBLELEFT) && !(mask & MASK_ALT) &&
+            LLPipeline::sShowHUDAttachments && !gDisconnected && LLModalDialog::activeCount() == 0 && !gFocusMgr.getTopCtrl())
+        {
+            LLViewerObject* under = cursorIntersect(x, y, 512.f, nullptr, -1, true);
+            if (under && under->isHUDAttachment())
+            {
+                // The release goes to whatever the press handed the pointer to, as it does outside photo mode.
+                is_toolmgr_action = true;
+                LLToolPie::getInstance()->handleMouseDown(x, y, mask);
+                return true;
+            }
+        }
         if (down && clicktype == CLICK_LEFT && !(mask & MASK_ALT) &&
             AeloPhoto::pickSubject(x, y, mask)) return true;
         if (down && AeloPhoto::cameraMode() && !AurexaPose::movementLocked() &&
@@ -1376,6 +1392,10 @@ bool LLViewerWindow::handleAnyMouseClick(LLWindow *window, LLCoordGL pos, MASK m
     // Dollhouse: click the floor to walk, double-click to run, drag to look around.
     if (!gDisconnected && (clicktype == CLICK_LEFT || clicktype == CLICK_DOUBLELEFT) &&
         AeloDollhouse::pointer(x, y, mask, down, clicktype == CLICK_DOUBLELEFT)) return true;
+
+    // Hold right click to look around: the press waits to see whether it becomes a drag.
+    if (down && clicktype == CLICK_RIGHT && !gDisconnected && !AeloDollhouse::active() &&
+        AeloRightLook::press(pos, x, y, mask)) return true;
 
     // Do not allow tool manager to handle mouseclicks if we have disconnected
     if(!gDisconnected && LLToolMgr::getInstance()->getCurrentTool()->handleAnyMouseClick( x, y, mask, clicktype, down ) )
@@ -1502,7 +1522,7 @@ LLWindowCallbacks::DragNDropResult LLViewerWindow::handleDragNDrop( LLWindow *wi
     {
         if (action == LLWindowCallbacks::DNDA_STOP_TRACKING) return LLWindowCallbacks::DND_NONE;
         const bool commit = action == LLWindowCallbacks::DNDA_DROPPED;
-        return RPRigPreview::drop(pos.mX, pos.mY, data, commit) || AeloBulkMesh::drop(pos.mX, pos.mY, data, commit)
+        return RPRigPreview::drop(pos.mX, pos.mY, data, commit) || AeloBulkMesh::drop(pos.mX, pos.mY, data, commit) || RPCreatorMode::drop(data, commit)
             ? LLWindowCallbacks::DND_COPY : LLWindowCallbacks::DND_NONE;
     }
 
@@ -1942,6 +1962,7 @@ bool LLViewerWindow::handleTranslatedKeyDown(KEY key,  MASK mask, bool repeated)
             return false;
     }
 
+    if (AeloFullscreen::key(key, mask, repeated)) return true;
     // remaps, handles ignored cases and returns back to viewer window.
     if (RPTopBar::keyDown(key, mask, repeated)) return true;
     return gViewerInput.handleKey(key, mask, repeated);
@@ -3014,9 +3035,11 @@ void LLViewerWindow::reshape(S32 width, S32 height)
 
         // store new settings for the mode we are in, regardless
         bool maximized = mWindow->getMaximized();
-        gSavedSettings.setBOOL("WindowMaximized", maximized);
+        // Aelo: fullscreen keeps the ordinary window's size for when it comes back
+        const bool filling = AeloFullscreen::on();
+        if (!filling) gSavedSettings.setBOOL("WindowMaximized", maximized);
 
-        if (!maximized)
+        if (!maximized && !filling)
         {
             U32 min_window_width=gSavedSettings.getU32("MinWindowWidth");
             U32 min_window_height=gSavedSettings.getU32("MinWindowHeight");
@@ -3373,7 +3396,7 @@ bool LLViewerWindow::handleKey(KEY key, MASK mask)
             auto* focus=dynamic_cast<LLView*>(gFocusMgr.getKeyboardFocus());
             const bool world_focus=!mUIVisible||!focus||!focus->isInVisibleChain()||focus==studio;
             if((mask==MASK_NONE&&(key==KEY_ESCAPE||((key==KEY_RETURN||key==KEY_TAB)&&world_focus)))
-                ||(key=='U'&&mask==(MASK_CONTROL|MASK_SHIFT)))
+                ||AeloPhoto::hideKey(key,mask))
                 return studio->handleKeyHere(key,mask);
         }
     }
@@ -3871,7 +3894,7 @@ void LLViewerWindow::moveCursorToCenter()
     }
 
     // Explicit free look must recenter even when normal UI pointer warping is off.
-    if (mouse_warp || AeloFlycam::mouseLooking())
+    if (mouse_warp || AeloFlycam::mouseLooking() || AeloRightLook::looking())
     {
         S32 x = getWorldViewWidthScaled() / 2;
         S32 y = getWorldViewHeightScaled() / 2;
@@ -4456,7 +4479,8 @@ void LLViewerWindow::updateLayout()
         && tool != gToolNull
         && tool != LLToolCompInspect::getInstance()
         && tool != LLToolDragAndDrop::getInstance()
-        && !gSavedSettings.getBOOL("FreezeTime"))
+        && !gSavedSettings.getBOOL("FreezeTime")
+        && !RPCreatorMode::simpleInspector())
     {
         // Suppress the toolbox view if our source tool was the pie tool,
         // and we've overridden to something else.

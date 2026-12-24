@@ -46,15 +46,49 @@
 #include "llrender.h"
 #include "llviewershadermgr.h"
 #include "pipeline.h"
+#include <array>
 #include <set>
 #include <map>
+#include <unordered_set>
+#include <utility>
 namespace {
 LLUUID account,region;std::set<LLUUID> previous;bool baseline=false;F64 nextPeople=0.,nextEvents=0.;
 std::map<LLUUID,F64> pendingArrivals;
 std::vector<LLSD> rows(const LLSD& data){return std::vector<LLSD>(data.beginArray(),data.endArray());}
 LLSD calendar;std::string eventStatus="Refresh the catalog, or add your own private event.";bool fetching=false;unsigned generation=0,catalogRevision=0;
 struct Grid {bool valid=false;LLUUID region;LLVector3d lo,hi;};Grid grid;
-std::map<LLUUID,bool> visibility;S32 scan=0;
+std::unordered_set<LLUUID> visibility;S32 scan=0; // what is hidden now, and where the walk through the objects stands
+bool sweepAll=false;U32 hidingKind=0; // what is hidden changed as a whole: every object is looked at in one go
+// Parcel only: the parcel you stand on as a grid of 4 m squares, so asking about
+// an object is one array read instead of a walk through the regions.
+struct ParcelMap{
+ static constexpr S32 edge=64; // a region is 256 m across
+ const LLViewerRegion* region=nullptr; // only compared, never used
+ std::array<U8,edge*edge> cell{};
+ bool fresh=false;F64 next=0.;
+ // True when the squares are not what they were.
+ bool refresh(){
+  const LLViewerRegion* here=gAgent.getRegion();
+  std::array<U8,edge*edge> squares{};
+  if(here){
+   const LLVector3d origin=here->getOriginGlobal();
+   const auto* parcels=LLViewerParcelMgr::getInstance();
+   for(S32 row=0;row<edge;++row)for(S32 column=0;column<edge;++column)
+    squares[row*edge+column]=parcels->inAgentParcel(origin+LLVector3d(column*4.+2.,row*4.+2.,0.))?1:0;
+  }
+  const bool changed=!fresh||here!=region||squares!=cell;
+  region=here;cell=squares;fresh=true;
+  return changed;
+ }
+ bool holds(const LLViewerObject* root)const{
+  if(root->getRegion()!=region)return false;
+  const LLVector3 at=root->getPositionRegion();
+  if(at.mV[VX]<0.f||at.mV[VY]<0.f)return false;
+  const S32 column=S32(at.mV[VX]*.25f),row=S32(at.mV[VY]*.25f);
+  return column<edge&&row<edge&&cell[row*edge+column];
+ }
+};
+ParcelMap parcelMap;
 void toast(const std::string& text){LLSD args;args["MESSAGE"]=text;LLNotificationsUtil::add("AurexaToolsNotice",args);}
 uuid_vec_t people(){uuid_vec_t ids,result;std::vector<LLVector3d> positions;LLWorld::getInstance()->getAvatars(&ids,&positions);auto* r=gAgent.getRegion();if(!r)return result;
  for(size_t i=0;i<ids.size()&&i<positions.size();++i){const auto p=r->getPosRegionFromGlobal(positions[i]);if(ids[i]!=gAgent.getID()&&p.mV[VX]>=0.f&&p.mV[VY]>=0.f&&p.mV[VX]<r->getWidth()&&p.mV[VY]<r->getWidth())result.push_back(ids[i]);}return result;}
@@ -114,6 +148,9 @@ namespace{
 // Looking straight down at the grid, as when drawing Roleplay rooms. The roof
 // above the grid's top is cut away while this view is on.
 bool topView=false;LLAgentCamera::PhotoView topSaved;LLUUID topRegion;
+// Without a grid it looks down at the room you stand in, cut open above this floor.
+bool topFree=false;F64 topFloor=0.;
+F64 freeCut(){return llclamp(F64(gSavedSettings.getF32("AeloDecorCut")),1.5,8.);}
 }
 bool AurexaTools::gridTopView(){return topView;}
 bool AurexaTools::visiblePointUnderMouse(S32 x,S32 y,LLVector3d& point){
@@ -159,18 +196,27 @@ void AurexaTools::setGridTopView(bool on){
   if(gAgent.getRegion()&&gAgent.getRegion()->getRegionID()==topRegion&&!gAgentCamera.cameraMouselook())gAgentCamera.restorePhotoView(topSaved);
   return;
  }
- if(!gridActive()||!gAgent.getRegion()||gAgentCamera.cameraMouselook())return;
- topSaved=gAgentCamera.capturePhotoView();topRegion=gAgent.getRegion()->getRegionID();topView=true;
- LLVector3d focus=(grid.lo+grid.hi)*.5;focus.mdV[VZ]=grid.lo.mdV[VZ];
- const F64 extent=llmax(grid.hi.mdV[VX]-grid.lo.mdV[VX],grid.hi.mdV[VY]-grid.lo.mdV[VY]);
- // High enough to see the whole box; a small offset keeps north up on screen.
- const F64 height=(grid.hi.mdV[VZ]-grid.lo.mdV[VZ])+llclamp(extent*1.1,8.,90.);
+ if(!gAgent.getRegion()||gAgentCamera.cameraMouselook())return;
+ topSaved=gAgentCamera.capturePhotoView();topRegion=gAgent.getRegion()->getRegionID();topView=true;topFree=!gridActive();
+ LLVector3d focus;F64 height;
+ if(topFree){
+  // One button, no grid needed: down at the floor under your feet.
+  focus=gAgent.getPositionGlobal();
+  if(isAgentAvatarValid())focus.mdV[VZ]=gAgent.getPosGlobalFromAgent(gAgentAvatarp->getPositionAgent()).mdV[VZ]-gAgentAvatarp->getPelvisToFoot();
+  topFloor=focus.mdV[VZ];height=freeCut()+14.;
+ }else{
+  focus=(grid.lo+grid.hi)*.5;focus.mdV[VZ]=grid.lo.mdV[VZ];
+  const F64 extent=llmax(grid.hi.mdV[VX]-grid.lo.mdV[VX],grid.hi.mdV[VY]-grid.lo.mdV[VY]);
+  // High enough to see the whole box; a small offset keeps north up on screen.
+  height=(grid.hi.mdV[VZ]-grid.lo.mdV[VZ])+llclamp(extent*1.1,8.,90.);
+ }
  gAgentCamera.setFocusOnAvatar(false,false,false);
  gAgentCamera.setCameraPosAndFocusGlobal(focus+LLVector3d(0.,-.6,height),focus,LLUUID::null);
 }
 F32 AurexaTools::cutawayNear(F32 standard){
  F64 cut=0.;
  if(AeloRPBuild::active())cut=AeloRPBuild::cutGlobalZ();
+ else if(topView&&topFree&&gSavedSettings.getBOOL("AeloDecorRoofOff"))cut=topFloor+freeCut();
  else if(gridActive()&&gSavedSettings.getBOOL("AeloDecorRoofOff"))cut=grid.hi.mdV[VZ];
  else return standard;
  if(!LLViewerCamera::instanceExists())return standard;
@@ -184,8 +230,8 @@ F32 AurexaTools::cutawayNear(F32 standard){
 }
 namespace{
 bool parcelOnly(){static LLCachedControl<bool> only(gSavedSettings,"AurexaParcelIsolation",false);return only;}
-// Almost always nothing is: then no object has to be looked at.
-bool anythingHidden(){return AeloPhoto::isolatingSubjects()||AeloRPBuild::active()||parcelOnly()||AurexaTools::gridActive();}
+// Which of the views that hide things are on. Almost always none: then no object has to be looked at.
+U32 hidingNow(){return (AeloPhoto::isolatingSubjects()?1u:0u)|(AeloRPBuild::active()?2u:0u)|(parcelOnly()?4u:0u)|(AurexaTools::gridActive()?8u:0u);}
 }
 // Asked for every object in view, every frame: keep the usual answer cheap.
 // Dollhouse is not here, it slices on the graphics card (llaelodollhousecut.h).
@@ -194,7 +240,9 @@ bool AurexaTools::hideObject(LLViewerObject* object){
  if(AeloRPBuild::active()&&AeloRPBuild::roofHidden(object))return true; // Roleplay build mode: roof off
  if(gridRoofHidden(object))return true; // Decoration grid: roof off over the grid
  if(!parcelOnly()||!object||!gAgent.getRegion()||object->isAvatar()||object->isAttachment())return false;
- auto* root=object->getRootEdit();return root&&!LLViewerParcelMgr::getInstance()->inAgentParcel(root->getPositionGlobal());
+ auto* root=object->getRootEdit();if(!root)return false;
+ // The squares are drawn in update(); until then (the switch was only just flipped) ask the long way.
+ return parcelMap.fresh?!parcelMap.holds(root):!LLViewerParcelMgr::getInstance()->inAgentParcel(root->getPositionGlobal());
 }
 bool AurexaTools::gridActive(){static LLCachedControl<bool> snapping(gSavedSettings,"AurexaDecoratorSnap",false);return grid.valid&&snapping&&gAgent.getRegion()&&grid.region==gAgent.getRegion()->getRegionID();}
 LLVector3d AurexaTools::snap(const LLVector3d& p,MASK mask){
@@ -223,12 +271,35 @@ bool AurexaTools::afterAvatar(LLVOAvatar& av){
 void AurexaTools::update(){
  AeloRPBuild::update();
  AeloDollhouse::update();
- if(topView&&(!gridActive()||gAgentCamera.cameraMouselook()))setGridTopView(false);
+ // Walking off takes the camera back behind you. Top view is over then, with nothing left to put back.
+ if(topView&&gAgentCamera.getFocusOnAvatar())topView=false;
+ if(topView&&(gAgentCamera.cameraMouselook()||!gAgent.getRegion()||gAgent.getRegion()->getRegionID()!=topRegion))setGridTopView(false);
+ // The grid was switched off while looking down: the view stays, cut above the same floor.
+ else if(topView&&!topFree&&!gridActive()){topFree=true;topFloor=grid.lo.mdV[VZ];}
  if(!gAgent.getRegion()){pendingArrivals.clear();return;}const F64 now=LLFrameTimer::getTotalSeconds();
  if(account!=gAgent.getID()){account=gAgent.getID();region.setNull();previous.clear();pendingArrivals.clear();baseline=false;calendar=LLSD::emptyArray();++catalogRevision;nextPeople=nextEvents=0.;++generation;fetching=false;restored.clear();visibility.clear();}
  if(region!=gAgent.getRegion()->getRegionID()){region=gAgent.getRegion()->getRegionID();previous.clear();pendingArrivals.clear();baseline=false;grid.valid=false;nextPeople=0.;}
  // Until everything that was hidden is back too.
- if(anythingHidden()||!visibility.empty()){const S32 count=gObjectList.getNumObjects();for(S32 n=0;n<llmin(count,256);++n){if(scan>=count)scan=0;auto* o=gObjectList.getObject(scan++);if(!o||o->isDead()||!o->mDrawable)continue;bool hide=hideObject(o);auto it=visibility.find(o->getID());bool before=it!=visibility.end()&&it->second;if(hide!=before)gPipeline.markRebuild(o->mDrawable,LLDrawable::REBUILD_ALL);if(hide)visibility[o->getID()]=true;else visibility.erase(o->getID());}}
+ // Parcel only: the squares are drawn again four times a second, so walking onto another parcel is noticed at once.
+ const U32 kind=hidingNow();
+ if(!(kind&4u))parcelMap.fresh=false;
+ else if(!parcelMap.fresh||now>=parcelMap.next){parcelMap.next=now+.25;if(parcelMap.refresh())sweepAll=true;}
+ if(kind!=hidingKind){hidingKind=kind;sweepAll=true;}
+ if(kind||!visibility.empty()){
+  const S32 count=gObjectList.getNumObjects();
+  // The whole picture changed (the switch, another parcel): every object in one go, so it all goes or comes back
+  // together. Otherwise a slow walk is enough to catch the few things that move across the line.
+  const S32 budget=std::exchange(sweepAll,false)?count:llmin(count,llmax(256,count/16));
+  for(S32 n=0;n<budget;++n){
+   if(scan>=count)scan=0;auto* o=gObjectList.getObject(scan++);if(!o||o->isDead()||!o->mDrawable)continue;
+   const bool hide=hideObject(o),before=visibility.count(o->getID())!=0;
+   if(hide==before)continue;
+   // Its group is put together again without it (or with it). Nothing of the object itself is made again,
+   // and a group is redone once however many of its objects changed.
+   o->dirtySpatialGroup();
+   if(hide)visibility.insert(o->getID());else visibility.erase(o->getID());
+  }
+ }
  if(now>=nextPeople){nextPeople=now+2.;auto ids=people();std::set<LLUUID> current(ids.begin(),ids.end());
  if(baseline&&gSavedSettings.getBOOL("AurexaRegionArrivals")){
   for(auto it=pendingArrivals.begin();it!=pendingArrivals.end();){
@@ -241,7 +312,7 @@ void AurexaTools::update(){
   S32 notices=0;for(const auto& id:current)if(!previous.count(id)){if(++notices<=5)showArrival(id,now);}if(notices>5)toast(std::to_string(notices-5)+" more avatars appeared in this region.");
  }else pendingArrivals.clear();
  previous=std::move(current);baseline=true;
- for(auto it=visibility.begin();it!=visibility.end();)if(!gObjectList.findObject(it->first))it=visibility.erase(it);else ++it;
+ for(auto it=visibility.begin();it!=visibility.end();)if(!gObjectList.findObject(*it))it=visibility.erase(it);else ++it;
  }
  if(now>=nextEvents){nextEvents=now+60.;const LLSD followed=gSavedPerAccountSettings.getLLSD("AurexaEventSubscriptions");if(followed.size()>0)fetchEvents();LLSD notified=gSavedPerAccountSettings.getLLSD("AurexaEventNotified");const F64 wall=LLDate::now().secondsSinceEpoch();
  const LLSD personal=gSavedPerAccountSettings.getLLSD("AurexaPersonalEvents");

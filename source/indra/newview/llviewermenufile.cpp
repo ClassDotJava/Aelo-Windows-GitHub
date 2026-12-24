@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaelophotovault.h"
 #include "llaurexashopupload.h"
 
 #include "llviewermenufile.h"
@@ -1106,7 +1107,22 @@ class LLFileTakeSnapshotToDisk : public view_listener_t
             formatted->enableOverSize() ;
             formatted->encode(raw, 0);
             formatted->disableOverSize() ;
-            LLSnapshotLivePreview::saveLocal(formatted);
+            if (AeloPhotoVault::enabled())
+            {
+                // The first quick shot can open a file picker. Keep both buffers alive
+                // and archive the original pixels only when the user finishes saving.
+                LLSnapshotLivePreview::saveLocal(formatted, [raw, formatted, owner = gAgent.getID()]()
+                {
+                    if (owner == gAgent.getID() && formatted->getDataSize() > 0)
+                    {
+                        AeloPhotoVault::capture(raw);
+                    }
+                });
+            }
+            else
+            {
+                LLSnapshotLivePreview::saveLocal(formatted);
+            }
         }
         return true;
     }

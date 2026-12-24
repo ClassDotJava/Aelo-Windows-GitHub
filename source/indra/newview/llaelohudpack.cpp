@@ -4,6 +4,7 @@
 #include "llaurexaprofiledraw.h"
 #include "llaurexashopaccount.h"
 #include "llaurexashopapi.h"
+#include "llaurexashopperf.h"
 #include "llaurexathemepalette.h"
 #include "llaurexarp.h"
 #include "llagent.h"
@@ -367,7 +368,7 @@ struct Loaded
 };
 
 LLPointer<LLImageRaw> decodePng(std::string_view bytes, U32& used, F32* aspect = nullptr,
-                                Art role = Art::Count, std::array<S32, 2>* source = nullptr)
+                                Art role = Art::Count, std::array<S32, 2>* source = nullptr, bool sheet = false)
 {
     constexpr std::array<unsigned char, 16> signature{137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82};
     if (bytes.size() < 24 || bytes.size() > maxPngBytes ||
@@ -380,6 +381,7 @@ LLPointer<LLImageRaw> decodePng(std::string_view bytes, U32& used, F32* aspect =
     };
     const U32 width = dimension(16), height = dimension(20);
     if (!width || width > 2048 || !height || height > 2048) return {};
+    if (sheet && (width != 4*AurexaShopPerf::tileWidth || height != 4*AurexaShopPerf::tileHeight)) return {};
     if (role == Art::MotionArt && (width != height || (width != 256 && width != 512))) return {};
     if (role == Art::SceneTrain && (width != 1024 || height != 128)) return {};
     if (aspect) *aspect = F32(width) / F32(height);
@@ -397,15 +399,15 @@ LLPointer<LLImageRaw> decodePng(std::string_view bytes, U32& used, F32* aspect =
     // Keep the original texels and pad the backing GL texture if necessary.
     // Preview and standalone textures remain backward compatible.
     if ((texWidth != width || texHeight != height) &&
-        !raw->scale(S32(texWidth), S32(texHeight), role == Art::Count)) return {};
+        !raw->scale(S32(texWidth), S32(texHeight), role == Art::Count && !sheet)) return {};
     return raw;
 }
 
-LLPointer<LLImageRaw> decodeThumbnail(std::string_view bytes)
+LLPointer<LLImageRaw> decodeThumbnail(std::string_view bytes, bool sheet)
 {
-    if (bytes.size() > 1024 * 1024) return {};
+    if (bytes.size() > AurexaShopPerf::previewLimit(sheet)) return {};
     U32 used = 0;
-    return decodePng(bytes, used);
+    return decodePng(bytes, used, nullptr, Art::Count, nullptr, sheet);
 }
 
 std::string readPngFile(const fs::path& file)
@@ -788,15 +790,27 @@ std::string previewURL(const std::string& id)
 }
 LLUIImagePtr thumbnail(const std::string& url)
 {
-    if (shopOrigin.empty() || !url.starts_with(shopOrigin) ||
-        !std::string_view(url).substr(shopOrigin.size()).starts_with("/previews/hudpack_")) return {};
+    // Native themes work independently of downloadable HUD packs. Their
+    // sheets must be padded before GL upload, not stretched across cells.
+    const bool sheet = url.ends_with(".viewer.png");
+    const auto base = sheet ? AurexaShopAPI::endpoint() : shopOrigin;
+    if (base.empty() || !url.starts_with(base)) return {};
+    const auto route = url.substr(base.size());
+    if (sheet ? !AurexaShopPerf::themeSheet(route) : !route.starts_with("/previews/hudpack_")) return {};
     const F64 now = LLFrameTimer::getElapsedSeconds();
     auto found = thumbnails.find(url);
-    if (found == thumbnails.end() && thumbnails.size() >= catalogLimit)
+    // A padded sheet takes up to 4 MiB. Retain the eight visible tiles plus
+    // four spares for the detail panel and the previous page.
+    const bool recycleSheet = sheet && found == thumbnails.end() &&
+        std::count_if(thumbnails.begin(), thumbnails.end(), [](const auto& item) {
+            return item.first.ends_with(".viewer.png");
+        }) >= 12;
+    if (found == thumbnails.end() && (thumbnails.size() >= catalogLimit || recycleSheet))
     {
         auto oldest = thumbnails.end();
         for (auto item = thumbnails.begin(); item != thumbnails.end(); ++item)
-            if (!item->second.pending && (oldest == thumbnails.end() || item->second.touched < oldest->second.touched))
+            if (!item->second.pending && (!recycleSheet || item->first.ends_with(".viewer.png")) &&
+                (oldest == thumbnails.end() || item->second.touched < oldest->second.touched))
                 oldest = item;
         if (oldest == thumbnails.end()) return {};
         thumbnails.erase(oldest);
@@ -806,27 +820,25 @@ LLUIImagePtr thumbnail(const std::string& url)
     if (preview.image || preview.pending || now < preview.retry || pendingThumbnails >= 4) return preview.image;
     const auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
     if (!main || !worker) return {};
-    const auto base = shopOrigin;
-    const auto route = url.substr(base.size());
     const auto version = AurexaShopAPI::sha256(route);
     const auto file = path(gDirUtilp->getExpandedFilename(LL_PATH_CACHE,
         "aelo-hud-preview-" + AurexaShopAPI::sha256(base + route.substr(0, route.find('?'))) + ".cache"));
     preview.pending = true;
     ++pendingThumbnails;
-    if (!main->postTo(worker, [file, version] {
+    if (!main->postTo(worker, [file, version, sheet] {
         std::error_code error;
         const auto size = fs::file_size(file, error);
-        if (error || size <= version.size() || size > 1024 * 1024 + version.size()) return LLPointer<LLImageRaw>();
+        if (error || size <= version.size() || size > AurexaShopPerf::previewLimit(sheet) + version.size()) return LLPointer<LLImageRaw>();
         llifstream input(file, std::ios::binary);
         std::string data(size_t(size), '\0');
         if (!input.read(data.data(), std::streamsize(data.size())) || !data.starts_with(version)) return LLPointer<LLImageRaw>();
-        return decodeThumbnail(std::string_view(data).substr(version.size()));
-    }, [main, worker, url, file, version, base, route](const LLPointer<LLImageRaw>& cached) {
+        return decodeThumbnail(std::string_view(data).substr(version.size()), sheet);
+    }, [main, worker, url, file, version, base, route, sheet](const LLPointer<LLImageRaw>& cached) {
         if (cached) { finishThumbnail(url, cached); return; }
-        AurexaShopAPI::previewImage(base, route, [main, worker, url, file, version](const LLSD& response) {
+        AurexaShopAPI::previewImage(base, route, [main, worker, url, file, version, sheet](const LLSD& response) {
             const auto& bytes = response.asBinary();
-            if (!bytes.empty() && main->postTo(worker, [file, version, data = std::string(bytes.begin(), bytes.end())] {
-                auto decoded = decodeThumbnail(data);
+            if (!bytes.empty() && main->postTo(worker, [file, version, sheet, data = std::string(bytes.begin(), bytes.end())] {
+                auto decoded = decodeThumbnail(data, sheet);
                 if (decoded) saveThumbnail(file, version, data);
                 return decoded;
             }, [url](const LLPointer<LLImageRaw>& raw) { finishThumbnail(url, raw); })) return;
@@ -1321,6 +1333,14 @@ const char* posterImage(std::string_view id)
     if (id == "lumen_grove") return "AeloNative_lumen_grove_Backdrop";
     if (id == "sunstone_relay") return "AeloNative_sunstone_relay_Backdrop";
     if (id == "ink_mischief") return "AeloNative_ink_mischief_Backdrop";
+    if (id == "noir_studio") return "AeloNative_noir_studio_Backdrop";
+    if (id == "aura") return "AeloNative_aura_Backdrop";
+    if (id == "oxblood") return "AeloNative_oxblood_Backdrop";
+    if (id == "archive") return "AeloNative_archive_Backdrop";
+    if (id == "afterimage") return "AeloNative_afterimage_Backdrop";
+    if (id == "milk_and_honey") return "AeloNative_milk_and_honey_Backdrop";
+    if (id == "titanium") return "AeloNative_titanium_Backdrop";
+    if (id == "blush_index") return "AeloNative_blush_index_Backdrop";
     if (id == "koi_garden") return "AeloNative_koi_garden_Backdrop";
     if (id == "deep_current") return "AeloDeepCurrentRefreshThumbnail";
     if (id == "velvet_hour") return "AeloVelvetHourRefreshThumbnail";

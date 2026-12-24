@@ -5,6 +5,7 @@
 #include "llaurexashopcredentials.h"
 #include "llaurexashopservice.h"
 #include "llaurexashop.h"
+#include "llaeloshopbot.h"
 #include "llaurexatheme.h"
 #include "llagent.h"
 #include "llagentui.h"
@@ -22,6 +23,8 @@
 #include "llinstantmessage.h"
 #include "llviewermessage.h"
 #include "llviewerregion.h"
+#include "llmutelist.h"
+#include "llslurl.h"
 #include "llnotificationsutil.h"
 #include "llnotifications.h"
 #include "lltransactiontypes.h"
@@ -32,7 +35,7 @@
 namespace {
 LLUUID avatar,session;std::string origin,sessionToken,message="Browse freely. Connect to buy.";LLSD me,caps;
 struct Watched {std::string id;std::function<void(LLSD)> done;F64 next=0;bool pending=false;};std::vector<Watched> orders;std::set<std::string> confirming;
-bool loaded=false,busy=false,capsBusy=false,proofBusy=false;U64 generation=0;F64 next=0,capAt=0;unsigned failures=0;std::set<std::string> welcomed,ownedIDs;
+bool loaded=false,busy=false,capsBusy=false,proofBusy=false;U64 generation=0;F64 next=0,capAt=0;unsigned failures=0;std::set<std::string> ownedIDs;
 struct PurchaseQuote { bool busy=false;U64 revision=0;F64 deadline=0; } quote;
 void clearQuote(){quote.busy=false;++quote.revision;quote.deadline=0;}
 void paymentAlert(const std::string& text){message=text;LLSD args;args["MESSAGE"]=text;LLNotificationsUtil::add("GenericAlert",args);}
@@ -51,11 +54,38 @@ void reset(){clearQuote();++generation;avatar=gAgent.getID();session=gAgent.getS
 }
 void ensure(){if(!loaded||avatar!=gAgent.getID()||session!=gAgent.getSessionID()||origin!=AurexaShopAPI::endpoint())reset();}
 void sendProofIM(const LLUUID& service,const std::string& proof){std::string name;LLAgentUI::buildFullname(name);send_improved_im(service,name,"AELO-LINK "+proof,IM_ONLINE,IM_NOTHING_SPECIAL,LLUUID::null);}
+// A present somebody bought for you. Mentioned once each per login; an opened one leaves the list.
+void tellGifts(const LLSD& account){
+ static LLUUID login;static std::set<std::string> told;
+ if(login!=session){login=session;told.clear();}
+ if(!LLNotifications::instance().templateExists("AeloGiftArrived"))return;
+ for(const auto& gift:llsd::inArray(account["new_gifts"])){
+  const LLUUID sender(gift["sender"].asString());const auto id=gift["id"].asString();
+  if(sender.isNull()||id.empty()||told.size()>=64||LLMuteList::getInstance()->isMuted(sender)||!told.insert(id).second)continue;
+  LLSD args;args["SENDER"]=LLSLURL("agent",sender,"inspect").getSLURLString();
+  LLNotificationsUtil::add("AeloGiftArrived",args,LLSD(),[](const LLSD& n,const LLSD& response){
+   if(LLNotificationsUtil::getSelectedOption(n,response)==0)
+    if(auto* shop=LLFloaterReg::showTypedInstance<LLFloaterAurexaShop>("aurexa_shop"))shop->marketplaceAction("gifts");
+   return false;
+  });
+ }
+}
+// What one payment covered, a line for each thing.
+std::string receiptLines(const LLSD& lines){
+ const size_t shown=8;std::string text;
+ for(size_t i=0;i<lines.size()&&i<shown;++i){
+  const auto& line=lines[i];const auto name=line["to_name"].asString();
+  text+=std::string(i?"\n":"")+line["name"].asString()+", L$"+line["price"].asString();
+  if(!line["to"].asString().empty())text+=" (a gift for "+(name.empty()?std::string("a friend"):name)+")";
+ }
+ if(lines.size()>shown)text+="\nand "+llformat("%d",int(lines.size()-shown))+" more";
+ return text;
+}
 class Receipt final:public LLFloater {
 public:explicit Receipt(const LLSD& value):LLFloater(value){}
  void onOpen(const LLSD& value) override{LLFloater::onOpen(value);++serial;owner=gAgent.getID();login=gAgent.getSessionID();base=AurexaShopAPI::endpoint();order=value;if(value["receipt"].isMap())return;const auto handle=getHandle();const auto revision=serial;AurexaShopAPI::request(base,"/v1/me/orders",AurexaShopAccount::token(),LLSD(),[handle,revision](LLSD result){auto* self=dynamic_cast<Receipt*>(handle.get());if(!self||!self->current()||self->serial!=revision||result["avatar"].asString()!=self->owner.asString())return;for(const auto& row:llsd::inArray(result["orders"]))if(row["receipt"].isMap()){self->order=row;break;}});}
  void onClose(bool quitting) override{++serial;LLFloater::onClose(quitting);}
- void draw() override{if(!current()){closeFloater();return;}const LLSD& value=order;const auto paid=value["receipt"];std::string text="No verified shop receipt is available yet.";if(paid.isMap()&&paid["avatar"].asString()==owner.asString()&&paid["gross"].isInteger()&&paid["gross"].asInteger()>0&&paid["gross"].asInteger()<=1000000&&LLUUID(paid["transaction_id"].asString()).notNull()) {text="Item: "+paid["item"].asString()+"\nPaid: L$"+paid["gross"].asString();if(!paid["creator"].asString().empty())text+="\nCreator: "+paid["creator"].asString()+"\nPlatform commission: "+llformat("%.2f%%",paid["commission_bps"].asReal()/100.)+" · L$"+paid["commission"].asString()+"\nCreator net (payable): L$"+paid["creator_payout"].asString();else text+="\nPlatform collection / listing payment";text+="\nTransaction: "+paid["transaction_id"].asString()+"\nStatus: verified by the shop service";}getChild<LLTextBox>("receipt")->setText(text);LLFloater::draw();}
+ void draw() override{if(!current()){closeFloater();return;}const LLSD& value=order;const auto paid=value["receipt"];std::string text="No verified shop receipt is available yet.";if(paid.isMap()&&paid["avatar"].asString()==owner.asString()&&paid["gross"].isInteger()&&paid["gross"].asInteger()>0&&paid["gross"].asInteger()<=1000000&&LLUUID(paid["transaction_id"].asString()).notNull()) {const bool several=paid["lines"].isArray()&&paid["lines"].size();text=(several?receiptLines(paid["lines"])+"\n":"Item: "+paid["item"].asString())+"\nPaid: L$"+paid["gross"].asString();if(several)text+=" in one payment";else if(!paid["creator"].asString().empty())text+="\nCreator: "+paid["creator"].asString()+"\nPlatform commission: "+llformat("%.2f%%",paid["commission_bps"].asReal()/100.)+" · L$"+paid["commission"].asString()+"\nCreator net (payable): L$"+paid["creator_payout"].asString();else text+="\nPlatform collection / listing payment";text+="\nTransaction: "+paid["transaction_id"].asString()+"\nStatus: verified by the shop service";}getChild<LLTextBox>("receipt")->setText(text);LLFloater::draw();}
 private:bool current() const{return owner==gAgent.getID()&&login==gAgent.getSessionID()&&base==AurexaShopAPI::endpoint();}LLUUID owner,login;std::string base;U64 serial=0;LLSD order;
 };
 class Welcome final:public LLFloater {
@@ -95,14 +125,14 @@ void AurexaShopAccount::refresh(){
   }
   if(!AurexaShopAPI::validAccount(value,avatar.asString())){message="Account response did not match this avatar.";return;}
   failures=0;me=value;ownedIDs.clear();for(const auto& id:llsd::inArray(value["owned"]))ownedIDs.insert(id.asString());
-  gSavedSettings.setBOOL("AurexaShopConnected",true);AurexaShop::acceptThemeAccount(value);
+  gSavedSettings.setBOOL("AurexaShopConnected",true);AurexaShop::acceptThemeAccount(value);tellGifts(value);
   if(!quote.busy&&confirming.empty()&&orders.empty())message="Account connected. Ownership updates automatically.";
  });
 }
 void AurexaShopAccount::update(){
  ensure();AurexaTheme::tickPaidTrial();const auto now=LLFrameTimer::getElapsedSeconds();expireQuote(now);if(!gSavedSettings.getBOOL("AurexaShopWebEnabled")||avatar.isNull()||!gAgent.getRegion())return;
- if(!capsBusy&&now>=capAt){capsBusy=true;capAt=now+60.;const auto serial=generation;AurexaShopAPI::request(origin,"/v1/capabilities","",LLSD(),[serial](LLSD value){if(!identity(serial))return;capsBusy=false;if(!value.has("error")&&value["version"].asInteger()==1)caps=value;else{caps["payments_available"]=false;caps["linking_available"]=false;}});}
- if(sessionToken.empty()&&isAgentAvatarValid()&&gAgentAvatarp->isFullyLoaded()&&welcomed.insert(key()).second)LLFloaterReg::showInstance("aurexa_shop_connect");
+ if(!capsBusy&&now>=capAt){capsBusy=true;capAt=now+60.;const auto serial=generation;AurexaShopAPI::request(origin,"/v1/capabilities","",LLSD(),[serial](LLSD value){if(!identity(serial))return;capsBusy=false;if(!value.has("error")&&value["version"].asInteger()==1){caps=value;AeloShopBot::learn(value["service_avatar"].asString());}else{caps["payments_available"]=false;caps["linking_available"]=false;}});}
+ // Someone who is not signed in is asked by AeloShopInvite, from the side and rarely.
  for(auto& watched:orders)if(!watched.pending&&now>=watched.next){watched.pending=true;watched.next=now+3.;const auto id=watched.id;const auto serial=generation;AurexaShopAPI::request(origin,"/v1/orders/"+id,sessionToken,LLSD(),[serial,id](LLSD value){if(!identity(serial))return;auto found=std::find_if(orders.begin(),orders.end(),[&](const Watched& row){return row.id==id;});if(found==orders.end())return;found->pending=false;if(value.has("error")){message=value["error"].asString();found->next=LLFrameTimer::getElapsedSeconds()+15.;return;}const auto state=value["status"].asString();if(state=="fulfilled"){const auto confirmed=value["entitlements"];if(AurexaShopAPI::validAccount(confirmed,avatar.asString())){me=confirmed;ownedIDs.clear();for(const auto& id:llsd::inArray(confirmed["owned"]))ownedIDs.insert(id.asString());AurexaShop::acceptThemeAccount(me);}message="Purchase verified. Owned status updated.";LLFloaterReg::showInstance("aurexa_shop_receipt",value);AurexaShopCredentials::erase(key()+"/payment/"+id);auto callback=found->done;orders.erase(found);if(callback)callback(value);}else if(state=="expired"||state=="failed"||state=="refunded"){message="Payment requires review. Do not send a second payment for this order.";auto callback=found->done;orders.erase(found);if(callback)callback(value);}});break;}
  if(!sessionToken.empty()&&!busy&&now>=next)refresh();
 }
@@ -132,7 +162,7 @@ void AurexaShopAccount::buy(const std::string& item){
   if(service.has("error")){quoteFailed(quoteError(service));return;}
   if(service["version"].asInteger()!=1||LLUUID(service["service_avatar"].asString()).isNull()){quoteFailed("The shop payment service returned an invalid configuration. No new payment was sent.");return;}
   if(service["service_avatar"].asString()==avatar.asString()){quoteFailed("This is the receiving shop avatar. Use a different buyer avatar to test checkout, or use the owner tools to grant this avatar decorations. No new payment was sent.");return;}
-  caps=service;capAt=LLFrameTimer::getElapsedSeconds()+60.;
+  caps=service;AeloShopBot::learn(service["service_avatar"].asString());capAt=LLFrameTimer::getElapsedSeconds()+60.;
   if(!service["payments_available"].asBoolean()){quoteFailed("The shop payment service is offline. Its dedicated avatar service must be online before buying. No new payment was sent.");return;}
   message="Requesting the shop price and payment confirmation…";LLSD body;body["item"]=item;body["request_id"]=LLUUID::generateNewID().asString();
   AurexaShopAPI::request(origin,"/v1/orders",sessionToken,body,[serial,request,item](LLSD value){
@@ -160,7 +190,7 @@ void AurexaShopAccount::payOrder(const LLSD& order,bool confirm,std::function<vo
   if(!LLNotifications::instance().templateExists("AurexaShopConfirmPurchase")){paymentAlert("Payment confirmation is missing from this viewer. Install a matching current viewer build. No new payment was sent.");if(done){LLSD error;error["error"]=message;done(error);}return;}
   if(!confirming.insert(id).second){message="This purchase is already awaiting Pay or Cancel in the confirmation dialog.";return;}
   message="Review the Pay or Cancel confirmation. No new payment has been sent.";
-  LLSD args;args["ITEM"]=order["item"];args["PRICE"]=amount;args["OWNER"]=payee.asString();
+  LLSD args;args["ITEM"]=order["title"].asString().empty()?order["item"]:order["title"];args["PRICE"]=amount;args["OWNER"]=payee.asString();
   LLNotificationsUtil::add("AurexaShopConfirmPurchase",args,LLSD(),[send,id,serial,done](const LLSD& n,const LLSD& response){
    if(!identity(serial))return false;confirming.erase(id);
    if(LLNotificationsUtil::getSelectedOption(n,response)==0)send();
@@ -178,7 +208,7 @@ void AurexaShopAccount::sendProof(const std::string& service,const std::string& 
  if(avatar.isNull()||!gAgent.getRegion()){alert("Sign into your avatar and wait for the region, then click verification again.");return;}
  if(proofBusy){alert("Shop verification is already being checked. Please wait.");return;}
  proofBusy=true;message="Checking the shop verification service…";const auto serial=generation;
- AurexaShopAPI::request(origin,"/v1/capabilities","",LLSD(),[serial,service,proof,alert,done](LLSD result){if(!identity(serial))return;proofBusy=false;if(result.has("error")){alert("The shop verification service could not be reached. "+result["error"].asString());return;}if(result["version"].asInteger()!=1||service!=result["service_avatar"].asString()){alert("The verification service did not match this shop. Request a new code and try again.");return;}if(!result["linking_available"].asBoolean()){alert("The shop account service is offline. You can browse and retry later.");return;}caps=result;
+ AurexaShopAPI::request(origin,"/v1/capabilities","",LLSD(),[serial,service,proof,alert,done](LLSD result){if(!identity(serial))return;proofBusy=false;if(result.has("error")){alert("The shop verification service could not be reached. "+result["error"].asString());return;}if(result["version"].asInteger()!=1||service!=result["service_avatar"].asString()){alert("The verification service did not match this shop. Request a new code and try again.");return;}if(!result["linking_available"].asBoolean()){alert("The shop account service is offline. You can browse and retry later.");return;}caps=result;AeloShopBot::learn(result["service_avatar"].asString());
   LLSD args;args["CODE"]=proof;args["HOST"]=origin;
   auto notice=LLNotificationsUtil::add("AurexaShopVerifyWebsite",args,LLSD(),[serial,service,proof,done](const LLSD& n,const LLSD& response){
    if(!identity(serial))return false;

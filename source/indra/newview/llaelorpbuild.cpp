@@ -391,7 +391,7 @@ void LLFloaterAeloRPBuild::draw()
         const std::string chip = "Roof off \xC2\xB7 hiding " + std::to_string(AeloRPBuild::hiddenCount()) + " things above your floor";
         const S32 w = AeloRPDraw::textWidth(chip, false) + 24;
         const LLRect box(chipRight - w, bar.getCenterY() + 13, chipRight, bar.getCenterY() - 13);
-        AurexaProfileDraw::rounded(box, 9.f, c.text % .08f, c.text % .08f);
+        AeloRPDraw::rounded(box, 9.f, c.text % .08f, c.text % .08f);
         AeloRPDraw::text(chip, box.getCenterX(), box.getCenterY(), c.text, false, w, 1);
     }
     AeloRPDraw::text("Floor " + std::to_string(AeloRPBuild::floor()), floorLabelRight - 43, bar.getCenterY(), c.text, true, 80, 1);
@@ -428,7 +428,7 @@ void LLFloaterAeloRPBuild::draw()
         const auto& box = button->getRect();
         const auto rgb = std::stoul(AeloRPBuild::rooms[i].color, nullptr, 16);
         const LLColor4 swatch(F32(rgb >> 16) / 255.f, F32((rgb >> 8) & 255) / 255.f, F32(rgb & 255) / 255.f, 1.f);
-        AurexaProfileDraw::rounded(LLRect(box.mLeft + 10, box.getCenterY() + 7, box.mLeft + 24, box.getCenterY() - 7), 4.f, swatch, swatch);
+        AeloRPDraw::rounded(LLRect(box.mLeft + 10, box.getCenterY() + 7, box.mLeft + 24, box.getCenterY() - 7), 4.f, swatch, swatch);
         AeloRPDraw::text(AeloRPBuild::rooms[i].title, box.mLeft + 34, box.getCenterY(), c.text, on, box.getWidth() - 40, 0, false);
     }
     const auto& room = AeloRPBuild::rooms[size_t(AeloRPBuild::room())];

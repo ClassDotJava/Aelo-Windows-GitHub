@@ -34,6 +34,7 @@
 #include "llaeloposestand.h"
 #include "llrptopbar.h"
 #include "llaeloflycam.h"
+#include "llaelopadgame.h"
 
 #include "pipeline.h"
 
@@ -814,7 +815,8 @@ void LLAgent::moveUp(S32 direction)
         setControlFlags(AGENT_CONTROL_UP_NEG | AGENT_CONTROL_FAST_UP);
     }
 
-    if (!mCrouch)
+    // While the pad's stick walks you, a jump keeps the camera where you swung it.
+    if (!mCrouch && !AeloPadGame::steering())
     {
         gAgentCamera.resetView(!gAgentCamera.isAurexaTracking());
     }
@@ -5158,10 +5160,15 @@ void LLAgent::updateGameControlMode()
     gAgentCamera.updateFlycamCursorVisibility(mode);
 }
 
-void LLAgent::applyExternalActions(const LLGameControl::AgentActions& actions)
+void LLAgent::applyExternalActions(const LLGameControl::AgentActions& given)
 {
     llassert(LLCoros::on_main_thread_main_coro());
-    if (AeloFlycam::active() || AurexaPose::movementLocked() || AeloPoseStand::movementLocked())
+    // Aelo plays the pad like a game first: the camera, walking where it looks,
+    // the use button, the fly cam button and the buzz (llaelopadgame.cpp).
+    LLGameControl::AgentActions actions = given;
+    const bool held = AeloFlycam::active() || AurexaPose::movementLocked() || AeloPoseStand::movementLocked();
+    AeloPadGame::play(actions, held);
+    if (held || AeloFlycam::active())
     {
         return;
     }

@@ -765,6 +765,10 @@ void LLFloaterIMNearbyChatHandler::processChat(const LLChat& chat_msg,
         // the user's notification preference even when the pane is collapsed.
         if (AurexaChat::showPopup(presentation, user_preferences))
         {
+            // Halo's nearby lines already show it, in the corner a stock card lands
+            // on. System notes are not among those lines and keep their card. The
+            // line gives the message its sound as it draws.
+            if (AeloNearbyRibbon::showing() && chat_msg.mSourceType != CHAT_SOURCE_SYSTEM) return;
             // Add a nearby chat toast.
             LLUUID id;
             id.generate();

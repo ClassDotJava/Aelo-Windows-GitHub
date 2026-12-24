@@ -30,6 +30,7 @@
 #include <sys/stat.h>
 
 #include "llviewertexturelist.h"
+#include "llaeloartdownloads.h"
 #include "rpflow/llrpflow.h"
 
 #include "llagent.h"
@@ -444,6 +445,9 @@ LLViewerFetchedTexture* LLViewerTextureList::getImageFromFile(const std::string&
     }
 
     std::string full_path = gDirUtilp->findSkinnedFilename("textures", filename);
+    // Aelo: art that isn't installed downloads. The texture is made now and
+    // fills in when its file arrives (LLViewerFetchedTexture::updateFetch).
+    if (full_path.empty()) full_path = AeloArtDownloads::destination(filename);
     if (full_path.empty())
     {
         LL_WARNS() << "Failed to find local image file: " << filename << LL_ENDL;

@@ -81,7 +81,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_crimson_court.wav",
-          "uuid": "19e6fd17-5f33-59d3-b8bb-ab61773d19ec",
+          "uuid": "477609c2-c3a8-5b48-a596-c36ab35792c3",
           "gain": 0.3
         },
         "palette": [
@@ -172,7 +172,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_gothic_eclipse.wav",
-          "uuid": "bb96a1d8-f237-5777-964d-06ae9a41d461",
+          "uuid": "49b744b0-772d-5933-907b-26abdad91fe6",
           "gain": 0.3
         },
         "palette": [
@@ -263,7 +263,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_lofi_afterhours.wav",
-          "uuid": "b226aaee-3583-56b4-8a99-f3ed27f430b7",
+          "uuid": "47d1f637-8632-5b36-b64c-4e0c61af4ed0",
           "gain": 0.3
         },
         "palette": [
@@ -354,7 +354,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_sakura_daydream.wav",
-          "uuid": "f2a93842-abeb-5ce9-8247-2f8b7851d56f",
+          "uuid": "341d9672-6c2e-5cc9-81df-76b8c170b6da",
           "gain": 0.3
         },
         "palette": [
@@ -445,7 +445,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_velvet_senpai.wav",
-          "uuid": "25cb0488-4576-5807-b2b0-e0bd5c6024fa",
+          "uuid": "c6887677-742c-550b-9840-9234cad1f323",
           "gain": 0.3
         },
         "palette": [
@@ -536,7 +536,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_static_hearts.wav",
-          "uuid": "9e1bd7ce-7457-5037-8128-10e2edb55441",
+          "uuid": "731a12a0-2445-5b0d-b92a-807e03f697cb",
           "gain": 0.3
         },
         "palette": [
@@ -627,7 +627,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_seaside_reverie.wav",
-          "uuid": "def2b1db-84c1-5902-bbbe-769d2e978b56",
+          "uuid": "524af0c6-96f6-54a1-aa68-40ecca6f5b37",
           "gain": 0.3
         },
         "palette": [
@@ -718,7 +718,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_mecha_pulse.wav",
-          "uuid": "583fd5f5-6757-581f-b34c-974a146df063",
+          "uuid": "c3dbc414-80cd-5997-abbb-41e29eeed59e",
           "gain": 0.3
         },
         "palette": [
@@ -809,7 +809,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_cozy_breeze.wav",
-          "uuid": "3d9575e3-d560-5496-9e6c-7701ea117a1c",
+          "uuid": "6809d7e8-6bbb-589b-924e-fcb8b03576a8",
           "gain": 0.3
         },
         "palette": [
@@ -900,7 +900,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_dreem.wav",
-          "uuid": "b31cc87d-5548-55b5-b7f3-bacdaf850114",
+          "uuid": "79516c43-b3fb-511f-853f-77ee69c6a793",
           "gain": 0.3
         },
         "palette": [
@@ -991,7 +991,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_moonveil.wav",
-          "uuid": "6450a7c4-5cb1-5cd9-b6ae-e4a97f2bbf4e",
+          "uuid": "4117d2ee-d76e-503d-baab-b35611cfbdda",
           "gain": 0.3
         },
         "palette": [
@@ -1874,7 +1874,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_contact_sheet.wav",
-          "uuid": "feaff0ba-0903-5bb5-8912-91f86c293114",
+          "uuid": "312c67f4-48c6-5752-9983-64a2d4c0509b",
           "gain": 0.3
         },
         "palette": [
@@ -1939,7 +1939,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_glasshouse.wav",
-          "uuid": "e4b192d3-159d-5bbe-ae18-cf97b2b78ab6",
+          "uuid": "72611f5d-02e1-5c4b-9571-af25032cf6bd",
           "gain": 0.3
         }
       }
@@ -2100,7 +2100,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_deep_current.wav",
-          "uuid": "7dcbe529-5dab-5a34-b6a9-a77521c429a3",
+          "uuid": "1cf8daeb-02a2-53ac-a604-f15c79763447",
           "gain": 0.3
         }
       }
@@ -2159,7 +2159,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_velvet_hour.wav",
-          "uuid": "4d719ac5-6379-5c32-8046-db58ad187d99",
+          "uuid": "07af5687-a6c1-586b-96fa-900c4fc06faa",
           "gain": 0.3
         }
       }
@@ -2217,7 +2217,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_arcade_cabinet.wav",
-          "uuid": "03630d6b-ed1a-57a9-8f16-11166f6759fe",
+          "uuid": "a9f1ec8d-b7a7-5c23-9a08-3ade796d0e21",
           "gain": 0.3
         }
       }
@@ -2275,7 +2275,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_paper_district.wav",
-          "uuid": "c0d35371-55b4-5b03-99d7-28526e6a93f5",
+          "uuid": "99c6fcc8-7f8a-5c2e-8172-eb23753bce72",
           "gain": 0.3
         }
       }
@@ -2333,7 +2333,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_sample_room.wav",
-          "uuid": "47cb5e4a-078b-57a2-911e-bafe043d8b49",
+          "uuid": "95999131-cea6-5247-95b0-8bf5b05dcd0c",
           "gain": 0.3
         }
       }
@@ -2391,7 +2391,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_night_service.wav",
-          "uuid": "2f20547f-bcd3-5664-894e-eb6c33b32a73",
+          "uuid": "95b06d7c-169f-5ea8-8891-979d2a86c046",
           "gain": 0.3
         }
       }
@@ -2449,7 +2449,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_kitty_hotline.wav",
-          "uuid": "9eb6a7f1-96af-5c0a-9346-467a2e660178",
+          "uuid": "b3bd3edd-7639-5b9a-bf1f-cfe3550aa653",
           "gain": 0.3
         }
       }
@@ -2507,7 +2507,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_chromaforge.wav",
-          "uuid": "046f6f27-3d20-5b2d-9de1-213d5660161b",
+          "uuid": "fac34f25-8672-5774-a3e3-86d0ebd7c2ab",
           "gain": 0.3
         }
       }
@@ -2565,7 +2565,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_lumen_grove.wav",
-          "uuid": "e1f01a92-d3f2-5b77-b1ba-ff1ee95269a7",
+          "uuid": "fb2af953-17bb-5e17-8e0d-846cb7818082",
           "gain": 0.3
         }
       }
@@ -2623,7 +2623,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_sunstone_relay.wav",
-          "uuid": "3ef59f04-f1f6-5312-af50-259f135e4c93",
+          "uuid": "41d4d870-d092-5275-b5e9-d71baa4a6111",
           "gain": 0.3
         }
       }
@@ -2825,7 +2825,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_pixel_blush.wav",
-          "uuid": "7c63dbee-22f5-5d33-bb39-7c521797786c",
+          "uuid": "e5d90817-0443-54f4-ad5c-707e71d11803",
           "gain": 0.3
         }
       }
@@ -2883,7 +2883,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_ink_mischief.wav",
-          "uuid": "1883007c-8765-588b-ad2e-a399145dca76",
+          "uuid": "a9bf6978-195e-557c-9b57-fb1d510fc224",
           "gain": 0.3
         }
       }
@@ -2941,7 +2941,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_koi_garden.wav",
-          "uuid": "37787b1c-4d2f-5676-8c26-bad96b667fdf",
+          "uuid": "dc47e413-df16-53f3-b9aa-946c8eb39cca",
           "gain": 0.3
         }
       }
@@ -3361,7 +3361,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_wildcard.wav",
-          "uuid": "f66ff85a-fb31-57a3-975d-f86909d942a8",
+          "uuid": "581ed077-4dd2-54dc-b6f6-0a83252eb89f",
           "gain": 0.3
         }
       }
@@ -3421,7 +3421,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_graffiti.wav",
-          "uuid": "8372cdc0-6488-5def-8e9d-64f4ae03c388",
+          "uuid": "fb9e4177-95c7-5f4a-a58f-d3bacfa5b2dc",
           "gain": 0.3
         }
       }
@@ -3438,33 +3438,33 @@
       },
       "palette": {
         "surface": [
-          0.04314,
-          0.13333,
-          0.13333,
+          0.0902,
+          0.07451,
+          0.05882,
           1
         ],
         "text": [
           1.0,
-          0.9098,
-          0.7098,
+          0.94118,
+          0.83922,
           1
         ],
         "accent": [
-          0.46667,
-          0.88627,
-          0.82745,
+          1.0,
+          0.6902,
+          0.28235,
           1
         ],
         "frame": [
-          0.85882,
-          0.66667,
-          0.37647,
+          0.76863,
+          0.57647,
+          0.35294,
           1
         ],
         "muted": [
-          0.8902,
-          0.80784,
-          0.68235,
+          0.80392,
+          0.74902,
+          0.65098,
           1
         ],
         "font": "SansSerif",
@@ -3481,7 +3481,7 @@
         "static_fallback": true,
         "audio": {
           "asset": "aurexa_audio/login_switchboard.wav",
-          "uuid": "343a5f35-27f9-5bf3-8e56-5df3b3abb9bb",
+          "uuid": "f20ce30d-d301-5b10-a9bb-2dfd7255387d",
           "gain": 0.3
         }
       }
@@ -3602,6 +3602,366 @@
         "audio": {
           "asset": "aurexa_audio/login_ghostlight.wav",
           "uuid": "32c8553b-e247-5a7d-994e-a4a5f916e74c",
+          "gain": 0.3
+        }
+      }
+    },
+    "murmur": {
+      "schema_version": 1,
+      "id": "murmur",
+      "premium": true,
+      "theme_tier": "signature",
+      "button_style": {
+        "family": "carbon",
+        "shape": "compact",
+        "detail": 1
+      },
+      "palette": {
+        "surface": [
+          0.06667,
+          0.06667,
+          0.07059,
+          1
+        ],
+        "text": [
+          0.94902,
+          0.93333,
+          0.89804,
+          1
+        ],
+        "accent": [
+          0.9098,
+          0.35294,
+          0.25098,
+          1
+        ],
+        "frame": [
+          0.34118,
+          0.32549,
+          0.3098,
+          1
+        ],
+        "muted": [
+          0.74902,
+          0.73333,
+          0.70588,
+          1
+        ],
+        "font": "SansSerif",
+        "gloss": 0.05
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_murmur_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_murmur.wav",
+          "uuid": "20612f81-a850-5c22-bd02-74a38e5a6fc9",
+          "gain": 0.3
+        }
+      }
+    },
+    "thorn": {
+      "schema_version": 1,
+      "id": "thorn",
+      "premium": true,
+      "theme_tier": "signature",
+      "button_style": {
+        "family": "carbon",
+        "shape": "bevel",
+        "detail": 1
+      },
+      "palette": {
+        "surface": [
+          0.04314,
+          0.03922,
+          0.04314,
+          1
+        ],
+        "text": [
+          0.9451,
+          0.91373,
+          0.86275,
+          1
+        ],
+        "accent": [
+          0.92549,
+          0.2902,
+          0.30196,
+          1
+        ],
+        "frame": [
+          0.35294,
+          0.31373,
+          0.28627,
+          1
+        ],
+        "muted": [
+          0.76863,
+          0.72941,
+          0.67451,
+          1
+        ],
+        "font": "SansSerif",
+        "gloss": 0.05
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_thorn_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_thorn.wav",
+          "uuid": "b7979e4c-11a9-5eb9-a257-2d01f323c47b",
+          "gain": 0.3
+        }
+      }
+    },
+    "vesper": {
+      "schema_version": 1,
+      "id": "vesper",
+      "premium": true,
+      "theme_tier": "signature",
+      "button_style": {
+        "family": "carbon",
+        "shape": "rounded",
+        "detail": 1
+      },
+      "palette": {
+        "surface": [
+          0.04706,
+          0.04314,
+          0.05882,
+          1
+        ],
+        "text": [
+          0.93725,
+          0.92549,
+          0.9451,
+          1
+        ],
+        "accent": [
+          0.74118,
+          0.68627,
+          0.84706,
+          1
+        ],
+        "frame": [
+          0.33333,
+          0.31373,
+          0.36471,
+          1
+        ],
+        "muted": [
+          0.74902,
+          0.72549,
+          0.77647,
+          1
+        ],
+        "font": "SansSerif",
+        "gloss": 0.05
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_vesper_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_vesper.wav",
+          "uuid": "96fc430e-3605-549b-ba47-b82baa5e111e",
+          "gain": 0.3
+        }
+      }
+    },
+    "seam": {
+      "schema_version": 1,
+      "id": "seam",
+      "premium": true,
+      "theme_tier": "signature",
+      "button_style": {
+        "family": "carbon",
+        "shape": "round",
+        "detail": 1
+      },
+      "palette": {
+        "surface": [
+          0.05098,
+          0.04706,
+          0.05098,
+          1
+        ],
+        "text": [
+          0.94118,
+          0.92549,
+          0.89412,
+          1
+        ],
+        "accent": [
+          0.87059,
+          0.37647,
+          0.37647,
+          1
+        ],
+        "frame": [
+          0.35686,
+          0.32941,
+          0.31373,
+          1
+        ],
+        "muted": [
+          0.76078,
+          0.73333,
+          0.69804,
+          1
+        ],
+        "font": "SansSerif",
+        "gloss": 0.05
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_seam_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_seam.wav",
+          "uuid": "6fa040e6-9a6d-5130-8788-80ada20a4cd4",
+          "gain": 0.3
+        }
+      }
+    },
+    "void": {
+      "schema_version": 1,
+      "id": "void",
+      "premium": true,
+      "theme_tier": "signature",
+      "button_style": {
+        "family": "carbon",
+        "shape": "round",
+        "detail": 1
+      },
+      "palette": {
+        "surface": [
+          0.02745,
+          0.01569,
+          0.05882,
+          1
+        ],
+        "text": [
+          0.95686,
+          0.94118,
+          0.98824,
+          1
+        ],
+        "accent": [
+          0.70588,
+          0.60392,
+          1.0,
+          1
+        ],
+        "frame": [
+          0.34118,
+          0.29804,
+          0.47059,
+          1
+        ],
+        "muted": [
+          0.72549,
+          0.68627,
+          0.81176,
+          1
+        ],
+        "font": "SansSerif",
+        "gloss": 0.05
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_void_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_void.wav",
+          "uuid": "813f663f-41c8-50da-9133-09dcce60a641",
+          "gain": 0.3
+        }
+      }
+    },
+    "mono": {
+      "schema_version": 1,
+      "id": "mono",
+      "premium": true,
+      "theme_tier": "signature",
+      "button_style": {
+        "family": "carbon",
+        "shape": "capsule",
+        "detail": 1
+      },
+      "palette": {
+        "surface": [
+          0.09412,
+          0.09412,
+          0.10196,
+          1
+        ],
+        "text": [
+          0.97647,
+          0.97647,
+          0.98039,
+          1
+        ],
+        "accent": [
+          0.92549,
+          0.92941,
+          1.0,
+          1
+        ],
+        "frame": [
+          0.24314,
+          0.24314,
+          0.25098,
+          1
+        ],
+        "muted": [
+          0.69412,
+          0.69804,
+          0.70588,
+          1
+        ],
+        "font": "SansSerif",
+        "gloss": 0.05
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_mono_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_mono.wav",
+          "uuid": "05f24801-fc52-5024-8e56-17a0ce9c4834",
           "gain": 0.3
         }
       }
@@ -3842,6 +4202,470 @@
         "audio": {
           "asset": "aurexa_audio/login_typeset.wav",
           "uuid": "87a0c634-53f7-5031-b3fa-12bb1475073b",
+          "gain": 0.3
+        }
+      }
+    },
+    "noir_studio": {
+      "schema_version": 1,
+      "id": "noir_studio",
+      "premium": true,
+      "button_style": {
+        "family": "carbon",
+        "shape": "bevel",
+        "detail": 3
+      },
+      "palette": {
+        "surface": [
+          0.0902,
+          0.09412,
+          0.10588,
+          1
+        ],
+        "text": [
+          0.98039,
+          0.98039,
+          0.98039,
+          1
+        ],
+        "accent": [
+          1.0,
+          0.76471,
+          0.46275,
+          1
+        ],
+        "frame": [
+          0.33333,
+          0.33725,
+          0.35294,
+          1
+        ],
+        "muted": [
+          0.67843,
+          0.6902,
+          0.7098,
+          1
+        ],
+        "font": "SansSerif"
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      },
+      "login": {
+        "poster": "AeloNative_noir_studio_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_noir_studio.wav",
+          "uuid": "1457d174-bda0-523d-b8c7-4aff0bbc804f",
+          "gain": 0.3
+        }
+      }
+    },
+    "aura": {
+      "schema_version": 1,
+      "id": "aura",
+      "premium": true,
+      "button_style": {
+        "family": "soft_orb",
+        "shape": "capsule",
+        "detail": 3
+      },
+      "palette": {
+        "surface": [
+          0.96078,
+          0.95294,
+          1.0,
+          1
+        ],
+        "text": [
+          0.15294,
+          0.14118,
+          0.24706,
+          1
+        ],
+        "accent": [
+          0.43922,
+          0.32941,
+          0.7451,
+          1
+        ],
+        "frame": [
+          0.77647,
+          0.73725,
+          0.93333,
+          1
+        ],
+        "muted": [
+          0.40392,
+          0.38039,
+          0.47843,
+          1
+        ],
+        "font": "SansSerif"
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_aura_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_aura.wav",
+          "uuid": "a5f47377-0b05-5468-99d7-1ae0b91b2305",
+          "gain": 0.3
+        }
+      }
+    },
+    "oxblood": {
+      "schema_version": 1,
+      "id": "oxblood",
+      "premium": true,
+      "button_style": {
+        "family": "arcane",
+        "shape": "round",
+        "detail": 3
+      },
+      "palette": {
+        "surface": [
+          0.13333,
+          0.04314,
+          0.07451,
+          1
+        ],
+        "text": [
+          1.0,
+          0.95294,
+          0.9451,
+          1
+        ],
+        "accent": [
+          1.0,
+          0.60392,
+          0.6549,
+          1
+        ],
+        "frame": [
+          0.74902,
+          0.5098,
+          0.53725,
+          1
+        ],
+        "muted": [
+          0.84314,
+          0.71765,
+          0.74902,
+          1
+        ],
+        "font": "AurexaCafe"
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_oxblood_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_oxblood.wav",
+          "uuid": "2a616297-2d68-56cb-b089-654f0672092d",
+          "gain": 0.3
+        }
+      }
+    },
+    "archive": {
+      "schema_version": 1,
+      "id": "archive",
+      "premium": true,
+      "button_style": {
+        "family": "paper_ink",
+        "shape": "stamp",
+        "detail": 3
+      },
+      "palette": {
+        "surface": [
+          0.95294,
+          0.92157,
+          0.83529,
+          1
+        ],
+        "text": [
+          0.18824,
+          0.15294,
+          0.11373,
+          1
+        ],
+        "accent": [
+          0.60392,
+          0.26667,
+          0.16078,
+          1
+        ],
+        "frame": [
+          0.71765,
+          0.60392,
+          0.43922,
+          1
+        ],
+        "muted": [
+          0.42745,
+          0.35294,
+          0.26667,
+          1
+        ],
+        "font": "AurexaCafe"
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_archive_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_archive.wav",
+          "uuid": "fda2be45-3df6-55eb-a71d-426b9e9d5144",
+          "gain": 0.3
+        }
+      }
+    },
+    "afterimage": {
+      "schema_version": 1,
+      "id": "afterimage",
+      "premium": true,
+      "button_style": {
+        "family": "holo",
+        "shape": "blade",
+        "detail": 3
+      },
+      "palette": {
+        "surface": [
+          0.07059,
+          0.07059,
+          0.17255,
+          1
+        ],
+        "text": [
+          0.97255,
+          0.97647,
+          1.0,
+          1
+        ],
+        "accent": [
+          0.54902,
+          0.90588,
+          1.0,
+          1
+        ],
+        "frame": [
+          0.45098,
+          0.4549,
+          0.67843,
+          1
+        ],
+        "muted": [
+          0.69804,
+          0.69804,
+          0.84314,
+          1
+        ],
+        "font": "SansSerif"
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "angled"
+      },
+      "login": {
+        "poster": "AeloNative_afterimage_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_afterimage.wav",
+          "uuid": "c9c0006f-cd50-5ca0-94bc-c64404c8b188",
+          "gain": 0.3
+        }
+      }
+    },
+    "milk_and_honey": {
+      "schema_version": 1,
+      "id": "milk_and_honey",
+      "premium": true,
+      "button_style": {
+        "family": "soft_orb",
+        "shape": "oval",
+        "detail": 3
+      },
+      "palette": {
+        "surface": [
+          1.0,
+          0.97647,
+          0.9098,
+          1
+        ],
+        "text": [
+          0.26275,
+          0.16078,
+          0.07843,
+          1
+        ],
+        "accent": [
+          0.64706,
+          0.32549,
+          0.04706,
+          1
+        ],
+        "frame": [
+          0.90196,
+          0.66667,
+          0.34902,
+          1
+        ],
+        "muted": [
+          0.47059,
+          0.34118,
+          0.2,
+          1
+        ],
+        "font": "AurexaCafe"
+      },
+      "hud": {
+        "frame_style": "organic",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_milk_and_honey_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_milk_and_honey.wav",
+          "uuid": "1a5bcbc9-e2c7-5c31-9dda-c1ae3df94941",
+          "gain": 0.3
+        }
+      }
+    },
+    "titanium": {
+      "schema_version": 1,
+      "id": "titanium",
+      "premium": true,
+      "button_style": {
+        "family": "carbon",
+        "shape": "bevel",
+        "detail": 3
+      },
+      "palette": {
+        "surface": [
+          0.89412,
+          0.90588,
+          0.92157,
+          1
+        ],
+        "text": [
+          0.0902,
+          0.10588,
+          0.12941,
+          1
+        ],
+        "accent": [
+          0.68235,
+          0.20784,
+          0.02353,
+          1
+        ],
+        "frame": [
+          0.53333,
+          0.56863,
+          0.61176,
+          1
+        ],
+        "muted": [
+          0.31765,
+          0.34118,
+          0.38824,
+          1
+        ],
+        "font": "SansSerif"
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "segmented"
+      },
+      "login": {
+        "poster": "AeloNative_titanium_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_titanium.wav",
+          "uuid": "5c16ac46-ac34-5864-810d-c6411a4cb5af",
+          "gain": 0.3
+        }
+      }
+    },
+    "blush_index": {
+      "schema_version": 1,
+      "id": "blush_index",
+      "premium": true,
+      "button_style": {
+        "family": "paper_ink",
+        "shape": "round",
+        "detail": 3
+      },
+      "palette": {
+        "surface": [
+          1.0,
+          0.96471,
+          0.97647,
+          1
+        ],
+        "text": [
+          0.30196,
+          0.13725,
+          0.21176,
+          1
+        ],
+        "accent": [
+          0.70588,
+          0.23137,
+          0.41569,
+          1
+        ],
+        "frame": [
+          0.85882,
+          0.59216,
+          0.69804,
+          1
+        ],
+        "muted": [
+          0.52549,
+          0.35686,
+          0.41961,
+          1
+        ],
+        "font": "AurexaCafe"
+      },
+      "hud": {
+        "frame_style": "glossy",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_blush_index_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_blush_index.wav",
+          "uuid": "9b2a85b6-51e4-5c0b-9042-f55fc40430df",
           "gain": 0.3
         }
       }

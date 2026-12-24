@@ -31,6 +31,7 @@ class LLFolderBridge;
 class LLInvFVBridge;
 class LLInventoryPanel;
 class LLLineEditor;
+class LLPanel;
 class LLView;
 namespace AeloNativePremium::Isoline { struct Paper; }
 namespace AeloInventoryFan { struct Look; }
@@ -73,7 +74,7 @@ public:
     static LLInventoryPanel* rules();
 
 private:
-    enum class View { All, New, Wearing, Favorites };
+    enum class View { All, New, Wearing, Favorites, Photos };
     enum class Ask { None, Move, Give, Rename, NewFolder };
     struct Row
     {
@@ -198,6 +199,7 @@ private:
     void drawRow(const Row& row, const LLRect& box, S32 rowIndex, F32 alpha);
     void drawTree(const LLRect& area);
     void drawCard(const Row& row, const LLRect& box, F32 alpha);
+    void drawListViews(const LLRect& area, S32 wearing, S32 tidy);
     void drawIsolineViews(const LLRect& area, bool sidebar, S32 wearing, S32 tidy);
     LLRect drawStudioHeader(LLRect& body, S32 wearing, S32 tidy);
     LLRect drawHeader(LLRect& body, S32 wearing, S32 tidy);
@@ -209,6 +211,8 @@ private:
 
     Watch mWatch;
     View mView = View::All;
+    View mBeforePhotos = View::All;
+    LLPanel* mPhotos = nullptr; // Local files, never inventory rows or drag payloads.
     std::vector<Row> mRows;
     std::set<LLUUID> mOpen, mChosen;
     std::array<std::set<LLUUID>, 2> mShut; // folders closed in Wearing and in New

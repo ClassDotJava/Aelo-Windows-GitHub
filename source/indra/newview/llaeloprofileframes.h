@@ -61,9 +61,10 @@ inline std::array<float,2> sourcePoint(const Layout& l,float x,float y){
 }
 inline Rect reading(const AeloDecorationData::Entry& a,Rect box,const Fit& fit=Fit()){
     const auto l=layout(a,box,fit);if(l.scale<=0.f)return box;
-    const auto tl=point(l,float(a.margins[0])/float(a.width),float(a.margins[1])/float(a.height));
-    const auto br=point(l,1.f-float(a.margins[2])/float(a.width),1.f-float(a.margins[3])/float(a.height));
-    return {int(std::ceil(tl[0]))+10,int(std::floor(tl[1]))-10,int(std::floor(br[0]))-10,int(std::ceil(br[1]))+10};
+    // The rim keeps its own scale all the way round. Only plain connector
+    // stretches, so it never takes room from what is read inside.
+    const auto rim=[&](int side){return 16+int(std::ceil(float(a.margins[std::size_t(side)])*l.scale));};
+    return {box.left+rim(0),box.top-rim(1),box.right-rim(2),box.bottom+rim(3)};
 }
 template<class Emit>void compose(const Layout& l,Emit emit,bool hollow=true){
     if(l.scale<=0.f)return;

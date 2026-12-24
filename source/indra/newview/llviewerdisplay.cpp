@@ -35,6 +35,7 @@
 #include "llaelophotostudio.h"
 #include "llaeloreplay.h"
 #include "llaeloportal.h"
+#include "llaelofacecam.h"
 #include "rpphotostudio/rpphotocapture.h"
 #include "llaurexavisibility.h"
 #include "llrptopbar.h"
@@ -246,6 +247,8 @@ void display_update_camera()
     {
         static LLCachedControl<F32> reflection_probe_draw_distance(gSavedSettings, "RenderReflectionProbeDrawDistance", 64.f);
         final_far = reflection_probe_draw_distance();
+        // A Face Call picture of you sees further behind you than a mirror shows.
+        if (const F32 reach = AeloFaceCam::reach(); reach > 0.f) final_far = reach;
     }
     else if (CAMERA_MODE_CUSTOMIZE_AVATAR == gAgentCamera.getCameraMode())
     {
@@ -763,6 +766,10 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             gPipeline.mHeroProbeManager.update();
             gPipeline.mHeroProbeManager.renderProbes();
         }
+
+        // Face Call: a picture of you and the world behind you, for the person
+        // you call, taken as a mirror's is, before the main view is drawn.
+        if (!gSnapshot) AeloFaceCam::film();
 
         LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 1");
         LLAppViewer::instance()->pingMainloopTimeout("Display:Update");

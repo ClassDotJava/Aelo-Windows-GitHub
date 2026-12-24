@@ -2670,8 +2670,15 @@ bool looksLikeClothes(std::string name)
 {
     LLStringUtil::toLower(name);
     for (const char* term : {"skirt", "dress", "gown", "coat", "robe", "kimono", "tutu", "sarong", "kilt", "tunic", "cloak",
-                             "mantle", "shawl", "poncho", "parka", "trench", "hoodie", "jacket", "cardigan", "abaya", "hanbok", "qipao", "petticoat", "duster", "caftan", "kaftan", "miniskirt"})
+                             "mantle", "shawl", "poncho", "parka", "trench", "hoodie", "jacket", "cardigan", "abaya", "hanbok", "qipao", "petticoat", "duster", "caftan", "kaftan", "miniskirt",
+                             // Pants and the like: their legs move.
+                             "pants", "trouser", "jeans", "shorts", "legging", "jogger", "slacks", "chinos", "culotte", "capris", "overalls", "dungaree", "jumpsuit",
+                             "romper", "bloomers", "bell bottom", "bellbottom", "palazzo", "hakama", "salwar", "shalwar", "dhoti", "pantalon", "sweatpant", "trackpant", "cargopant"})
         if (name.find(term) != std::string::npos) return true;
+    // "Pant" by itself, not in "panther", "pantry" or "rampant".
+    const auto letter = [&name](std::size_t i) { return i < name.size() && name[i] >= 'a' && name[i] <= 'z'; };
+    for (std::size_t at = name.find("pant"); at != std::string::npos; at = name.find("pant", at + 1))
+        if ((!at || !letter(at - 1)) && !letter(at + 4)) return true;
     return AeloCloth::namedCape(name);
 }
 

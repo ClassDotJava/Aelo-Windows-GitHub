@@ -12,3 +12,4 @@
     {"select", 3, "0ca8bef4-732b-523a-ad44-40f0af0abc35", "trace_select3.wav"},
     {"select", 4, "8a8db94d-38a9-59ca-b1c3-6158ccd2cf9a", "trace_select4.wav"},
     {"select", 5, "9422ab4e-0016-5f12-8477-bce2b5f849b9", "trace_select5.wav"},
+    {"arrive", 0, "020a2d86-6f0d-5935-aa6f-950e2aee271f", "trace_arrive.wav"},

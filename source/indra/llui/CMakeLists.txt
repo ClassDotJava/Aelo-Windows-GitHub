@@ -134,6 +134,13 @@ set(llui_HEADER_FILES
     llaeloframepolicy.h
     llaelospacing.h
     llaelopremiumlayout.h
+    llaelopremiumatelier.h
+    llaelopremiumatelier.inc
+    llaelokeymotion.h
+    llaelokeycanvas.h
+    llaeloateliergestures.inc
+    llaeloillustratedgestures.inc
+    llaelocraftedgestures.inc
     llaelopremiumreference.h
     llaeloreferencematerials.h
     llaelolegacyscenemotion.h

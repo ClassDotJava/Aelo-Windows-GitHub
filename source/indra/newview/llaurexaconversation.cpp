@@ -212,16 +212,18 @@ public:
             mInk=ink;mHasInk=true;
             for(auto* box:{mSender,mTimestamp}){box->setColor(ink);box->setReadOnlyColor(ink);}
         }
-        const auto badge=!mGrouped&&mEntry.chat.mSourceType==CHAT_SOURCE_AGENT
-            ? RPSocial::primaryBadge(mEntry.chat.mFromID,RPSocial::BadgePlacement::Chat)
-            : RPSocial::BadgeAppearance{};
+        RPSocial::BadgeRow badges;
         if (!mGrouped)
         {
             const S32 width=llmax(0,getRect().getWidth()-mSender->getRect().mLeft-mSpacing[2]);
             const S32 timeWidth=mTimestamp->getVisible()
                     ? llmin(width/3,mCaption->getWidth(mEntry.chat.mTimeStr)
                     +2*mTimestamp->getHPad()+2) : 0;
-            const S32 nameWidth=llmax(0,width-(timeWidth?timeWidth+8:0)-badge.space());
+            const S32 room=llmax(0,width-(timeWidth?timeWidth+8:0));
+            if (mEntry.chat.mSourceType==CHAT_SOURCE_AGENT)
+                badges=RPSocial::nameBadges(mEntry.chat.mFromID,RPSocial::BadgePlacement::Chat);
+            badges.beside(room,mSender->getTextPixelWidth()+mSender->getHPad());
+            const S32 nameWidth=llmax(0,room-badges.space());
             if (mSender->getRect().getWidth()!=nameWidth) mSender->reshape(nameWidth,mCaptionHeight);
             if (timeWidth)
             {
@@ -231,8 +233,12 @@ public:
         }
         AurexaTextFX::Scope body_ink(AurexaShop::chatGlyphEffect(mEntry.chat.mSourceType==CHAT_SOURCE_AGENT?mEntry.chat.mFromID:LLUUID::null,styled&&!mCompact?AurexaShop::chatSurface(mine):AurexaThemePalette::current().surface));
         LLPanel::draw();
-        if(badge)
-            RPSocial::drawNameBadge(badge,mSender->getRect(),mSender->getTextPixelWidth()+mSender->getHPad(),getDrawContext().mAlpha);
+        if(badges)
+        {
+            const auto& name=mSender->getRect();
+            RPSocial::drawBadges(badges,name.mLeft+llmin(name.getWidth(),mSender->getTextPixelWidth()+mSender->getHPad()),
+                name.getCenterY(),getDrawContext().mAlpha);
+        }
         LLUI::popMatrix();
         if(llmax(llmax(mCompact?16:20,mFont->getLineHeight()+4),mBody->getTextPixelHeight()+2)!=mBody->getRect().getHeight())++revision;
         if(AurexaShop::chatInsets(mWidth,mCompact,!mGrouped,mBottomCap)!=mSpacing)++revision;

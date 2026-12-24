@@ -13,6 +13,8 @@
 #include "llresizebar.h"
 #include "llresizehandle.h"
 #include "llviewermenu.h"
+#include "llfloateraurexarp.h" // AeloRPDraw: the theme's own corners
+#include "llfloaterreg.h"
 #include "llfloatertools.h"
 #include "llkeyboard.h"
 #include "llradiogroup.h"
@@ -303,7 +305,7 @@ private:
     LLView* mParking = nullptr;
     std::vector<LLView*> mPlaced; // what the last layout pass put on the window
     LLButton* mMore = nullptr;
-    std::array<LLButton*, 5> mQuick{};
+    std::array<LLButton*, 6> mQuick{};
     bool mCreatorInspector = false, mPreviousDrag = true, mPreviousBackground = true;
     LLView* mCreatorSurface = nullptr;
     S32 mDragTab = -1;
@@ -510,9 +512,9 @@ private:
                 mAccent ? .09f : .035f);
             const F32 alpha = getDrawContext().mAlpha;
             LLRect bounds = getLocalRect();
-            AurexaProfileDraw::rounded(bounds, 10.f, outline % alpha, outline % alpha);
+            AeloRPDraw::rounded(bounds, 10.f, outline % alpha, outline % alpha);
             bounds.stretch(-1);
-            AurexaProfileDraw::rounded(bounds, 9.f, fill % alpha, palette.surface % alpha);
+            AeloRPDraw::rounded(bounds, 9.f, fill % alpha, palette.surface % alpha);
         }
 
     private:
@@ -766,6 +768,8 @@ private:
             menu->addChild(entry);
         };
         menu->addSeparator();
+        item("Reset scripts", [] { resetScripts(); });
+        menu->addSeparator();
         const bool highlights = gSavedSettings.getBOOL("RenderHighlightSelections") || gSavedSettings.getBOOL("ShowSelectionBeam") ||
             LLDrawPoolAlpha::sShowDebugAlpha;
         item(highlights ? "Turn highlights off" : "Turn highlights on", [this] { mHighlightSwitch->onCommit(); });
@@ -884,16 +888,18 @@ private:
             });
         // Quick actions for the selection.
         {
-            constexpr std::array labels{"Duplicate", "Delete", "Take copy", "Look at", "Deselect"};
+            constexpr std::array labels{"Duplicate", "Delete", "Take copy", "Look at", "Align", "Deselect"};
             constexpr std::array hints{"Make a copy beside it (Ctrl+D)", "Delete the selection (Delete)",
-                "Take a copy into your inventory", "Point the camera at the selection", "Clear the selection"};
-            const std::array<std::function<void()>, 5> actions{
+                "Take a copy into your inventory", "Point the camera at the selection",
+                "Line up or space out the objects you have picked", "Clear the selection"};
+            const std::array<std::function<void()>, 6> actions{
                 [] { if (LLSelectMgr::instance().canDuplicate()) LLSelectMgr::instance().duplicate(); },
                 [] { if (enable_object_delete()) handle_object_delete(); },
                 [] { if (enable_object_take_copy()) handle_take_copy(); },
                 [] { handle_look_at_selection(LLSD("zoom")); },
+                [] { LLFloaterReg::toggleInstance("aelo_align"); },
                 [] { LLSelectMgr::instance().deselectAll(); }};
-            for (S32 index = 0; index < 5; ++index)
+            for (S32 index = 0; index < 6; ++index)
             {
                 const auto name = "studio_quick_" + std::to_string(index);
                 auto action = actions[index];
@@ -974,8 +980,8 @@ private:
         {
             auto& manager = LLSelectMgr::instance();
             const bool any = !manager.getSelection()->isEmpty();
-            const std::array<bool, 5> enabled{manager.canDuplicate(), enable_object_delete(), enable_object_take_copy(), any, any};
-            for (S32 index = 0; index < 5; ++index)
+            const std::array<bool, 6> enabled{manager.canDuplicate(), enable_object_delete(), enable_object_take_copy(), any, any, any};
+            for (S32 index = 0; index < 6; ++index)
             {
                 mQuick[index]->setVisible(properties && !mCreatorInspector);
                 mQuick[index]->setEnabled(enabled[index]);
@@ -1169,9 +1175,19 @@ private:
         for (auto* view : std::array<LLView*, 4>{mCreatorSurface, mSelectionSurface, mTab, mLandPanel}) if (view) mPlaced.push_back(view);
     }
 
+    // The viewer's own Build > Scripts > Reset Scripts, on what is picked.
+    static void resetScripts()
+    {
+        if (const auto* action = LLUICtrl::CommitCallbackRegistry::getValue("Tools.SelectedScriptAction")) (*action)(nullptr, LLSD("reset"));
+    }
+
     void preparePage(Page& page)
     {
         if (!page.content) return;
+        // Resetting scripts sits where the scripts are listed.
+        if (page.panel->getName() == "Contents" && !page.content->findChildView("button reset scripts", false))
+            button(*page.content, "button reset scripts", "Reset scripts", LLRect(0, 23, 100, 0),
+                "Reset every script in what you have picked", [] { resetScripts(); });
         page.controls.assign(page.content->getChildList()->begin(), page.content->getChildList()->end());
         for (auto* control : page.controls)
         {
@@ -1529,7 +1545,7 @@ private:
         {
             start();
             cells({"button new script", "button new notecard"}, 28);
-            cells({"button permissions", "button publish"}, 28);
+            cells({"button permissions", "button reset scripts", "button publish"}, 28);
             cells({"contents_filter"}, 28);
             cells({"contents_inventory"}, llmax(195, page.scroll->getRect().getHeight() - 147));
             end();

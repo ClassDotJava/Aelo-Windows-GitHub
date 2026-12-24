@@ -229,6 +229,12 @@ void AurexaThemePalette::updateEnvironment()
     static LLCachedControl<bool> typesetMotion(gSavedSettings,"AeloTypesetMotion",true);
     static LLCachedControl<bool> driftMotion(gSavedSettings,"AeloDriftMotion",true);
     static LLCachedControl<bool> frequencyMotion(gSavedSettings,"AeloFrequencyMotion",true);
+    static LLCachedControl<bool> murmurMotion(gSavedSettings,"AeloMurmurMotion",true);
+    static LLCachedControl<bool> thornMotion(gSavedSettings,"AeloThornMotion",true);
+    static LLCachedControl<bool> vesperMotion(gSavedSettings,"AeloVesperMotion",true);
+    static LLCachedControl<bool> seamMotion(gSavedSettings,"AeloSeamMotion",true);
+    static LLCachedControl<bool> voidMotion(gSavedSettings,"AeloVoidMotion",true);
+    static LLCachedControl<bool> monoMotion(gSavedSettings,"AeloMonoMotion",true);
     static LLCachedControl<bool> chromaMotion(gSavedSettings,"AeloChromaMotion",true);
     AeloNativePremium::SignatureFinish::worldMotion =
         liveTheme=="graffiti" ? bool(graffitiMotion) :
@@ -238,6 +244,12 @@ void AurexaThemePalette::updateEnvironment()
         liveTheme=="typeset" ? bool(typesetMotion) :
         liveTheme=="drift" ? bool(driftMotion) :
         liveTheme=="frequency" ? bool(frequencyMotion) :
+        liveTheme=="murmur" ? bool(murmurMotion) :
+        liveTheme=="thorn" ? bool(thornMotion) :
+        liveTheme=="vesper" ? bool(vesperMotion) :
+        liveTheme=="seam" ? bool(seamMotion) :
+        liveTheme=="void" ? bool(voidMotion) :
+        liveTheme=="mono" ? bool(monoMotion) :
         liveTheme=="chroma" ? bool(chromaMotion) :
         true;
     static std::string previousTheme;
@@ -283,6 +295,13 @@ void AurexaThemePalette::setTypesetPaper(bool paper)
     refresh();
 }
 
+void AurexaThemePalette::setMonoFinish(S32 finish)
+{
+    if (key() != "mono" || AurexaGlass::drawPackSurface) return;
+    gSavedSettings.setS32("AeloMonoFinish",llclamp(finish,0,2));
+    refresh();
+}
+
 LLColor4 AurexaThemePalette::chromaColor()
 {
     return cleanPigment(gSavedSettings.getColor4("AeloChromaColor"));
@@ -310,6 +329,7 @@ void AurexaThemePalette::refresh(){
  }
  wildCardDark=gSavedSettings.getBOOL("AeloWildCardDark");
  typesetPaper=gSavedSettings.getBOOL("AeloTypesetPaper");
+ monoFinish=llclamp(gSavedSettings.getS32("AeloMonoFinish"),0,2);
  Palette next;const auto theme=key();const auto entry=manifests[theme];const auto tokens=entry["palette"];
  if(theme=="chroma" && !chromaTransition.active)chromaPigment=chromaColor();
  next.compass=&RPCompassStyle::forTheme(theme);
@@ -319,7 +339,11 @@ void AurexaThemePalette::refresh(){
  color(tokens["surface"],next.surface);color(tokens["frame"],next.frame);
  color(tokens["text"],next.text);color(tokens["muted"],next.muted);color(tokens["accent"],next.accent);
  const bool premium=!AurexaGlass::premiumStyle().empty();
- if(premium)next.surface=AurexaProfileDraw::mix(next.surface,control,.35f);
+ AeloAtelier::active=premium?AeloAtelier::find(theme):nullptr;
+ if(premium)
+ {
+     if(!AeloAtelier::active)next.surface=AurexaProfileDraw::mix(next.surface,control,.35f);
+ }
  else
  {
      // Use the same colours on Orbit and Halo as on the native windows.
@@ -346,6 +370,7 @@ void AurexaThemePalette::refresh(){
  shared.glassBackdrop = !premium && (AeloStandard::look.glass || AeloStandard::win());
  shared.dark = premium ? !AurexaGlass::lightSurface() : AeloStandard::look.dark;
  if(signatureFace)shared.dark=!AurexaPremium::light(theme);
+ if(AeloAtelier::active)shared.dark=!AeloAtelier::active->light;
  shared.reduceMotion = gSavedSettings.getBOOL("AurexaReducedMotion") || (systemAppearance & LessMotion) != 0;
  shared.reduceTransparency = gSavedSettings.getBOOL("AeloAppearanceLessTransparency") || (systemAppearance & LessTransparency);
  shared.increaseContrast = gSavedSettings.getBOOL("AeloAppearanceMoreContrast") || (systemAppearance & MoreContrast);
@@ -390,13 +415,13 @@ void AurexaThemePalette::refresh(){
  AeloCursors::style = AeloCursors::select(gSavedSettings.getS32("AeloCursorStyle"),
      AeloHudPack::remoteCollection(pack) ? pack : std::string_view(theme));
  auto& colors = LLUIColorTable::instance();
- if(signatureFace && !AurexaGlass::drawPackSurface)
+ if((signatureFace || AeloAtelier::active) && !AurexaGlass::drawPackSurface)
  {
      colors.setColor("AurexaControl",palette.surface);
      colors.setColor("AurexaText",palette.text);
      colors.setColor("AurexaMuted",palette.muted);
-     colors.setColor("AurexaSelected",palette.accent);
-     colors.setColor("AurexaSelectedInk",palette.surface);
+     colors.setColor("AurexaSelected",AeloAtelier::active?AeloAppearance::rgb(AeloAtelier::active->primary):palette.accent);
+     colors.setColor("AurexaSelectedInk",AeloAtelier::active?AeloAppearance::rgb(AeloAtelier::active->onPrimary):palette.surface);
      colors.setColor("AurexaFocus",palette.accent);
      colors.setColor("InventoryMouseOverColor",palette.accent % .12f);
      colors.setColor("InventoryFocusOutlineColor",palette.accent);

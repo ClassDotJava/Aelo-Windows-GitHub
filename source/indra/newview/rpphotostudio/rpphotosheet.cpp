@@ -270,8 +270,8 @@ void Sheet::draw()
                 LLColor4 face = main ? c.accent : c.text % (hot(box) && on ? .12f : .06f);
                 if (main && hot(box)) face = Draw::mix(c.accent, LLColor4::white, .12f);
                 if (!on) face.mV[VALPHA] *= .45f;
-                Draw::rounded(box, 12.f, face, face);
-                AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), main ? LLColor4::white : c.text % (on ? 1.f : .45f), main, w - 12, 1);
+                AeloRPDraw::rounded(box, 12.f, face, face);
+                AeloRPDraw::text(label, box.getCenterX(), box.getCenterY(), (main ? c.on : c.text) % (on ? 1.f : .45f), main, w - 12, 1);
                 const std::string id = row.ids[size_t(b)];
                 const bool hold = id.rfind("orbit_", 0) == 0 || id.rfind("zoom_", 0) == 0;
                 if (on) mHits.push_back({box, [this, id](S32, bool) { press(id); }, false, hold});
@@ -282,11 +282,7 @@ void Sheet::draw()
         {
             const bool on = first && first->getValue().asBoolean();
             AeloRPDraw::text(row.label, r.mLeft, r.getCenterY(), c.text % (enabled ? 1.f : .45f), false, r.getWidth() - 60);
-            const LLRect pill(r.mRight - 42, r.getCenterY() + 11, r.mRight, r.getCenterY() - 11);
-            const LLColor4 track = on ? c.accent : c.text % .2f;
-            Draw::rounded(pill, 11.f, track % (enabled ? 1.f : .45f), track % (enabled ? 1.f : .45f));
-            const S32 knob = on ? pill.mRight - 11 : pill.mLeft + 11;
-            Draw::ellipse(LLRect(knob - 8, pill.getCenterY() + 8, knob + 8, pill.getCenterY() - 8), LLColor4::white);
+            AeloRPDraw::toggle(first, LLRect(r.mRight - 42, r.getCenterY() + 11, r.mRight, r.getCenterY() - 11), on, enabled ? 1.f : .45f);
             const std::string id = row.ids.empty() ? std::string() : row.ids[0];
             if (enabled && first) mHits.push_back({r, [this, id, on](S32, bool) { set(id, !on); }});
             break;
@@ -302,10 +298,11 @@ void Sheet::draw()
             const LLRect track(r.mLeft + 2, r.mBottom + 18, r.mRight - 2, r.mBottom + 12);
             const F32 t = llclamp((value - rangeLow) / llmax(.0001f, rangeHigh - rangeLow), 0.f, 1.f);
             const S32 at = track.mLeft + S32(t * F32(track.getWidth()));
-            Draw::rounded(track, 3.f, c.text % .14f, c.text % .14f);
-            Draw::rounded(LLRect(track.mLeft, track.mTop, at, track.mBottom), 3.f, c.accent % (enabled ? 1.f : .45f), c.accent % (enabled ? 1.f : .45f));
+            AeloRPDraw::rounded(track, 3.f, c.text % .14f, c.text % .14f);
+            AeloRPDraw::rounded(LLRect(track.mLeft, track.mTop, at, track.mBottom), 3.f, c.accent % (enabled ? 1.f : .45f), c.accent % (enabled ? 1.f : .45f));
             const bool over = hot(LLRect(track.mLeft, track.mTop + 12, track.mRight, track.mBottom - 12));
             const S32 knob = over || (mGrabbing && mActive == S32(i)) ? 10 : 8;
+            Draw::ellipse(LLRect(at - knob - 1, track.getCenterY() + knob + 1, at + knob + 1, track.getCenterY() - knob - 1), c.text % .2f);
             Draw::ellipse(LLRect(at - knob, track.getCenterY() + knob, at + knob, track.getCenterY() - knob), LLColor4::white);
             const std::string id = row.ids.empty() ? std::string() : row.ids[0];
             const F32 low = rangeLow, high = rangeHigh, step = rangeStep;
@@ -329,7 +326,7 @@ void Sheet::draw()
             for (const auto& b : {minus, plus})
             {
                 const LLColor4 face = c.text % (hot(b) && enabled ? .14f : .07f);
-                Draw::rounded(b, 15.f, face, face);
+                AeloRPDraw::rounded(b, 15.f, face, face);
             }
             AeloRPDraw::text("\xE2\x88\x92", minus.getCenterX(), minus.getCenterY(), c.text, true, 30, 1);
             AeloRPDraw::text("+", plus.getCenterX(), plus.getCenterY(), c.text, true, 30, 1);
@@ -359,14 +356,14 @@ void Sheet::draw()
                 const LLRect chip(x, top, x + w, top - 30);
                 bool on = item.value == current;
                 if (!on && first && first->getValue().isReal()) on = std::abs(first->getValue().asReal() - std::atof(item.value.c_str())) < .5;
-                if (on) Draw::rounded(chip, 15.f, c.text, c.text);
+                if (on) AeloRPDraw::rounded(chip, 15.f, c.text, c.text);
                 else
                 {
                     const LLColor4 line = c.text % (hot(chip) ? .32f : .16f);
-                    Draw::rounded(chip, 15.f, line, line);
+                    AeloRPDraw::rounded(chip, 15.f, line, line);
                     LLRect hole(chip);
                     hole.stretch(-1);
-                    Draw::rounded(hole, 14.f, c.surface, c.surface);
+                    AeloRPDraw::rounded(hole, 14.f, c.surface, c.surface);
                 }
                 AeloRPDraw::text(item.label, chip.getCenterX(), chip.getCenterY(), on ? c.surface : c.muted, on, w - 8, 1);
                 const std::string value = item.value;
@@ -390,11 +387,11 @@ void Sheet::draw()
                 const S32 line = S32(t) / per, col = S32(t) % per;
                 const LLRect tile(r.mLeft + col * (w + 8), top - line * 70, r.mLeft + col * (w + 8) + w, top - line * 70 - 62);
                 const LLColor4 swatch = t < row.colors.size() ? row.colors[t] : c.accent;
-                Draw::rounded(tile, 12.f, Draw::mix(swatch, LLColor4::white, .18f), swatch);
-                if (hot(tile)) Draw::rounded(tile, 12.f, LLColor4(1.f, 1.f, 1.f, .12f), LLColor4(1.f, 1.f, 1.f, .12f));
+                AeloRPDraw::rounded(tile, 12.f, Draw::mix(swatch, LLColor4::white, .18f), swatch);
+                if (hot(tile)) AeloRPDraw::rounded(tile, 12.f, LLColor4(1.f, 1.f, 1.f, .12f), LLColor4(1.f, 1.f, 1.f, .12f));
                 const bool on = fromList && tiles[t].value == current;
                 const LLRect band(tile.mLeft, tile.mBottom + 22, tile.mRight, tile.mBottom);
-                Draw::rounded(band, 12.f, LLColor4(0.f, 0.f, 0.f, .0f), LLColor4(0.f, 0.f, 0.f, .45f));
+                AeloRPDraw::rounded(band, 12.f, LLColor4(0.f, 0.f, 0.f, .0f), LLColor4(0.f, 0.f, 0.f, .45f));
                 AeloRPDraw::text(tiles[t].label, tile.getCenterX(), tile.mBottom + 12, LLColor4::white, true, w - 8, 1);
                 if (on) Draw::ellipse(LLRect(tile.mRight - 18, tile.mTop - 8, tile.mRight - 8, tile.mTop - 18), LLColor4::white); // the chosen look
                 const std::string value = tiles[t].value, id = row.ids.empty() ? std::string() : row.ids[0], apply = row.apply;
@@ -608,6 +605,7 @@ std::vector<SheetRow> Sheet::page(const std::string& name)
             section("Preview"),
             widget("photo_preview", 170),
             buttons({"standard_snapshot", "show_only"}, {"Sharing tools", "Show only\xE2\x80\xA6"}),
+            buttons({"open_photo_vault"}, {"Photo Vault"}),
             note("", "alpha_note"),
         };
     if (name == "rp_graphics_content")

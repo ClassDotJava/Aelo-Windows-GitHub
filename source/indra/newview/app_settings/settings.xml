@@ -78,7 +78,7 @@
     <key>AeloWallObjects</key>
     <map>
       <key>Comment</key>
-      <string>Muffle nearby object sounds behind loaded opaque walls (OpenAL EFX).</string>
+      <string>Muffle sounds in the world behind walls, floors and doors. Only you hear the difference.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -89,7 +89,7 @@
     <key>AeloWallVoice</key>
     <map>
       <key>Comment</key>
-      <string>Temporarily attenuate spatial voice behind loaded walls; no voice low-pass.</string>
+      <string>Make nearby voices quieter behind walls. Your saved voice volumes are not changed.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -100,7 +100,7 @@
     <key>AeloWallStrength</key>
     <map>
       <key>Comment</key>
-      <string>Strength of local wall sound attenuation and object low-pass.</string>
+      <string>How much walls take off a sound, 0 to 1.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -217,6 +217,28 @@
       <string>Boolean</string>
       <key>Value</key>
       <integer>0</integer>
+    </map>
+    <key>AeloPhotoBestQuality</key>
+    <map>
+      <key>Comment</key>
+      <string>Photo mode: draw everything in view at full detail for the moment a photo is taken.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloRenderScale</key>
+    <map>
+      <key>Comment</key>
+      <string>Draw the world at this part of the window's size (0.5 to 1) and enlarge it; smaller is faster.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
     </map>
     <key>AeloRealismGovernor</key>
     <map>
@@ -482,43 +504,21 @@
       <key>Value</key>
       <map />
     </map>
-    <key>AurexaShoeSmoothing</key>
+    <key>AeloShoeFollow</key>
     <map>
       <key>Comment</key>
-      <string>Seconds for smooth automatic hover correction.</string>
+      <string>After "Fix my height", keep your soles on the floor when your shoes, feet or the floor change.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
-      <string>F32</string>
+      <string>Boolean</string>
       <key>Value</key>
-      <real>0.35</real>
-    </map>
-    <key>AurexaShoeMaxOffset</key>
-    <map>
-      <key>Comment</key>
-      <string>Maximum automatic hover correction in meters.</string>
-      <key>Persist</key>
       <integer>1</integer>
-      <key>Type</key>
-      <string>F32</string>
-      <key>Value</key>
-      <real>0.45</real>
-    </map>
-    <key>AurexaShoeBias</key>
-    <map>
-      <key>Comment</key>
-      <string>Extra clearance in meters after mesh sole detection.</string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>F32</string>
-      <key>Value</key>
-      <real>0.0</real>
     </map>
     <key>AurexaAutoShoeHeight</key>
     <map>
       <key>Comment</key>
-      <string>Detect nearby foot mesh soles and adjust avatar hover height automatically.</string>
+      <string>Shoe contact is in use: "Fix my height" was pressed. AeloShoeFollow says whether it then keeps your soles on the floor by itself.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -1347,6 +1347,28 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
+    <key>AeloShopInvites</key>
+    <map>
+      <key>Comment</key>
+      <string>Invite people who are not signed in to the Aelo shop, from the side of the screen: three times at most, a week apart.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloShopInviteShow</key>
+    <map>
+      <key>Comment</key>
+      <string>Set by Help &gt; Share with Friends: shows the invitation now.</string>
+      <key>Persist</key>
+      <integer>0</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AeloTourRun</key>
     <map>
       <key>Comment</key>
@@ -1384,6 +1406,105 @@
     <map>
       <key>Comment</key>
       <string>Show people who message you as round chat bubbles at the side of the screen.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloPhoneWallpaper</key>
+    <map>
+      <key>Comment</key>
+      <string>Which of its four wallpapers the Aelo Phone shows, 0 to 3.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloPhoneSize</key>
+    <map>
+      <key>Comment</key>
+      <string>How large the Aelo Phone is drawn: 0 small, 1 medium, 2 large.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloPhoneLockOnOpen</key>
+    <map>
+      <key>Comment</key>
+      <string>The Aelo Phone starts on its lock screen each time it is taken out.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloPhoneSounds</key>
+    <map>
+      <key>Comment</key>
+      <string>The Aelo Phone clicks when you press something on it.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloPhoneBanners</key>
+    <map>
+      <key>Comment</key>
+      <string>The Aelo Phone shows a banner at its top when a message arrives while it is out.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloPhoneRing</key>
+    <map>
+      <key>Comment</key>
+      <string>A one-to-one voice call opens the Aelo Phone to answer it as a Face Call. Off keeps the classic call window.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloFaceCallVideo</key>
+    <map>
+      <key>Comment</key>
+      <string>In a Face Call, each of you sees the other's camera: their face and the world behind them. The pictures pass through the Aelo service and are not kept. Off shows faces the earlier way, with nothing sent.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloFaceCallCamera</key>
+    <map>
+      <key>Comment</key>
+      <string>Your camera is on in a Face Call. The camera key on the call's screen changes this, and it is kept for your next call.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloChatHeadsQuietWhenBusy</key>
+    <map>
+      <key>Comment</key>
+      <string>Hide the chat bubbles at the side, and message pop-ups, while you are in Creator Mode; hide the bubbles on Do Not Disturb.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -1776,6 +1897,193 @@
       <key>Value</key>
       <integer>0</integer>
     </map>
+    <key>AeloSmartCameraSwap</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera steps to the other shoulder when a wall is on the shoulder side.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloSmartCameraPull</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera: how much further back it sits at speed (0 off, 1 most).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.3</real>
+    </map>
+    <key>AeloSmartCameraLead</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera: seconds the look point leads the way you are moving (0 off).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.1</real>
+    </map>
+    <key>AeloSmartCameraSaved</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera: your three saved setups.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloSmartCamWalkLook</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera walking look height in metres: raises or lowers the point it looks at.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>-0.15</real>
+    </map>
+    <key>AeloSmartCamSitLook</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera sitting look height in metres: raises or lowers the point it looks at.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>-0.2</real>
+    </map>
+    <key>AeloSmartCamDriveLook</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera driving look height in metres: raises or lowers the point it looks at.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.0</real>
+    </map>
+    <key>AeloSmartCamRunShoulder</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera running shoulder: 0 centered, 1 left, 2 right.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>2</integer>
+    </map>
+    <key>AeloSmartCamRunSide</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera running shoulder offset in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.45</real>
+    </map>
+    <key>AeloSmartCamRunDistance</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera running distance, as a share of your zoom.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.15</real>
+    </map>
+    <key>AeloSmartCamRunHeight</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera running height in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.15</real>
+    </map>
+    <key>AeloSmartCamRunLook</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera running look height in metres: raises or lowers the point it looks at.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>-0.15</real>
+    </map>
+    <key>AeloSmartCamFlyShoulder</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera flying shoulder: 0 centered, 1 left, 2 right.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>2</integer>
+    </map>
+    <key>AeloSmartCamFlySide</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera flying shoulder offset in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.35</real>
+    </map>
+    <key>AeloSmartCamFlyDistance</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera flying distance, as a share of your zoom.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.3</real>
+    </map>
+    <key>AeloSmartCamFlyHeight</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera flying height in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.3</real>
+    </map>
+    <key>AeloSmartCamFlyLook</key>
+    <map>
+      <key>Comment</key>
+      <string>Smart Camera flying look height in metres: raises or lowers the point it looks at.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>-0.3</real>
+    </map>
     <key>AeloSmartCamWalkShoulder</key>
     <map>
       <key>Comment</key>
@@ -2161,10 +2469,87 @@
       <key>Value</key>
       <real>1.0</real>
     </map>
+    <key>AeloMaterialGlintFlakes</key>
+    <map>
+      <key>Comment</key>
+      <string>How fine glitter is, 40 coarse to 600 fine. Flakes keep their size on screen at any zoom.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>160</real>
+    </map>
+    <key>AeloMaterialGlintStyle</key>
+    <map>
+      <key>Comment</key>
+      <string>Material glints style. 0 natural: tiny cut stones in jewellery flash in the real light, with star glare. 1 sparkle: star sparks drawn on.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloMaterialGlintAmount</key>
+    <map>
+      <key>Comment</key>
+      <string>Share of glitter flakes that can flash (0.05 to 1).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.5</real>
+    </map>
+    <key>AeloMaterialGlintSize</key>
+    <map>
+      <key>Comment</key>
+      <string>How big each glitter flake is inside its spot (0.1 to 0.5).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.35</real>
+    </map>
+    <key>AeloMaterialGlintDance</key>
+    <map>
+      <key>Comment</key>
+      <string>How much glitter flakes rock on their own (0 to 1).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.5</real>
+    </map>
+    <key>AeloMaterialGlintSpeed</key>
+    <map>
+      <key>Comment</key>
+      <string>How fast glitter flakes dance (0 to 3).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1</real>
+    </map>
+    <key>AeloMaterialGlintColour</key>
+    <map>
+      <key>Comment</key>
+      <string>Colour in each glitter flash: 0 the material colour, 1 rainbow.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.8</real>
+    </map>
     <key>AeloMaterialGlints</key>
     <map>
       <key>Comment</key>
-      <string>Strength of material highlights responding to the sun, moon, and camera.</string>
+      <string>Strength of glitter on glossy materials (0 to 1). Flakes flash in sun, moon and room light.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -16346,6 +16731,50 @@
       <key>Value</key>
       <string>English (United States),Second Life Glossary</string>
     </map>
+    <key>AeloCreatorLodMedium</key>
+    <map>
+      <key>Comment</key>
+      <string>Creator Mode mesh uploads: the share of the full mesh's triangles the medium detail level keeps (0.02 to 1). 0 leaves it to Second Life.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0</real>
+    </map>
+    <key>AeloCreatorLodLow</key>
+    <map>
+      <key>Comment</key>
+      <string>Creator Mode mesh uploads: the share of the full mesh's triangles the low detail level keeps (0.02 to 1). 0 leaves it to Second Life.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0</real>
+    </map>
+    <key>AeloCreatorLodLowest</key>
+    <map>
+      <key>Comment</key>
+      <string>Creator Mode mesh uploads: the share of the full mesh's triangles the lowest detail level keeps (0.02 to 1). 0 leaves it to Second Life.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0</real>
+    </map>
+    <key>AeloRightClickLook</key>
+    <map>
+      <key>Comment</key>
+      <string>Hold the right mouse button and drag in the world to look around. A right click without a drag still opens the menu.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AeloTurnOnBackwardWalk</key>
     <map>
       <key>Comment</key>
@@ -16816,6 +17245,28 @@
       <integer>1</integer>
       <key>Type</key>
       <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloWindowMode</key>
+    <map>
+      <key>Comment</key>
+      <string>How the viewer window sits on the screen. 0 window, 1 windowed fullscreen, 2 fullscreen. Windows only.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloWindowModeLast</key>
+    <map>
+      <key>Comment</key>
+      <string>The fullscreen F11 and Alt+Enter go into. 1 windowed fullscreen, 2 fullscreen.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
       <key>Value</key>
       <integer>1</integer>
     </map>
@@ -19640,17 +20091,6 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
-    <key>AeloRedesignedProfile</key>
-    <map>
-      <key>Comment</key>
-      <string>Open new profile windows with the redesigned Aelo layout</string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>Boolean</string>
-      <key>Value</key>
-      <integer>1</integer>
-    </map>
     <key>AeloProfileAppearance</key>
     <map>
       <key>Comment</key>
@@ -19687,13 +20127,13 @@
     <key>RPActivityCardEnabled</key>
     <map>
       <key>Comment</key>
-      <string>Display consented Aelo Activity Cards on profiles.</string>
+      <string>Show on profiles what residents chose to share as their Aelo activity.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>Boolean</string>
       <key>Value</key>
-      <boolean>0</boolean>
+      <boolean>1</boolean>
     </map>
     <key>AurexaChatTextEffects</key>
     <map>
@@ -19923,7 +20363,7 @@
     <key>AeloSpotifyNowPlaying</key>
     <map>
       <key>Comment</key>
-      <string>Opt-in local Spotify desktop metadata display. No broadcasting.</string>
+      <string>Read what a music app on this computer is playing. Shared only as chosen in Activity.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -19975,16 +20415,159 @@
       <key>Value</key>
       <real>.15</real>
     </map>
+    <key>AeloFlycamGuide</key>
+    <map>
+      <key>Comment</key>
+      <string>Show the fly cam keys on screen for a moment each time flying starts.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AeloFlycamBar</key>
+    <map>
+      <key>Comment</key>
+      <string>Show the small fly cam bar on screen while flying. It needs no HUD.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AeloFlycamPad</key>
+    <map>
+      <key>Comment</key>
+      <string>The game pad: which button does what, and the strength, rest zone and feathering of each stick, for the fly cam and for your avatar. Empty is the way it comes.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>LLSD</string>
+      <key>Value</key>
+      <map />
+    </map>
+    <key>AeloPadAvatar</key>
+    <map>
+      <key>Comment</key>
+      <string>A game pad walks, turns, jumps and flies your avatar while the fly cam is off.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AeloPadGameCamera</key>
+    <map>
+      <key>Comment</key>
+      <string>Game camera for a game pad: the right stick swings the camera around you, you walk where it looks and a full push runs.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AeloPadMenus</key>
+    <map>
+      <key>Comment</key>
+      <string>The controller's game menu on Menu, the emote wheel on LB, the quick wheel on RB and your phone on D-pad down. In a window the controller works it.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AeloPadPrompts</key>
+    <map>
+      <key>Comment</key>
+      <string>Shows what the Y button would use, and a card of the controls the first time the pad plays, with buttons drawn like your pad.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AeloPadShoulder</key>
+    <map>
+      <key>Comment</key>
+      <string>Where the game camera sits: -1 over your left shoulder, 0 behind you, 1 over your right shoulder. The D-pad sides change it.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloPadVibration</key>
+    <map>
+      <key>Comment</key>
+      <string>The game pad buzzes when you land, bump into something, take off, cross into another region or get a message.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AeloPadVibrationStrength</key>
+    <map>
+      <key>Comment</key>
+      <string>How strongly the game pad buzzes, from 0 to 2.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1.0</real>
+    </map>
+    <key>AeloPadAutoLevel</key>
+    <map>
+      <key>Comment</key>
+      <string>Let go of a game pad tilt button and the fly cam levels its horizon again.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AeloFlycamFocusPeople</key>
+    <map>
+      <key>Comment</key>
+      <string>In the fly cam, whoever is in the middle of the view is kept sharp and what is behind them blurs.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
+    <key>AeloFlycamFocusBlur</key>
+    <map>
+      <key>Comment</key>
+      <string>How much the fly cam blurs what is behind the person in focus: 0 a little, 1 a lot.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>0.7</real>
+    </map>
     <key>AeloFlycamInputDevice</key>
     <map>
       <key>Comment</key>
-      <string>Explicit Aelo free-camera input source; connected controllers are ignored in keyboard mode.</string>
+      <string>What flies the camera besides the keyboard and mouse: auto (a game pad joins in by itself), keyboard (controllers ignored) or controller (other joysticks too).</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>String</string>
       <key>Value</key>
-      <string>keyboard</string>
+      <string>auto</string>
     </map>
     <key>AeloFlycamInvertY</key>
     <map>
@@ -20107,6 +20690,17 @@
       <key>Value</key>
       <real>15</real>
     </map>
+    <key>AeloPhotoShowHUDs</key>
+    <map>
+      <key>Comment</key>
+      <string>Photo mode: keep your attached HUDs in view and working while you frame a shot. They are never part of the photo.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <boolean>1</boolean>
+    </map>
     <key>AeloPhotoHideTags</key>
     <map>
       <key>Comment</key>
@@ -20121,7 +20715,40 @@
     <key>AeloAvatarLoadingEffect</key>
     <map>
       <key>Comment</key>
-      <string>Avatar loading display: Materialize (0), Minimal (1), Classic cloud (2), Off (3).</string>
+      <string>Avatar loading display: Materialize (0), Minimal (1), Classic cloud (2), Off (3), Glow ring (4).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>4</integer>
+    </map>
+    <key>AeloLoadingRingStyle</key>
+    <map>
+      <key>Comment</key>
+      <string>Glow ring shape round a loading avatar: One ring (0), Crossed (1), Stacked (2).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloLoadingRingRealShape</key>
+    <map>
+      <key>Comment</key>
+      <string>Glow ring: the glass figure of a loading avatar is made of its own mesh body, hair and clothes as they arrive.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
+    <key>AeloLoadingRingColor</key>
+    <map>
+      <key>Comment</key>
+      <string>Glow ring color: Aelo (0), Lime (1), Ice (2), Ember (3), Rose (4), the Materialize color (5).</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -20148,7 +20775,7 @@
     <key>AeloAvatarLoadingInSnapshots</key>
     <map>
       <key>Comment</key>
-      <string>Include Materialize and Minimal effects in snapshots with visible overlays.</string>
+      <string>Include the avatar loading effect in snapshots with visible overlays.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -20177,6 +20804,22 @@
       <string>Boolean</string>
       <key>Value</key>
       <boolean>1</boolean>
+    </map>
+    <key>AeloSkinGlitchColor</key>
+    <map>
+      <key>Comment</key>
+      <string>Color of the falling code on skin while its Bakes on Mesh (BOM) picture loads.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Color4</string>
+      <key>Value</key>
+      <array>
+        <real>0</real>
+        <real>1</real>
+        <real>0.25490196</real>
+        <real>1</real>
+      </array>
     </map>
     <key>AurexaResponsiveZoom</key>
     <map>
@@ -20280,13 +20923,13 @@
     <key>RPWatchTogetherV2Enabled</key>
     <map>
       <key>Comment</key>
-      <string>Staged Watch Together native theme bridge and window modes.</string>
+      <string>Watch Together page bridge: the viewer's theme on the page, and the Dock, Fullscreen and Mini window modes.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>Boolean</string>
       <key>Value</key>
-      <boolean>0</boolean>
+      <boolean>1</boolean>
     </map>
     <key>RPWatchTogetherNativeNamesEnabled</key>
     <map>
@@ -20297,7 +20940,7 @@
       <key>Type</key>
       <string>Boolean</string>
       <key>Value</key>
-      <boolean>0</boolean>
+      <boolean>1</boolean>
     </map>
     <key>RPWatchTogetherNameMode</key>
     <map>
@@ -20574,6 +21217,17 @@
       <key>Value</key>
       <integer>100</integer>
     </map>
+    <key>AeloSignatureScale</key>
+    <map>
+      <key>Comment</key>
+      <string>Size of the Murmur, Thorn, Vesper and Seam HUDs as a percentage. They also follow the interface size and never grow past the window.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>100</integer>
+    </map>
     <key>AeloHaloNearbyRibbon</key>
     <map>
       <key>Comment</key>
@@ -20584,6 +21238,17 @@
       <string>Boolean</string>
       <key>Value</key>
       <integer>1</integer>
+    </map>
+    <key>AeloNearbyRibbonStay</key>
+    <map>
+      <key>Comment</key>
+      <string>Seconds a nearby chat line floats on screen before it fades away. 0 keeps the last few on screen.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>S32</string>
+      <key>Value</key>
+      <integer>20</integer>
     </map>
     <key>AeloHaloMinimap</key>
     <map>
@@ -20662,6 +21327,167 @@
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>Boolean</string>
         <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloMonoFinish</key>
+    <map>
+        <key>Comment</key><string>MONO finish. 0 Charcoal, 1 Graphite, 2 Night.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloMurmurMotion</key>
+    <map>
+        <key>Comment</key><string>Animate the raven, its crows and the moon when interface motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloMurmurSounds</key>
+    <map>
+        <key>Comment</key><string>Play Murmur sounds when interface sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloThornMotion</key>
+    <map>
+        <key>Comment</key><string>Animate the iron eye, candles and thorns when interface motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloThornSounds</key>
+    <map>
+        <key>Comment</key><string>Play Thorn sounds when interface sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloVesperMotion</key>
+    <map>
+        <key>Comment</key><string>Animate the moth, her candle and chains when interface motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloVesperSounds</key>
+    <map>
+        <key>Comment</key><string>Play Vesper sounds when interface sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloSeamMotion</key>
+    <map>
+        <key>Comment</key><string>Animate the zipper and what lives behind it when interface motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloSeamSounds</key>
+    <map>
+        <key>Comment</key><string>Play Seam sounds when interface sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloSeamZipped</key>
+    <map>
+        <key>Comment</key><string>Start with the Seam sleeve open and remember the last zipper position.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloSeamLook</key>
+    <map>
+        <key>Comment</key><string>Seam Split light look: 0 original, 1 noir, 2 silver, 3 selvedge.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloVoidMotion</key>
+    <map>
+        <key>Comment</key><string>Let space, the tools and the pieces of glass of VOID move when interface motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloVoidSounds</key>
+    <map>
+        <key>Comment</key><string>Play VOID sounds when interface sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloVoidBroken</key>
+    <map>
+        <key>Comment</key><string>How much of the view VOID has broken open. 0 is whole and hides the interface, 1 leaves only you.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>F32</string>
+        <key>Value</key><real>0.25</real>
+    </map>
+    <key>AeloMonoMotion</key>
+    <map>
+        <key>Comment</key><string>Animate MONO controls and chrome sculpture when interface motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloMonoSounds</key>
+    <map>
+        <key>Comment</key><string>Play MONO interface sounds.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloMonoFilm</key>
+    <map>
+        <key>Comment</key><string>Keep the Glide film at the foot of MONO. The Camera and Shots pages still bring it when this is off.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloMonoLevel</key>
+    <map>
+        <key>Comment</key><string>MONO click volume in percent.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>27</integer>
+    </map>
+    <key>AeloMonoPitch</key>
+    <map>
+        <key>Comment</key><string>MONO click pitch in semitones.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloMonoDecay</key>
+    <map>
+        <key>Comment</key><string>MONO click release in milliseconds.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>72</integer>
+    </map>
+    <key>AeloMonoSize</key>
+    <map>
+        <key>Comment</key><string>MONO sculpture size in percent.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>100</integer>
+    </map>
+    <key>AeloMonoGrid</key>
+    <map>
+        <key>Comment</key><string>Show thirds guides over the MONO view.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloMonoFolded</key>
+    <map>
+        <key>Comment</key><string>Keep the MONO side panel folded.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
     </map>
     <key>AeloFrequencyMotion</key>
     <map>
@@ -20784,7 +21610,7 @@
     </map>
     <key>AeloHudTuck</key>
     <map>
-        <key>Comment</key><string>Tuck the Graffiti, Switchboard, Papercraft and Typeset HUDs away while you are not using them.</string>
+        <key>Comment</key><string>Tuck the ISOLINE, MERIDIAN, MONO, Graffiti, Switchboard, Papercraft, Typeset and Ghostlight HUDs away while you are not using them.</string>
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>Boolean</string>
         <key>Value</key><integer>0</integer>
@@ -20903,10 +21729,10 @@
     </map>
     <key>AeloWildCardBack</key>
     <map>
-        <key>Comment</key><string>Wild Card deck back.</string>
+        <key>Comment</key><string>Wild Card deck back: 0 garnet, 1 emerald, 2 onyx, 3 midnight.</string>
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>S32</string>
-        <key>Value</key><integer>0</integer>
+        <key>Value</key><integer>3</integer>
     </map>
     <key>AeloWildCardFolded</key>
     <map>
@@ -20920,7 +21746,7 @@
         <key>Comment</key><string>Player-selected Wild Card tools in deal order.</string>
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>String</string>
-        <key>Value</key><string></string>
+        <key>Value</key><string>people nearby_chat aelo_events aurexa_shop aelo_now_playing aurexa_creator build aurexa_decorate aurexa_environment aurexa_graphics</string>
     </map>
     <key>AeloWildCardOrder</key>
     <map>
@@ -20991,6 +21817,20 @@
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>String</string>
         <key>Value</key><string>mint</string>
+    </map>
+    <key>AeloMeridianSounds</key>
+    <map>
+        <key>Comment</key><string>Play MERIDIAN interface sounds when UI sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloIsolineSounds</key>
+    <map>
+        <key>Comment</key><string>Play ISOLINE interface sounds when UI sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
     </map>
     <key>AeloMeridianTime</key>
     <map>
@@ -21111,6 +21951,28 @@
       <string>U32</string>
       <key>Value</key>
       <integer>24</integer>
+    </map>
+    <key>AeloInventoryFoldersByName</key>
+    <map>
+      <key>Comment</key>
+      <string>Inventory keeps folders in name order when it sorts newest first</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
+    <key>AeloInventoryStandardTop</key>
+    <map>
+      <key>Comment</key>
+      <string>Inventory lists the standard folders (Animations to Textures) above your own</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
     </map>
     <key>AeloInventoryNewest</key>
     <map>
@@ -21299,6 +22161,17 @@
       <key>Value</key>
       <integer>1</integer>
     </map>
+    <key>AeloCreatorFlatWorld</key>
+    <map>
+      <key>Comment</key>
+      <string>Creator Mode shows the plain render: no shadows, glow or post effects. Only while Creator Mode is open, and none of it is saved.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AeloCreatorModeEnabled</key>
     <map>
       <key>Comment</key>
@@ -21343,6 +22216,28 @@
       <key>Value</key>
       <integer>3</integer>
     </map>
+    <key>AeloDecorCut</key>
+    <map>
+      <key>Comment</key>
+      <string>Decorator Mode: without a grid, top view shows what is below this height above your feet, in metres.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>3.0</real>
+    </map>
+    <key>AeloDecorKeepInside</key>
+    <map>
+      <key>Comment</key>
+      <string>Decorator Mode: furniture moved inside the decoration grid stops at its edge.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AeloDecorRoofOff</key>
     <map>
       <key>Comment</key>
@@ -21353,6 +22248,28 @@
       <string>Boolean</string>
       <key>Value</key>
       <integer>1</integer>
+    </map>
+    <key>AeloDecorTurnStep</key>
+    <map>
+      <key>Comment</key>
+      <string>Decorator Mode: degrees one press of Turn turns a piece.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>90.0</real>
+    </map>
+    <key>AeloAOCompact</key>
+    <map>
+      <key>Comment</key>
+      <string>The Animation Override window opens as its small strip.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
     </map>
     <key>AeloLookAtMarkers</key>
     <map>
@@ -21412,7 +22329,7 @@
     <key>AeloDiamondSparkle</key>
     <map>
       <key>Comment</key>
-      <string>Coloured diamond fire on pave and iced jewellery.</string>
+      <string>Stones that flash and throw coloured stars on polished jewellery.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -21429,7 +22346,7 @@
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>0.8</real>
+      <real>1.0</real>
     </map>
     <key>AeloDiamondSparkleDensity</key>
     <map>
@@ -21496,6 +22413,39 @@
       <string>F32</string>
       <key>Value</key>
       <real>3</real>
+    </map>
+    <key>AeloDiamondStarSize</key>
+    <map>
+      <key>Comment</key>
+      <string>Length of each diamond star in pixels (3 to 40).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>20</real>
+    </map>
+    <key>AeloDiamondStarPoints</key>
+    <map>
+      <key>Comment</key>
+      <string>Points on each diamond star: 4, 6 or 8.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>4</real>
+    </map>
+    <key>AeloDiamondDanceSpeed</key>
+    <map>
+      <key>Comment</key>
+      <string>How fast diamonds dance on their own (0 to 3).</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>F32</string>
+      <key>Value</key>
+      <real>1</real>
     </map>
     <key>AeloScrollableBuildTools</key>
     <map>
@@ -22124,6 +23074,17 @@
       <key>Value</key>
       <real>0.2</real>
     </map>
+    <key>AeloWearFavoritesOnlyWear</key>
+    <map>
+      <key>Comment</key>
+      <string>The Wearable favorites window lists only things you can wear.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>0</integer>
+    </map>
     <key>AeloWeatherWetness</key>
     <map>
       <key>Comment</key>
@@ -22333,10 +23294,21 @@
       <key>Value</key>
       <real>1</real>
     </map>
+    <key>AeloWeatherOnPeople</key>
+    <map>
+      <key>Comment</key>
+      <string>Rain beads, wet skin and melting snowflakes on avatars in the weather.</string>
+      <key>Persist</key>
+      <integer>1</integer>
+      <key>Type</key>
+      <string>Boolean</string>
+      <key>Value</key>
+      <integer>1</integer>
+    </map>
     <key>AeloWeatherShelter</key>
     <map>
       <key>Comment</key>
-      <string>Pause precipitation and sheen when the camera is under a roof.</string>
+      <string>Keep rain, snow, puddles and lying snow out from under roofs.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>

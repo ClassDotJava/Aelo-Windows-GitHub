@@ -12,13 +12,16 @@
 #include "llaelocraftedlayout.h"
 #include "llaelolegacyscenemotion.h"
 #include "llaelopremiumreference.h"
+#include "llaelopremiumatelier.h"
 #include "llaelodockmotion.h"
 #include "llaelofluid.h"
 #include "llaelokoigarden.h"
 #include "llaeloreferenceheader.h"
 #include "llframetimer.h"
+#include "llaelovoidshare.h"
 #include "lllocalcliprect.h"
 #include "llpointer.h"
+#include "llimagegl.h"
 #include "lltexture.h"
 #include <array>
 #include <cmath>
@@ -41,6 +44,12 @@ inline constexpr std::array themes{
     Theme{"ghostlight","Ghostlight","ghostlight_theme"},
     Theme{"typeset","TYPESET","typeset_theme"},
     Theme{"drift","Drift","drift_theme"},
+    Theme{"murmur","Murmur","murmur_theme"},
+    Theme{"thorn","Thorn","thorn_theme"},
+    Theme{"vesper","Vesper","vesper_theme"},
+    Theme{"seam","Seam","seam_theme"},
+    Theme{"void","VOID","void_theme"},
+    Theme{"mono","MONO","mono_theme"},
     Theme{"frequency","Frequency","frequency_theme"},
     Theme{"chroma","CHROMA","chroma_theme"},
     Theme{"trace","TRACE","trace_theme"},
@@ -74,6 +83,14 @@ inline constexpr std::array themes{
     Theme{"sunstone_relay","Sunstone Relay","hudpack_sunstone_relay"},
     Theme{"pixel_blush","Pixel Blush","hudpack_pixel_blush"},
     Theme{"ink_mischief","Ink & Mischief","hudpack_ink_mischief"},
+    Theme{"noir_studio","Noir Studio","hudpack_noir_studio"},
+    Theme{"aura","Aura","hudpack_aura"},
+    Theme{"oxblood","Oxblood","hudpack_oxblood"},
+    Theme{"archive","Archive","hudpack_archive"},
+    Theme{"afterimage","Afterimage","hudpack_afterimage"},
+    Theme{"milk_and_honey","Milk and Honey","hudpack_milk_and_honey"},
+    Theme{"titanium","Titanium","hudpack_titanium"},
+    Theme{"blush_index","Blush Index","hudpack_blush_index"},
     Theme{"koi_garden","Koi Garden","hudpack_koi_garden"}};
 
 inline const Theme* find(std::string_view id)
@@ -97,10 +114,15 @@ inline constexpr bool isRift(std::string_view id) { return id=="rift"; }
 inline constexpr bool isWildCard(std::string_view id) { return id=="wildcard"; }
 inline constexpr bool isWorld(std::string_view id)
 {
-    return id=="graffiti" || id=="switchboard" || id=="papercraft" || id=="ghostlight" || id=="typeset" || id=="drift" || id=="chroma" || id=="frequency";
+    return id=="graffiti" || id=="switchboard" || id=="papercraft" || id=="ghostlight" || id=="typeset" || id=="drift" || id=="chroma" || id=="frequency" || id=="mono" ||
+           id=="murmur" || id=="thorn" || id=="vesper" || id=="seam" || id=="void";
 }
 inline constexpr bool customFinish(std::string_view id) { return isRift(id) || isWildCard(id) || isWorld(id); }
 inline constexpr bool isSignature(std::string_view id) { return customFinish(id) || isIsoline(id) || isMeridian(id) || isSidekick(id) || isTrace(id); }
+inline bool illustratedDockKeys()
+{
+    return AeloReference::enabled() || AeloPixelBlush::active || AeloEditorial::active || AeloCrafted::enabled();
+}
 inline const Theme* signaturePurchase(std::string_view purchase)
 {
     const auto* theme = purchasedAs(purchase);
@@ -110,7 +132,16 @@ inline const Theme* signaturePurchase(std::string_view purchase)
 // the window's edge and beyond it, never over its contents. Callers that
 // capture a window (the open animation) widen their capture by this much.
 inline constexpr S32 windowRimOutset = 9;
-inline S32 windowOutset(std::string_view id) { return find(id) ? windowRimOutset : 0; }
+// The painted corners and crests of the dark Signatures stand this far outside their windows.
+inline constexpr S32 darkRimOutset = 28;
+// Void's splinters stand further out, and its fingers reach over them.
+inline constexpr S32 voidRimOutset = 54;
+inline S32 windowOutset(std::string_view id)
+{
+    if (id == "thorn" || id == "vesper" || id == "seam" || id == "murmur") return darkRimOutset;
+    if (id == "void") return voidRimOutset;
+    return find(id) ? windowRimOutset : 0;
+}
 inline bool migrated(std::string_view id)
 {
     const auto* theme=find(id);return theme&&std::string_view(theme->purchase).starts_with("hudpack_");
@@ -153,6 +184,7 @@ struct Tile:Picture
 };
 struct Artwork
 {
+    std::array<Picture,AeloAtelier::Count> atelier;
     std::array<Picture,6> reference;
     Picture authoredKeys;
     Picture dockLayers;
@@ -181,6 +213,8 @@ inline Artwork artwork;
 #include "llaelosignaturefinish.inc"
 #include "llaeloisolineland.inc"
 #include "llaelosignaturetitles.inc"
+#include "llaelonightwindows.inc"
+#include "llaelovoidwindows.inc"
 inline bool artworkLoadFailed=false;
 
 struct CompassSpec { const char* id;F32 wings,wingHeight,trim,crest,roundness; };
@@ -194,6 +228,12 @@ inline constexpr std::array compassSpecs{
     CompassSpec{"ghostlight",.17f,.73f,.06f,.15f,.19f},
     CompassSpec{"typeset",.16f,.69f,.06f,.14f,.19f},
     CompassSpec{"drift",.16f,.70f,.05f,.14f,.10f},
+    CompassSpec{"murmur",.14f,.72f,.06f,.12f,.08f},
+    CompassSpec{"thorn",.14f,.72f,.06f,.12f,.08f},
+    CompassSpec{"vesper",.14f,.72f,.06f,.12f,.08f},
+    CompassSpec{"seam",.14f,.72f,.06f,.12f,.08f},
+    CompassSpec{"void",.14f,.72f,.06f,.12f,.08f},
+    CompassSpec{"mono",.14f,.72f,.06f,.12f,.08f},
     CompassSpec{"frequency",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"chroma",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"trace",.16f,.70f,.05f,.14f,.10f},
@@ -225,6 +265,14 @@ inline constexpr std::array compassSpecs{
     CompassSpec{"sunstone_relay",.21f,.78f,.10f,.20f,.24f},
     CompassSpec{"pixel_blush",.18f,.78f,.06f,.16f,.08f},
     CompassSpec{"ink_mischief",.17f,.80f,.07f,.15f,.12f},
+    CompassSpec{"noir_studio",.16f,.88f,.08f,.12f,.12f},
+    CompassSpec{"aura",.16f,.88f,.08f,.12f,.12f},
+    CompassSpec{"oxblood",.16f,.88f,.08f,.12f,.12f},
+    CompassSpec{"archive",.16f,.88f,.08f,.12f,.12f},
+    CompassSpec{"afterimage",.16f,.88f,.08f,.12f,.12f},
+    CompassSpec{"milk_and_honey",.16f,.88f,.08f,.12f,.12f},
+    CompassSpec{"titanium",.16f,.88f,.08f,.12f,.12f},
+    CompassSpec{"blush_index",.16f,.88f,.08f,.12f,.12f},
     CompassSpec{"koi_garden",.18f,.80f,.07f,.18f,.12f}};
 inline const CompassSpec& compassSpec(std::string_view id)
 {
@@ -1107,7 +1155,11 @@ inline void legacyScene(std::string_view id,bool window,const LLRect& box,F32 al
         gGL.color4f(v.color.r,v.color.g,v.color.b,v.color.a*alpha);
         gGL.vertex2f(F32(box.mLeft)+v.x,F32(box.mTop)-v.y);}};
     if(window)AeloLegacyScene::window(id,box.getWidth(),box.getHeight(),now,true,emit);
-    else AeloLegacyScene::dock(id,box.getWidth(),box.getHeight(),now,true,emit,AeloEditorial::shutterAt);
+    else
+    {
+        const F64 elapsed=now-AeloEditorial::shutterAt,clock=AeloDockMotion::playback(now);
+        AeloLegacyScene::dock(id,box.getWidth(),box.getHeight(),clock,true,emit,clock-elapsed,AeloDockMotion::response(now));
+    }
     gGL.end();gGL.color4f(1.f,1.f,1.f,1.f);
 }
 inline void legacyActionKey(std::string_view id,const LLRect& box,F32 alpha)
@@ -1166,7 +1218,7 @@ inline bool drawReferenceKey(const LLRect& box,int index,int variant,F32 alpha,F
     const F32 v0=(1.f-F32(crop.top)/1024.f)*picture.usedV,v1=(1.f-F32(crop.bottom)/1024.f)*picture.usedV;
     gGL.getTexUnit(0)->bind(picture.texture.get());
     gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
-    const F32 tint=alpha*materialLight;
+    const F32 tint=alpha*std::min(1.f,materialLight);
     gGL.color4f(tint,tint,tint,alpha);
     gGL.begin(LLRender::TRIANGLES);
     const auto vertex=[](F32 x,F32 y,F32 u,F32 v){gGL.texCoord2f(u,v);gGL.vertex2f(x,y);};
@@ -1175,7 +1227,9 @@ inline bool drawReferenceKey(const LLRect& box,int index,int variant,F32 alpha,F
     gGL.end();
     if(artwork.motion && AeloReference::animateContent)
     {
-        const auto glint=AeloReference::keyReflection(*profile,index,LLFrameTimer::getElapsedSeconds());
+        const F64 now=LLFrameTimer::getElapsedSeconds();
+        const auto glint=AeloReference::keyReflection(*profile,index,AeloDockMotion::playback(now));
+        const F32 gain=(glint.gain+.13f*AeloDockMotion::response(now))*tint;
         // Sample the original pigments and alpha. A moving light cannot
         // fill the transparent corners of an arch or a round porthole.
         const auto point=[&](F32 u,F32 v){
@@ -1184,9 +1238,17 @@ inline bool drawReferenceKey(const LLRect& box,int index,int variant,F32 alpha,F
         constexpr std::array<std::array<F32,2>,4> rim{{{-1,0},{0,1},{1,0},{0,-1}}};
         gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE);
         gGL.begin(LLRender::TRIANGLES);
+        // Vertex colors saturate at white. Put excess light in the existing
+        // reflection pass, masked by the same premultiplied painted silhouette.
+        if (materialLight>1.f)
+        {
+            const F32 exposure=(materialLight-1.f)*alpha;
+            gGL.color4f(exposure,exposure,exposure,0.f);
+            point(0.f,0.f);point(0.f,1.f);point(1.f,1.f);
+            point(0.f,0.f);point(1.f,1.f);point(1.f,0.f);
+        }
         for(std::size_t i=0;i<rim.size();++i)
         {
-            const F32 gain=glint.gain*tint;
             gGL.color4f(gain,gain,gain,0.f);point(glint.u,glint.v);
             gGL.color4f(0.f,0.f,0.f,0.f);
             for(auto j:{i,(i+1)%rim.size()})
@@ -1384,7 +1446,9 @@ inline bool referenceHeader(const LLRect& box,AeloReferenceHeader::Role role,F32
     gGL.begin(LLRender::TRIANGLES);
     const bool moving=artwork.motion && AeloReferenceHeader::animateContent && alpha>0.f;
     if(moving)AeloAppearance::premiumArtPainted=true;
-    const F64 seconds=LLFrameTimer::getElapsedSeconds();
+    const F64 now=LLFrameTimer::getElapsedSeconds();
+    const F64 seconds=moving?AeloDockMotion::playback(now):now;
+    const F32 reflection=alpha*(1.f+.28f*AeloDockMotion::response(now));
     const auto paint=[&](auto a,auto b,auto c){
         for(const auto v:{a,b,c}){
             gGL.texCoord2f(v.u/F32(theme->atlasWidth)*texture.usedU,(1.f-v.v/F32(theme->atlasHeight))*texture.usedV);
@@ -1400,7 +1464,7 @@ inline bool referenceHeader(const LLRect& box,AeloReferenceHeader::Role role,F32
         gGL.begin(LLRender::TRIANGLES);
         const auto illuminate=[&](auto a,auto b,auto c){
             for(const auto& v:{a,b,c}){
-                const F32 gain=v.opacity*alpha;
+                const F32 gain=v.opacity*reflection;
                 gGL.color4f(gain,gain,gain,0.f);
                 gGL.texCoord2f(v.u/F32(theme->atlasWidth)*texture.usedU,(1.f-v.v/F32(theme->atlasHeight))*texture.usedV);
                 gGL.vertex2f(F32(box.mLeft)+v.x,F32(box.mTop)-v.y);
@@ -1423,7 +1487,11 @@ inline bool referenceSurface(const AeloReference::Profile& p,AeloReference::Part
     if(part==ReferencePart::Header && referenceHeader(box,AeloReferenceHeader::Role::Place,alpha))return true;
     if(part==ReferencePart::Header && !artwork.reference[1].texture)return false;
     if(part==ReferencePart::Window && !artwork.reference[2].texture)return false;
-    const F64 seconds = LLFrameTimer::getElapsedSeconds();
+    const F64 now=LLFrameTimer::getElapsedSeconds();
+    const bool movingDock=motion && part==ReferencePart::Dock;
+    const F64 seconds=movingDock?AeloDockMotion::playback(now):now;
+    const F32 impulse=movingDock?AeloDockMotion::response(now):0.f;
+    const F32 strike=movingDock?AeloDockMotion::strikePhase(now):1.f;
     if(part==ReferencePart::Key && box.getWidth()<=2*box.getHeight() &&
         drawReferenceKey(box,AeloReference::currentKey,2,alpha,materialLight))return true;
     if(part==ReferencePart::Window||part==ReferencePart::Message||part==ReferencePart::Panel||part==ReferencePart::Field||part==ReferencePart::Header)
@@ -1481,14 +1549,15 @@ inline bool referenceSurface(const AeloReference::Profile& p,AeloReference::Part
             const auto& atlas = artwork.dockAtlas;
             gGL.getTexUnit(0)->bind(artwork.dockLayers.texture.get());
             gGL.begin(LLRender::TRIANGLES);
-            AeloDockMotion::draw(atlas.subject, patch, motion?seconds:0., [&](auto a, auto b, auto c) {
+            const F64 clock=atlas.subject==AeloDockMotion::Subject::Record?AeloDockMotion::recordPlayback(now):seconds;
+            AeloDockMotion::draw(atlas.subject, patch, motion?clock:0., [&](auto a, auto b, auto c) {
                 for (const auto v : {a, b, c})
                 {
                     gGL.color4f(color*v.opacity,color*v.opacity,color*v.opacity,alpha*v.opacity);
                     gGL.texCoord2f(v.u / F32(atlas.width), 1.f - v.v / F32(atlas.height));
                     gGL.vertex2f(F32(box.mLeft) + v.x, F32(box.mTop) - v.y);
                 }
-            }, detailed);
+            }, detailed, impulse, strike);
             gGL.end();
         }
     });
@@ -1501,7 +1570,7 @@ inline bool referenceSurface(const AeloReference::Profile& p,AeloReference::Part
     }
     gGL.setSceneBlendType(LLRender::BT_ALPHA);gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.begin(LLRender::TRIANGLES);
     AeloReference::scene(p,part,box.getWidth(),box.getHeight(),seconds,motion,[&](auto a,auto b,auto d){for(auto v:{a,b,d}){
-        gGL.color4f(v.color.r,v.color.g,v.color.b,v.color.a*alpha);gGL.vertex2f(F32(box.mLeft)+v.x,F32(box.mTop)-v.y);}});gGL.end();
+        gGL.color4f(v.color.r,v.color.g,v.color.b,v.color.a*alpha);gGL.vertex2f(F32(box.mLeft)+v.x,F32(box.mTop)-v.y);}},impulse,strike);gGL.end();
     gGL.color4f(1.f,1.f,1.f,1.f);return true;
 }
 inline bool referenceIcon(AeloIcons::Icon icon,float left,float bottom,float width,float height,float red,float green,float blue,float alpha,bool animate)
@@ -1547,6 +1616,13 @@ inline bool craftedSurface(AeloCrafted::Theme t,AeloCrafted::Part part,const LLR
     const bool motion=AeloCrafted::animateContent&&artwork.motion;
     gGL.blendFunc(LLRender::BF_ONE,LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
     AeloCrafted::chrome(t,part,box.getWidth(),box.getHeight(),[&](auto p){craftedPatch(t,p,box,alpha,motion);});
+    if(part==AeloCrafted::Part::Dock)
+    {
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
+        legacyScene(artwork.id,false,box,alpha,motion);
+        gGL.color4f(1.f,1.f,1.f,1.f);
+        return true;
+    }
     gGL.setSceneBlendType(LLRender::BT_ALPHA);gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);gGL.begin(LLRender::TRIANGLES);
     AeloCrafted::scene(t,part,box.getWidth(),box.getHeight(),LLFrameTimer::getElapsedSeconds(),motion,[&](auto a,auto b,auto c){for(auto v:{a,b,c}){
         gGL.color4f(v.color.r,v.color.g,v.color.b,v.color.a*alpha);gGL.vertex2f(F32(box.mLeft)+v.x,F32(box.mTop)-v.y);}});gGL.end();
@@ -1596,9 +1672,11 @@ inline void editorialCard(S32 index,const LLRect& box,F32 alpha)
         F32(crop[2]-crop[0]),F32(crop[3]-crop[1])},box,alpha,false);
     gGL.setSceneBlendType(LLRender::BT_ALPHA);gGL.color4f(1.f,1.f,1.f,1.f);
 }
+#include "llaelopremiumatelier.inc"
 inline bool draw(std::string_view id,Surface role,const LLRect& box,F32 alpha,
                  const LLColor4& surface,const LLColor4& accent,F32 hover=0.f,bool animate=true)
 {
+    if(const auto* p=AeloAtelier::find(id); p && !box.isEmpty())return Atelier::draw(*p,role,box,alpha,hover);
     if(!find(id)||box.isEmpty())return false;
     if (customFinish(id))
     {
@@ -1896,6 +1974,15 @@ inline void courierLetters(const LLRect& box,F32 alpha,F32 time)
 inline bool scene(std::string_view id,const LLRect& box,F32 alpha,F32 time)
 {
     if(!find(id)||box.isEmpty())return false;
+    if(const auto* material=AeloAtelier::find(id))
+    {
+        if(Atelier::ready(*material) && box.getWidth()>=400 && box.getHeight()>=240)
+        {
+            const S32 size=llclamp(box.getHeight()/9,40,116);
+            Atelier::sprite(AeloAtelier::Badge,Atelier::rect(box.mRight-size,box.mTop-size,size,size),alpha);
+        }
+        return true;
+    }
     if(customFinish(id))
     {
         SignatureFinish::edge(SignatureFinish::paper(id),box,time,alpha);

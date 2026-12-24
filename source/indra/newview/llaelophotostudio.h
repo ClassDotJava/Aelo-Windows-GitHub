@@ -9,6 +9,7 @@
 #include <atomic>
 #include <functional>
 #include <string>
+#include <vector>
 namespace RPPhotoStudio { class Controller; }
 class LLViewerObject;
 class LLViewerTexture;
@@ -19,6 +20,8 @@ void shutdown();
 bool cameraMode();
 // The Studio is open with its controls hidden.
 bool cleanView();
+// Ctrl+Shift+U, Ctrl+Shift+F1 or Ctrl+Alt+F1: photo mode hides everything but the picture and its effects.
+bool hideKey(KEY key,MASK mask);
 bool studioMotion();
 bool hideLoadingEffects();
 bool takeNativeCamera();
@@ -32,9 +35,13 @@ bool focusTarget(LLVector3d& target);bool followingTarget();
 std::string focusFace();
 std::string focusEveryone();
 bool faceLocked();
+// Let go of every head and follow the pointer again.
+void releaseFocus();
 // How many heads are kept in focus, and how far from the camera they reach.
 S32 headsInFocus();
 bool focusReach(F32& nearest,F32& farthest);
+// The people kept in focus, else the one auto focus is on; may be nobody.
+void peopleInFocus(std::vector<LLVOAvatar*>& people);
 // A click on a head in the picture adds or removes it.
 void pressHead(S32 x,S32 y);
 // Auto focus is on a head the pointer came near. It stays there, so moving
@@ -88,7 +95,7 @@ private:
  friend void AeloPhoto::shutdown();
  void savePhoto(bool choose=true);
  std::unique_ptr<RPPhotoStudio::Controller> mStudio;
- bool mPhoneRequested=false,mEncoding=false;
+ bool mPhoneRequested=false,mEncoding=false,mSessionPreview=false;
  U64 mCaptureGeneration=0;
  std::shared_ptr<std::atomic<bool>> mEncodeCancel;
  std::string mStatusText;

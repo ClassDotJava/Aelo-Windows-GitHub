@@ -61,6 +61,9 @@ F32 gGLModelView[16];
 F32 gGLLastModelView[16];
 F32 gGLLastProjection[16];
 F32 gGLProjection[16];
+// Aelo: called before every draw while it is set. The loading ring sets it for
+// the moment an avatar appears from the ring (llaeloloadingring.cpp).
+void (*gAeloBeforeDraw)() = nullptr;
 
 // transform from last frame's camera space to this frame's camera space (and inverse)
 glm::mat4 gGLDeltaModelView;
@@ -909,6 +912,7 @@ void LLRender::syncLightState()
 void LLRender::syncMatrices()
 {
     STOP_GLERROR;
+    if (gAeloBeforeDraw) gAeloBeforeDraw();
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DISPLAY;
 
     static const U32 name[] =

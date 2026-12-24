@@ -59,6 +59,7 @@
 #include "pipeline.h"
 #include <boost/tokenizer.hpp>
 
+extern bool gSnapshot;
 
 const F32 SPRING_STRENGTH = 0.7f;
 const F32 HORIZONTAL_PADDING = 16.f;
@@ -71,12 +72,21 @@ const F32 MAX_STABLE_CAMERA_VELOCITY = 0.1f;
 const F32 LOD_0_SCREEN_COVERAGE = 0.15f;
 const F32 LOD_1_SCREEN_COVERAGE = 0.30f;
 const F32 LOD_2_SCREEN_COVERAGE = 0.40f;
+const F32 LOD_2_RETURN_COVERAGE = 0.36f; // a little more room to come back, so tags don't flicker
 
 std::set<LLPointer<LLHUDNameTag> > LLHUDNameTag::sTextObjects;
 std::vector<LLPointer<LLHUDNameTag> > LLHUDNameTag::sVisibleTextObjects;
 bool LLHUDNameTag::sDisplayText = true ;
 const F32 LLHUDNameTag::NAMETAG_MAX_WIDTH = 298.f;
 const F32 LLHUDNameTag::HUD_TEXT_MAX_WIDTH = 190.f;
+
+// Badges that have a row of their own under the plate: the room around them,
+// and the clear air above it. The artwork of a tag hangs over the plate's edge.
+const S32 BADGE_ROW_SIDE = 7, BADGE_ROW_EDGE = 3;
+static F32 badge_row_gap(const LLUUID& avatar)
+{
+    return AurexaShop::nameTagEquipped(avatar) ? F32(AurexaChat::nameArtGutter) : AurexaChat::nameOutsideGap;
+}
 
 bool llhudnametag_further_away::operator()(const LLPointer<LLHUDNameTag>& lhs, const LLPointer<LLHUDNameTag>& rhs) const
 {
@@ -113,6 +123,7 @@ LLHUDNameTag::LLHUDNameTag(const U8 type)
     mLOD(0),
     mHidden(false)
 {
+    mAccountBadges = std::make_unique<RPSocial::BadgeRow>();
     LLPointer<LLHUDNameTag> ptr(this);
     sTextObjects.insert(ptr);
 
@@ -430,10 +441,26 @@ void LLHUDNameTag::renderText()
         surface->draw3D(render_position,x_pixel_vec,y_pixel_vec,
             rect(layout.speech_width,layout.speech_bottom+speech_lift,layout.speech_height),bubble);
     }
-    auto name_line_height=[this](const LLHUDTextSegment& segment) {
+    const auto& badges=*mAccountBadges;
+    const auto draw_badges=[&](S32 x,S32 y) {
+        for(S32 i=0;i<badges.count;++i)if(auto image=RPSocial::badgeImage(badges.badges[i].mark))
+            image->draw3D(render_position,x_pixel_vec,y_pixel_vec,badges.box(i,x,y),LLColor4::white % fade);
+    };
+    // Under the plate, then the other lines that have no room inside it.
+    F32 below_plate=F32(name_rect.mBottom)-AurexaChat::nameOutsideGap;
+    if(mBadgesBelow && name_avatar)
+    {
+        const S32 wide=badges.width()+2*BADGE_ROW_SIDE,high=badges.tallest()+2*BADGE_ROW_EDGE;
+        const S32 left=-wide/2,top=name_rect.mBottom-ll_round(badge_row_gap(mSourceObject->getID()));
+        const LLRect row(left,top,left+wide,top-high);
+        if(modern)plate(row,12.f,AeloAppearance::tokens.surface % (fade * llclamp(F32(badge_opacity), .90f, 1.f)));
+        else if(badge)badge->draw3D(render_position,x_pixel_vec,y_pixel_vec,row,tint % (fade*llclamp(F32(badge_opacity),.78f,1.f)));
+        draw_badges(left+BADGE_ROW_SIDE-RPSocial::BADGE_GAP,row.getCenterY());
+        below_plate=F32(row.mBottom)-AurexaChat::nameOutsideGap;
+    }
+    auto name_line_height=[&](const LLHUDTextSegment& segment) {
         const F32 height=F32(segment.mFont->getLineHeight());
-        return segment.mAccountName && mAccountBadge!=RPSocial::BadgeMark::None
-            ? llmax(height,F32(mAccountBadgePixels)) : height;
+        return segment.mAccountName && !mBadgesBelow ? llmax(height,F32(badges.tallest())) : height;
     };
     const S32 max_lines=getMaxLines(),start=firstVisibleLine(max_lines);
     const S32 end=max_lines<0?S32(mTextSegments.size()):llmin(S32(mTextSegments.size()),start+max_lines);
@@ -452,8 +479,8 @@ void LLHUDNameTag::renderText()
             y=(name_content.bottom+name_content.top+mNameRows.inside)*.5f;
         y-=row_height;
         const F32 text_y=y+(row_height-font_height)*.5f;
-        const bool marked=!speech && segment.mAccountName && mAccountBadge!=RPSocial::BadgeMark::None;
-        const F32 badge_width=marked?F32(mAccountBadgePixels+RPSocial::BADGE_GAP):0.f;
+        const bool marked=!speech && segment.mAccountName && !mBadgesBelow;
+        const F32 badge_width=marked?F32(badges.space()):0.f;
         const F32 available=in_frame?name_content.text_width:layout.name_width;
         F32 text_width=segment.getWidth(font);
         const auto& shown=(!speech && mNameRows.active())
@@ -463,18 +490,20 @@ void LLHUDNameTag::renderText()
         const F32 x=speech?-layout.speech_width*.5f+14.f:center-line_width*.5f;
         LLColor4 ink=AurexaGlass::lightSurface() ? AurexaGlass::ink(segment.mColor) : AurexaChat::floatingInk(segment.mColor);
         if(!speech && decorated_name && in_frame)ink=light_name?LLColor4(.09f,.10f,.12f,ink.mV[VALPHA]):LLColor4(1.f,.97f,1.f,ink.mV[VALPHA]);
-        if(!speech && mSourceObject && mSourceObject->isAvatar())AurexaShop::nameEffect(mSourceObject->getID(),ink,(light_name && in_frame) || (!decorated_name && AurexaGlass::lightSurface()));
+        AurexaTextFX::Settings nameRecipe;
+        if(!speech && segment.mAccountName && mSourceObject && mSourceObject->isAvatar())
+            nameRecipe=AurexaShop::nameEffect(mSourceObject->getID(),ink,(light_name && in_frame) || (!decorated_name && AurexaGlass::lightSurface()));
         ink.mV[VALPHA]=label ? fade : ink.mV[VALPHA]*alpha_factor;
         if(speech)ink.mV[VALPHA]*=speech_alpha;
         const bool decorated_speech=speech && mSourceObject && mSourceObject->isAvatar();
         // The bubble is the theme's speech artwork multiplied by a pale tint,
         // so the tint alone is always light. Choose the effect's light or dark
         // variant from the bubble that is actually drawn.
-        AurexaTextFX::Scope speech_ink(modern ?
+        AurexaTextFX::Scope speech_ink(!speech ? nameRecipe : modern ?
             AurexaShop::chatGlyphEffect(decorated_speech?mSourceObject->getID():LLUUID::null,
                 AeloAppearance::materialTint(AeloAppearance::Material::Toast)) :
             AurexaShop::chatGlyphEffect(decorated_speech?mSourceObject->getID():LLUUID::null,!AurexaGlass::lightSurface()));
-        AurexaTextFX::GlyphScope speech_glyphs(decorated_speech);
+        AurexaTextFX::GlyphScope speech_glyphs(decorated_speech || nameRecipe.kind!=AurexaTextFX::Kind::None);
         LLFontGL::ShadowType textShadow=(!decorated_name && AurexaGlass::lightSurface())?LLFontGL::NO_SHADOW:LLFontGL::DROP_SHADOW_SOFT;
         if(!speech && mSourceObject && mSourceObject->isAvatar()){
             const auto avatar=mSourceObject->getID();const auto text=wstring_to_utf8str(segment.getText());
@@ -491,21 +520,11 @@ void LLHUDNameTag::renderText()
         }
         hud_render_text(shown,render_position,*font,segment.mStyle,
                         textShadow,x,text_y,ink,false);
-        if (marked)
-        {
-            if (auto image=RPSocial::badgeImage(mAccountBadge))
-            {
-                const S32 left=ll_round(x+text_width)+RPSocial::BADGE_GAP;
-                const S32 bottom=ll_round(y+(row_height-F32(mAccountBadgePixels))*.5f);
-                image->draw3D(render_position,x_pixel_vec,y_pixel_vec,
-                    LLRect(left,bottom+mAccountBadgePixels,left+mAccountBadgePixels,bottom),
-                    LLColor4::white % fade);
-            }
-        }
+        if (marked) draw_badges(ll_round(x+text_width),ll_round(y+row_height*.5f));
         if(speech || !mNameRows.active())y-=LINE_PADDING;
         else
         {
-            if(name_index==mNameRows.last)y=F32(name_rect.mBottom)-AurexaChat::nameOutsideGap;
+            if(name_index==mNameRows.last)y=below_plate;
             else y-=in_frame?AurexaChat::nameRowGap:AurexaChat::nameOutsideGap;
             ++name_index;
         }
@@ -753,7 +772,8 @@ void LLHUDNameTag::updateVisibility()
 
     mLastDistance = (mPositionAgent - LLViewerCamera::getInstance()->getOrigin()).magVec();
 
-    if (mLOD >= 3 || !mTextSegments.size() || (mDoFade && (mLastDistance > mFadeDistance + mFadeRange)))
+    // A name can stand alone while the last words of its bubble fade.
+    if ((mTextSegments.empty() && mLabelSegments.empty()) || (mDoFade && (mLastDistance > mFadeDistance + mFadeRange)))
     {
         mVisible = false;
         return;
@@ -764,21 +784,31 @@ void LLHUDNameTag::updateVisibility()
 
     LLViewerCamera::getInstance()->getPixelVectors(mPositionAgent, y_pixel_vec, x_pixel_vec);
 
-    LLVector3 render_position = mPositionAgent +
-            (x_pixel_vec * mPositionOffset.mV[VX]) +
-            (y_pixel_vec * mPositionOffset.mV[VY]);
+    const auto in_view = [&]()
+    {
+        const LLVector3 render_position = mPositionAgent +
+                (x_pixel_vec * mPositionOffset.mV[VX]) +
+                (y_pixel_vec * mPositionOffset.mV[VY]);
+        return mPositionOffset.isFinite() && LLViewerCamera::getInstance()->sphereInFrustum(render_position, mRadius);
+    };
 
     mOffscreen = false;
-    if (!LLViewerCamera::getInstance()->sphereInFrustum(render_position, mRadius))
+    if (!in_view())
     {
-        if (!mVisibleOffScreen)
+        if (mVisibleOffScreen)
         {
-            mVisible = false;
-            return;
+            mOffscreen = true;
         }
         else
         {
-            mOffscreen = true;
+            // Perhaps only an offset left over from another view is outside:
+            // whether the tag shows is up to the head it belongs to.
+            if (!gSnapshot) mPositionOffset.clearVec();
+            if (gSnapshot || !in_view())
+            {
+                mVisible = false;
+                return;
+            }
         }
     }
 
@@ -863,8 +893,9 @@ void LLHUDNameTag::updateSize()
     }
 
     mNameRows={};
-    mAccountBadge=RPSocial::BadgeMark::None;
-    mAccountBadgePixels=0;
+    auto& badges=*mAccountBadges;
+    badges={};
+    mBadgesBelow=false;
     if(count && mSourceObject && mSourceObject->isAvatar())
     {
         const auto avatar=mSourceObject->getID();
@@ -874,15 +905,25 @@ void LLHUDNameTag::updateSize()
         for(S32 i=0;i<count;++i)if(line(i).mAccountName)
         {
             account=i;
-            const auto badge=RPSocial::primaryBadge(avatar,RPSocial::BadgePlacement::Nametag);
-            mAccountBadge=badge.mark;
-            if(badge)mAccountBadgePixels=llmin(S32(badge.pixels),llmin(18,available));
+            badges=RPSocial::nameBadges(avatar,RPSocial::BadgePlacement::Nametag);
+            badges.limit(llmin(18,available));
+            // Several badges stand beside the name only where that leaves the
+            // whole name room. Else they get a row of their own under the plate.
+            if(badges.count>1)
+            {
+                const auto plate=AurexaChat::nameTagContent(0.f,0.f,F32(AurexaChat::namePlateWidth),
+                    F32(AurexaChat::namePlateHeight),padding,AurexaShop::nameTagPortraitEnabled());
+                auto& name=line(i);
+                mBadgesBelow=name.getWidth(name.mFont)+F32(badges.space())+2.f>plate.text_width;
+                if(mBadgesBelow)badges.fit(AurexaChat::namePlateWidth-2*BADGE_ROW_SIDE+RPSocial::BADGE_GAP);
+            }
             break;
         }
         mNameRows=AurexaChat::nameTagRows(count,account,F32(available),[&](S32 i){
             const auto& row=line(i);
-            return llmax(F32(row.mFont->getLineHeight()),row.mAccountName?F32(mAccountBadgePixels):0.f);
+            return llmax(F32(row.mFont->getLineHeight()),row.mAccountName && !mBadgesBelow?F32(badges.tallest()):0.f);
         });
+        if(mBadgesBelow)mNameRows.below+=badge_row_gap(avatar)+F32(badges.tallest()+2*BADGE_ROW_EDGE);
         mOverheadLayout=AurexaChat::overheadLayout(F32(AurexaChat::namePlateWidth),mNameRows.height(),
             speech_width,speech_height,F32(gap),{0,0,0,0});
     }
@@ -927,15 +968,21 @@ void LLHUDNameTag::updateAll()
     for (r_it = sVisibleTextObjects.rbegin(); r_it != sVisibleTextObjects.rend(); ++r_it)
     {
         LLHUDNameTag* textp = (*r_it);
-        if (current_screen_area / screen_area > LOD_2_SCREEN_COVERAGE)
+        const F32 coverage = current_screen_area / screen_area;
+        const bool own = textp->mSourceObject && textp->mSourceObject->getID() == gAgent.getID();
+        // No room left behind the closer tags: hidden for this frame only, and
+        // asked again in the next. Your own always keeps its name.
+        if (!own && coverage > (textp->mLOD < 3 ? LOD_2_SCREEN_COVERAGE : LOD_2_RETURN_COVERAGE))
         {
             textp->setLOD(3);
+            textp->mVisible = false;
+            continue;
         }
-        else if (current_screen_area / screen_area > LOD_1_SCREEN_COVERAGE)
+        if (coverage > LOD_1_SCREEN_COVERAGE)
         {
             textp->setLOD(2);
         }
-        else if (current_screen_area / screen_area > LOD_0_SCREEN_COVERAGE)
+        else if (coverage > LOD_0_SCREEN_COVERAGE)
         {
             textp->setLOD(1);
         }
@@ -947,6 +994,18 @@ void LLHUDNameTag::updateAll()
         // find on-screen position and initialize collision rectangle
         textp->mTargetPositionOffset = textp->updateScreenPos(LLVector2::zero);
         current_screen_area += (F32)(textp->mSoftScreenRect.getWidth() * textp->mSoftScreenRect.getHeight());
+    }
+    std::erase_if(sVisibleTextObjects, [](const LLPointer<LLHUDNameTag>& tag) { return !tag->mVisible; });
+
+    // Offsets are only corrected below, for tags on show. A hidden one starts
+    // over at its owner's head, or it could stay lost for good. Not during a
+    // photo: a large one is drawn in tiles, and each must find a tag in the same place.
+    if (!gSnapshot)
+    {
+        for (LLHUDNameTag* textp : sTextObjects)
+        {
+            if (!textp->mVisible) textp->mPositionOffset.clearVec();
+        }
     }
 
     LLTrace::CountStatHandle<>* camera_vel_stat = LLViewerCamera::getVelocityStat();

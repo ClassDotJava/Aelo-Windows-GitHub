@@ -81,7 +81,7 @@ class Pocket final : public LLPanel, public AeloPocketDrag::Receiver
         }
     }
 
-    Table mArt;
+    Theatre& mArt;
     LLUUID mOwner;
     LLButton* mButton[Controls]{};
     LLRect mZone[Controls]{},mRack,mDrop,mBefore,mSource;
@@ -136,20 +136,26 @@ class Pocket final : public LLPanel, public AeloPocketDrag::Receiver
         auto* w=handle.get();
         if(!w || !available() || mCovered || gFocusMgr.getMouseCapture() || !eligible(*w) ||
            !canRestore(*w) || pocketCount()>=perPage)return;
+        // The drop point is a gesture, not a new resting position.
+        if(keep(handle,mStamp,mBefore))mFold=mMotion?mClock:-1.f;
+    }
+    bool keep(const LLHandle<LLFloater>& handle,F64 stamp,const LLRect& place)
+    {
+        auto* w=handle.get();
+        if(!w)return false;
         screenRectToLocal(w->calcScreenRect(),&mSource);
-        mCards.insert(mCards.begin(),Ticket{handle,mStamp});
-        mPage=0;mTurn=-1.f;
+        mCards.insert(mCards.begin(),Ticket{handle,stamp});
+        mPage=0;mTurn=mFold=-1.f;
         w->setMinimized(true);
         w=handle.get();
         if(!w || !w->isMinimized())
         {
             if(!mCards.empty() && mCards.front().window==handle)mCards.erase(mCards.begin());
-            return;
+            return false;
         }
-        // The drop point is a gesture, not a new resting position.
-        w->aeloSetLayoutRect(mBefore);
-        mFold=mMotion?mClock:-1.f;
+        w->aeloSetLayoutRect(place);
         playSignature("pocket");
+        return true;
     }
     void releaseCard()
     {
@@ -162,12 +168,12 @@ class Pocket final : public LLPanel, public AeloPocketDrag::Receiver
         mPage=(mPage+pocketCount()+delta)%pocketCount();
         mTurn=mMotion?mClock:-1.f;mFold=-1.f;playSignature("shuffle");
     }
-    void layoutRack(S32 bottom,F32 size)
+    void layoutRack(S32 bottom,S32 corner,F32 size)
     {
         const S32 width=getRect().getWidth(),height=getRect().getHeight();
         // The corner chip sits above the hand at narrow widths. The pocket
         // occupies the remaining strip below the right-hand notifications.
-        const S32 baseY=width<700 && bottom>8?ll_round(size*1.87f)+123:141;
+        const S32 baseY=llmax(corner+36,141);
         const S32 rackBottom=llmax(baseY,width<420?bottom+80:0);
         const S32 room=height-rackBottom-124;
         mMini=room<110;
@@ -268,9 +274,9 @@ class Pocket final : public LLPanel, public AeloPocketDrag::Receiver
             return;
         }
         const F32 h=llmin(height,226.f);
-        const Card folded{F32(x),F32(y),h*.75f*hinge,h,.11f*std::sin(t*F_TWO_PI),h*.064f*arc};
-        mArt.image(10+mBack,folded);
-        mArt.glint(folded,t,.76f);
+        const Spot folded{F32(x),F32(y),.11f*std::sin(t*F_TWO_PI),h*hinge/CH,h/CH};
+        mArt.shade(folded);
+        mArt.back(folded,mBack);
     }
     void paintRack()
     {
@@ -279,41 +285,51 @@ class Pocket final : public LLPanel, public AeloPocketDrag::Receiver
         const F32 t=mFold<0.f?1.f:unit((mClock-mFold)/.46f);
         const S32 x=box.getCenterX(),y=box.getCenterY()+mLift;
         const bool lit=mHot || mButton[Face]->hasFocus() || mLift>0;
+        const Spot one{0.f,0.f,0.f,1.f,1.f};
+        const auto enamel=[&](const LLRect& r,F32 heat)
+        {
+            const Ink ink;
+            ink.plate(one,.5f*(r.mLeft+r.mRight),.5f*(r.mBottom+r.mTop),F32(r.getWidth()),F32(r.getHeight()),.5f*r.getHeight(),
+                rgb(0x1a2146),navy,AurexaProfileDraw::mix(brass,bright,heat),1.6f);
+        };
         if(mMini)
         {
-            plate(mRack,13.f,shadow%.96f);
-            plate(box,12.f,lit?garnet:rgb(0x234038));
-            if(pocketCount()>1)AeloRPDraw::icon(info(*item(mPage))->icon,centered(x,y,18,18),cream);
-            else label(pocketName(mPage),x,y,box.getWidth()-5,cream,.83f);
+            enamel(mRack,lit?1.f:0.f);
+            if(pocketCount()>1)mark(info(*item(mPage))->icon,one,F32(x),F32(y),18.f,cream);
+            else say(pocketName(mPage),one,F32(x),F32(y),box.getWidth()-12.f,12.f,cream);
         }
         else
         {
-            const F32 h=box.getHeight()-5.f,w=h*.75f;
+            const F32 h=box.getHeight()-5.f;
             const F32 turn=mMotion && mTurn>=0.f?unit((mClock-mTurn)/.24f):1.f;
             const F32 flip=std::abs(std::cos(turn*F_PI));
-            const Card c{F32(x),F32(y),w*flip,h,0.f};
+            const F32 k=h/CH*(lit?1.03f:1.f);
             for(S32 j=llmin(2,pocketCount()-1);j>0;--j)
-                mArt.image(10+mBack,Card{F32(x+j*3),F32(y),w,h,-.074f*j});
+                mArt.back(Spot{F32(x+j*3),F32(y),-.074f*j,h/CH,h/CH},mBack);
             if(t<1.f)paintFold(mPage,box,t);
             else
             {
-                mArt.image(10+mBack,c);
-                if(flip>.7f && turn>.5f)
+                Spot c{F32(x),F32(y),0.f,k,k};
+                mArt.shade(c,.45f);
+                mArt.halo(c,lit?.8f:0.f);
+                c.sx*=llmax(.03f,flip);
+                if(turn<=.5f || flip<=.7f)mArt.back(c,mBack);
+                else
                 {
-                    const S32 span=ll_round(c.w*.77f);
-                    const LLRect inside=centered(x,y+6,span,ll_round(h*.48f));
-                    plate(inside,5.f,mNight?shadow:rgb(0xFFF2D7));
-                    paintPreview(mPage,inside);
-                    const auto cap=centered(x,y-ll_round(h*.28f),ll_round(w*.95f),19);
-                    plate(cap,8.f,lit?garnet:shadow);
-                    label(pocketName(mPage),x,cap.getCenterY(),cap.getWidth()-3,cream,.83f);
+                    // The window itself, small, as the picture on the card.
+                    {
+                        const Ink ink;
+                        ink.box(c,0.f,0.f,CW-7.f,CH-7.f,11.f,mNight?rgb(0x1b2350):rgb(0xfcf4e0),mNight?rgb(0x0c1130):rgb(0xefdfbd));
+                    }
+                    paintPreview(mPage,centered(x,y+6,ll_round(h*.56f),ll_round(h*.50f)));
+                    mArt.frame(c);
+                    mArt.nameplate(pocketName(mPage),c,-.5f*CH+17.f,15.f,CW-2.f,27.f);
                 }
-                if(mMotion)mArt.glint(c,std::fmod(mClock*.38f,1.f),lit?.55f:.18f);
             }
             const auto foot=centered(x,mRack.mBottom+13,mRack.getWidth(),26);
-            plate(foot,12.f,shadow%.96f);
-            label(pocketCount()==1?"Pocket":std::to_string(mPage+1)+"/"+std::to_string(pocketCount()),
-                  x,foot.getCenterY(),pocketCount()==1?76:34,gold,.91f);
+            enamel(foot,lit?.6f:0.f);
+            say(pocketCount()==1?"Pocket":std::to_string(mPage+1)+" / "+std::to_string(pocketCount()),
+                one,F32(x),F32(foot.getCenterY()),pocketCount()==1?76.f:40.f,13.f,bright);
         }
         if(pocketCount()>1)
         {
@@ -323,11 +339,11 @@ class Pocket final : public LLPanel, public AeloPocketDrag::Receiver
                 const bool active=mButton[i]->hasFocus() || gFocusMgr.getMouseCapture()==mButton[i];
                 if(active)plate(b,10.f,garnet);
                 AeloRPDraw::icon(i==Previous?Icon::Back:Icon::Forward,
-                    centered(b.getCenterX(),b.getCenterY(),14,14),gold);
+                    centered(b.getCenterX(),b.getCenterY(),14,14),active?cream:gold);
             }
         }
     }
-    explicit Pocket(const LLPanel::Params& p):LLPanel(p)
+    Pocket(const LLPanel::Params& p,Theatre& art):LLPanel(p),mArt(art)
     {
         setFollowsAll();
         mButton[Face]=headerHitControl(*this,"Restore pocketed window",[this]{restoreCard(mPage);},false);
@@ -337,11 +353,31 @@ class Pocket final : public LLPanel, public AeloPocketDrag::Receiver
         mButton[Face]->setToolTip(std::string("Click or flick up to restore · scroll to browse your pocket"));
     }
 public:
-    static Pocket* attach(LLPanel& parent)
+    // Open windows that may go in a pocket, for the Dealer's Table.
+    struct Loose {LLHandle<LLFloater> window;std::string name;Icon icon;};
+    std::vector<Loose> loose(S32 most) const
+    {
+        std::vector<Loose> result;
+        if(!available() || !gFloaterView)return result;
+        for(auto* child:*gFloaterView->getChildList())
+        {
+            auto* w=dynamic_cast<LLFloater*>(child);
+            if(!w || S32(result.size())>=most || !eligible(*w) || !canRestore(*w))continue;
+            result.push_back({w->getHandle(),info(*w)->label,info(*w)->icon});
+        }
+        return result;
+    }
+    bool tuck(const LLHandle<LLFloater>& handle)
+    {
+        auto* w=handle.get();
+        return w && available() && !gFocusMgr.getMouseCapture() && eligible(*w) && canRestore(*w) && pocketCount()<perPage &&
+            keep(handle,-1.,w->getRect());
+    }
+    static Pocket* attach(LLPanel& parent,Theatre& art)
     {
         LLPanel::Params p;
         p.name("Wild Card pocket");p.rect(parent.getLocalRect());p.mouse_opaque(false);
-        auto* pocket=new Pocket(p);
+        auto* pocket=new Pocket(p,art);
         parent.addChild(pocket);
         return pocket;
     }
@@ -357,7 +393,6 @@ public:
         releaseCard();
         mFollowing.markDead();mPending.markDead();mOwner.setNull();
         mActive=false;mCovered=true;mCards.clear();mPage=0;mTurn=mFold=-1.f;
-        mArt.texture=nullptr;
         for(auto* button:mButton)button->setVisible(false);
     }
     S32 pocketCount() const {return S32(mCards.size());}
@@ -382,7 +417,8 @@ public:
         }
         else
         {
-            const S32 d=llmin(44,ll_round(.79f*llmin(rect.getWidth(),rect.getHeight())));
+            const S32 d=llmin(44,ll_round(.86f*llmin(rect.getWidth(),rect.getHeight())));
+            plate(centered(rect.getCenterX(),rect.getCenterY(),d+2,d+2),.5f*d+1.f,gold);
             plate(centered(rect.getCenterX(),rect.getCenterY(),d,d),.5f*d,garnet);
             AeloRPDraw::icon(info(*w)->icon,centered(rect.getCenterX(),rect.getCenterY(),d*3/5,d*3/5),cream);
         }
@@ -404,7 +440,8 @@ public:
         playSignature("flick");
         return true;
     }
-    void tick(S32 bottom,F32 size,S32 back,bool motion,bool night,bool covered,F32 clock)
+    // corner is how far up the controls in the right-hand corner reach.
+    void tick(S32 bottom,S32 corner,F32 size,S32 back,bool motion,bool night,bool covered,F32 clock)
     {
         if(mOwner!=gAgentID){sleep();mOwner=gAgentID;}
         mActive=mOwner.notNull();mCovered=covered;mMotion=motion;mClock=clock;mBack=back;mNight=night;
@@ -433,7 +470,7 @@ public:
             if(elapsed>.55)mPending.markDead();
             else if(mReady || elapsed>.12)dropWindow();
         }
-        layoutRack(bottom,size);
+        layoutRack(bottom,corner,size);
         S32 x,y;
         LLUI::getInstance()->getMousePositionScreen(&x,&y);
         screenPointToLocal(x,y,&x,&y);
@@ -488,7 +525,7 @@ public:
     {
         if(!mActive || mCovered || (mCards.empty() && mFollowing.isDead() && mPending.isDead()) || !available())return;
         if(!mPending.isDead())takePicture();
-        if(pocketCount()){mArt.bind();paintRack();}
+        if(pocketCount())paintRack();
         if(!mFollowing.isDead())
         {
             S32 x,y;
@@ -496,10 +533,15 @@ public:
             const bool target=overHand(x,y);
             if(llmax(std::abs(x-mBeginX),std::abs(y-mBeginY))>=18)
             {
-                if(target)plate(mDrop,20.f,gold%.2f);
-                const S32 tx=mDrop.getCenterX(),ty=mDrop.mTop+17;
-                plate(centered(tx,ty,226,33),16.f,target?garnet:shadow);
-                label(pocketCount()>=perPage?"Pocket full":target?"Release to pocket":"Drop on hand to pocket",tx,ty,210,cream,.97f);
+                const F32 tx=F32(mDrop.getCenterX()),ty=F32(mDrop.mTop+17);
+                {
+                    const Ink ink;
+                    const Spot one{tx,ty,0.f,1.f,1.f};
+                    if(target)ink.box(one,0.f,F32(mDrop.getCenterY())-ty,F32(mDrop.getWidth()),F32(mDrop.getHeight()),24.f,gold%.22f);
+                    ink.box(one,0.f,-3.f,230.f,33.f,16.f,LLColor4(0.f,0.f,.01f,.4f));
+                    ink.plate(one,0.f,0.f,226.f,31.f,15.f,target?rgb(0xa01b33):rgb(0x1a2146),target?rgb(0x6a0f20):navy,target?bright:brass,1.7f);
+                }
+                say(pocketCount()>=perPage?"Pocket full":target?"Release to pocket":"Drop on hand to pocket",{tx,ty,0.f,1.f,1.f},0.f,.5f,206.f,14.5f,cream);
             }
         }
         LLPanel::draw();

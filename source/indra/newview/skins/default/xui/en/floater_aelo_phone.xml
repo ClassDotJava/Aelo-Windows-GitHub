@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_phone" title="" width="343" height="677" header_height="0" legacy_header_height="0"
+         background_visible="false" can_resize="false" can_minimize="false" can_close="false" can_drag_on_left="false"
+         single_instance="true" reuse_instance="true" save_rect="true" save_visibility="false" layout="topleft">
+  <!-- The phone paints its own message box; this field only holds the words.
+       Its name keeps it clear of the theme, so it stays white on the phone. -->
+  <line_editor name="aurexa_art_preview_phone_say" left="40" top="570" width="230" height="22" layout="topleft"
+               follows="left|top" visible="false" max_length_chars="1000" commit_on_focus_lost="false"
+               use_bg_color="true" bg_color="0 0 0 0" text_color="1 1 1 1" text_tentative_color="0.56 0.56 0.6 1"
+               cursor_color="0.56 0.59 1 1" label="Message" text_pad_left="0" tool_tip="Type a message, then press Enter" />
+</floater>

@@ -33,6 +33,8 @@
 #define LLBUTTON_CPP
 #include "llbutton.h"
 #include "llaelooriginmotion.h"
+#include "llaelokeymotion.h"
+#include "llaelokeycanvas.h"
 #include "llaurexasound.h"
 
 // Linden library includes
@@ -58,6 +60,86 @@
 #include "llhelp.h"
 #include "lldockablefloater.h"
 #include "llviewereventrecorder.h"
+
+namespace
+{
+AeloKeyMotion::Tracks sPremiumButtons;
+
+void recordPremiumClick(const LLButton* owner, F32 u=.5f, F32 v=.5f)
+{
+    if (!AeloNativePremium::artwork.motion || !gFocusMgr.getAppHasFocus()) return;
+    const auto id = AurexaGlass::premiumStyle();
+    const auto* theme = AeloNativePremium::find(id);
+    if (!theme || AeloNativePremium::isSignature(id)) return;
+    sPremiumButtons.release(owner, theme, LLFrameTimer::getElapsedSeconds(), u, v);
+}
+}
+
+// Native buttons use local coordinates. HUD keys are painted by their panel,
+// sometimes in a smaller well above a live caption, with separate hit bounds.
+AeloKeyMotion::Pose LLButton::premiumGesturePose(const LLRect& face, std::string_view id, bool over,
+                                               bool held, F32 alpha, bool hud) const
+{
+    if (!over && !held && !sPremiumButtons.pending(this)) return {};
+    static LLUICachedControl<bool> feedback("RPOrbitButtonFeedback", true);
+    static LLUICachedControl<U32> intensity("RPOrbitClickIntensity", 1U);
+    if (face.getWidth() < 10 || face.getHeight() < 10 || alpha <= .01f ||
+        !AeloNativePremium::artwork.motion || !gFocusMgr.getAppHasFocus() ||
+        !isInEnabledChain() || (hud && !feedback))
+    {
+        sPremiumButtons.forget(this);
+        return {};
+    }
+
+    const auto* theme = AeloNativePremium::find(id);
+    if (!theme || AeloNativePremium::isSignature(id)) return {};
+    const F32 w = F32(face.getWidth()), h = F32(face.getHeight());
+    F32 x = w*.5f, y = h*.5f;
+    if (over || gFocusMgr.getMouseCapture() == this)
+    {
+        S32 localX, localY;
+        LLUI::getInstance()->getMousePositionLocal(this, &localX, &localY);
+        x = F32(localX + (hud ? getRect().mLeft : 0) - face.mLeft);
+        y = F32(face.mTop - (hud ? getRect().mBottom : 0) - localY);
+    }
+    constexpr F32 strengths[] = {.5f,.88f,1.f};
+    AeloKeyMotion::Pose pose{};
+    if (!sPremiumButtons.sample(this, theme, id, LLFrameTimer::getElapsedSeconds(),
+            over, held, hud, w, h, x, y, hud ? strengths[llmin(2U,intensity())] : 1.f, pose)) return {};
+
+    // Keep Classic's cached UI awake only while a key is responding.
+    AeloAppearance::premiumArtPainted = true;
+    return pose;
+}
+
+void LLButton::drawPremiumGesture(const LLRect& face, const AeloKeyMotion::Pose& pose,
+                                  F32 alpha, S32 atlasSlot, S32 dock) const
+{
+    if (pose.s <= 0.f || pose.hover + pose.press + pose.burst <= .001f) return;
+    const auto id = pose.id;
+    const bool hud = pose.hud;
+    if (hud && id=="afterimage" && atlasSlot>=0)
+        AeloNativePremium::Atelier::iconEcho(face,atlasSlot,pose.t,pose.hover,pose.press,pose.burst,alpha);
+    const auto* skin = AeloAtelier::find(id);
+    const F32 radius = skin ? llmin(F32(skin->radius), pose.s*(skin->radius > 15 ? .5f : .29f)) :
+        id == "pixel_blush" ? 2.f : pose.s * (hud ? .26f : .20f);
+    const auto scale = LLUI::getScaleFactor();
+    const F32 pixel = 1.f / llmax(.5f, llmin(scale.mV[VX],scale.mV[VY]));
+    const auto vertex = [&](float px, float py, unsigned color, float coverage)
+    {
+        const float opacity = alpha*AeloKeyMotion::opacity(pose,px,py,coverage);
+        gGL.color4f(F32((color>>16)&255)/255.f, F32((color>>8)&255)/255.f, F32(color&255)/255.f, opacity);
+        gGL.vertex2f(F32(face.mLeft)+px,F32(face.mTop)-py);
+    };
+    AeloKeyMotion::Canvas canvas(pose.w,pose.h,radius,pixel,vertex);
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    gGL.setSceneBlendType(LLRender::BT_ALPHA);
+    gGL.begin(LLRender::TRIANGLES);
+    AeloKeyMotion::paint(canvas,pose);
+    if (dock >= 0 && hud && !skin) AeloKeyMotion::flourish(pose,vertex,dock);
+    gGL.end();
+    gGL.color4f(1.f,1.f,1.f,1.f);
+}
 
 static LLDefaultChildRegistry::Register<LLButton> r("button");
 
@@ -308,6 +390,7 @@ LLButton::LLButton(const LLButton::Params& p)
 
 LLButton::~LLButton()
 {
+    sPremiumButtons.forget(this);
     delete mMouseDownSignal;
     delete mMouseUpSignal;
     delete mHeldDownSignal;
@@ -373,6 +456,7 @@ void LLButton::onCommit()
     }
 
     // do this last, as it can result in destroying this button
+    recordPremiumClick(this);
     AeloNativePremium::Meridian::strike(this);
     LLUICtrl::onCommit();
 }
@@ -492,6 +576,7 @@ bool LLButton::handleUnicodeCharHere(llwchar uni_char)
             toggleState();
         }
 
+        recordPremiumClick(this);
         AeloNativePremium::Meridian::strike(this);
         LLUICtrl::onCommit();
 
@@ -513,6 +598,7 @@ bool LLButton::handleKeyHere(KEY key, MASK mask )
 
         handled = true;
 
+        recordPremiumClick(this);
         AeloNativePremium::Meridian::strike(this);
         LLUICtrl::onCommit();
     }
@@ -568,6 +654,12 @@ bool LLButton::handleMouseDown(S32 x, S32 y, MASK mask)
         AeloEditorial::shutterAt=LLFrameTimer::getElapsedSeconds();
     if (!childrenHandleMouseDown(x, y, mask))
     {
+        if (mAeloLayoutIcon && getEnabled() && AeloNativePremium::artwork.motion)
+        {
+            const auto premium = AurexaGlass::premiumStyle();
+            if (!premium.empty() && !AeloNativePremium::isSignature(premium))
+                AeloDockMotion::activate(LLFrameTimer::getElapsedSeconds());
+        }
         // Route future Mouse messages here preemptively.  (Release on mouse up.)
         gFocusMgr.setMouseCapture( this );
         AeloFluid::touch(this, F32(x) / F32(llmax(1, getRect().getWidth())), F32(y) / F32(llmax(1, getRect().getHeight())));
@@ -649,6 +741,8 @@ bool LLButton::handleMouseUp(S32 x, S32 y, MASK mask)
                 toggleState();
             }
 
+            recordPremiumClick(this, F32(x) / F32(llmax(1, getRect().getWidth())),
+                1.f - F32(y) / F32(llmax(1, getRect().getHeight())));
             AeloNativePremium::Meridian::strike(this, F32(x) / F32(llmax(1, getRect().getWidth())),
                 F32(y) / F32(llmax(1, getRect().getHeight())));
             LLUICtrl::onCommit();
@@ -800,6 +894,14 @@ F32 LLButton::aurexaReleaseGlow() const
 // virtual
 void LLButton::draw()
 {
+    drawWithDockEdge(-1, 1.f);
+}
+
+void LLButton::drawWithDockEdge(S32 dock, F32 magnification, bool editing)
+{
+    // A window that paints its own header keeps its title buttons as click targets only.
+    if (mAeloRole == S32(AeloAppearance::Role::HitOnly) && mAeloGlyph > S32(AeloAppearance::Glyph::None) &&
+        mAeloGlyph <= S32(AeloAppearance::Glyph::Help)) return;
     const AeloReference::KeyScope referenceKey(static_cast<AeloIcons::Icon>(mAeloLayoutIcon));
     static LLCachedControl<bool> sEnableButtonFlashing(*LLUI::getInstance()->mSettingGroups["config"], "EnableButtonFlashing", true);
     F32 alpha = mUseDrawContextAlpha ? getDrawContext().mAlpha : getCurrentTransparency();
@@ -831,17 +933,6 @@ void LLButton::draw()
     static LLCachedControl<F32> hover_duration(*LLUI::getInstance()->mSettingGroups["config"], "AurexaHoverDuration", 0.15f);
     static LLCachedControl<F32> hover_lift(*LLUI::getInstance()->mSettingGroups["config"], "AurexaHoverLift", 2.f);
     const F32 transition = reduced_motion ? 1.f : LLSmoothInterpolation::getInterpolant(llclamp(F32(hover_duration), 0.12f, 0.18f) / 3.f);
-    if (mFloatingStyle)
-    {
-        const F32 lift = reduced_motion ? 0.f : (enabled && pressed ? -1.f :
-            (enabled && mNeedsHighlight ? llclamp(F32(hover_lift), 0.f, 3.f) : 0.f));
-        mFloatingLift = reduced_motion ? 0.f :
-            (pressed && AurexaGlass::hudButtonFeedback()) ? lift : lerp(mFloatingLift, lift, transition);
-        LLUI::pushMatrix();
-        LLUI::translate(0.f, mFloatingLift);
-    }
-
-
     bool use_glow_effect = false;
     LLColor4 highlighting_color = LLColor4::white;
     LLColor4 glow_color = LLColor4::white;
@@ -1010,11 +1101,12 @@ void LLButton::draw()
     const bool modern_ui = AeloAppearance::enabled() && AurexaGlass::enabled(this);
     const auto nativeStyle = AurexaGlass::premiumStyle();
     const bool native_theme = AeloNativePremium::find(nativeStyle) && AurexaGlass::enabled(this);
+    const auto* atelier = native_theme ? AeloAtelier::find(nativeStyle) : nullptr;
     std::optional<AeloNativePremium::Isoline::Paper> isoline;
     if (native_theme && AeloNativePremium::isSignature(nativeStyle)) isoline = AeloNativePremium::Isoline::paper(nativeStyle);
     const auto appearance_role = AeloAppearance::Role(mAeloRole);
     const auto& unselected_name = mImageUnselected ? mImageUnselected->getName() : LLStringUtil::null;
-    const bool shared_pack = AurexaGlass::drawPackSurface && AurexaGlass::enabled(this);
+    const bool shared_pack = !atelier && AurexaGlass::drawPackSurface && AurexaGlass::enabled(this);
     if(native_theme)label_color=AurexaGlass::ink(label_color,this);
     const bool flat = AurexaGlass::standard() && AurexaGlass::enabled(this);
     const bool check = (modern_ui || shared_pack || native_theme || flat) && !mScaleImage && unselected_name.find("Checkbox") != std::string::npos;
@@ -1078,7 +1170,7 @@ void LLButton::draw()
         native_image != imagep;
     const bool styled_surface = (mScaleImage || fit_themed_art) && native_image &&
         AurexaGlass::buttonSurface(native_image->getName()) && AurexaGlass::enabled(this);
-    const bool pack_chrome = styled_surface && AurexaGlass::drawPackSurface;
+    const bool pack_chrome = styled_surface && shared_pack;
     // Every theme but premium ones and HUD packs uses the redesign's buttons.
     const bool redesign_chrome = !modern_ui && styled_surface && !native_theme && !pack_chrome &&
         AurexaGlass::redesignControls() && !AurexaGlass::loginView(this);
@@ -1089,6 +1181,8 @@ void LLButton::draw()
         AurexaGlass::orbitChrome() && !AurexaGlass::loginView(this);
     const bool title_glyph = appearance_role == AeloAppearance::Role::Icon &&
         mAeloGlyph > S32(AeloAppearance::Glyph::None) && mAeloGlyph <= S32(AeloAppearance::Glyph::Help);
+    const bool atelier_key = atelier && !check && !radio && (title_glyph || modern || theme_chrome) &&
+        appearance_role != AeloAppearance::Role::HitOnly && appearance_role != AeloAppearance::Role::Compass;
     const bool isoline_key = isoline && !title_glyph && !check && !radio && (modern || theme_chrome) &&
         appearance_role != AeloAppearance::Role::HitOnly && appearance_role != AeloAppearance::Role::Compass;
     const bool isoline_solid = isoline_key && enabled && ((selected && mAeloMarked) || appearance_role == AeloAppearance::Role::Primary) &&
@@ -1104,6 +1198,49 @@ void LLButton::draw()
         const S32 width = llmin(native_image->getWidth(), getRect().getWidth());
         const S32 height = llmin(native_image->getHeight(), getRect().getHeight());
         themed_art_rect = LLRect(0, getRect().getHeight(), width, getRect().getHeight() - height);
+    }
+
+    // Sample once, before any chrome. Keep the original focus, label and
+    // overlay registered with the paint throughout the press and rebound.
+    const bool premiumControl = native_theme && !isoline && !check && !radio &&
+        (modern || theme_chrome || title_glyph) && appearance_role != AeloAppearance::Role::HitOnly &&
+        appearance_role != AeloAppearance::Role::Compass;
+    const auto gestureFace = fit_themed_art && !modern && !title_glyph ? themed_art_rect : getLocalRect();
+    AeloKeyMotion::Pose gesture{};
+    if (premiumControl && editing)
+        sPremiumButtons.forget(this);
+    else if (premiumControl)
+    {
+        const bool over = mNeedsHighlight && (!gFocusMgr.getMouseCapture() || hasMouseCapture());
+        gesture = premiumGesturePose(gestureFace, nativeStyle, over, mouse_pressed_and_over || pressed_by_keyboard, alpha, false);
+    }
+    const bool paintedControl = premiumControl && !atelier && !title_glyph;
+    const bool floating = mFloatingStyle && !paintedControl;
+    if (floating)
+    {
+        const F32 lift = reduced_motion ? 0.f : (enabled && pressed ? -1.f :
+            (enabled && mNeedsHighlight ? llclamp(F32(hover_lift), 0.f, 3.f) : 0.f));
+        mFloatingLift = reduced_motion ? 0.f :
+            (pressed && AurexaGlass::hudButtonFeedback()) ? lift : lerp(mFloatingLift, lift, transition);
+        LLUI::pushMatrix();
+        LLUI::translate(0.f, mFloatingLift);
+    }
+    std::optional<AurexaProfileDraw::Placed> paintedLift;
+    if (paintedControl && gesture.s > 0.f)
+    {
+        // Classic uses local coordinates, even though its toolbar keys
+        // travel like the HUD keys. Its optional magnifier has already run.
+        gesture.hud = dock >= 0;
+        auto shift = AeloKeyMotion::travel(gesture, gesture.w, gesture.h);
+        if (magnification > 1.f && shift.scale > 1.f)
+            shift.scale = llmax(1.f, shift.scale / magnification);
+        if (shift.moving())
+        {
+            const F32 cx = F32(gestureFace.getCenterX()), cy = F32(gestureFace.getCenterY());
+            const F32 dx = dock==0 ? shift.offset : dock==1 ? -shift.offset : 0.f;
+            const F32 dy = dock==0 || dock==1 ? 0.f : shift.offset;
+            paintedLift.emplace(cx + dx, cy + dy, 0.f, shift.scale, shift.scale, cx, cy);
+        }
     }
 
     // Highlight if needed
@@ -1136,8 +1273,10 @@ void LLButton::draw()
         (AeloStandard::mac() || AeloStandard::win());
     const bool hoverGroup = desktopCaption && AeloStandard::mac() && captionOwner->captionButtonsHighlighted();
     const F32 hover_target = enabled && (mNeedsHighlight || hoverGroup) && !pressed ? 1.f : 0.f;
-    mAurexaHover = reduced_motion ? hover_target : lerp(mAurexaHover, hover_target, transition);
-    const F32 emphasis = llmax(mAurexaHover, aurexaReleaseGlow());
+    const bool seamControl = isoline && isoline->world == AeloNativePremium::Isoline::Paper::World::Seam;
+    const bool stillSeam = seamControl && (!AeloNativePremium::SignatureFinish::worldMotion || !AeloNativePremium::Isoline::lively());
+    mAurexaHover = reduced_motion || stillSeam ? hover_target : lerp(mAurexaHover, hover_target, transition);
+    const F32 emphasis = stillSeam ? hover_target : llmax(mAurexaHover, aurexaReleaseGlow());
     // Overview uses reversed ink for the current choice and primary action.
     // Keep focus independent of selection and use the same ink for icon and label.
     const auto drawIsolineControl = [&](const LLRect& rect)
@@ -1148,7 +1287,9 @@ void LLButton::draw()
             capsule ? .5f*rect.getHeight() :
             appearance_role == AeloAppearance::Role::Primary ? 18.f : 8.f;
         // A tab is marked by the ground that rises under it, so it has no plate of its own.
-        AeloNativePremium::Isoline::button(this, rect, radius, *isoline, isoline_solid, pressed, focused, emphasis, alpha, mAeloMarked);
+        AeloNativePremium::Isoline::button(this, rect, radius, *isoline, isoline_solid, pressed, focused, emphasis,
+            seamControl && !enabled ? .5f * alpha : alpha, mAeloMarked);
+        if (seamControl) return; // the metal catches the press along its teeth
         const auto pulse = capsule ?
             AeloNativePremium::SignatureFinish::accent(*isoline) :
             isoline->meridian ? AeloNativePremium::Meridian::palette().accent : AeloNativePremium::Isoline::signal();
@@ -1166,6 +1307,41 @@ void LLButton::draw()
         emphasis, selected || focused, pressed, 0.f))
     {
         label_color = AurexaGlass::packInk % (enabled ? 1.f : .65f);
+    }
+    else if (atelier_key)
+    {
+        // Both native and modern keys use the same surface and foreground.
+        // PackSurface::Selected would collapse a held press into a selection.
+        using Surface = AeloNativePremium::Surface;
+        const bool down = enabled && pressed;
+        const bool solid = enabled && !down && !title_glyph &&
+            (selected || appearance_role == AeloAppearance::Role::Primary);
+        const auto role = down ? Surface::UtilityPressed : solid ? Surface::UtilitySelected :
+            enabled && emphasis > .15f ? Surface::UtilityHover : Surface::Utility;
+        LLRect face = fit_themed_art && !modern && !title_glyph ? themed_art_rect : getLocalRect();
+        if (title_glyph) face.stretch(-2);
+        if (focused && enabled && llmin(face.getWidth(), face.getHeight()) >= 10)
+        {
+            const auto edge = AeloAppearance::rgb(atelier->ink);
+            const F32 radius = llmin(F32(atelier->radius), F32(face.getHeight()) * (atelier->radius > 15 ? .5f : .29f));
+            AurexaProfileDraw::rounded(face, radius, edge % alpha, edge % alpha);
+            face.stretch(-2);
+        }
+        AeloNativePremium::Atelier::draw(*atelier, role, face, alpha, enabled ? emphasis : 0.f);
+        label_color = AeloAppearance::rgb(solid ? atelier->onPrimary : atelier->ink) % (enabled ? 1.f : .60f);
+        if (enabled && !solid && appearance_role == AeloAppearance::Role::Destructive)
+        {
+            const auto base = AurexaProfileDraw::mix(AeloAppearance::rgb(atelier->body), label_color, down ? .20f : .11f);
+            label_color = AeloAppearance::readable(AeloAppearance::tokens.danger, base, 4.5f);
+        }
+        if (title_glyph || (modern && mAeloGlyph))
+        {
+            LLRect mark = getLocalRect();
+            if (title_glyph && llmin(mark.getWidth(), mark.getHeight()) >= 14) mark.stretch(-3);
+            AeloAppearance::glyph(AeloAppearance::Glyph(mAeloGlyph), mark, label_color % alpha);
+        }
+        if (ll::ui::SearchableControl::getHighlighted())
+            label_color = ll::ui::SearchableControl::getHighlightFontColor();
     }
     else if (title_glyph && isoline)
     {
@@ -1186,7 +1362,16 @@ void LLButton::draw()
         // Closing is the one that glows; the rest darken like any other key.
         const auto wash = closes ? AurexaProfileDraw::mix(AurexaProfileDraw::mix(page.raised, AeloNativePremium::Isoline::signal(), llmax(over, down)),
             LLColor4::black, .16f * down) : AurexaProfileDraw::mix(page.raised, page.ink, .14f * over + .86f * down * (1.f - .14f * over));
-        if (page.world == AeloNativePremium::Isoline::Paper::World::Typeset)
+        if (seamControl)
+        {
+            const F32 heat = llmax(over, down);
+            const auto metal = AurexaProfileDraw::mix(page.rule, page.muted, heat);
+            const auto rim = focused ? AeloNativePremium::SignatureFinish::accent(page) : metal;
+            const auto lit = closes ? AeloAppearance::rgb(0x761C32) : page.rule;
+            AeloNativePremium::SignatureFinish::SeamHardware::bezel(face, 4.f, rim, focused ? rim : page.rule,
+                AurexaProfileDraw::mix(page.raised, lit, heat), AurexaProfileDraw::mix(page.face, lit, .75f * heat), opacity, focused);
+        }
+        else if (page.world == AeloNativePremium::Isoline::Paper::World::Typeset)
             AeloNativePremium::SignatureFinish::plate(page, face, focused ? page.ink : page.rule, wash, opacity);
         else if (page.world == AeloNativePremium::Isoline::Paper::World::Chroma)
         {
@@ -1200,10 +1385,11 @@ void LLButton::draw()
         }
         else
             AeloNativePremium::Isoline::plate(face, radius, (focused ? page.ink : wash) % opacity, wash % opacity);
-        const auto ink = closes ? AurexaProfileDraw::mix(page.ink, LLColor4::white, llmax(over, down)) :
+        const auto ink = seamControl ? page.ink : closes ? AurexaProfileDraw::mix(page.ink, LLColor4::white, llmax(over, down)) :
             AurexaProfileDraw::mix(page.ink, page.face, page.world == AeloNativePremium::Isoline::Paper::World::Chroma ? 0.f : down);
         // The cross turns a quarter, the others lift a little.
-        const F32 moved = glide(this, AeloFluid::Part::Tilt, enabled && (mNeedsHighlight || pressed) ? 1.f : 0.f, AeloFluid::springy);
+        const F32 moved = seamControl ? 0.f :
+            glide(this, AeloFluid::Part::Tilt, enabled && (mNeedsHighlight || pressed) ? 1.f : 0.f, AeloFluid::springy);
         const F32 x = F32(face.mLeft + face.mRight) * .5f, y = F32(face.mTop + face.mBottom) * .5f;
         std::optional<AurexaProfileDraw::Placed> sway;
         if (std::abs(moved) > .004f)
@@ -1604,6 +1790,10 @@ void LLButton::draw()
         gl_rect_2d(0, getRect().getHeight(), getRect().getWidth(), 0, LLColor4::pink1 % alpha, false);
     }
 
+    // HUD hit regions receive a gesture in their panel's artwork pass.
+    // Paint window feedback below the live label, overlay and focus ring.
+    if (premiumControl) drawPremiumGesture(gestureFace, gesture, alpha, -1, dock);
+
     // Invisible hit regions can request a fallback outline. Artwork-backed
     // buttons already have a native hover image, glow, or themed surface.
     if (!modern_ui && !native_theme && mDrawHoverBorder && transparent_focus && emphasis > .01f)
@@ -1633,7 +1823,7 @@ void LLButton::draw()
     S32 text_width = getRect().getWidth() - mLeftHPad - mRightHPad;
 
     // draw overlay image
-    if (mImageOverlay.notNull() && !(modern && mAeloGlyph))
+    if (mImageOverlay.notNull() && !(modern && mAeloGlyph) && !(atelier_key && title_glyph))
     {
         // get max width and height (discard level 0)
         S32 overlay_width;
@@ -1654,7 +1844,7 @@ void LLButton::draw()
         S32 center_y = getLocalRect().getCenterY();
 
         //FUGLY HACK FOR "DEPRESSED" BUTTONS
-        if (pressed && mDisplayPressedState)
+        if (pressed && mDisplayPressedState && !paintedControl)
         {
             center_y--;
             center_x++;
@@ -1690,6 +1880,7 @@ void LLButton::draw()
         if(AeloReference::enabled()&&!title_glyph&&(theme_chrome||modern)&&!check&&!radio)
             overlay_color=AeloNativePremium::referenceKeyInk(enabled?1.f:.5f);
         if (isoline_key) overlay_color = isolineInk();
+        if (atelier_key) overlay_color = label_color;
         if (mAeloTinted) overlay_color = mImageOverlayColor.get() % (enabled ? 1.f : .45f);
         overlay_color.mV[VALPHA] *= alpha;
 
@@ -1786,7 +1977,7 @@ void LLButton::draw()
             break;
         }
 
-        if (pressed && mDisplayPressedState)
+        if (pressed && mDisplayPressedState && !paintedControl)
         {
             x++;
         }
@@ -1810,7 +2001,7 @@ void LLButton::draw()
             label_color % alpha,
             mHAlign, LLFontGL::VCENTER,
             LLFontGL::NORMAL,
-            mDropShadowedText && !isoline_key ? LLFontGL::DROP_SHADOW_SOFT : LLFontGL::NO_SHADOW,
+            mDropShadowedText && !isoline_key && !atelier_key ? LLFontGL::DROP_SHADOW_SOFT : LLFontGL::NO_SHADOW,
             S32_MAX, text_width,
             NULL, mUseEllipses, mUseFontColor);
         if(labelHop)gGL.popMatrix();
@@ -1822,13 +2013,14 @@ void LLButton::draw()
         if (selected_outline) selected_outline->draw(getLocalRect(), LLUIColorTable::instance().getColor("AurexaFocus").get() % alpha);
     }
     // Transparent hit regions have no artwork to draw a focus border from.
-    if (focused && transparent_focus)
+    if (focused && transparent_focus && !atelier_key)
     {
         static LLUIImagePtr focus_outline = LLUI::getUIImage("AurexaSlotSelected");
         if (focus_outline) focus_outline->draw(getLocalRect(), LLUIColorTable::instance().getColor("AurexaFocus").get() % alpha);
     }
+    paintedLift.reset();
     LLUICtrl::draw();
-    if (mFloatingStyle) LLUI::popMatrix();
+    if (floating) LLUI::popMatrix();
 }
 
 void LLButton::drawBorder(LLUIImage* imagep, const LLColor4& color, S32 size)
@@ -2099,6 +2291,7 @@ void LLButton::onMouseCaptureLost()
             toggleState();
         }
 
+        recordPremiumClick(this);
         AeloNativePremium::Meridian::strike(this);
         LLUICtrl::onCommit();
     }

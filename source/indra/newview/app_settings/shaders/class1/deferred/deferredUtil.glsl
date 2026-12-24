@@ -519,22 +519,94 @@ void pbrPunctual(vec3 diffuseColor, vec3 specularColor,
 }
 
 uniform float aelo_material_glints;
+uniform mat4 aelo_glint_world;  // view space to world, measured from aelo_glint_origin
+uniform vec3 aelo_glint_origin; // whole metres near the camera, so close-ups stay precise
+uniform vec4 aelo_glint_shape;  // pixels between flakes, share that can flash, dance, time
+uniform vec4 aelo_glint_look;   // colour fire, flake size, metres per pixel at 1 m, unused
 
-vec3 materialGlint(vec3 n, vec3 v, vec3 lightDir, vec3 incident,
+vec3 aeloGlintHash(vec3 p)
+{
+    p = fract(p * vec3(443.897, 441.423, 437.195));
+    p += dot(p, p.yzx + 19.19);
+    return fract((p.xxy + p.yzz) * p.zyx);
+}
+
+vec3 aeloGlintSpectrum(float h)
+{
+    return clamp(abs(fract(h + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+}
+
+// One size of stones, 2^level per metre, fixed to the world.
+vec3 aeloGlintLayer(vec3 local, float level, float metresPerPixel, vec3 n, vec3 normalWorld, vec3 v,
+    vec3 halfDirection, vec3 specular, float reflective, float gloss)
+{
+    float density = exp2(level);
+    vec3 whole = floor(aelo_glint_origin * density);
+    vec3 scaled = (aelo_glint_origin * density - whole) + local * density;
+    vec3 cell = floor(scaled);
+    vec3 key = (mod(cell + mod(whole, 4096.0), 4096.0) + level * 97.0) / 4096.0;
+    vec3 seed = aeloGlintHash(key);
+    if (seed.x > aelo_glint_shape.y) return vec3(0.0);
+
+    // Each stone's facet leans a little off the surface, like a pave setting, so sparks
+    // gather around where the piece really reflects the light, not all over it.
+    // Each one turns quickly on its own beat, so it flicks in and out like a cut diamond.
+    float t = aelo_glint_shape.w, rate = 3.0 + 6.0 * seed.y, phase = seed.z * 6.2832;
+    vec3 lean = (aeloGlintHash(key + 0.17) * 2.0 - 1.0) * 0.45;
+    lean += vec3(sin(t * rate + phase), cos(t * rate * 1.31 + phase * 1.7), sin(t * rate * 0.77 + phase * 2.9)) * (0.3 * aelo_glint_shape.z);
+    vec3 flake = normalize(n + lean * mat3(aelo_glint_world));
+    float flash = pow(max(dot(flake, halfDirection), 0.0), mix(30.0, 220.0, gloss));
+    if (flash < 0.002) return vec3(0.0);
+
+    // The spark, as a camera sees a diamond catch the light: a tiny hot core and thin
+    // rays that always face you. Measured on screen, in pixels from the facet.
+    vec3 across = fract(scaled) - (0.3 + 0.4 * aeloGlintHash(key + 0.31));
+    across -= normalWorld * dot(across, normalWorld);
+    vec2 d = (across * mat3(aelo_glint_world)).xy / max(density * metresPerPixel, 0.00001);
+    float core = aelo_glint_look.y * 3.0;                          // about a pixel
+    float glow = exp(-dot(d, d) / (core * core));
+    float reach = core * (2.5 + 4.0 * min(flash, 1.0));            // brighter flashes throw longer rays
+    float thin = 0.3 + core * 0.3;
+    vec2 e = vec2(d.x + d.y, d.x - d.y) * 0.7071;
+    float rays = exp(-abs(d.y) / thin - abs(d.x) / reach) + exp(-abs(d.x) / thin - abs(d.y) / reach)
+        + 0.3 * (exp(-abs(e.y) / thin - abs(e.x) / (reach * 0.5)) + exp(-abs(e.x) / thin - abs(e.y) / (reach * 0.5)));
+    // Rays fade before the edge of the stone's spot, so none is cut off.
+    rays *= 1.0 - smoothstep(0.22, 0.42, length(across));
+    float shape = glow + 0.7 * rays;
+    if (shape < 0.003) return vec3(0.0);
+
+    // Fire: the rays split into a vivid colour that shifts as the stone turns; the core
+    // stays hot and pale. Some stones stay white so it reads as sparkle, not confetti.
+    vec3 metal = mix(specular / max(reflective, 0.001), vec3(1.0), 0.5);
+    vec3 fire = aeloGlintSpectrum(fract(seed.z * 3.0 + dot(flake, v) * 4.0)) * 1.5;
+    float coloured = min(aelo_glint_look.x * 1.25, 1.0) * step(0.18, fract(seed.y * 7.0));
+    float inRays = clamp(0.7 * rays / (shape + 0.001), 0.0, 1.0);
+    return mix(metal, fire, coloured * mix(0.45, 1.0, inRays)) * (flash * shape);
+}
+
+// Glitter: glossy surfaces are covered in tiny flakes fixed to the surface. A flake
+// flashes when it turns between the light and your eye, and they dance on their own.
+// Flakes keep about the same size on screen however close you zoom: as you get closer,
+// finer flakes fade in between the bigger ones, so they never pop or vanish.
+vec3 materialGlint(vec3 pos, vec3 n, vec3 v, vec3 lightDir, vec3 incident,
     vec3 specular, float gloss, float visibility, float footprint)
 {
     float reflective = max(specular.r, max(specular.g, specular.b));
-    if (aelo_material_glints <= 0.0 || gloss < 0.57 || reflective < 0.09 ||
-        visibility <= 0.0 || dot(n, lightDir) <= 0.0) return vec3(0.0);
-    vec3 halfDirection = v + lightDir;
-    float alignment = max(dot(n, halfDirection * inversesqrt(max(dot(halfDirection, halfDirection), 0.0001))), 0.0);
-    // Widen subpixel peaks and reduce their energy to keep moving jewelry
-    // readable at distance. Use the material and light colors in linear HDR.
-    float width = mix(0.0045, 0.0005, smoothstep(0.57, 1.0, gloss));
-    float filtered = width + min(footprint * footprint * 0.65, 0.02);
-    float lobe = exp2(-(1.0 - alignment) / filtered) * (width / filtered);
-    float weight = smoothstep(0.57, 0.93, gloss) * smoothstep(0.09, 0.42, reflective);
-    return min(incident, vec3(4.0)) * specular * (lobe * weight * visibility * aelo_material_glints);
+    if (aelo_material_glints <= 0.0 || visibility <= 0.0 || dot(n, lightDir) <= 0.0) return vec3(0.0);
+    // Jewellery only: polished metal and stones. Skin, hair and cloth are never bright
+    // and glossy enough at once, so they stay clear.
+    float weight = smoothstep(0.68, 0.88, gloss) * smoothstep(0.3, 0.6, reflective);
+    if (weight <= 0.0) return vec3(0.0);
+
+    float metresPerPixel = max(-pos.z, 0.02) * aelo_glint_look.z;
+    float level = clamp(log2(1.0 / max(metresPerPixel * aelo_glint_shape.x, 0.00001)), -6.0, 14.0);
+    float coarse = floor(level), blend = level - coarse;
+    vec3 local = (aelo_glint_world * vec4(pos, 1.0)).xyz;
+    vec3 normalWorld = normalize(mat3(aelo_glint_world) * n);
+    vec3 halfDirection = normalize(lightDir + v);
+    vec3 sparkle = aeloGlintLayer(local, coarse, metresPerPixel, n, normalWorld, v, halfDirection, specular, reflective, gloss) * (1.0 - blend)
+        + aeloGlintLayer(local, coarse + 1.0, metresPerPixel, n, normalWorld, v, halfDirection, specular, reflective, gloss) * blend;
+    return min(incident, vec3(4.0)) * sparkle * (weight * visibility * 12.0 * aelo_material_glints);
 }
 
 vec3 pbrCalcPointLightOrSpotLight(vec3 diffuseColor, vec3 specularColor,

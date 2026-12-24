@@ -28,6 +28,8 @@
 #include "llframetimer.h"
 #include "llviewerregion.h"
 #include "llfloatermodelpreview.h"
+#include "llcallbacklist.h"
+#include <algorithm>
 
 #include "llmodelloader.h"
 #include "llmodelpreview.h"
@@ -59,6 +61,7 @@
 #include "llcheckboxctrl.h"
 #include "llsliderctrl.h"
 #include "llspinctrl.h"
+#include "llaelolodpolicy.h"
 #include "lltabcontainer.h"
 #include "lltrans.h"
 #include "llfilesystem.h"
@@ -315,11 +318,32 @@ void LLFloaterModelPreview::initModelPreview()
     mModelPreview->setModelUpdatedCallback(boost::bind(&LLFloaterModelPreview::modelUpdated, this, _1));
 }
 
+namespace { bool windowWanted = false; }
+
+//static
+bool LLFloaterModelPreview::wanted() { return windowWanted; }
+
 //static
 void LLFloaterModelPreview::showModelPreview(const LLUUID& dest_folder)
 {
     auto* fmp = LLFloaterReg::getTypedInstance<LLFloaterModelPreview>("upload_model");
     if (!fmp) return;
+    if (fmp->isModelLoading() && fmp->mBatchQuiet && !fmp->getVisible())
+    {
+        // A file that is being checked out of sight makes room. Its last step takes a moment.
+        fmp->cancelBatchReview("Review interrupted by single mesh upload");
+        if (windowWanted) return;
+        windowWanted = true;
+        doPeriodically([dest_folder, tries = 0]() mutable
+        {
+            auto* window = LLFloaterReg::findTypedInstance<LLFloaterModelPreview>("upload_model");
+            if (window && window->isModelLoading() && ++tries < 200) return false;
+            windowWanted = false;
+            showModelPreview(dest_folder);
+            return true;
+        }, .15f);
+        return;
+    }
     if (fmp->isModelLoading())
     {
         LLFloaterReg::showInstanceOrBringToFront("upload_model");
@@ -2000,7 +2024,12 @@ void LLFloaterModelPreview::setModelPhysicsFeeErrorStatus(S32 status, const std:
 {
     if(mBatchReady)
     {
-        if(mBatchAuto)
+        if(mBatchAuto&&mBatchQuiet)
+        {
+            const std::string said=result["message"].asString();
+            cancelBatchReview("Second Life gave no price: "+(said.empty()?reason:said));
+        }
+        else if(mBatchAuto)
         {
             cancelBatchReview("Grid fee calculation failed: "+reason);
             closeFloater();
@@ -2104,6 +2133,7 @@ void LLFloaterModelPreview::onPermissionsReceived(const LLSD& result)
     std::string upload_status = result["mesh_upload_status"].asString();
     // BAP HACK: handle "" for case that  MeshUploadFlag cap is broken.
     mHasUploadPerm = (("" == upload_status) || ("valid" == upload_status));
+    mBatchPermission = true;
 
     if (!mHasUploadPerm)
     {
@@ -2124,6 +2154,11 @@ void LLFloaterModelPreview::setPermissonsErrorStatus(S32 status, const std::stri
 {
     LL_WARNS() << "LLFloaterModelPreview::setPermissonsErrorStatus(" << status << " : " << reason << ")" << LL_ENDL;
 
+    if (mBatchReady && mBatchQuiet)
+    {
+        cancelBatchReview("Second Life didn't answer. Try again in a moment.");
+        return;
+    }
     LLNotificationsUtil::add("MeshUploadPermError");
 }
 
@@ -2142,21 +2177,85 @@ void LLFloaterModelPreview::beginBatchReview(const std::string& path,const LLSD&
 {
     if((getVisible()&&!mBatchReady)||isModelLoading()){ready(nullptr,"Close the existing mesh preview, then prepare this file again.");return;}
     cancelBatchReview();mBatchReady=std::move(ready);mBatchTicket=ticket;mBatchOptions=options;mBatchAuto=automatic;mBatchOptionsApplied=false;mBatchStableAt=0.;mBatchQuotePending=false;++mBatchRevision;
+    mBatchQuiet=automatic&&options["quiet"].asBoolean();mBatchPermission=false;mBatchTroubleAt=0.;
     mBatchAgent=gAgent.getID();mBatchSession=gAgent.getSessionID();mBatchRegion=gAgent.getRegion()?gAgent.getRegion()->getRegionID():LLUUID::null;
     mDestinationFolderId=options["destination"].asUUID();mUploadModelUrl.clear();mModelPhysicsFee.clear();
     initModelPreview();resetUploadOptions();mModelPreview->mLookUpLodFiles=true;
     mUploadBtn->reshape(112,mUploadBtn->getRect().getHeight());mUploadBtn->setLabel("Add to batch");mUploadBtn->setToolTip(std::string("Keep this reviewed model and fee in the bulk queue; this does not upload or charge."));
+    if(mBatchQuiet)
+    {
+        // Loading opens this window by itself. It is out of sight again before the next picture is drawn,
+        // and it takes neither the keyboard nor a sound.
+        const U8 sounds=getSoundFlags();const bool focus=getAutoFocus();
+        setSoundFlags(LLView::SILENT);setAutoFocus(false);
+        loadModel(LLModel::LOD_HIGH,path);setVisible(false);
+        setAutoFocus(focus);setSoundFlags(sounds);
+        return;
+    }
     openFloater();loadModel(LLModel::LOD_HIGH,path);setTitle("Bulk mesh · "+gDirUtilp->getBaseFileName(path));
 }
 void LLFloaterModelPreview::tickBatchReview()
 {
     if(!mBatchReady)return;
     if(mBatchAgent!=gAgent.getID()||mBatchSession!=gAgent.getSessionID()||!gAgent.getRegion()||mBatchRegion!=gAgent.getRegion()->getRegionID()){cancelBatchReview("Account or region changed. Prepare again.");return;}
-    if(!mModelPreview||isModelLoading())return;
-    if(mModelPreview->getLoadState()>=LLModelLoader::ERROR_PARSING){cancelBatchReview("The native mesh loader rejected this file. Open Review for details.");closeFloater();return;}
+    if(!mModelPreview)return;
+    // Drawing is what moves the preview along, and a hidden window is never drawn.
+    if(mBatchQuiet)mModelPreview->update();
+    if(isModelLoading())return;
+    if(mModelPreview->getLoadState()>=LLModelLoader::ERROR_PARSING)
+    {
+        const bool quiet=mBatchQuiet;
+        cancelBatchReview(quiet ? "Second Life can't read this file as a mesh." : "The native mesh loader rejected this file. Open Review for details.");
+        if(!quiet)closeFloater();
+        return;
+    }
+    if(mBatchQuiet&&mBatchPermission&&!mHasUploadPerm){cancelBatchReview("This account can't upload meshes yet. Second Life has a short quiz for it on its website.");return;}
     if(!mBatchOptionsApplied){
         mBatchOptionsApplied=true;if(!mBatchOptions["name"].asString().empty())childSetValue("description_form",mBatchOptions["name"]);childSetValue("upload_textures",mBatchOptions["textures"]);childSetValue("upload_skin",mBatchOptions["skin"]);childSetValue("upload_joints",mBatchOptions["joints"]);childSetValue("lock_scale_if_joint_position",mBatchOptions["lock_scale"]);
+        if(mBatchQuiet)
+        {
+            // The weights go along whenever the mesh has bones Second Life knows.
+            const auto& whole=mModelPreview->mModel[LLModel::LOD_HIGH];
+            const bool skin=mModelPreview->getLegacyRigFlags()==LEGACY_RIG_OK&&
+                std::any_of(whole.begin(),whole.end(),[](const LLPointer<LLModel>& model){return model.notNull()&&!model->mSkinWeights.empty();});
+            childSetValue("upload_skin",skin);
+            childSetValue("upload_joints",skin&&mBatchOptions["joints"].asBoolean()&&mModelPreview->isRigValidForJointPositionUpload());
+        }
         childSetValue("import_scale",mBatchOptions["scale"]);onImportScaleCommit(nullptr,this);onUploadOptionChecked(getChild<LLUICtrl>("upload_skin"));return;
+    }
+    // Creator Mode's own detail levels go on once the viewer has made its usual ones.
+    // A level that came from a file of yours (name_LOD2 and so on) is left as it is.
+    if(mBatchOptions.has("lods")&&!mBatchOptions["lods_set"].asBoolean())
+    {
+        if(!mModelPreview->lodsReady())return;
+        mBatchOptions["lods_set"]=true;
+        S32 full=0;
+        for(const auto& model:mModelPreview->mBaseModel)if(model.notNull())full+=model->getNumTriangles();
+        const LLSD lods=mBatchOptions["lods"];
+        const AeloLodPolicy::Shares shares{F32(lods["medium"].asReal()),F32(lods["low"].asReal()),F32(lods["lowest"].asReal())};
+        bool changed=false;
+        for(S32 lod=LLModel::LOD_MEDIUM;lod>=LLModel::LOD_IMPOSTOR;--lod)
+        {
+            auto* source=getChild<LLComboBox>("lod_source_"+lod_name[lod]);
+            const auto plan=AeloLodPolicy::plan(shares,lod,full);
+            if(plan.source==AeloLodPolicy::Source::Automatic||source->getCurrentIndex()==LLModelPreview::LOD_FROM_FILE)continue;
+            changed=true;
+            if(plan.source==AeloLodPolicy::Source::Above)
+            {
+                source->setCurrentByIndex(LLModelPreview::USE_LOD_ABOVE);
+                onLoDSourceCommit(lod);
+                continue;
+            }
+            source->setCurrentByIndex(LLModelPreview::MESH_OPTIMIZER_AUTO);
+            mModelPreview->updateLodControls(lod);
+            getChild<LLComboBox>("lod_mode_"+lod_name[lod])->selectNthItem(LLModelPreview::LIMIT_TRIANGLES);
+            auto* limit=getChild<LLSpinCtrl>("lod_triangle_limit_"+lod_name[lod]);
+            limit->setMaxValue(F32(llmax(full,1)));
+            limit->forceSetValue(LLSD(plan.triangles));
+            onLODParamCommit(lod,true);
+        }
+        // The price is asked for only after the new levels have settled.
+        if(changed){mBatchStableAt=0.;return;}
     }
     if(!mBatchAuto)
     {
@@ -2176,7 +2275,16 @@ void LLFloaterModelPreview::tickBatchReview()
         return;
     }
     if(mBatchAuto&&isModelUploadAllowed()&&mModelPhysicsFee.has("upload_price")&&mBatchQuoteRevision==mBatchRevision){collectBatchReview();return;}
-    if(mBatchQuotePending||!mCalculateBtn->getEnabled()||!mCalculateBtn->getVisible()||!mModelPreview->mModelNoErrors||!mCurRequest.empty())return;
+    if(mBatchQuotePending||!mCalculateBtn->getEnabled()||!mCalculateBtn->getVisible()||!mModelPreview->mModelNoErrors||!mCurRequest.empty())
+    {
+        // Nobody is looking at the log, so a mesh that can't get its price has to say so by itself.
+        const F64 at=LLFrameTimer::getElapsedSeconds();
+        if(mBatchQuotePending||!mCurRequest.empty()||!mModelPreview->lodsReady())mBatchTroubleAt=0.;
+        else if(mBatchTroubleAt==0.)mBatchTroubleAt=at;
+        else if(mBatchQuiet&&at-mBatchTroubleAt>8.)cancelBatchReview("Second Life won't take this mesh as it is. The full uploader shows why.");
+        return;
+    }
+    mBatchTroubleAt=0.;
     const F64 now=LLFrameTimer::getElapsedSeconds();if(mBatchStableAt==0.)mBatchStableAt=now;
     if(now-mBatchStableAt>.5)onClickCalculateBtn();
 }
@@ -2188,7 +2296,7 @@ void LLFloaterModelPreview::collectBatchReview()
     auto data=std::make_shared<AeloBulkMesh::Prepared>();data->models=mModelPreview->mUploadData;data->scale=mModelPreview->mPreviewScale;fillLODSourceStatistics(data->sources);
     data->textures=childGetValue("upload_textures").asBoolean();data->skin=childGetValue("upload_skin").asBoolean();data->joints=childGetValue("upload_joints").asBoolean();data->lockScale=childGetValue("lock_scale_if_joint_position").asBoolean();
     data->agent=mBatchAgent;data->region=mBatchRegion;data->session=mBatchSession;data->destination=mDestinationFolderId;data->url=mUploadModelUrl;data->price=price;data->quoted=mBatchQuotedAt;
-    auto callback=std::move(mBatchReady);mBatchReady=nullptr;mBatchFeeObserver.reset();mBatchQuotePending=false;mUploadBtn->reshape(80,mUploadBtn->getRect().getHeight());mUploadBtn->setLabel("Upload");mUploadBtn->setToolTip(std::string("Upload to simulator"));callback(data,"");closeFloater();
+    auto callback=std::move(mBatchReady);mBatchReady=nullptr;mBatchFeeObserver.reset();mBatchQuotePending=false;mUploadBtn->reshape(80,mUploadBtn->getRect().getHeight());mUploadBtn->setLabel("Upload");mUploadBtn->setToolTip(std::string("Upload to simulator"));const bool quiet=mBatchQuiet;callback(data,"");if(!quiet)closeFloater();
 }
 void LLFloaterModelPreview::cancelBatchReview(const std::string& reason)
 {

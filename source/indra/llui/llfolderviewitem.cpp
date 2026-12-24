@@ -1091,6 +1091,16 @@ bool LLFolderViewItem::aeloColumns(const LLFolderView* root)
     return root && sAeloColumnRoots.count(root) > 0;
 }
 
+// Both tree layouts use the same folder plates. Keep the existing icon slot,
+// selection geometry and link overlay, even for a compact or faded row.
+static bool drawAtelierFolder(const LLFolderViewItem& row, S32 x, S32 cy, S32 width, F32 alpha)
+{
+    if (!AeloAtelier::active || width <= 0 || !dynamic_cast<const LLFolderViewFolder*>(&row)) return false;
+    const S32 height = ll_round(width * (26.f / 30.f));
+    return AeloNativePremium::Atelier::folder(row.getName(),
+        AeloNativePremium::Atelier::rect(x + width / 2, cy, width, height), alpha);
+}
+
 void LLFolderViewItem::drawAeloRow(bool show_context, bool filled)
 {
     static const LLUIColor accent = LLUIColorTable::instance().getColor("AurexaOrbitAccent");
@@ -1135,7 +1145,12 @@ void LLFolderViewItem::drawAeloRow(bool show_context, bool filled)
 
     const S32 icon_x = mIndentation + mArrowSize + mTextPad;
     LLUIImagePtr icon = !mIconOpen.isNull() && llabs(mControlLabelRotation) > 80 ? mIconOpen : mIcon;
-    if (icon) icon->draw(icon_x, cy - icon->getHeight() / 2, isFadeItem() ? LLColor4::white % .5f : LLColor4::white);
+    if (icon)
+    {
+        const F32 opacity = isFadeItem() ? .5f : 1.f;
+        if (!drawAtelierFolder(*this, icon_x, cy, icon->getWidth(), opacity * getDrawContext().mAlpha))
+            icon->draw(icon_x, cy - icon->getHeight() / 2, LLColor4::white % opacity);
+    }
     if (mIconOverlay && getRoot()->showItemLinkOverlays() && mIcon)
         mIconOverlay->draw(icon_x, cy - mIcon->getHeight() / 2);
     if (mLabel.empty()) return;
@@ -1209,16 +1224,16 @@ void LLFolderViewItem::draw()
     //
     const S32 icon_x = mIndentation + mArrowSize + mTextPad;
     const S32 rect_height = getRect().getHeight();
-    if (!mIconOpen.isNull() && (llabs(mControlLabelRotation) > 80)) // For open folders
+    const auto& icon = mIconOpen.notNull() && llabs(mControlLabelRotation) > 80 ? mIconOpen : mIcon;
+    if (icon)
     {
-        mIconOpen->draw(icon_x, rect_height - mIconOpen->getHeight() - sTopPad + 1);
-    }
-    else if (mIcon)
-    {
-        mIcon->draw(icon_x, rect_height - mIcon->getHeight() - sTopPad + 1);
+        const S32 bottom = rect_height - icon->getHeight() - sTopPad + 1;
+        const F32 opacity = AeloAtelier::active && isFadeItem() ? .5f : 1.f;
+        if (!drawAtelierFolder(*this, icon_x, bottom + icon->getHeight() / 2, icon->getWidth(), opacity * getDrawContext().mAlpha))
+            icon->draw(icon_x, bottom);
     }
 
-    if (mIconOverlay && getRoot()->showItemLinkOverlays())
+    if (mIconOverlay && mIcon && getRoot()->showItemLinkOverlays())
     {
         mIconOverlay->draw(icon_x, rect_height - mIcon->getHeight() - sTopPad + 1);
     }

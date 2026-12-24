@@ -1,11 +1,13 @@
 /** Chat bubbles. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaelochatheads.h"
+#include "llaelovesper.h"
 #include "llaelochatheadspolicy.h"
 #include "llaelolinktext.h"
 
 #include "llaeloavatarportrait.h"
 #include "llaelophotostudio.h"
+#include "rpcreatormode/llrpcreatormode.h"
 #include "llagent.h"
 #include "llaurexaprofiledraw.h"
 #include "llfloateraurexarp.h" // AeloRPDraw
@@ -25,6 +27,7 @@
 #include "llviewercontrol.h"
 #include "llviewerwindow.h"
 #include "llwindow.h"
+#include "rpsocial.h"
 #include <functional>
 #include <map>
 
@@ -45,9 +48,18 @@ bool enabled()
     return on();
 }
 
+// Building in Creator Mode, or on Do Not Disturb: nothing floats in from the
+// side. Conversations keep their unread counts, so the bubbles are there
+// again afterwards. AeloChatHeadsQuietWhenBusy; the bubble menu changes it.
+bool busy()
+{
+    static LLCachedControl<bool> quiet(gSavedSettings, "AeloChatHeadsQuietWhenBusy", true);
+    return quiet() && (gAgent.isDoNotDisturb() || RPCreatorMode::active());
+}
+
 void onMessage(const LLSD& message)
 {
-    if (!enabled() || message["is_region_msg"].asBoolean()) return;
+    if (!enabled() || message["is_region_msg"].asBoolean() || AeloVesper::hold(message)) return;
     const LLUUID session = message["session_id"].asUUID(), from = message["from_id"].asUUID();
     if (session.isNull() || from.isNull() || from == gAgentID || conversationReadable(session)) return;
     const auto* im = LLIMModel::getInstance()->findIMSession(session);
@@ -179,7 +191,14 @@ public:
             item(hide ? "Also show pop-ups at the top" : "Hide pop-ups at the top (bubbles are enough)",
                 [hide] { gSavedSettings.setBOOL("AeloChatHeadsHideToasts", !hide); });
         }
+        {
+            const bool quiet = gSavedSettings.getBOOL("AeloChatHeadsQuietWhenBusy");
+            item(quiet ? "Show them in Creator Mode and Do Not Disturb too" : "Hide them in Creator Mode and Do Not Disturb",
+                [quiet] { gSavedSettings.setBOOL("AeloChatHeadsQuietWhenBusy", !quiet); });
+        }
         item("Turn off chat bubbles", [] { gSavedSettings.setBOOL("AeloChatHeads", false); sHeads.clear(); });
+        // A context menu only becomes visible through its own show(); showPopup then puts it in place.
+        menu->show(x, y, this);
         LLMenuGL::showPopup(this, menu, x, y);
         return true;
     }
@@ -294,7 +313,8 @@ void Layer::drawHead(Anim& anim, S32 cx, S32 cy, bool left, bool over, F64 t, co
     const F32 p = anim.preview.value;
     if (p > .02f && !anim.leaving)
     {
-        const S32 w = llclamp(llmax(AeloRPDraw::textWidth(head.name, true), AeloRPDraw::textWidth(head.preview, false)) + 30, 140, 300);
+        const S32 badges = RPSocial::nameBadges(head.avatar, RPSocial::BadgePlacement::Friends).space();
+        const S32 w = llclamp(llmax(AeloRPDraw::textWidth(head.name, true) + badges, AeloRPDraw::textWidth(head.preview, false)) + 30, 140, 300);
         const F32 grow = llclamp(p, 0.f, 1.15f);
         const S32 bw = llmax(20, S32(F32(w) * grow)), bh = llmax(10, S32(52.f * llclamp(.6f + .4f * grow, 0.f, 1.1f)));
         const S32 anchor = left ? cx + radius + 12 : cx - radius - 12;
@@ -327,7 +347,7 @@ void Layer::draw()
     const F64 t = now();
     const F32 dt = mLast > 0. ? F32(llclamp(t - mLast, 0., .05)) : 0.f;
     mLast = t;
-    if (!enabled() || AeloPhoto::cameraMode() || LLStartUp::getStartupState() != STATE_STARTED) { mAnims.clear(); return; }
+    if (!enabled() || busy() || AeloPhoto::cameraMode() || LLStartUp::getStartupState() != STATE_STARTED) { mAnims.clear(); return; }
     if (auto* progress = gViewerWindow->getProgressView(); progress && progress->getVisible()) return;
     if (sHeads.empty() && mAnims.empty()) return;
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
@@ -453,9 +473,18 @@ bool conversationReadable(const LLUUID& session)
     return false;
 }
 
+int width(bool left)
+{
+    const bool there = !sHeads.empty() && enabled() && !busy() && (gSavedSettings.getS32("AeloChatHeadsSide") == 1) == left;
+    return there ? 66 : 0;
+}
+
 bool replacesToasts()
 {
-    return showsMessages() && gSavedSettings.getBOOL("AeloChatHeadsHideToasts");
+    // While you build nothing pops up at all; the unread count waits on the conversation.
+    if (enabled() && busy() && RPCreatorMode::active()) return true;
+    // On Do Not Disturb the viewer holds its own pop-ups back.
+    return showsMessages() && !busy() && gSavedSettings.getBOOL("AeloChatHeadsHideToasts");
 }
 
 void update()
@@ -470,7 +499,8 @@ void update()
     // Forget conversations that closed, and ones you opened another way.
     for (auto it = sHeads.begin(); it != sHeads.end();)
     {
-        if (!LLIMModel::getInstance()->findIMSession(it->session) || conversationReadable(it->session)) it = sHeads.erase(it);
+        if (!LLIMModel::getInstance()->findIMSession(it->session) || conversationReadable(it->session) ||
+            AeloVesper::holding(it->session)) it = sHeads.erase(it);
         else ++it;
     }
     auto* root = gViewerWindow->getRootView();

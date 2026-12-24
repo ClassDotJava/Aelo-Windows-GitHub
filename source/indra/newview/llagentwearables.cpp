@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "llaeloavatareditor.h"
 #include "llaurexarpwardrobe.h"
 #include "llagentwearables.h"
 
@@ -1660,6 +1661,10 @@ void LLAgentWearables::editWearable(const LLUUID& item_id)
         LL_WARNS() << "Cannot get wearable" << LL_ENDL;
         return;
     }
+
+    // Aelo: your shape and your skin open in the avatar editor. For an item
+    // you may not modify it says so and keeps it shut, so it comes before that check.
+    if (LLFloaterAeloAvatarEditor::open(wearable->getType())) return;
 
     if (!gAgentWearables.isWearableModifiable(item->getUUID()))
     {

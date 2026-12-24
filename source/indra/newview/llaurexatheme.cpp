@@ -10,6 +10,8 @@
 #include "llaurexashop.h"
 #include "llaurexashopaccount.h"
 #include "llaurexashopapi.h"
+#include "llaurexashopperf.h"
+#include "llaurexaprofiledraw.h"
 #include "llagent.h"
 #include "llapp.h"
 #include "llmodaldialog.h"
@@ -35,6 +37,7 @@
 #include "llspinctrl.h"
 #include "llrptopbar.h"
 #include "llrptoolcatalog.h"
+#include "llaelotoolstrip.h"
 #include "lllineeditor.h"
 #include "llmenugl.h"
 #include "lltrans.h"
@@ -124,6 +127,47 @@ public:
         AurexaProfileDraw::rounded(box, 8.f, selected % (active ? 1.f : .42f), edge % .65f);
         LLRect artBox(box);
         artBox.stretch(-3);
+        // Every Signature cover moves the whole time it is in view. It fades in over the still picture.
+        LLRectf pose;
+        const auto film = motionTheme.empty() ? LLUIImagePtr() : AurexaShop::signatureCover(motionTheme, pose);
+        const F64 now = LLFrameTimer::getElapsedSeconds();
+        if (!film) filmSince = -1.;
+        else if (filmSince < 0.) filmSince = now;
+        const F32 filmAlpha = film ? llclamp(F32((now - filmSince) / .25), 0.f, 1.f) : 0.f;
+        const auto play = [&]
+        {
+            if (filmAlpha <= 0.f) return;
+            const auto uv = AurexaProfileDraw::clippedCover(pose, 256, 128, artBox.getWidth(), artBox.getHeight());
+            const LLColor4 tint = LLColor4::white % filmAlpha;
+            AurexaProfileDraw::rounded(artBox, 5.f, tint, tint, film->getImage(), uv);
+        };
+        if (filmAlpha >= 1.f)
+        {
+            play();
+            if (hasFocus()) gl_rect_2d(box, selected, false);
+            return;
+        }
+        if(active && material && AeloAppearance::tokens.premiumMotion && !AeloAppearance::tokens.reduceMotion &&
+           AeloNativePremium::Atelier::ready(*material) && artBox.getWidth()>48)
+        {
+            // Replay the actual loaded art without decoding seven inactive themes.
+            namespace Art=AeloNativePremium::Atelier;
+            const S32 tall=llmin(artBox.getHeight()*2/3,ll_round(artBox.getWidth()*92.f/360.f));
+            const S32 deck=llmin(artBox.getHeight()-tall-4,ll_round(artBox.getWidth()*70.f/400.f));
+            if(tall>8 && deck>4)
+            {
+                const auto base=AeloAppearance::rgb(material->body);
+                AurexaProfileDraw::rounded(artBox,6.f,base,base);
+                Art::banner(LLRect(artBox.mLeft,artBox.mTop,artBox.mRight,artBox.mTop-tall),4,1.f);
+                const auto tray=Art::rect(artBox.getCenterX(),artBox.mBottom+deck/2+2,artBox.getWidth()-8,deck);
+                Art::tray(*material,tray,1.f,false,deck);
+                const S32 key=llmin(deck,(tray.getWidth()-2*deck)/5);
+                for(S32 i=0;i<5;++i)
+                    Art::sprite(AeloAtelier::Keys,Art::rect(tray.getCenterX()+(i-2)*key,tray.getCenterY(),key,key),1.f,i);
+                if(hasFocus())gl_rect_2d(box,selected,false);
+                return;
+            }
+        }
         if (!style.empty() && !premium && AeloAppearance::findTheme(AeloAppearance::originalThemes, style))
         {
             // Free themes show what they really look like, in their own colours.
@@ -145,6 +189,17 @@ public:
             LL_WARNS("AeloStudio") << "Missing thumbnail for " << getName() << LL_ENDL;
         }
         const auto& image = usable(art) ? art : fallback;
+        if (wideCard && usable(image))
+        {
+            // Fit the whole card. The Signature picture also serves the 16:9
+            // login selector, so crop its safe margins here without mutating it.
+            const auto uv = AurexaProfileDraw::clippedCover(image->getClipRegion(), image->getWidth(),
+                image->getHeight(), artBox.getWidth(), artBox.getHeight());
+            AurexaProfileDraw::rounded(artBox, 5.f, LLColor4::white, LLColor4::white, image->getImage(), uv);
+            play();
+            if (hasFocus()) gl_rect_2d(box, selected, false);
+            return;
+        }
         if (usable(image))
         {
             const S32 previewWidth = style.empty() ? artBox.getWidth() : artBox.getWidth() * 53 / 100;
@@ -205,11 +260,15 @@ public:
 
     bool active = false;
     bool reported = false;
+    const AeloAtelier::Profile* material=nullptr;
     LLUIImagePtr art;
     LLUIImagePtr fallback;
     std::string shopPreview;
     std::string style;
     bool premium = false;
+    bool wideCard = false;
+    std::string motionTheme;
+    F64 filmSince = -1.;
     bool light = false;
 };
 
@@ -515,6 +574,12 @@ F32 luminance(const LLColor4& c)
 }
 LLColor4 AurexaTheme::accentFor(const std::string& theme)
 {
+    if (theme == "murmur") return AeloAppearance::rgb(0xE85A40);
+    if (theme == "thorn") return AeloAppearance::rgb(0xEC4A4D);
+    if (theme == "vesper") return AeloAppearance::rgb(0xBDAFD8);
+    if (theme == "seam") return AeloAppearance::rgb(0xDE6060);
+    if (theme == "void") return AeloAppearance::rgb(0xB49AFF);
+    if (theme == "mono") return AeloAppearance::rgb(0xECEDFF);
     if (theme == "frequency") return AeloAppearance::rgb(0x61E6FF);
     if (theme == "chroma") return AeloAppearance::chromaAccent();
     // Trying a theme on shows it in its own colours.
@@ -743,7 +808,7 @@ bool LLFloaterAurexaTheme::postBuild()
             AurexaThemePalette::refresh();
         });
     };
-    choices("cursor_style", "AeloCursorStyle", {"Follow theme", "Viewer default", "Aelo", "Frosted", "Rose"});
+    choices("cursor_style", "AeloCursorStyle", {"Follow theme", "Off (normal)", "Aelo", "Frosted", "Rose"});
     choices("appearance_shape", "AeloAppearanceShape", {"Theme default", "Rounded", "Capsule", "Compact"});
     choices("window_corners", "AeloWindowCorners", {"Theme default", "Square", "Round"});
     choices("window_motion_level", "AeloWindowMotionLevel", {"Off", "Subtle", "Standard", "Rich"});
@@ -846,15 +911,21 @@ void LLFloaterAurexaTheme::refresh()
         AurexaGlass::whiteMatte() ? "white_matte" : gSavedSettings.getBOOL("AurexaDashboardTheme") ? "dashboard" : gSavedSettings.getBOOL("AurexaGlassTheme") ? "glass" : "modern";
     static const std::map<std::string, std::string> notes{
         {"rift", "RIFT · Hold the crystal for Starfall. Drag to a tool, click to fold or scroll for pins."},
-        {"graffiti", "Graffiti · Click the cassette for All tools. Drag a train door up to save its tool as a spray shortcut."},
-        {"switchboard", "Switchboard · Hold the receiver to talk. Click the dial for favorites or All tools for the directory."},
+        {"graffiti", "Graffiti · Click the chameleon to drop the beat. Click the yellow cap for All tools. Drag a creature up to save it as a spray shortcut."},
+        {"switchboard", "Switchboard · Drag a cord from one lamp to another, or to a friend. Click a flashing lamp to answer. Hold the handset to talk."},
         {"papercraft", "Papercraft · Click the ticket for All tools. Flip the fan with Themes + or right-click it to change themes."},
         {"ghostlight", "Ghostlight · The key photo opens All tools. After a shot, hold My roll and drag sideways to compare photos."},
         {"typeset", "TYPESET · Press Edition. Click the sculpture for All tools. Pin up to four shortcuts to the margin."},
         {"drift", "Drift · Motion Studio. Browse the stack or open the grid to see every card."},
+        {"murmur", "Murmur · A raven keeps your tools on a dead tree. Turn its charms for lens, light, film and weather, then tap Original to compare."},
+        {"thorn", "Thorn · An iron eye watches over three takes. Frame Wide, Portrait and Detail, set the timing and play them as one smooth shot."},
+        {"vesper", "Vesper · A death’s-head moth keeps your mail. Star the people in your Quiet Circle and put out the candle to hold everything else."},
+        {"seam", "Seam · Something lives behind this zipper. Pull it down for your tools, pin the ones you keep and turn Split light to darken the world."},
+        {"void", "VOID · Your view is glass, and space is behind it. Pull the star to break more of it open, or let the black hole swallow the world. Only you see it."},
+        {"mono", "MONO · A silver dial for camera and light. Save shots and play a smooth Glide between them."},
         {"frequency", "Frequency · A turntable for your tools, a scene crossfader and a live audio mixer."},
         {"chroma", "CHROMA · Pick a color in-world. Style Match finds similar colors in your inventory thumbnails."},
-        {"wildcard", "Wild Card · Hold the deck for the Dealer’s Table. Combine two cards or flick one up to play."},
+        {"wildcard", "Wild Card · Click the deck for the Dealer’s Table. Combine two animals into one card, or flick a card up to open it."},
         {"trace", "TRACE · Aelo Signature. Open Tools for the city or hold and slide to a shortcut."},
         {"sidekick", "SIDEKICK · Aelo Signature. Double-click your companion for saved places. Drag to move it or scroll to resize."},
         {"meridian", "MERIDIAN · Aelo Signature. Drag the dock clock to hold an hour, or follow your local time or region sun."},
@@ -1256,23 +1327,19 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
         preview.tab_stop(false);
         auto* thumb = LLUICtrlFactory::create<GalleryThumbnail>(preview);
         thumb->active = applied;
+        thumb->material=AeloAtelier::find(item.id);
         thumb->setClickedCallback(apply);
         thumb->setEnabled(!item.needsUpdate);
         thumb->style = item.shop || local ? "" : item.id;
         thumb->premium = item.premium && !item.shop && !local;
+        thumb->wideCard = thumb->premium;
+        if (thumb->wideCard && item.signature) thumb->motionTheme = item.id;
         thumb->light = item.light;
         const char* poster = AeloHudPack::posterImage(item.id);
         if (item.shop && !item.image.empty()) thumb->shopPreview = item.image;
-        else if (item.signature)
+        else if (thumb->premium)
         {
             thumb->art = LLUI::getUIImage(item.image);
-            thumb->style.clear();
-        }
-        else if (poster && thumb->premium)
-        {
-            // These gallery cards show the fitted HUD over a separate login painting.
-            const bool illustrated = item.id == "ink_mischief" || item.id == "koi_garden";
-            thumb->art = LLUI::getUIImage(illustrated ? item.image : std::string(poster));
             thumb->style.clear();
         }
         else if (!item.image.empty()) thumb->art = LLUI::getUIImage(item.image);
@@ -1351,15 +1418,27 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                     if (AeloNativePremium::isRift(item.id))
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, drag from the crystal to a tool and release. Click the crystal to fold or expand. Scroll over a tool or choose Pins to switch sets. Right-click the crystal to edit eight pins. Choose Reality Shift to browse five views.\nHold the crystal for Starfall. Catch a shooting star after a teleport to save the place you left, or find it in Trail. Choose Draw route and drag or tap stars in order. Choose Done to name the route.";
                     if (item.id == "graffiti")
-                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the cassette for All tools. Hold the left speaker to talk or click the right speaker for Themes. Scroll the train to switch lines. Click a door to open its tool or drag it up to a spray shortcut. Click a mural to paint the car.";
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a creature to open its tool, or drag it up to save a spray shortcut. Scroll over the crew to change it. Click the chameleon to drop the beat, then click a name to sit someone out. The yellow cap opens All tools. Click the spray can to paint on your screen.";
                     if (item.id == "switchboard")
-                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, hold the red receiver to talk. Click the dial for favorites or All tools for the directory. Drag between two sockets and choose Open once or save the pair to a numbered line. Click the meter for settings.";
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a lamp to open its tool. Drag from one lamp to another to open both with one button. Drag to a friend to teleport them, give them something or start a group chat. Click a flashing lamp to read who is calling. Dial a number for a favorite tool. Hold the handset to talk. Click the row of small lamps to fold the board away.";
                     if (item.id == "papercraft")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the ticket for All tools. Click Themes + to flip the fan or drag from it to a tool. Pull the crane to a bookmark for walking directions. Tap the crane to stop. Click the fox to plan a Paper Trail.";
                     if (item.id == "ghostlight")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the key photo for All tools. Hold the lantern to talk. Click Wisp to leave an echo or hold for Spirit Sight. After capturing a photo, hold My roll and drag sideways to change shots or up and down to blend with the scene.";
                     if (item.id == "drift")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, drag or scroll through the stack. Click the front card to preview it, then choose Launch to open the tool. Everything shows all 20 cards. Press Esc to go back.";
+                    if (item.id == "murmur")
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, open Flocks and select Night shoot, Weather or Framing. Drag around the moon to adjust a tool. Click the raven to send your tools away and again to call them back.";
+                    if (item.id == "thorn")
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, choose Wide, Portrait or Detail. Use Lens and Light to set up each shot. Choose the duration and press the eye to play the sequence.";
+                    if (item.id == "vesper")
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, star the conversations you want to keep visible. Put out the candle to hush every other IM preview. Open Quiet Circle to manage your list.";
+                    if (item.id == "seam")
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the zipper or drag it down to reveal your tools. Right-click it for motion and sound settings. Pin favorites to keep them handy when zipped. Click or scroll over Split light to change the look of the world.";
+                    if (item.id == "void")
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a floating object to open its tool. Pull the star on the right up to break more of your view and down to heal it. Drop a window into the black hole to keep it there. Click the hole and it swallows the whole world around you, on your screen only. Click it again to get the world back.";
+                    if (item.id == "mono")
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, choose Camera or Lighting and drag the silver dial to adjust a setting. Use Save shot to set two camera positions, then play Glide. Choose Settings to switch between Charcoal, Graphite and Night.";
                     if (item.id == "frequency")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a tool or spin the record and press its center. Play Velvet Rain with Beat sync on to light the deck. Drag the fader between Golden hour and Midnight. Click Scene mix to save your own scenes, or right-click the fader to restore your previous sky.";
                     if (item.id == "chroma")
@@ -1367,7 +1446,7 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                     if (item.id == "typeset")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the sculpture for All tools. Pin up to four shortcuts to the margin. Open Settings to change the sculpture. Paper and Carbon are both included.";
                     if (AeloNativePremium::isWildCard(item.id))
-                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, choose Pin new tools and star up to 20 tools. Scroll over the cards to change hands. Right-click a pinned card to remove it. Hold the deck for the Dealer’s Table. Drag a card onto another to combine, flick up to open, or drag sideways to reorder. Drag a window to the deck to pocket it. Double-tap the left edge tab for your Ace.";
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the deck for the Dealer’s Table and hold it for all tools. Choose Pin tools to star up to 20 tools. Scroll over the cards to change hands. Right-click a pinned card to remove it. Drag a card onto another to combine, flick up to open, or drag sideways to reorder. Drag a window to the deck to pocket it. Double-click the hare to play your ace.";
                     if (AeloNativePremium::isTrace(item.id))
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, open Tools and choose a rooftop. Hold and slide to a shortcut, then release to open it. Release in the center to cancel.";
                     LLNotificationsUtil::add("GenericAlertOK", args);
@@ -1392,6 +1471,8 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                         return false;
                     });
                 });
+                // A context menu only becomes visible through its own show(); showPopup then puts it in place.
+                menu->show(button->getLocalRect().mRight, 0, button);
                 LLMenuGL::showPopup(button, menu, button->getLocalRect().mRight, 0);
             });
         if (applied && item.id == "koi_garden" && item.owned)
@@ -1524,6 +1605,8 @@ bool LLFloaterAurexaDock::postBuild()
         {
             if (getChildView("halo_header_scale")->getVisible())
                 gSavedSettings.getControl("AeloHaloHeaderScale")->resetToDefault(true);
+            if (getChildView("signature_scale")->getVisible())
+                gSavedSettings.getControl("AeloSignatureScale")->resetToDefault(true);
             gSavedSettings.getControl("AeloActionBarScale")->resetToDefault(true);
             gSavedSettings.getControl("AeloLeftRailScale")->resetToDefault(true);
             RPTopBar::resetDockSizes();
@@ -1611,8 +1694,15 @@ void LLFloaterAurexaDock::draw()
     static LLCachedControl<std::string> layout(gSavedSettings, "AeloHudLayout", "Halo");
     static LLCachedControl<bool> topBar(gSavedSettings, "AeloTopBar", true);
     if (mOrbit != RPTopBar::enabled() || mHalo != (mOrbit && layout() == "Halo")) refreshMode();
+    // These four are one drawing. They have one size, not one for each bar.
+    const std::string style = AurexaGlass::premiumStyle();
+    const bool signature = mOrbit && !AeloHudPack::active() &&
+        (style == "murmur" || style == "thorn" || style == "vesper" || style == "seam" || style == "void");
+    getChildView("signature_scale")->setVisible(signature);
+    getChildView("action_bar_scale")->setEnabled(!signature);
+    getChildView("left_rail_scale")->setEnabled(!signature);
     auto* headerScale = getChildView("halo_header_scale");
-    headerScale->setVisible(mHalo && !AeloHudPack::active() &&
+    headerScale->setVisible(mHalo && !signature && !AeloHudPack::active() &&
         (AeloReferenceHeader::active || AeloNativePremium::isMeridian(AurexaGlass::premiumStyle())));
     headerScale->setEnabled(topBar());
     if (mOrbit && mSizeRevision != RPTopBar::toolRevision()) refreshOrbitSizes();
@@ -1736,6 +1826,10 @@ void addToolRow(LLScrollListCtrl* list, const std::string& name, const std::stri
     list->addElement(row);
 }
 
+// A Signature HUD has a strip of its own instead of docks; the editor then lists that.
+bool sStripMode = false;
+unsigned sStripRevision = 0;
+
 class OrbitToolList final : public LLScrollListCtrl
 {
 public:
@@ -1749,7 +1843,7 @@ public:
         const auto* item = hitItem(x, y);
         const auto name = RPTopBar::presented() && item ? item->getValue().asString() : std::string();
         const bool handled = LLScrollListCtrl::handleMouseDown(x, y, mask);
-        if (!name.empty() && !RPTopBar::reservedToolDock(name) && hasMouseCapture())
+        if (!name.empty() && (AeloToolStrip::active() || !RPTopBar::reservedToolDock(name)) && hasMouseCapture())
         {
             mName = name;
             mStartX = x;
@@ -1764,6 +1858,7 @@ public:
             (!mDragging && llmax(std::abs(x - mStartX), std::abs(y - mStartY)) < 5))
             return LLScrollListCtrl::handleHover(x, y, mask);
         mDragging = true;
+        AeloToolStrip::carry(mName);
         S32 screenX, screenY;
         localPointToScreen(x, y, &screenX, &screenY);
         const bool overEditor = inEditor(screenX, screenY);
@@ -1790,6 +1885,7 @@ public:
     {
         mName.clear();
         mDragging = false;
+        AeloToolStrip::carry(std::string());
         RPTopBar::clearToolDrop();
         LLScrollListCtrl::onMouseCaptureLost();
     }
@@ -1898,8 +1994,10 @@ void LLFloaterAurexaToolbarTools::draw()
     }
     if (mOrbit)
     {
-        if (RPTopBar::toolRevision() != mOrbitRevision ||
-            RPTopBar::visibleTools(OrbitDock(targetLocation())) != mOrbitVisible) refreshOrbit();
+        const bool strip = AeloToolStrip::active();
+        if (strip != sStripMode || (strip && AeloToolStrip::revision() != sStripRevision) ||
+            RPTopBar::toolRevision() != mOrbitRevision ||
+            (!strip && RPTopBar::visibleTools(OrbitDock(targetLocation())) != mOrbitVisible)) refreshOrbit();
     }
     else if (signature() != mSignature) refresh();
     LLFloater::draw();
@@ -1926,6 +2024,14 @@ void LLFloaterAurexaToolbarTools::refreshOrbit()
         const auto& list = layout[RPTopBar::dockKey(dock)];
         for (auto it = list.beginArray(); it != list.endArray(); ++it)
             placements[it->asString()] = RPTopBar::dockLabel(dock);
+    }
+    // On a Signature HUD the tools stand on its own strip.
+    const bool strip = AeloToolStrip::active();
+    const LLSD stripTools = AeloToolStrip::tools();
+    if (strip)
+    {
+        placements.clear();
+        for (auto it = stripTools.beginArray(); it != stripTools.endArray(); ++it) placements[it->asString()] = "This HUD";
     }
     auto* available = getChild<LLScrollListCtrl>("available");
     auto* chosen = getChild<LLScrollListCtrl>("chosen");
@@ -1955,12 +2061,12 @@ void LLFloaterAurexaToolbarTools::refreshOrbit()
     for (const auto& [key, name] : sorted)
     {
         std::string title = key.substr(0, key.find('\n'));
-        if (const auto* fixed = RPTopBar::reservedToolDock(name)) title += "  ✓ " + std::string(fixed);
+        if (const auto* fixed = strip ? nullptr : RPTopBar::reservedToolDock(name)) title += "  ✓ " + std::string(fixed);
         else if (const auto it = placements.find(name); it != placements.end()) title += "  ✓ " + it->second;
         addToolRow(available, name, title);
     }
-    mOrbitVisible = RPTopBar::visibleTools(target);
-    const auto& tools = layout[RPTopBar::dockKey(target)];
+    const LLSD tools = strip ? stripTools : LLSD(layout[RPTopBar::dockKey(target)]);
+    mOrbitVisible = strip ? int(tools.size()) : RPTopBar::visibleTools(target);
     for (S32 i = 0; i < tools.size(); ++i)
     {
         const auto name = tools[i].asString();
@@ -1968,15 +2074,20 @@ void LLFloaterAurexaToolbarTools::refreshOrbit()
             (target != OrbitDock::Overflow && i >= mOrbitVisible ? "  · Overflow" : ""));
     }
     getChild<LLComboBox>("orbit_profile")->setValue(RPTopBar::toolProfile());
-    getChild<LLSpinCtrl>("dock_size")->setEnabled(target != OrbitDock::Overflow);
+    getChild<LLSpinCtrl>("dock_size")->setEnabled(!strip && target != OrbitDock::Overflow);
+    getChild<LLComboBox>("target")->setEnabled(!strip);
     getChild<LLSpinCtrl>("dock_size")->setValue(RPTopBar::dockSize(target));
-    getChild<LLTextBox>("tools_status")->setText(target == OrbitDock::Overflow ?
+    getChild<LLTextBox>("tools_status")->setText(strip ?
+        std::string("Drag a tool onto the HUD to put it there. Drag it off again to take it away.") :
+        target == OrbitDock::Overflow ?
         "Open All tools from the action bar to see these tools." :
         llformat("%d on screen · %d in All tools · Changes save automatically.",
             mOrbitVisible, llmax(0, tools.size() - mOrbitVisible)));
     available->selectByValue(selectedAvailable);
     chosen->selectByValue(selectedChosen);
     mOrbitRevision = RPTopBar::toolRevision();
+    sStripMode = strip;
+    sStripRevision = AeloToolStrip::revision();
     updateOrbitActions();
 }
 
@@ -1986,17 +2097,22 @@ void LLFloaterAurexaToolbarTools::updateOrbitActions()
     const LLSD layout = RPTopBar::toolLayout();
     const auto name = getChild<LLScrollListCtrl>("available")->getSelectedValue().asString();
     const int rank = getChild<LLScrollListCtrl>("chosen")->getFirstSelectedIndex();
-    const auto& list = layout[RPTopBar::dockKey(target)];
+    const bool strip = AeloToolStrip::active();
+    const LLSD list = strip ? AeloToolStrip::tools() : LLSD(layout[RPTopBar::dockKey(target)]);
     bool here = false, elsewhere = false;
-    for (const auto dock : orbitDocks)
+    if (strip)
+    {
+        for (auto it = list.beginArray(); it != list.endArray(); ++it) here = here || it->asString() == name;
+    }
+    else for (const auto dock : orbitDocks)
     {
         const auto& placed = layout[RPTopBar::dockKey(dock)];
         for (auto it = placed.beginArray(); it != placed.endArray(); ++it)
             if (it->asString() == name) (dock == target ? here : elsewhere) = true;
     }
     auto* add = getChild<LLButton>("add_tool");
-    add->setLabel(std::string(elsewhere ? "Move here →" : "Add here →"));
-    const auto* fixed = RPTopBar::reservedToolDock(name);
+    add->setLabel(std::string(strip ? "Add to this HUD →" : elsewhere ? "Move here →" : "Add here →"));
+    const auto* fixed = strip ? nullptr : RPTopBar::reservedToolDock(name);
     add->setEnabled(!name.empty() && !here && !fixed);
     getChild<LLButton>("remove_tool")->setEnabled(rank >= 0);
     getChild<LLButton>("move_up")->setEnabled(rank > 0);
@@ -2081,7 +2197,9 @@ void LLFloaterAurexaToolbarTools::change(int action)
         else
         {
             const S32 rank = chosen->getFirstSelectedIndex();
-            RPTopBar::placeTool(name, target, action == 0 ? -1 : llmax(0, rank + (action == -1 ? -1 : 1)));
+            // The strip counts places before the tool is taken out, so one down is two on.
+            if (AeloToolStrip::active()) AeloToolStrip::place(name, action == 0 ? -1 : llmax(0, rank + (action == -1 ? -1 : 2)));
+            else RPTopBar::placeTool(name, target, action == 0 ? -1 : llmax(0, rank + (action == -1 ? -1 : 1)));
         }
         refreshOrbit();
         if (action != 1) chosen->selectByValue(LLSD(name));

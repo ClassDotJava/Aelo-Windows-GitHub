@@ -133,7 +133,7 @@ void adjustIrradiance(inout vec3 irradiance, float ambocc)
 #endif
 }
 
-vec3 materialGlint(vec3 n, vec3 v, vec3 lightDir, vec3 incident,
+vec3 materialGlint(vec3 pos, vec3 n, vec3 v, vec3 lightDir, vec3 incident,
     vec3 specular, float gloss, float visibility, float footprint);
 
 void main()
@@ -224,8 +224,12 @@ void main()
             radiance *= mix(0.35, 1.0, clamp(visibility, 0.0, 1.0));
         }
         color = pbrBaseLight(diffuseColor, specularColor, metallic, v, gb.normal, perceptualRoughness, light_dir, sunlit_linear, scol, radiance, irradiance, colorEmissive, ao, additive, atten);
-        color += materialGlint(gb.normal, v, light_dir, sunlit_linear, specularColor,
+        color += materialGlint(pos.xyz, gb.normal, v, light_dir, sunlit_linear, specularColor,
             authoredGloss, gemVisibility, gemFootprint);
+        // Facets also spark with what the piece reflects, so it works indoors and at night.
+        if (aelo_material_glints > 0.0)
+            color += materialGlint(pos.xyz, gb.normal, v, reflect(-v, gb.normal), max(radiance, amblit_linear * 0.5),
+                specularColor, authoredGloss, ambocc, gemFootprint);
     }
     else if (GET_GBUFFER_FLAG(gb.gbufferFlag, GBUFFER_FLAG_HAS_HDRI))
     {
@@ -325,8 +329,16 @@ void main()
         aurexaLegacyHighlights(color, legacyDirectSpecular, spec, envIntensity, baseColor.a);
         aurexaLegacyFacetGlints(color, gb.normal, pos.xyz, light_dir, sunlit_linear, spec, gemVisibility, baseColor.a, gemFootprint);
         if (aelo_material_glints > 0.0 && baseColor.a < 0.95)
-            color += materialGlint(gb.normal, -normalize(pos.xyz), light_dir, sunlit_linear,
-                spec.rgb, spec.a, gemVisibility * (1.0 - baseColor.a), gemFootprint);
+        {
+            // Older shiny jewellery: the shiny setting counts as polish.
+            vec3 glintView = -normalize(pos.xyz);
+            vec3 glintSpecular = max(spec.rgb, vec3(envIntensity));
+            float glintGloss = max(spec.a, envIntensity);
+            color += materialGlint(pos.xyz, gb.normal, glintView, light_dir, sunlit_linear,
+                glintSpecular, glintGloss, gemVisibility * (1.0 - baseColor.a), gemFootprint);
+            color += materialGlint(pos.xyz, gb.normal, glintView, reflect(-glintView, gb.normal),
+                max(max(glossenv, legacyenv), amblit_linear * 0.5), glintSpecular, glintGloss, ambocc * (1.0 - baseColor.a), gemFootprint);
+        }
         if (GET_GBUFFER_FLAG(gb.gbufferFlag, GBUFFER_FLAG_AUREXA_GEM))
         {
             vec3 gem = aurexaGemLighting(gb.normal, pos.xyz, light_dir, sunlit_linear,

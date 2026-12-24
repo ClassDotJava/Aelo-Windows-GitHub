@@ -1,6 +1,8 @@
 /** Aelo Settings: the redesigned preferences window. LGPL-2.1-only. */
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelosettings.h"
+#include "llkeyboard.h"
+#include "llaeloclosekey.h"
 #include "llaelomeridianclock.h"
 #include "llfloateraelorenderpreview.h"
 #include "llaeloupdater.h"
@@ -104,16 +106,8 @@ void ring(const LLRect& box, F32 radius, F32 thickness, const LLColor4& color)
 
 void card(const LLRect& box, const AeloRPDraw::Colors& c, bool hot = false)
 {
-    Draw::rounded(box, 18.f, c.text % (hot ? .07f : .045f), c.text % (hot ? .07f : .045f));
+    AeloRPDraw::rounded(box, 18.f, c.text % (hot ? .07f : .045f), c.text % (hot ? .07f : .045f));
     ring(box, 18.f, 1.f, c.text % .08f);
-}
-
-void toggleSwitch(const LLRect& track, bool on, const AeloRPDraw::Colors& c)
-{
-    const LLColor4 face = on ? c.accent : c.text % .2f;
-    Draw::rounded(track, 13.f, face, face);
-    const S32 knob = on ? track.mRight - 23 : track.mLeft + 3;
-    Draw::ellipse(LLRect(knob, track.mTop - 3, knob + 20, track.mBottom + 3), LLColor4::white);
 }
 
 enum class Kind { Toggle, Slider, Choice, Color, Text, Action };
@@ -169,6 +163,10 @@ const std::vector<Entry>& entries()
     static const std::vector<Entry> all = []
     {
         std::vector<Entry> list{
+#if LL_WINDOWS
+            // Its help line follows the choice: see screenHelp.
+            {"graphics", "Screen", "Viewer window", "F11 or Alt+Enter switches between a window and fullscreen", "AeloWindowMode", false, Kind::Choice, 0, 0, {{"Window", "0"}, {"Windowed fullscreen", "1"}, {"Fullscreen", "2"}}},
+#endif
 #include "llaelosettingscatalog.inc"
         };
         // Settings and actions the classic window handled in code, and Aelo's own.
@@ -203,6 +201,7 @@ const std::vector<Entry>& entries()
             {"general", "Teleports", "Arrival sound", "A soft sound as the portal opens", "AeloPortalSound", false, Kind::Toggle, 0, 1, {}},
             {"general", "Interface", "Reduce motion", "Calmer windows, menus and weather", "AurexaReducedMotion", false, Kind::Toggle, 0, 1, {}},
             {"general", "Interface", "Left rail", "Back, home, search, people, inventory and map", "RPOrbitShowRail", false, Kind::Toggle, 0, 1, {}},
+            {"general", "Interface", "Aelo mouse cursor", "Turn off to use your computer's normal pointer, whatever the theme", "AeloCursorStyle", false, Kind::Toggle, 0, 1, {}},
             {"general", "Interface", "Mouse pointer size", "Makes the pointer bigger or smaller in the viewer", "AeloCursorScale", false, Kind::Slider, .75f, 3, {}},
             {"general", "Names over avatars", "Name tag size", "Makes names over avatars bigger or smaller", "AeloNameTagScale", false, Kind::Slider, .5f, 2, {}},
             {"network", "Updates", "Check for updates now", "Asks the Aelo website which version is newest; nothing about you is sent", "updates.check", false, Kind::Action, 0, 0, {}},
@@ -212,7 +211,9 @@ const std::vector<Entry>& entries()
             {"network", "Updates", "Install when I quit", "A checked update installs as you leave", "AeloUpdateInstallOnQuit", false, Kind::Toggle, 0, 1, {}},
             {"general", "HUD", "Layout", "Halo: floating capsules and a grouped dock. Orbit: the long bar and compass.", "AeloHudLayout", false, Kind::Choice, 0, 0, {{"Halo", "Halo"}, {"Orbit", "Orbit"}}},
             {"general", "HUD", "Minimap", "A round radar of people near you in the bottom-right corner", "AeloHaloMinimap", false, Kind::Toggle, 0, 1, {}},
-            {"general", "HUD", "Nearby chat on screen", "The last few nearby lines float in the bottom-left corner", "AeloHaloNearbyRibbon", false, Kind::Toggle, 0, 1, {}},
+            {"chat", "Chat", "Nearby chat on screen", "New nearby lines float in the bottom-left corner, with a box to type in. Turn off to remove both completely", "AeloHaloNearbyRibbon", false, Kind::Toggle, 0, 1, {}},
+            {"chat", "Chat", "Nearby chat lines stay for", "How long a line floats on screen before it fades away. They come back while you type a reply", "AeloNearbyRibbonStay", false, Kind::Choice, 0, 0, {{"10 seconds", "10"}, {"20 seconds", "20"}, {"1 minute", "60"}, {"Always", "0"}}},
+            {"move", "Camera", "Hold right click to look around", "Hold the right mouse button and drag to turn the camera. A quick right click still opens the menu", "AeloRightClickLook", false, Kind::Toggle, 0, 1, {}},
             {"general", "HUD", "Calm mode", "Ctrl+Alt+C tucks the HUD away; touch the top or bottom edge to peek", "hud.calm_help", false, Kind::Action, 0, 0, {}},
             {"general", "Signature theme", "Meridian clock", "Match your device or the sun in your region, or hold the dial at a favorite time", "AeloMeridianTime", false, Kind::Choice, 0, 0, {{"Local clock", "0"}, {"Region sun", "1"}, {"Hold time", "2"}}},
             {"general", "Signature theme", "Meridian fixed hour", "Drag to hold this hour, or turn the clock on the dock", "AeloMeridianHour", false, Kind::Slider, 0, 23.99f, {}},
@@ -239,7 +240,7 @@ const std::vector<Entry>& entries()
             {"graphics", "Avatars", "Fully drawn avatars", "The rest are drawn as simple impostors", "IndirectMaxNonImpostors", false, Kind::Slider, 1, 66, {}},
             {"graphics", "Avatars", "Avatar render exceptions", "", "graphics.exceptions", false, Kind::Action, 0, 0, {}},
             {"graphics", "Sun rays & atmosphere", "Sun rays", "Light shafts and glow toward the sun", "AeloRealismSunRays", false, Kind::Slider, 0, 1, {}},
-            {"graphics", "Sun rays & atmosphere", "Atmosphere", "Far scenery fades into the sky colour", "AeloRealismAtmosphere", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Sun rays & atmosphere", "Atmosphere", "Far scenery fades into the sky colour. Past 100% is thick haze", "AeloRealismAtmosphere", false, Kind::Slider, 0, 2, {}},
             {"graphics", "Ray-traced lighting", "Ray tracing", "Traced bounce light, occlusion and contact shadows (uses more GPU)", "AeloRayTracing", false, Kind::Toggle, 0, 1, {}},
             {"graphics", "Ray-traced lighting", "Ray quality", "", "AeloRayQuality", false, Kind::Choice, 0, 0, {{"Fast", "0"}, {"High", "1"}, {"Ultra", "2"}}},
             {"graphics", "Ray-traced lighting", "Contact shadows", "Soft shadows where things touch, under feet and hands", "AeloRayContactShadows", false, Kind::Slider, 0, 1, {}},
@@ -266,7 +267,14 @@ const std::vector<Entry>& entries()
             {"graphics", "Shadows & detail", "Contact shadows", "Short shadows where things meet", "AeloContactDepth", false, Kind::Slider, 0, 2, {}},
             {"graphics", "Shadows & detail", "Precision ambient occlusion", "An extra occlusion slice for tight corners", "AeloPrecisionAO", false, Kind::Toggle, 0, 1, {}},
             {"graphics", "Shadows & detail", "Ambient occlusion strength", "How dark creases and corners become", "AeloAOStrength", false, Kind::Slider, 0, 2, {}},
-            {"graphics", "Shadows & detail", "Material glints", "Light-dependent sparkle on glossy materials", "AeloMaterialGlints", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Shadows & detail", "Material glints", "Glitter on glossy materials: tiny flakes that flash in the light", "AeloMaterialGlints", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Shadows & detail", "Glint style", "Natural: real light flashes off tiny stones in the piece. Sparkle: star sparks drawn on.", "AeloMaterialGlintStyle", false, Kind::Choice, 0, 0, {{"Natural", "0"}, {"Sparkle", "1"}}},
+            {"graphics", "Shadows & detail", "Glint flakes", "How many stones; finer at higher values", "AeloMaterialGlintFlakes", false, Kind::Slider, 40, 600, {}},
+            {"graphics", "Shadows & detail", "How many glints", "Share of flakes that can flash", "AeloMaterialGlintAmount", false, Kind::Slider, 0.05f, 1, {}},
+            {"graphics", "Shadows & detail", "Glint size", "How big each stone and its sparkle are", "AeloMaterialGlintSize", false, Kind::Slider, 0.1f, 0.5f, {}},
+            {"graphics", "Shadows & detail", "Glint dance", "How much flakes rock on their own", "AeloMaterialGlintDance", false, Kind::Slider, 0, 1, {}},
+            {"graphics", "Shadows & detail", "Glint dance speed", "How fast flakes dance", "AeloMaterialGlintSpeed", false, Kind::Slider, 0, 3, {}},
+            {"graphics", "Shadows & detail", "Glint colour", "From the material's colour to rainbow fire", "AeloMaterialGlintColour", false, Kind::Slider, 0, 1, {}},
             {"graphics", "Shadows & detail", "Bloom", "Bright lights, sun highlights and signs glow softly", "AeloBloom", false, Kind::Slider, 0, 1, {}},
             {"graphics", "Shadows & detail", "Object glow", "Glow on objects that have glow set", "RenderGlowStrength", false, Kind::Slider, 0, 1, {}},
             {"chat", "Conversation logs", "Choose the log folder", "", "chat.log_folder", false, Kind::Action, 0, 0, {}},
@@ -336,6 +344,39 @@ bool sameValue(const LLSD& current, const std::string& choice)
 }
 
 bool isAction(const Entry& e) { return e.kind == Kind::Action; }
+
+// Sliders that only show in the world while a switch is on. Dragging one turns
+// its switch on, so every slider changes the picture the moment it moves.
+struct Needs { const char* slider; const char* gate; F32 on; const char* label; };
+constexpr Needs sliderNeeds[] = {
+    {"AurexaGraphicsContrast", "AurexaGraphicsEnabled", 1.f, "Aelo colour look"},
+    {"AurexaGraphicsSaturation", "AurexaGraphicsEnabled", 1.f, "Aelo colour look"},
+    {"AurexaGraphicsWarmth", "AurexaGraphicsEnabled", 1.f, "Aelo colour look"},
+    {"AurexaGraphicsStrength", "AurexaGraphicsEnabled", 1.f, "Aelo colour look"},
+    {"AeloRealismSunRays", "AeloRealismEnabled", 1.f, "Realism effects"},
+    {"AeloRealismAtmosphere", "AeloRealismEnabled", 1.f, "Realism effects"},
+    {"AeloRealismBounce", "AeloRealismEnabled", 1.f, "Realism effects"},
+    {"AeloRealismLens", "AeloRealismEnabled", 1.f, "Realism effects"},
+    {"AeloRealismClarity", "AeloRealismEnabled", 1.f, "Realism effects"},
+    {"AeloRealismFill", "AeloRealismEnabled", 1.f, "Realism effects"},
+    {"AeloRayContactShadows", "AeloRealismEnabled", 1.f, "Realism effects"},
+    {"AeloRayContactShadows", "AeloRayTracing", 1.f, "Ray tracing"},
+    {"AeloShadowSharpness", "RenderShadowDetail", 2.f, "Shadows"},
+    {"AeloShadowSharpness", "AeloStableShadowFilter", 1.f, "Aelo shadows"},
+    {"AeloContactDepth", "AeloStableShadowFilter", 1.f, "Aelo shadows"},
+    {"RenderShadowResolutionScale", "RenderShadowDetail", 2.f, "Shadows"},
+    {"RenderShadowBlurSize", "RenderShadowDetail", 2.f, "Shadows"},
+    {"AeloAOStrength", "RenderDeferredSSAO", 1.f, "Ambient Occlusion"},
+    {"CameraFNumber", "RenderDepthOfField", 1.f, "Depth of Field"},
+    {"RenderGlowStrength", "RenderGlow", 1.f, "Glow"},
+    {"AeloRealismTargetFPS", "AeloRealismGovernor", 1.f, "Adaptive FPS"},
+    {"AeloMaterialGlintFlakes", "AeloMaterialGlints", .6f, "Material glints"},
+    {"AeloMaterialGlintAmount", "AeloMaterialGlints", .6f, "Material glints"},
+    {"AeloMaterialGlintSize", "AeloMaterialGlints", .6f, "Material glints"},
+    {"AeloMaterialGlintDance", "AeloMaterialGlints", .6f, "Material glints"},
+    {"AeloMaterialGlintSpeed", "AeloMaterialGlints", .6f, "Material glints"},
+    {"AeloMaterialGlintColour", "AeloMaterialGlints", .6f, "Material glints"},
+};
 // The Rust picture card shows only while Rust draws the world, and no Rust
 // switch shows while Rust is switched off for now.
 bool shownNow(const Entry& e)
@@ -733,7 +774,8 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
 {
     const auto& e = entries()[index];
     const bool hasDetail = e.detail[0] != 0;
-    const S32 height = e.kind == Kind::Color ? 64 : e.kind == Kind::Slider ? 58 : e.kind == Kind::Action ? 44 : hasDetail ? 52 : 44;
+    const bool screenRow = std::string_view(e.setting) == "AeloWindowMode";
+    const S32 height = screenRow ? 92 : e.kind == Kind::Color ? 64 : e.kind == Kind::Slider ? 58 : e.kind == Kind::Action ? 44 : hasDetail ? 52 : 44;
     if (measureOnly) return height;
     const auto colors = AeloRPDraw::colors();
     const S32 cy = y - height / 2;
@@ -747,7 +789,7 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
     if (e.kind == Kind::Action)
     {
         const LLRect row(left - 8, y - 2, right + 8, y - height + 2);
-        if (enabled && over(row)) Draw::rounded(row, 10.f, colors.text % .06f, colors.text % .06f);
+        if (enabled && over(row)) AeloRPDraw::rounded(row, 10.f, colors.text % .06f, colors.text % .06f);
         std::string label = e.label;
         if (name == "rlv.enable") label += AurexaRLV::enabled() ? " \xC2\xB7 On" : " \xC2\xB7 Off";
         if (name == "privacy.hide_online") label += gSavedPerAccountSettings.controlExists("AeloHideOnlineStatus") &&
@@ -779,23 +821,26 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
     case Kind::Toggle:
     {
         const LLSD value = variable->getValue();
-        const bool on = enabled && (value.isBoolean() ? value.asBoolean() : value.asInteger() != 0);
+        // The cursor shares Aelo Studio's list: 0 follows the theme, 1 is the computer's own.
+        const S32 off = name == "AeloCursorStyle" ? 1 : 0;
+        const bool on = enabled && (value.isBoolean() ? value.asBoolean() : value.asInteger() != off);
         const LLRect row(left - 8, y - 2, right + 8, y - height + 2);
-        if (enabled && over(row)) Draw::rounded(row, 10.f, colors.text % .05f, colors.text % .05f);
+        if (enabled && over(row)) AeloRPDraw::rounded(row, 10.f, colors.text % .05f, colors.text % .05f);
         write(font("Large", false), e.label, left, hasDetail ? cy + 9 : cy, ink, LLFontGL::LEFT, textWidth);
         if (hasDetail) write(font("Medium", false), e.detail, left, cy - 10, colors.muted, LLFontGL::LEFT, textWidth);
-        auto switchColors = colors;
-        if (!enabled) switchColors.text = colors.muted % .45f;
-        toggleSwitch(LLRect(right - 44, cy + 13, right, cy - 13), on, switchColors);
+        AeloRPDraw::toggle(variable.get(), LLRect(right - 44, cy + 13, right, cy - 13), on, enabled ? 1.f : .45f);
         const bool boolean = variable->isType(TYPE_BOOLEAN);
-        if (enabled) hit(row, [set, on, boolean] { set(boolean ? LLSD(!on) : LLSD(on ? 0 : 1)); });
+        if (enabled) hit(row, [set, on, boolean, off] { set(boolean ? LLSD(!on) : LLSD(on ? off : 1 - off)); });
         break;
     }
     case Kind::Slider:
     {
         F32 value = F32(variable->getValue().asReal());
         // Performance uses 32 m, below the classic panel's generated minimum.
-        const F32 low = name == "RenderFarClip" ? 32.f : e.low, high = e.high;
+        // Glow quality gets four real steps (64 to 512), and nearby lights a range
+        // where every notch counts: no scene has thousands of lights in reach.
+        const F32 low = name == "RenderFarClip" ? 32.f : name == "RenderGlowResolutionPow" ? 6.f : e.low;
+        const F32 high = name == "RenderLocalLightCount" ? 256.f : e.high;
         const bool whole = variable->isType(TYPE_U32) || variable->isType(TYPE_S32);
         std::string shown;
         if (name == "RenderQualityPerformance")
@@ -819,7 +864,10 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
             shown = limited ? llformat("%u", count) : "No limit";
         }
         else if (name == "RenderFarClip") shown = llformat("%d m", S32(std::lround(value)));
+        else if (name == "RenderGlowResolutionPow") shown = llformat("%d px", 1 << llclamp(S32(std::lround(value)), 0, 10));
+        else if (name == "AeloRealismAtmosphere") shown = llformat("%d%%", S32(std::lround(value * 100.f)));
         else if (name == "AeloCursorScale" || name == "AeloNameTagScale") shown = llformat("%d%%", S32(std::lround(value * 100.f)));
+        else if (name == "AeloSignatureScale") shown = llformat("%d%%", S32(std::lround(value)));
         else if (name == "AeloMeridianHour")
         {
             const S32 minute = llclamp(S32(std::floor(value*60.f+.0005f)),0,1439);
@@ -828,26 +876,110 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
         else if (whole) shown = llformat("%d", S32(std::lround(value)));
         else if (low >= 0.f && high <= 1.f) shown = llformat("%d%%", S32(std::lround(value * 100.f)));
         else shown = llformat("%.2f", value);
-        write(font("Large", false), e.label, left, y - 14, colors.text, LLFontGL::LEFT, right - left - 110);
+        // Back to the value Aelo ships with: the arrow beside the number, or Ctrl+click the slider.
+        // The two avatar limits are stand-ins; what they stand for is what goes back.
+        const std::string real = name == "IndirectMaxComplexity" ? "RenderAvatarMaxComplexity" :
+            name == "IndirectMaxNonImpostors" ? "RenderAvatarMaxNonImpostors" : name;
+        const auto shipped = control(real, account);
+        const bool custom = shipped && std::fabs(shipped->getValue().asReal() - shipped->getDefault().asReal()) >
+            1e-4 * llmax(1., std::fabs(shipped->getDefault().asReal()));
+        const auto reset = [this, set, name, real, account]
+        {
+            auto shipped = control(real, account);
+            if (!shipped || shipped->getValue().asReal() == shipped->getDefault().asReal()) return;
+            if (real == name) set(shipped->getDefault());
+            else
+            {
+                remember(real, account);
+                shipped->resetToDefault(true);
+            }
+            toast("Back to the default. Ctrl+click a slider does the same.");
+        };
+        const S32 shownWidth = font("Medium", true)->getWidth(shown);
+        const LLRect back(right - shownWidth - 32, y - 3, right - shownWidth - 8, y - 25);
+        write(font("Large", false), e.label, left, y - 14, colors.text, LLFontGL::LEFT, right - left - llmax(110, shownWidth + 44));
         write(font("Medium", true), shown, right, y - 14, colors.muted, LLFontGL::RIGHT);
+        if (custom)
+        {
+            const bool hot = over(back);
+            if (hot) AeloRPDraw::rounded(back, 8.f, colors.text % .1f, colors.text % .1f);
+            LLRect glyph(back);
+            glyph.stretch(-5);
+            AeloRPDraw::icon("path:3.5,15 5.6,18.4 8.6,20.3 12,21 15.4,20.3 18.4,18.4 20.3,15.4 21,12 20.3,8.6 18.4,5.6 15.4,3.7 12,3 8.6,3.7 5.6,5.6 1,10|1,4 1,10 7,10",
+                glyph, hot ? colors.text : colors.muted, 2.f);
+        }
         const S32 ty = y - 40;
-        Draw::rounded(LLRect(left, ty + 3, right, ty - 3), 3.f, colors.text % .14f, colors.text % .14f);
+        AeloRPDraw::rounded(LLRect(left, ty + 3, right, ty - 3), 3.f, colors.text % .14f, colors.text % .14f);
         const F32 t = llclamp((value - low) / llmax(.0001f, high - low), 0.f, 1.f);
         const S32 x = left + S32(std::lround(t * (right - left)));
-        if (x > left + 1) Draw::rounded(LLRect(left, ty + 3, x, ty - 3), 3.f, colors.accent, colors.accent);
+        if (x > left + 1) AeloRPDraw::rounded(LLRect(left, ty + 3, x, ty - 3), 3.f, colors.accent, colors.accent);
         Draw::ellipse(LLRect(x - 10, ty + 10, x + 10, ty - 10), colors.text % .2f);
         Draw::ellipse(LLRect(x - 9, ty + 9, x + 9, ty - 9), LLColor4::white);
-        drag(LLRect(left - 10, ty + 14, right + 10, ty - 14), [set, left, right, low, high, whole](S32 mx)
+        const auto wake = [this, name]
         {
+            std::string turned;
+            for (const auto& need : sliderNeeds)
+            {
+                if (name != need.slider) continue;
+                auto gate = control(need.gate, false);
+                if (!gate || gate->getValue().asReal() > 0.) continue;
+                remember(need.gate, false);
+                gate->setValue(gate->isType(TYPE_BOOLEAN) ? LLSD(true) :
+                    gate->isType(TYPE_F32) ? LLSD(F64(need.on)) : LLSD(S32(need.on)));
+                changed(need.gate);
+                turned += (turned.empty() ? "" : " and ") + std::string(need.label);
+            }
+            if (!turned.empty()) toast("Turned on " + turned + " so this slider shows.");
+        };
+        drag(LLRect(left - 10, ty + 14, right + 10, ty - 14), [set, reset, wake, left, right, low, high, whole](S32 mx)
+        {
+            if (gKeyboard && (gKeyboard->currentMask(true) & MASK_CONTROL))
+            {
+                reset();
+                return;
+            }
+            wake();
             const F32 v = low + llclamp(F32(mx - left) / F32(llmax(1, right - left)), 0.f, 1.f) * (high - low);
             set(whole ? LLSD(S32(std::lround(v))) : LLSD(F64(v)));
         });
+        if (custom) hit(back, reset);
         break;
     }
     case Kind::Choice:
     {
         const LLSD value = variable->getValue();
         const auto* f = font("Medium", true);
+        if (screenRow)
+        {
+            // Three long names: they get the whole width, under the label.
+            static const std::array<const char*, 3> screenHelp{"Move and resize it like any other app",
+                "Fills the screen, other apps open over it", "Can run smoother, may blink on Alt+Tab"};
+            write(font("Large", false), e.label, left, y - 14, colors.text, LLFontGL::LEFT, right - left - 130);
+            write(font("Medium", false), "F11 or Alt+Enter", right, y - 14, colors.muted, LLFontGL::RIGHT, 120);
+            write(font("Medium", false), screenHelp[size_t(llclamp(value.asInteger(), 0, 2))], left, y - 33, colors.muted, LLFontGL::LEFT, right - left);
+            const LLRect track(left, y - 47, right, y - 81);
+            AeloRPDraw::rounded(track, 11.f, colors.text % .07f, colors.text % .07f);
+            S32 names = 0;
+            for (const auto& choice : e.choices) names += f->getWidth(choice.first);
+            const S32 count = S32(e.choices.size()), spare = llmax(0, track.getWidth() - 6 - names);
+            S32 x = track.mLeft + 3, given = 0, index = 0;
+            for (const auto& choice : e.choices)
+            {
+                const S32 share = spare * ++index / count - given;
+                given += share;
+                const S32 w = f->getWidth(choice.first) + share;
+                const LLRect box(x, track.mTop - 3, x + w, track.mBottom + 3);
+                const bool on = sameValue(value, choice.second);
+                if (on) AeloRPDraw::rounded(box, 9.f, colors.text, colors.text);
+                else if (over(box)) AeloRPDraw::rounded(box, 9.f, colors.text % .08f, colors.text % .08f);
+                write(f, choice.first, box.getCenterX(), box.getCenterY(), on ? colors.surface : colors.text, LLFontGL::HCENTER, w - 4);
+                const std::string pick = choice.second;
+                const auto variablePick = variable;
+                hit(box, [set, variablePick, pick] { set(typed(variablePick, pick)); });
+                x += w;
+            }
+            break;
+        }
         S32 total = 6;
         for (const auto& choice : e.choices) total += f->getWidth(choice.first) + 22;
         const bool segmented = e.choices.size() <= 4 && total <= (right - left) * 2 / 3;
@@ -858,15 +990,15 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
         if (segmented)
         {
             S32 x = right - total;
-            Draw::rounded(LLRect(x, cy + 15, right, cy - 15), 11.f, colors.text % .07f, colors.text % .07f);
+            AeloRPDraw::rounded(LLRect(x, cy + 15, right, cy - 15), 11.f, colors.text % .07f, colors.text % .07f);
             x += 3;
             for (const auto& choice : e.choices)
             {
                 const S32 w = f->getWidth(choice.first) + 22;
                 const LLRect box(x, cy + 12, x + w, cy - 12);
                 const bool on = sameValue(value, choice.second);
-                if (on) Draw::rounded(box, 9.f, colors.text, colors.text);
-                else if (over(box)) Draw::rounded(box, 9.f, colors.text % .08f, colors.text % .08f);
+                if (on) AeloRPDraw::rounded(box, 9.f, colors.text, colors.text);
+                else if (over(box)) AeloRPDraw::rounded(box, 9.f, colors.text % .08f, colors.text % .08f);
                 write(f, choice.first, box.getCenterX(), cy, on ? colors.surface : colors.text, LLFontGL::HCENTER);
                 const std::string pick = choice.second;
                 const auto variablePick = variable;
@@ -880,7 +1012,7 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
             size_t current = 0;
             for (size_t i = 0; i < e.choices.size(); ++i) if (sameValue(value, e.choices[i].second)) current = i;
             const LLRect pill((left + right) / 2, cy + 16, right, cy - 16);
-            Draw::rounded(pill, 12.f, colors.text % (over(pill) ? .12f : .07f), colors.text % (over(pill) ? .12f : .07f));
+            AeloRPDraw::rounded(pill, 12.f, colors.text % (over(pill) ? .12f : .07f), colors.text % (over(pill) ? .12f : .07f));
             write(f, e.choices.empty() ? "" : e.choices[current].first, pill.getCenterX(), cy, colors.text, LLFontGL::HCENTER, pill.getWidth() - 56);
             const LLRect prev(pill.mLeft + 4, cy + 12, pill.mLeft + 28, cy - 12), next(pill.mRight - 28, cy + 12, pill.mRight - 4, cy - 12);
             AeloRPDraw::icon("path:15,6 9,12 15,18", prev, colors.muted, 2.f);
@@ -908,7 +1040,7 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
         const auto button = [&](const LLRect& box, bool active)
         {
             const LLColor4 fill = colors.text % (active && over(box) ? .14f : .07f);
-            Draw::rounded(box, 10.f, fill, fill);
+            AeloRPDraw::rounded(box, 10.f, fill, fill);
         };
         button(pick, true);
         button(reset, custom);
@@ -941,7 +1073,7 @@ S32 LLFloaterAeloSettings::drawEntry(size_t index, S32 left, S32 right, S32 y, b
         const LLRect field(left + (right - left) / 3 + 10, cy + 16, right, cy - 16);
         if (!(mEdit->getVisible() && mEditing == name))
         {
-            Draw::rounded(field, 10.f, colors.text % (over(field) ? .1f : .06f), colors.text % (over(field) ? .1f : .06f));
+            AeloRPDraw::rounded(field, 10.f, colors.text % (over(field) ? .1f : .06f), colors.text % (over(field) ? .1f : .06f));
             write(font("Medium", false), value.empty() ? "Click to type" : value, field.mLeft + 12, cy, value.empty() ? colors.muted : colors.text,
                 LLFontGL::LEFT, field.getWidth() - 24);
             hit(field, [this, name, account, field] { editText(name, account, field); });
@@ -987,7 +1119,7 @@ S32 LLFloaterAeloSettings::drawColors(const LLRect& area, S32 y)
         const LLColor4 current = table.getColor(name).get();
         write(font("Large", false), label, box.mLeft + 20, cy, c.text, LLFontGL::LEFT, 200);
         const LLRect swatch(box.mLeft + 230, cy + 13, box.mLeft + 266, cy - 13);
-        Draw::rounded(swatch, 8.f, current, current);
+        AeloRPDraw::rounded(swatch, 8.f, current, current);
         ring(swatch, 8.f, 1.f, c.text % .3f);
         S32 x = swatch.mRight + 16;
         for (const auto& choice : palette)
@@ -1039,9 +1171,9 @@ S32 LLFloaterAeloSettings::drawPopups(const LLRect& area, S32 y)
         if (cy < area.mBottom - 40 || cy > area.mTop + 40) { ry -= rowH; continue; }
         const bool showing = !popup.form->getIgnored();
         const LLRect row(box.mLeft + 12, ry - 2, box.mRight - 12, ry - rowH + 2);
-        if (over(row)) Draw::rounded(row, 10.f, c.text % .05f, c.text % .05f);
+        if (over(row)) AeloRPDraw::rounded(row, 10.f, c.text % .05f, c.text % .05f);
         write(font("Medium", false), popup.label, box.mLeft + 20, cy, c.text, LLFontGL::LEFT, box.getWidth() - 100);
-        toggleSwitch(LLRect(box.mRight - 64, cy + 13, box.mRight - 20, cy - 13), showing, c);
+        AeloRPDraw::toggle(popup.form.get(), LLRect(box.mRight - 64, cy + 13, box.mRight - 20, cy - 13), showing);
         const auto form = popup.form;
         hit(row, [form, showing] { form->setIgnored(showing); });
         ry -= rowH;
@@ -1108,13 +1240,13 @@ S32 LLFloaterAeloSettings::drawClickActions(const LLRect& area, S32 y)
         S32 total = 6;
         for (const auto& o : options) total += f->getWidth(o.first) + 22;
         S32 x = box.mRight - 20 - total;
-        Draw::rounded(LLRect(x, cy + 15, box.mRight - 20, cy - 15), 11.f, c.text % .07f, c.text % .07f);
+        AeloRPDraw::rounded(LLRect(x, cy + 15, box.mRight - 20, cy - 15), 11.f, c.text % .07f, c.text % .07f);
         x += 3;
         for (const auto& [text, v] : options)
         {
             const S32 w = f->getWidth(text) + 22;
             const LLRect b(x, cy + 12, x + w, cy - 12);
-            if (v == value) Draw::rounded(b, 9.f, c.text, c.text);
+            if (v == value) AeloRPDraw::rounded(b, 9.f, c.text, c.text);
             write(f, text, b.getCenterX(), cy, v == value ? c.surface : c.text, LLFontGL::HCENTER);
             const S32 pick = v;
             hit(b, [apply, pick, first, single, dbl] { first ? apply(pick, dbl) : apply(single, pick); });
@@ -1138,7 +1270,7 @@ S32 LLFloaterAeloSettings::drawControls(const LLRect& area, S32 y)
         const S32 w = f->getWidth(label) + 28;
         const LLRect b(x, y, x + w, y - 34);
         const bool on = mControlsTab == id;
-        Draw::rounded(b, 12.f, on ? c.text : c.text % (over(b) ? .1f : .05f), on ? c.text : c.text % (over(b) ? .1f : .05f));
+        AeloRPDraw::rounded(b, 12.f, on ? c.text : c.text % (over(b) ? .1f : .05f), on ? c.text : c.text % (over(b) ? .1f : .05f));
         write(f, label, b.getCenterX(), b.getCenterY(), on ? c.surface : c.text, LLFontGL::HCENTER);
         const std::string tab = id;
         hit(b, [this, tab] { applyHosted(); mControlsTab = tab; });
@@ -1190,7 +1322,7 @@ S32 LLFloaterAeloSettings::drawVoiceDevices(const LLRect& area, S32 y)
 void LLFloaterAeloSettings::drawSidebar(const LLRect& area)
 {
     const auto c = AeloRPDraw::colors();
-    Draw::rounded(area, 16.f, c.text % .03f, c.text % .03f);
+    AeloRPDraw::rounded(area, 16.f, c.text % .03f, c.text % .03f);
     S32 y = area.mTop - 30;
     const LLRect logo(area.mLeft + 18, y + 13, area.mLeft + 44, y - 13);
     const bool meridian = meridianSettings();
@@ -1207,7 +1339,7 @@ void LLFloaterAeloSettings::drawSidebar(const LLRect& area)
     }
     else
     {
-        Draw::rounded(logo, 8.f, c.accent, c.accent);
+        AeloRPDraw::rounded(logo, 8.f, c.accent, c.accent);
         AeloRPDraw::icon("path:c12,12,3|12,3 12,6|12,18 12,21|3,12 6,12|18,12 21,12", LLRect(logo.mLeft + 3, logo.mTop - 3, logo.mRight - 3, logo.mBottom + 3), c.surface, 2.2f);
         write(font("Huge", true), "Settings", logo.mRight + 10, y, c.text);
     }
@@ -1231,11 +1363,11 @@ void LLFloaterAeloSettings::drawSidebar(const LLRect& area)
             const bool on = !searching && mSection == section.id;
             if (on && meridian)
             {
-                Draw::rounded(row,rowH*.5f,c.accent,c.accent);
+                AeloRPDraw::rounded(row,rowH*.5f,c.accent,c.accent);
                 MeridianPaint::star(row.mRight-10.f,F32(y),4.f,c.surface);
             }
-            else if (on) Draw::rounded(row, 10.f, c.accent % .18f, c.accent % .18f);
-            else if (over(row)) Draw::rounded(row, 10.f, c.text % .06f, c.text % .06f);
+            else if (on) AeloRPDraw::rounded(row, 10.f, c.accent % .18f, c.accent % .18f);
+            else if (over(row)) AeloRPDraw::rounded(row, 10.f, c.text % .06f, c.text % .06f);
             const LLColor4 ink = on ? (meridian?c.surface:c.accent) : c.text;
             const LLRect icon(row.mLeft + 10, y + 8, row.mLeft + 26, y - 8);
             if (std::string(section.id) == "renderer") AeloRPDraw::icon(AeloIcons::Icon::Renderer, icon, ink);
@@ -1258,7 +1390,7 @@ void LLFloaterAeloSettings::drawSidebar(const LLRect& area)
     const LLRect note(area.mLeft + 10, area.mBottom + 62, area.mRight - 10, area.mBottom + 10);
     if (note.mTop < navigation.mBottom)
     {
-        Draw::rounded(note, 14.f, c.accent % .09f, c.accent % .09f);
+        AeloRPDraw::rounded(note, 14.f, c.accent % .09f, c.accent % .09f);
         write(font("Medium", false), "Changes save as you make them.", note.mLeft + 14, note.mTop - 16, c.text, LLFontGL::LEFT, note.getWidth() - 28);
         const size_t count = mBefore.size() + mColorsBefore.size();
         const LLRect undoRow(note.mLeft + 8, note.mTop - 28, note.mRight - 8, note.mTop - 50);
@@ -1292,10 +1424,10 @@ void LLFloaterAeloSettings::drawGraphicsLooks(const LLRect& area, S32& y)
         const LLRect box(area.mLeft + col * (cw + gap), y - row * (ch + gap), area.mLeft + col * (cw + gap) + cw, y - row * (ch + gap) - ch);
         const bool on = id == current;
         const LLColor4 face = on ? c.accent % .14f : c.text % (over(box) ? .08f : .045f);
-        Draw::rounded(box, 14.f, face, face);
+        AeloRPDraw::rounded(box, 14.f, face, face);
         ring(box, 14.f, on ? 2.f : 1.f, on ? c.accent : c.text % .08f);
         const LLRect swatch(box.mLeft + 10, box.mTop - 10, box.mLeft + 48, box.mBottom + 10);
-        Draw::rounded(swatch, 10.f, swatches[i].first, swatches[i].second);
+        AeloRPDraw::rounded(swatch, 10.f, swatches[i].first, swatches[i].second);
         write(font("Large", true), custom ? "Custom" : looks[i].name, swatch.mRight + 12, box.getCenterY() + 9, c.text, LLFontGL::LEFT, box.mRight - swatch.mRight - 20);
         write(font("Medium", false), custom ? "Your own mix" : looks[i].detail, swatch.mRight + 12, box.getCenterY() - 10, c.muted, LLFontGL::LEFT, box.mRight - swatch.mRight - 20);
         if (!custom)
@@ -1321,7 +1453,7 @@ void LLFloaterAeloSettings::drawGraphicsLooks(const LLRect& area, S32& y)
         const bool on = gSavedSettings.getBOOL(setting);
         write(font("Large", true), label, x0, y + 8, c.text, LLFontGL::LEFT, x1 - x0 - 60);
         write(font("Medium", false), detail, x0, y - 10, c.muted, LLFontGL::LEFT, x1 - x0 - 60);
-        toggleSwitch(LLRect(x1 - 44, y + 13, x1, y - 13), on, c);
+        AeloRPDraw::toggle(setting, LLRect(x1 - 44, y + 13, x1, y - 13), on);
         const std::string name = setting;
         hit(LLRect(x0 - 6, y + 22, x1 + 6, y - 22), [this, name] { remember(name, false); gSavedSettings.setBOOL(name, !gSavedSettings.getBOOL(name)); });
     };
@@ -1458,7 +1590,7 @@ void LLFloaterAeloSettings::drawSearch(const LLRect& area)
         for (const auto& [name, variable, account] : finder.found)
         {
             const LLRect row(area.mLeft, y, area.mRight, y - 50);
-            Draw::rounded(row, 12.f, c.text % (over(row) ? .06f : .03f), c.text % (over(row) ? .06f : .03f));
+            AeloRPDraw::rounded(row, 12.f, c.text % (over(row) ? .06f : .03f), c.text % (over(row) ? .06f : .03f));
             write(font("Large", false), name, row.mLeft + 16, row.getCenterY() + 9, c.text, LLFontGL::LEFT, row.getWidth() - 240);
             write(font("Medium", false), variable->getComment(), row.mLeft + 16, row.getCenterY() - 10, c.muted, LLFontGL::LEFT, row.getWidth() - 240);
             const std::string key = name;
@@ -1467,7 +1599,7 @@ void LLFloaterAeloSettings::drawSearch(const LLRect& area)
             if (variable->isType(TYPE_BOOLEAN))
             {
                 const bool on = variable->getValue().asBoolean();
-                toggleSwitch(LLRect(row.mRight - 60, cy + 13, row.mRight - 16, cy - 13), on, c);
+                AeloRPDraw::toggle(variable, LLRect(row.mRight - 60, cy + 13, row.mRight - 16, cy - 13), on);
                 hit(row, [this, key, inAccount, on]
                 {
                     remember(key, inAccount);
@@ -1506,7 +1638,7 @@ void LLFloaterAeloSettings::drawSearch(const LLRect& area)
                 const LLRect field(row.mRight - 220, cy + 15, row.mRight - 16, cy - 15);
                 if (!(mEdit->getVisible() && mEditing == key))
                 {
-                    Draw::rounded(field, 10.f, c.text % (over(field) ? .1f : .06f), c.text % (over(field) ? .1f : .06f));
+                    AeloRPDraw::rounded(field, 10.f, c.text % (over(field) ? .1f : .06f), c.text % (over(field) ? .1f : .06f));
                     write(font("Medium", false), variable->getValue().asString(), field.mLeft + 10, cy, c.text, LLFontGL::LEFT, field.getWidth() - 20);
                     hit(field, [this, key, inAccount, field] { editText(key, inAccount, field); });
                 }
@@ -1529,8 +1661,8 @@ void LLFloaterAeloSettings::draw()
     mHits.clear();
     const auto c = AeloRPDraw::colors();
     const S32 W = getRect().getWidth(), H = getRect().getHeight();
-    AeloRPDraw::card(getLocalRect(), false, 18.f);
-    if (auto* close = findChild<LLButton>("llfloater_close_btn")) close->setVisible(false);
+    AeloRPDraw::window(this, 18.f);
+    AeloCloseKey::hide(this);
     {
         const LLRect exit(W - 46, H - 16, W - 18, H - 44);
         if (over(exit)) Draw::ellipse(exit, c.text % .12f);
@@ -1555,7 +1687,7 @@ void LLFloaterAeloSettings::draw()
         const auto* f = font("Medium", true);
         const S32 w = f->getWidth(mToast) + 32;
         const LLRect box(content.getCenterX() - w / 2, 54, content.getCenterX() + w / 2, 24);
-        Draw::rounded(box, 15.f, c.text % .92f, c.text % .92f);
+        AeloRPDraw::rounded(box, 15.f, c.text % .92f, c.text % .92f);
         write(f, mToast, box.getCenterX(), box.getCenterY(), c.surface, LLFontGL::HCENTER);
     }
     LLFloater::draw();

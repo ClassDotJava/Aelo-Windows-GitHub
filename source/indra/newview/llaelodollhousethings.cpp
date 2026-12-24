@@ -573,7 +573,7 @@ void draw()
             const S32 width = llmin(190, AeloRPDraw::textWidth(thing.title, true)) + 20;
             const LLRect tag(thing.x - width / 2, chip.mBottom - 6, thing.x + width / 2, chip.mBottom - 28);
             const LLColor4 paper = c.surface % (.94f * alpha);
-            AurexaProfileDraw::rounded(tag, 11.f, paper, paper);
+            AeloRPDraw::rounded(tag, 11.f, paper, paper);
             AeloRPDraw::text(thing.title, thing.x, tag.getCenterY(), c.text % alpha, true, width - 16, 1);
         }
     }
@@ -835,7 +835,7 @@ void LLFloaterAeloDollhouseMenu::draw()
     }
     const auto c = AeloRPDraw::colors();
     const LLRect box = getLocalRect();
-    AeloRPDraw::card(box, false, 14.f);
+    AeloRPDraw::card(this, false, 14.f);
     for (size_t i = 0; i < mRows.size(); ++i) AeloRPDraw::wash(this, rowButton(this, i), false, 9.f);
     LLFloater::draw();
     const bool add = addingNow();
@@ -907,7 +907,7 @@ void LLFloaterAeloDollhouseHelp::draw()
 {
     const auto c = AeloRPDraw::colors();
     const LLRect box = getLocalRect();
-    AeloRPDraw::card(box, false, 16.f);
+    AeloRPDraw::card(this, false, 16.f);
     AeloRPDraw::wash(this, getChild<LLButton>("close"), false, 9.f);
     LLFloater::draw();
     AeloRPDraw::text("Controls", 20, box.mTop - 26, c.text, true, 200, 0, false);

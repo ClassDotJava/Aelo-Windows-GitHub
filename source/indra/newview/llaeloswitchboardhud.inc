@@ -1,87 +1,90 @@
 // SPDX-License-Identifier: LGPL-2.1-only
-// Exchange No. 8. The eight ivory keys launch tools. The neighboring
-// brass jacks patch any two of those tools to a numbered recall line.
+// The operator's board. Eight lamps open the tools, three braided cords join
+// two of them on a line of their own, and the jacks on the right belong to the
+// friends who are online. A cord between a friend and a tool does something
+// for the two of you, a cord between two friends puts them in one chat.
+#include "llaeloswitchboardart.inc"
+#include "llaeloswitchboardcords.inc"
 namespace Switchboard
 {
+namespace Art=SwitchboardArt;
 using AeloAppearance::rgb;
 using AurexaAudio::playSignature;
-using AurexaProfileDraw::mix;
+using SignaturePiece::Bright;
+using SignaturePiece::Face;
+using SignaturePiece::Pose;
 using Icon=AeloIcons::Icon;
 enum Control : S32
 {
-    Dial, Dial2, Dial3, Dial4, Dial5, Dial6, Dial7, Dial8, LinkTools, Line1, Line2, Line3, Handset, Friends, Connect,
-    Location, Power, Talk, QuickSearch, Alerts, QuickTools,
-    Jack, Jack2, Jack3, Previous, Next, Unplug, Mixer, Recall, Mark,
-    Close, Action, Option1, Option2, Option3, Themes, ViewerSettings, Tune,
-    Slot1, Slot2, Slot3, Slot4, Slot5, Pick, Count=Pick+15
+    Lamp, Lamp2, Lamp3, Lamp4, Lamp5, Lamp6, Lamp7, Lamp8, Friend1, Friend2, Friend3,
+    Line1, Line2, Line3, Key1, Key2, Key3, Plug1, Plug2, Plug3, Plug4, Plug5, Plug6,
+    Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9, Digit10, DialCard, Handset, Fold,
+    Profile, Location, Talk, Alerts, QuickSearch, Themes, Level, Ticket, Dismiss,
+    Close, Tab1, Tab2, Tab3, Tab4, Tab5, Back, Forward, Extra1, Extra2, Row, Count=Row+15
 };
 constexpr const char* labels[] = {
     "Inventory","Outfits","Photo Studio","Pose Studio","Sky and lighting","Weather","Places","People",
-    "Patch two tools · select two keys or drag between sockets","Direct line 1","Direct line 2","Direct line 3",
-    "Chat · right-click for message recall","Friends · start a chat or mix voices","Open both tools without saving a line",
-    "Places and landmarks","Hide or restore the switchboard","Hold to talk · right-click for voice settings",
-    "Search tools and places","Notifications","Switchboard settings · recall, sounds and viewer preferences",
-    "Choose friend","Choose friend","Choose friend","Previous","Next","Clear selection","Mix voices",
-    "Open conversation","Bookmark message · right-click to clear",
-    "Close","Confirm","Recall recent messages","Sound effects","Mechanical motion",
-    "Themes & Appearance","Viewer settings","Speed dial · click to open or pull down to choose a favorite",
-    "Key 1","Key 2","Key 3","Key 4","Key 5"
+    "Friend","Friend","Friend",
+    "Line 1","Line 2","Line 3","Line 1 key","Line 2 key","Line 3 key",
+    "Red plug","Red plug","Green plug","Green plug","Ivory plug","Ivory plug",
+    "1","2","3","4","5","6","7","8","9","0","Speed dial · choose what each number opens",
+    "Hold to talk · right-click for voice settings","Fold the board away or bring it back",
+    "My profile","Places and landmarks","Hold to talk · right-click for voice settings",
+    "Messages and notifications","Search tools and places","Themes & Appearance",
+    "Your voice level · click for the volume mixer","Answer","Put the ticket away",
+    "Close","Tools","Dial","Friends","Messages","Setup","Previous","Next","",""
 };
-static_assert(std::size(labels)==Pick);
-enum class Sheet {None, Tools, Review, Mix, Presets, Contacts, Messages, Favorites};
-struct Keycap { const char* id; const char* name; const char* caption; Icon icon; };
+static_assert(std::size(labels)==Row);
+enum class Sheet {None, Tools, Dial, Friends, Messages, Setup};
+constexpr const char* sheets[]={"","Tools","Dial","Friends","Messages","Setup"};
+struct Keycap { const char* id; const char* name; Icon icon; };
 constexpr Keycap keys[]={
-    {"inventory","Inventory","Items",Icon::Folder},{"appearance","Outfits","Looks",Icon::Outfit},
-    {"aurexa_environment","Sky and lighting","Sky",Icon::Sky},{"snapshot","Photo Studio","Photo",Icon::Photo},
-    {"chat","Conversations","Chat",Icon::Chat},
-    {"aurexa_pose","Pose Studio","Pose",Icon::Pose},{"aelo_weather","Weather Studio","Rain",Icon::Weather},
-    {"aurexa_graphics","Graphics","GFX",Icon::Sliders},{"aelo_photo_session","Shared photos","Shoot",Icon::PhotoSession},
-    {"aurexa_creator","Creator tools","Build",Icon::Build},
-    {"people","People","People",Icon::People},{"places","Landmarks","Places",Icon::Pin},
-    {"notification_well_window","Notifications","Alerts",Icon::Bell},{"aelo_volume_mixer","Volume mixer","Mix",Icon::Speaker},
-    {"aurexa_shop","Decoration Shop","Shop",Icon::Shop}
+    {"inventory","Inventory",Icon::Folder},{"appearance","Outfits",Icon::Outfit},
+    {"aurexa_environment","Sky and lighting",Icon::Sky},{"snapshot","Photo Studio",Icon::Photo},
+    {"chat","Conversations",Icon::Chat},
+    {"aurexa_pose","Pose Studio",Icon::Pose},{"aelo_weather","Weather Studio",Icon::Weather},
+    {"aurexa_graphics","Graphics",Icon::Sliders},{"aelo_photo_session","Shared photos",Icon::PhotoSession},
+    {"aurexa_creator","Creator tools",Icon::Build},
+    {"people","People",Icon::People},{"places","Landmarks",Icon::Pin},
+    {"notification_well_window","Notifications",Icon::Bell},{"aelo_volume_mixer","Volume mixer",Icon::Speaker},
+    {"aurexa_shop","Decoration Shop",Icon::Shop}
 };
-static_assert(std::size(keys)==Count-Pick);
-
+static_assert(std::size(keys)==Count-Row);
+// The lamps from left to right, the windows a cord between two of them opens
+// and closes, and what their paper strips say.
 constexpr S32 wheel[]={0,1,3,5,2,6,11,10};
 constexpr const char* targets[]={"aelo_inventory_flow","aelo_outfits","aelo_photo_studio","aurexa_pose",
                                  "aurexa_environment","aelo_weather","places","people"};
-constexpr const char* dials[]={"Items","Looks","Photo","Pose","Sky","Rain","Places","People"};
-static_assert(std::size(wheel)==8 && std::size(targets)==8 && std::size(dials)==8);
+constexpr const char* strips[]={"Items","Looks","Photo","Pose","Sky","Rain","Places","People"};
+static_assert(std::size(wheel)==8 && std::size(targets)==8 && std::size(strips)==8);
+enum Lamps : S32 {Items, Looks, Photo, PoseLamp, Sky, Rain, Places, People};
+constexpr S32 idle=-1,Tools=8,Rows=3,Jacks=Tools+Rows,Bulbs=52,Digits=10;
 using Direct=std::array<S32,2>;
-using Lines=std::array<Direct,3>;
-constexpr Lines factory={{{0,1},{2,3},{4,5}}};
+constexpr Direct loose={idle,idle};
+constexpr std::array<Direct,3> factory={{{Items,Looks},{Sky,Rain},loose}};
 constexpr char presetKey[]="AeloSwitchboardPresets";
-using Preset=std::array<S32,5>;
-constexpr Preset starter={0,1,3,4,10};
-constexpr S32 idle=-1;
-constexpr S32 pageSize=3;
-constexpr S32 setupRows=ViewerSettings-Option1+1;
-constexpr S32 rowPitch=39;
-const auto mint=rgb(0x89f2dc),gold=rgb(0xffbc46),ivory=rgb(0xffe8b5);
-const auto ink=rgb(0x071a1b),orange=rgb(0xe95843),brass=rgb(0xc89450);
-const LLColor4 cable[]={orange,rgb(0x39c6b9),gold};
-const LLColor4 braid[]={rgb(0xff9b7e),rgb(0x94fff1),rgb(0xffe696)};
-struct PanelSpace
-{
-    S32 x=0, y=0;
-    F32 scale=1.f;
-    LLRect rect(S32 left,S32 top,S32 width,S32 height) const
-    {
-        return rectF(F32(left),F32(top),F32(width),F32(height));
-    }
-    // Keep fractional positions until the final screen-space rounding.
-    LLRect rectF(F32 left,F32 top,F32 width,F32 height) const
-    {
-        return LLRect(x+ll_round(left*scale),y-ll_round(top*scale),
-                      x+ll_round((left+width)*scale),y-ll_round((top+height)*scale));
-    }
-};
+using Preset=std::array<S32,Digits>;
+constexpr Preset starter={0,1,3,4,10,idle,idle,idle,idle,idle};
+constexpr const char* colours[]={"red","green","ivory"};
+
+// The plan is the painting: 1672 pixels across. One of them is this much of a unit.
+constexpr F32 S=.492f,Standing=-24.f,Folded=-226.f,Gone=-276.f;
+constexpr F32 column(S32 i) {return 418.5f+119.7f*i;}
+constexpr F32 shelf(S32 i) {return 342.f+71.7f*i;}
+constexpr F32 keyway(S32 i) {return 636.5f+200.f*i;}
+// The directory, in units from its middle, y downwards: its paper and its tabs.
+constexpr F32 PanelWide=664.f,PanelTall=355.f,PaperLeft=-291.8f,PaperTop=-131.2f,PaperRight=269.6f,PaperLow=134.3f;
+constexpr F32 tabY[]={.21388f,.35836f,.50283f,.64731f,.79037f};
+// What the caps over the bar show, from their middle in parts of their width.
+constexpr F32 capX[]={-.36011f,-.18053f,-.00095f,.17958f,.35917f};
+
+const auto ink=rgb(0x2a1c10),faded=rgb(0x8a7a5e),brown=rgb(0x6d5638),cream=rgb(0xfff3dc),red=rgb(0xb3261e),amber=rgb(0xffb048);
+const LLColor4 shine[]={rgb(0xff4632),rgb(0x46c882),rgb(0xffebbe)};
+
 struct Message
 {
     LLUUID session;
-    S32 index=-1;
-    S32 stamp=0;
+    S32 index=-1,stamp=0;
     std::string who,text,time;
     bool matches(const Message& item) const { return session==item.session && index==item.index; }
 };
@@ -89,6 +92,14 @@ struct Friend
 {
     LLUUID id;
     std::string who;
+};
+// Somebody whose message you have not read.
+struct Caller
+{
+    Friend from;
+    LLUUID session;
+    std::string text;
+    S32 count=0;
 };
 bool hideNames()
 {
@@ -103,298 +114,377 @@ bool available(const LLUUID& id)
     auto& tracker=LLAvatarTracker::instance();
     return id.notNull() && tracker.isBuddy(id) && tracker.isBuddyOnline(id) && !LLMuteList::getInstance()->isMuted(id);
 }
+std::string plain(const std::string& words)
+{
+    std::string text=AeloFramePolicy::systemDisplay(AeloChatHeads::withoutNoLink(AeloLinkText::readable(words)));
+    LLStringUtil::replaceChar(text,'\n',' ');
+    LLStringUtil::replaceChar(text,'\r',' ');
+    return utf8str_truncate(text,256);
+}
+
+// The signs over the world. Two rows in a narrow window.
+struct Top
+{
+    F32 k=1.f;
+    bool two=false,plate=true;
+    static Top of(S32 w)
+    {
+        if(w<555)return {llclamp((w-16)/346.f,.8f,1.f),true,false};
+        const F32 k=llclamp(w/960.f,.78f,1.f);
+        return {k,false,w>=950.f*k};
+    }
+};
+inline S32 headerHeight(S32 w) {const auto top=Top::of(w);return ll_round((top.two?158.f:84.f)*top.k);}
 
 class Hud final : public SignaturePanel
 {
     using Launch=std::function<bool(const std::string&,bool)>;
+    struct Plug
+    {
+        S32 line=0,side=0,at=idle,to=idle;
+        bool moving=false,held=false,in=false,rung=true,quiet=false,tell=false;
+        F32 x=0.f,y=0.f,fx=0.f,fy=0.f,t=0.f,d=.3f;
+        Cord cord;
+        S32 goal() const {return moving?to:at;}
+        bool rests() const {return at==idle && !moving && !held;}
+    };
+    // saved is what the resident keeps. temp is in the jacks for the moment,
+    // and the saved pair comes back when it leaves.
+    struct Wire
+    {
+        Direct saved=loose,temp=loose;
+        S32 order=0;
+        F64 until=0.;
+        bool busy() const {return temp!=loose;}
+        const Direct& ends() const {return busy()?temp:saved;}
+    };
+    enum class Slip {None, Call, Teleport, Give, Photos, About, Beside, Group};
+    struct Note
+    {
+        Slip kind=Slip::None;
+        LLUUID who,session;
+        S32 tool=idle,lines=0;
+        uuid_vec_t group;
+        std::string head,name,action;
+        std::array<std::string,3> text;
+    };
+    struct Known {S32 rung=0,heard=0;};
+    struct Sign {F32 x=0.f,y=0.f;};
+    struct Bulb {F32 x,y,r,lit,press;const Cut* sign;};
+
     Launch mRun;
-    SignatureAtlas mAtlas{"aurexa/signature/switchboard-exchange.png"};
+    SignatureAtlas mArt{"aurexa/signature/switchboard-board.png"};
     LLButton* mButton[Count]{};
-    LLRect mBox[Count]{};
+    LLRect mBox[Count]{},mLauncher,mSheetBox;
     F32 mOver[Count]{};
-    PanelSpace mBay,mBase,mLinesPanel,mScreen,mCalls,mSheet;
-    LLRect mPull;
-    SignatureRest::Part mPhone,mBoard;
+    SignatureRest::Part mSigns,mBoard;
     SignatureRest::Arrival mPlace;
     SignatureRest::Note mNote;
-    void rest(const LLCoordGL& mouse,bool covered,bool focused,F64 now,F32 dt);
-    void flaps();
-    void valve(F32 x,F32 base,F32 size,F32 heat,S32 index);
-    void calling();
-    F32 mExtension=1.f,mLift=0.f;
-    F64 mScanAt=0.;
-    bool mOpen[8]{};
-    S32 mLeadX=0,mLeadY=0,mGrabX=0,mGrabY=0;
-    bool mPulling=false;
-    Sheet mPanel=Sheet::None;
-    bool mPower=true,mMotion=false,mVoice=false,mPrivate=true,mRecall=false,mPairing=false;
-    S32 mWidth=0,mHeight=0,mDrag=idle,mHover=idle,mSlot=0,mFirst=idle,mSecond=idle,mLit=idle;
-    F32 mSlide=1.f,mGain=0.f,mClock=0.f,mNeedle=0.f,mSignal=0.f,mRing=0.f;
-    F64 mNow=0.,mRefresh=0.,mHintEnd=0.,mCue=0.;
-    LLUUID mUser;
-    std::string mHint,mTime;
+    // How it stands.
+    S32 mWidth=0,mHeight=0;
+    F32 mK=1.f,mZoom=1.f,mPanelX=0.f,mPanelY=0.f;
+    Top mTop;
+    Sign mPlate,mCard,mCaps,mMeter;
+    Spring mLift{7.5f,.86f},mPhone{13.f,.55f},mSlip{11.f,.72f},mOpening{11.f,.8f},mNeedle{18.f,.35f};
+    std::array<Spring,Jacks> mLamp,mPress;
+    std::array<Spring,3> mKey,mButtonIn;
+    std::array<Spring,5> mCap;
+    std::array<F64,Jacks> mLitUntil{};
+    std::array<F32,Bulbs> mRail{},mRailFlash{};
+    F32 mPower=0.f,mSince=0.f,mTest=-1.f,mClock=0.f,mFlip=1.f,mJitter=0.f;
+    bool mFolded=false,mTested=false,mWoken=false,mTucked=false;
+    // Its cords.
+    std::array<Plug,6> mPlug;
+    std::array<Wire,3> mWire;
+    Cord mPhoneCord;
+    S32 mStamp=3,mKeep=idle,mHeld=idle;
+    bool mFromPlug=false,mWasIn=false;
+    std::array<Direct,3> mPut{};
+    bool mCanPut=false;
+    // Its dial.
+    Preset mMix=starter;
+    enum class Wheel {Still, Winding, Back} mWheel=Wheel::Still;
+    S32 mDigit=idle,mShown=idle,mChange=idle;
+    F32 mWound=0.f,mFrom=0.f,mDialT=0.f,mShownFor=0.f,mLastAngle=0.f;
+    // Who and what is on the line.
+    std::vector<Friend> mFriends;
+    std::array<Friend,Rows> mRows;
+    std::vector<Caller> mCalls;
+    std::map<LLUUID,Known> mKnown;
     std::vector<Message> mTape;
+    std::vector<LLUUID> mChosen;
     Message mMark;
-    S32 mIndex=0,mPage=0,mUnread=0;
-    std::vector<Friend> mFriends,mPatched,mChannels;
-    Preset mMix=starter,mDraft=starter;
-    Lines mLines=factory;
-    S32 mRotary=idle,mPicked=idle;
-    F32 mAngle=0.f,mLastAngle=0.f,mReturn=0.f,mPressed=0.f;
-    bool winding() const {return mDrag>=Slot1 && mDrag<=Slot5 && mPanel==Sheet::Favorites;}
-    static F32 notch(S32 i){return (-34.f-53.f*F32(i))*(F_PI/180.f);}
-    static F32 stopAngle(S32 i){return F_PI*.25f-notch(i);}
-    F32 phaseAt(S32 x,S32 y) const
+    Note mSlipNote;
+    F64 mCallAt=0.;
+    S32 mAgain=0,mOnline=0,mPeople=-1,mUnread=0,mPage=0;
+    bool mBuzz=true,mSave=true;
+    // The rest.
+    LLUUID mUser;
+    Sheet mSheet=Sheet::None,mLast=Sheet::Tools;
+    bool mMotion=false,mVoice=false,mPrivate=true,mPulling=false,mTabbed=false;
+    bool mOpen[Tools]{};
+    S32 mDrag=idle,mHover=idle,mMouseX=0,mMouseY=0,mGrabX=0,mGrabY=0;
+    F32 mGain=0.f,mLevel=0.f,mHeading=0.f;
+    F64 mNow=0.,mRefresh=0.,mLook=0.,mScanAt=0.,mHintEnd=0.,mCue=0.,mStirred=0.,mIdle=0.;
+    std::string mHint,mTime,mShownPlace,mNextPlace;
+    mutable bool mSeated=false;
+
+    // Places on the painting, in the interface. y goes up.
+    F32 X(F32 x) const {return .5f*mWidth+(x-836.f)*S*mK;}
+    F32 Y(F32 y) const {return (mLift.x-(y-753.f)*S)*mK;}
+    F32 u(F32 units) const {return units*mK;}
+    static LLRect around(F32 x,F32 y,F32 w,F32 h)
     {
-        const auto center=mSheet.rect(110,149,1,1);
-        return std::atan2(F32(center.mTop-y),F32(x-center.mLeft));
+        return LLRect(ll_round(x-.5f*w),ll_round(y+.5f*h),ll_round(x+.5f*w),ll_round(y-.5f*h));
     }
-    bool onRing(S32 x,S32 y) const
+    LLRect area(F32 x,F32 y,F32 w,F32 h) const {return around(x,y,w*mK,h*mK);}
+    LLVector2 socket(S32 j) const {return j<Tools?LLVector2(X(column(j)),Y(489.f)-u(5.f)):LLVector2(X(1362.f),Y(shelf(j-Tools))-u(5.f));}
+    LLVector2 hole(const Plug& p) const {return LLVector2(X(keyway(p.line)+(p.side?36.f:-36.f)),Y(591.f)+u(17.f));}
+    // Places on the directory, in units from its middle, y downwards.
+    F32 PX(F32 x) const {return mPanelX+x*mZoom;}
+    F32 PY(F32 y) const {return mPanelY-y*mZoom;}
+    LLRect sheet(F32 x,F32 y,F32 w,F32 h) const {return around(PX(x),PY(y),w*mZoom,h*mZoom);}
+    static LLVector2 toolRow(S32 i) {return LLVector2(PaperLeft+34.f+(i%3)*177.f,PaperTop+66.f+(i/3)*36.3f);}
+    static LLVector2 digitRow(S32 i) {return LLVector2(PaperLeft+30.f+(i/5)*278.f,PaperTop+66.f+(i%5)*36.3f);}
+    static F32 friendRow(S32 i) {return PaperTop+66.f+i*31.f;}
+    static F32 letterRow(S32 i) {return PaperTop+63.f+i*49.f;}
+    static constexpr S32 friendRows=6,letterRows=4,setupRows=6;
+    static constexpr F32 SlideFrom=PaperLeft+236.f,SlideTo=PaperRight-62.f;
+
+    Plug& plug(S32 line,S32 side) {return mPlug[2*line+side];}
+    const Plug& plug(S32 line,S32 side) const {return mPlug[2*line+side];}
+    S32 lineAt(S32 jack) const
     {
-        const auto c=mSheet.rect(110,149,1,1);
-        const F32 radius=std::hypot(F32(x-c.mLeft),F32(y-c.mTop))/mSheet.scale;
-        return radius>=30.f && radius<=121.f;
-    }
-    S32 dialHit(S32 x,S32 y) const
-    {
-        if(mPanel!=Sheet::Favorites)return idle;
-        for(S32 i=0;i<5;++i)
-        {
-            const F32 a=notch(i)+mAngle;
-            const auto pt=mSheet.rectF(110.f+68.f*std::cos(a),149.f+68.f*std::sin(a),1.f,1.f);
-            if(std::hypot(F32(x-pt.mLeft),F32(y-pt.mTop))<=22.f*mSheet.scale)return Slot1+i;
-        }
+        for(const auto& p:mPlug)if(!p.held && p.goal()==jack && jack!=idle)return p.line;
         return idle;
     }
-    void dialTurn(S32 x,S32 y)
+    bool wiring() const {return mDrag>=Lamp && mDrag<=Friend3 || mDrag>=Plug1 && mDrag<=Plug6;}
+    bool dialling() const {return mDrag>=Digit1 && mDrag<=Digit10;}
+    void hint(const std::string& words){mHint=words;mHintEnd=mNow+3.2;}
+    void stopVoice(){if(mVoice){mRun("speak",true);playSignature("hang");}mVoice=false;}
+    void startVoice()
     {
-        if(!winding())return;
-        const F32 a=phaseAt(x,y);
-        if(!onRing(x,y)){mLastAngle=a;return;}
-        if(std::abs(x-mGrabX)+std::abs(y-mGrabY)>5)mPulling=true;
-        const F32 delta=std::remainder(a-mLastAngle,F_TWO_PI);
-        mLastAngle=a;
-        const F32 stop=stopAngle(mDrag-Slot1);
-        const auto previous=S32(mAngle*2.1f);
-        mAngle=llclamp(mAngle+delta,0.f,stop);
-        if(previous!=S32(mAngle*2.1f) && mNow>mCue){playSignature("focus");mCue=mNow+.085;}
+        auto* voice=LLVoiceClient::getInstance();
+        mVoice=mRun("speak",false);
+        if(mVoice && voice && voice->voiceEnabled())playSignature("lift");
     }
-    void drawDial(const PanelSpace& p,S32 cx,S32 cy,F32 scale,S32 active);
-    void panelTrim(const PanelSpace& p,S32 width,S32 h);
-    void drawFavorites();
-    void hint(const std::string& message){mHint=message;mHintEnd=mNow+2.4;}
-    void stopVoice(){if(mVoice)mRun("speak",true);mVoice=false;}
-    void cancelDrag()
-    {
-        if(winding()){mReturn=mAngle;mPressed=mClock;}
-        mDrag=idle;mPulling=false;mRotary=idle;
-        if(gFocusMgr.getMouseCapture()==this)gFocusMgr.setMouseCapture(nullptr);
-    }
-    void clearTape(){mMark=Message{};mTape.clear();mIndex=0;}
-    void clearPair(){mPairing=false;mFirst=mSecond=idle;}
-    void open(Sheet panel);
-    void selectDial(S32 number);
-    void line(S32 number);
-    bool connectPair(const Direct& pair);
-    bool ready() const {return mPairing && mFirst!=idle && mSecond!=idle;}
-    // The valves follow what your pointer wakes on the board.
-    F32 focusHeat(S32 i) const
-    {
-        if(i<4)return .45f*llmax(mOver[QuickTools],llmax(mOver[LinkTools],mOver[Themes]))+.35f*mSignal;
-        return .55f*mOver[Line1+i-4]+.35f*mSignal;
-    }
-    LLRect directory() const {return mCalls.rect(135,71,96,26);}
-    void drawPull();
+    void cancelDrag();
     bool permitted(S32 index) const;
+    bool launchTool(S32 index);
     void showConversations()
     {
         auto* opened=LLFloaterReg::showInstance("im_container",LLSD(),true);
         if(auto* chats=dynamic_cast<LLFloaterIMContainer*>(opened))chats->showAeloList(false);
     }
-    bool launchTool(S32 index)
-    {
-        if(!permitted(index))return false;
-        if(index==4){showConversations();return true;}
-        if(index!=10)return mRun(keys[index].id,false);
-        LLFloaterReg::showInstance("people",LLSD(),true);
-        return true;
-    }
     void loadPresets();
     void savePresets() const;
-    void drawConsole();
-    void drawLead(S32 index,S32 from,S32 to,bool front,bool loose=false);
-    bool wiring() const {return mDrag>=Dial && mDrag<=Dial8;}
-    void lamp(const PanelSpace& p,S32 x,S32 y,F32 a)
+    // Cords.
+    void send(Plug& p,S32 jack,F32 wait,bool quiet);
+    void settle(F32 step=.06f,bool quiet=false);
+    void letGo(S32 line);
+    void letGoAll();
+    S32 nearest(S32 x,S32 y) const;
+    S32 spareLine() const;
+    void beginCord();
+    void dropCord(S32 x,S32 y);
+    void joined(S32 line);
+    void stepPlugs(F32 dt);
+    std::string nameOf(S32 jack) const {return jack<0?std::string():jack<Tools?std::string(strips[jack]):mRows[jack-Tools].who;}
+    void light(S32 jack,F32 seconds) {if(jack>=0 && jack<Jacks)mLitUntil[jack]=llmax(mLitUntil[jack],mNow+seconds);}
+    bool connectPair(const Direct& pair);
+    void line(S32 number);
+    // Friends.
+    const Caller* calling(const LLUUID& id) const;
+    void answer(S32 row);
+    void write(Note note);
+    void clearTicket(bool heard=true);
+    void actTicket();
+    void refreshFriends();
+    void refreshCalls();
+    void refreshTape();
+    void bringIn(const Friend& who);
+    void turnRows(S32 by);
+    S32 rowOf(const LLUUID& id) const
     {
-        if(a<=.01f)return;
-        mAtlas.draw(p.rect(x-24,y-24,48,48),1490,580,192,192,WildCard::unit(a));
-        // The bulb lights the brass around it.
-        const auto at=p.rect(x,y,0,0);
-        SignatureRest::glow(F32(at.mLeft),F32(at.mTop),34.f*p.scale,30.f*p.scale,rgb(0xffb04a)%(.46f*WildCard::unit(a)));
+        for(S32 i=0;i<Rows;++i)if(mRows[i].id==id && id.notNull())return i;
+        return idle;
     }
-    void drawSheet();
-    void drawPresets();
-    void drawHeader();
-    void layout();
-    void activate(S32 id);
-    void art(const PanelSpace& p,S32 x,S32 y,S32 sx,S32 sy,S32 w,S32 h,const LLColor4& fallback=ink)
+    // The dial.
+    static F32 windOf(S32 digit) {return ((digit+1)*30.f+22.f)*DEG_TO_RAD;}
+    static F32 windTime(S32 digit) {return .28f+.035f*digit;}
+    F32 angleAt(S32 x,S32 y) const {return std::atan2((y-Y(638.f))/.565f,x-X(300.f));}
+    void windUp(S32 digit);
+    void dialTurn(S32 x,S32 y);
+    void dialled(S32 digit);
+    void stepDial(F32 dt);
+    // The directory.
+    void open(Sheet sheet);
+    S32 pages() const;
+    const Friend* friendAt(S32 n) const
     {
-        const auto dest=p.rect(x,y,w,h);
-        // The large pieces stand off the wall, and their brass takes the light.
-        if(w>=140 && h>=60)
-        {
-            mAtlas.shade(dest,sx,sy,3*w,3*h,5,1.f);
-            if(mAtlas.draw(dest,sx,sy,3*w,3*h))
-                mAtlas.sheen(dest,sx,sy,3*w,3*h,SignatureRest::pass(mMotion?mClock:0.f,8.5f,.31f*(sx%7)),.36f,w>300?.10f:.18f);
-            else WildCard::plate(dest,6.f,fallback);
-            return;
-        }
-        if(!mAtlas.draw(p.rect(x,y,w,h),sx,sy,3*w,3*h))WildCard::plate(p.rect(x,y,w,h),6.f,fallback);
+        const S32 i=mPage*friendRows+n;
+        return n<friendRows && i<S32(mFriends.size())?&mFriends[i]:nullptr;
     }
-    S32 sheetHeight() const
+    const Message* letterAt(S32 n) const
     {
-        switch(mPanel)
-        {
-            case Sheet::Tools:return 110+setupRows*rowPitch;
-            case Sheet::Presets:return 410;
-            case Sheet::Contacts:return 326;
-            case Sheet::Favorites:return 300;
-            default:return 250;
-        }
+        const S32 i=mPage*letterRows+n;
+        return n<letterRows && i<S32(mTape.size())?&mTape[i]:nullptr;
     }
-    const Friend* row(S32 n) const
+    bool chosen(const LLUUID& id) const {return std::find(mChosen.begin(),mChosen.end(),id)!=mChosen.end();}
+    bool heardIn(const LLUUID& id) const
     {
-        const S32 i=mPage*pageSize+n;
-        return i>=0 && i<S32(mFriends.size())?&mFriends[i]:nullptr;
+        auto* voice=LLVoiceClient::getInstance();
+        return available(id) && voice && voice->isParticipant(id);
     }
-    S32 linked(const LLUUID& id) const
+    void gain(S32 row,F32 value)
     {
-        for(S32 i=0;i<S32(mPatched.size());++i)if(mPatched[i].id==id)return i;
-        return -1;
+        const auto* who=friendAt(row);
+        if(mSheet==Sheet::Friends && who && !hideNames() && heardIn(who->id))
+            LLVoiceClient::getInstance()->setUserVolume(who->id,llclamp(value,0.f,1.f));
     }
+    F32 gainAt(S32 x) const {return unit((x-PX(SlideFrom))/llmax(1.f,PX(SlideTo)-PX(SlideFrom)));}
+    void pick(S32 row);
     S32 hit(S32 x,S32 y) const
     {
-        if(mPanel==Sheet::Favorites)
-        {
-            const S32 slot=dialHit(x,y);
-            if(slot!=idle)return slot;
-        }
         for(S32 i=Count-1;i>=0;--i)if(!mBox[i].isEmpty() && mBox[i].pointInRect(x,y))return i;
         return idle;
     }
-    void refreshTape();
-    void refreshFriends();
-    void turn(S32 index);
-    void page(S32 direction);
-    void patch(const LLUUID& id);
-    void confirm();
-    void gain(S32 id,F32 value)
-    {
-        const S32 index=id-Option1;
-        if(mPanel!=Sheet::Mix || index<0 || index>=S32(mChannels.size()) || hideNames())return;
-        const auto& who=mChannels[index].id;
-        auto* voice=LLVoiceClient::getInstance();
-        if(available(who) && voice && voice->isParticipant(who))
-            voice->setUserVolume(who,llclamp(value,0.f,1.f));
-    }
-    F32 gainAt(S32 x) const
-    {
-        const auto bar=mSheet.rect(30,0,235,1);
-        return llclamp(F32(x-bar.mLeft)/llmax(1,bar.getWidth()),0.f,1.f);
-    }
-    void text(const PanelSpace& p,const std::string& value,S32 x,S32 y,S32 width,const LLColor4& color,
-              F32 size=1.f,bool center=false,bool mono=false) const
-    {
-        const auto pos=p.rect(x,y,width,1);
-        const auto* font=mono?LLFontGL::getFontMonospace():LLFontGL::getFontSansSerifBold();
-        print(utf8str_to_wstring(value),pos.mLeft,pos.mTop,color,pos.getWidth(),llmax(.72f,size*p.scale),
-              center?LLFontGL::HCENTER:LLFontGL::LEFT,font,true);
-    }
+    // The case is solid: nothing behind it is touched through the wood.
+    bool onCase(S32 x,S32 y) const {return y<Y(250.f) && std::abs(x-X(836.f))<u(406.f);}
+    void activate(S32 id);
+    void layout();
+    void layoutTop();
+    void layoutSheet();
+    void rest(const LLCoordGL& mouse,bool covered,bool focused,F64 now,F32 dt);
+    void refresh();
+    void awaken(F32 dt);
+    // How it is painted: in llaeloswitchboardpanels.inc.
+    void say(const std::string& words,F32 x,F32 y,F32 width,F32 px,const LLColor4& color,Face face=Face::Bold,
+             LLFontGL::HAlign align=LLFontGL::HCENTER,F32 turn=0.f,F32 squash=1.f) const;
+    void fill(F32 x,F32 y,F32 w,F32 h,const LLColor4& color);
+    void paper(F32 x,F32 y,F32 w,F32 h,F32 seen);
+    void halo(F32 x,F32 y,F32 r,const LLColor4& color,F32 strength,F32 squash=1.f);
+    void bulbs(const Bulb* first,S32 count,F32 seen=1.f);
+    void drawBoard();
+    void drawDial();
+    void drawPhone();
+    void drawCords();
+    void drawSigns();
+    void drawTicket();
+    void drawSheet();
+    void drawHint();
+    void tape(const LLRect& r,const std::string& words,F32 heat,F32 seen,bool on=true);
 public:
     Hud(const LLPanel::Params& p,Launch launch):SignaturePanel(p),mRun(std::move(launch))
     {
         setFollowsAll();setFocusRoot(true);
         for(S32 i=0;i<Count;++i)
         {
-            mButton[i]=headerHitControl(*this,i>=Pick?keys[i-Pick].name:labels[i],[this,i]{activate(i);},false);
+            mButton[i]=headerHitControl(*this,i>=Row?keys[i-Row].name:labels[i],[this,i]{activate(i);},false);
             mButton[i]->setVisible(false);
         }
-        for(S32 i=0;i<8;++i)
-            mButton[Dial+i]->setToolTip(std::string(labels[Dial+i])+" · press the key to open, drag the socket to pair");
-        for(S32 i=0;i<3;++i)
-            mButton[Line1+i]->setToolTip("Line "+std::to_string(i+1)+" · open both tools, or save a new pair here");
-        mButton[Talk]->setMouseDownCallback([this](LLUICtrl*,const LLSD&){mVoice=mRun("speak",false);});
-        mButton[Talk]->setMouseUpCallback([this](LLUICtrl*,const LLSD&){stopVoice();});
+        for(S32 i=0;i<Tools;++i)
+            mButton[Lamp+i]->setToolTip(std::string(labels[Lamp+i])+" · click to open, drag to another lamp or a friend to connect");
+        for(S32 i:{S32(Talk),S32(Handset)})
+        {
+            mButton[i]->setMouseDownCallback([this](LLUICtrl*,const LLSD&){startVoice();});
+            mButton[i]->setMouseUpCallback([this](LLUICtrl*,const LLSD&){stopVoice();});
+        }
+        for(auto& s:mLamp)s=Spring{16.f,.8f};
+        for(auto& s:mPress)s=Spring{30.f,.45f};
+        for(auto& s:mKey)s=Spring{26.f,.5f};
+        for(auto& s:mButtonIn)s=Spring{32.f,.5f};
+        for(auto& s:mCap)s=Spring{16.f,.8f};
+        for(S32 i=0;i<S32(mPlug.size());++i){mPlug[i].line=i/2;mPlug[i].side=i%2;}
+        mLift.put(Gone);
     }
-    void sleep() override
-    {
-        cancelDrag();stopVoice();clearTape();clearPair();
-        mFriends.clear();mPatched.clear();mChannels.clear();mPanel=Sheet::None;mRecall=false;
-        mUser.setNull();mRefresh=0.;mNow=0.;mHintEnd=0.;mPage=0;mLit=idle;
-        mAngle=mReturn=0.f;mPicked=mRotary=idle;
-        mPrivate=true;mPower=true;mCue=0.;mClock=mSignal=mRing=mNeedle=0.f;mUnread=0;
-        mExtension=1.f;mLift=0.f;mScanAt=0.;std::fill_n(mOpen,8,false);
-        if(gFocusMgr.childHasKeyboardFocus(this))setFocus(false);
-    }
-    void settings() override{open(mPanel==Sheet::Tools?Sheet::None:Sheet::Tools);}
-    bool overlayOpen() const override{return mPanel!=Sheet::None;}
-    S32 height() const override{return mPull.mTop+4;}
-    LLRect voiceBox() const override {return mPhone<.06f && !overlayOpen()?LLRect():mBox[Talk];}
-    LLRect allToolsBox() const override {return overlayOpen() || mPhone<.06f?LLRect():directory();}
+    void sleep() override;
+    void settings() override{open(mSheet==Sheet::Setup?Sheet::None:Sheet::Setup);}
+    bool overlayOpen() const override{return mSheet!=Sheet::None;}
+    S32 height() const override{return llmax(0,ll_round(Y(240.f)))+4;}
+    LLRect voiceBox() const override {return mSigns<.06f && !overlayOpen()?LLRect():mBox[Talk];}
+    void toolSeats(S32 places,std::vector<LLRect>& seats) const override;
+    void drawToolSeat(const LLRect& seat,const std::string& title,AeloIcons::Icon glyph,const AeloToolSeat::Face& face) override;
+    LLRect allToolsBox() const override {return overlayOpen() || mSigns<.06f?LLRect():mLauncher;}
     void drawAllTools(const LLRect& box,bool over,bool down) override;
-    void drawDirectory(const LLRect& box,const std::string& title) override
-    {
-        const PanelSpace folder{box.mLeft,box.mTop,1.f};
-        panelTrim(folder,box.getWidth(),box.getHeight());
-        const auto engraving=folder.rect(16,9,box.getWidth()-62,30);
-        if(!mAtlas.draw(engraving,0,1780,468,80))WildCard::plate(engraving,4.f,ivory);
-        WildCard::label(title,engraving.getCenterX(),engraving.getCenterY(),engraving.getWidth()-36,ink,1.f,false,true);
-    }
+    void drawDirectory(const LLRect& box,const std::string& title) override;
+    LLRect directoryPlace(S32 span,S32 tall) const override;
     bool key(KEY code,MASK mask,bool repeated) override;
-    bool handleKeyHere(KEY code,MASK mask) override {return key(code,mask,false)||LLPanel::handleKeyHere(code,mask);}
+    bool handleKeyHere(KEY code,MASK mask) override
+    {
+        if(code==KEY_TAB)mTabbed=true;
+        return key(code,mask,false)||LLPanel::handleKeyHere(code,mask);
+    }
     bool handleMouseDown(S32 x,S32 y,MASK mask) override;
     bool handleMouseUp(S32 x,S32 y,MASK mask) override;
     bool handleRightMouseDown(S32 x,S32 y,MASK mask) override;
     bool handleHover(S32 x,S32 y,MASK mask) override;
     bool handleScrollWheel(S32 x,S32 y,S32 clicks) override;
-    void onMouseCaptureLost() override
-    {
-        if(winding()){mReturn=mAngle;mPressed=mClock;}
-        mDrag=idle;mPulling=false;mRotary=idle;LLPanel::onMouseCaptureLost();
-    }
+    bool handleDragAndDrop(S32 x,S32 y,MASK mask,bool drop,EDragAndDropType type,void* cargo,EAcceptance* accept,std::string& tip) override;
+    void onMouseCaptureLost() override {cancelDrag();LLPanel::onMouseCaptureLost();}
     void tick(const LLCoordGL& mouse,bool covered,bool fresh) override;
     void draw() override;
 };
 
-// Store IDs from the fixed catalog only. Friend and message data stay in memory.
+void Hud::sleep()
+{
+    cancelDrag();stopVoice();
+    mFriends.clear();mCalls.clear();mKnown.clear();mTape.clear();mChosen.clear();mMark=Message{};
+    for(auto& row:mRows)row=Friend{};
+    for(auto& w:mWire)w=Wire{};
+    for(auto& p:mPlug){p.at=p.to=idle;p.moving=p.held=p.in=p.tell=false;p.rung=true;p.cord.drop();}
+    mPhoneCord.drop();
+    mSlipNote=Note{};mSlip.put(0.f);mOpening.put(0.f);mPhone.put(0.f);mNeedle.put(0.f);
+    for(auto& s:mLamp)s.put(0.f);
+    for(auto& s:mPress)s.put(0.f);
+    for(auto& s:mKey)s.put(0.f);
+    for(auto& s:mButtonIn)s.put(0.f);
+    for(auto& s:mCap)s.put(0.f);
+    mLitUntil.fill(0.);mRail.fill(0.f);mRailFlash.fill(0.f);
+    mSheet=Sheet::None;mUser.setNull();mPrivate=true;mCanPut=false;
+    mWheel=Wheel::Still;mDigit=mShown=mChange=idle;mWound=mShownFor=0.f;
+    mNow=mRefresh=mLook=mScanAt=mHintEnd=mCue=mStirred=mIdle=mCallAt=0.;
+    mPower=mSince=mClock=mLevel=0.f;mTest=-1.f;mFlip=1.f;mTested=mWoken=false;
+    mOnline=mUnread=mPage=0;mPeople=-1;mShownPlace.clear();mNextPlace.clear();
+    std::fill_n(mOpen,Tools,false);
+    if(gFocusMgr.childHasKeyboardFocus(this))setFocus(false);
+}
+
+// Only what is in the fixed lists above is kept. Who you talked to and what
+// they wrote never leaves the session.
 void Hud::loadPresets()
 {
-    mMix=starter;
+    mMix=starter;mBuzz=mSave=true;
     const LLSD saved=gSavedPerAccountSettings.getLLSD(presetKey);
     const LLSD& mix=saved["keys"];
-    if(mix.isArray() && mix.size()==5)
+    if(mix.isArray() && (mix.size()==5 || mix.size()==Digits))
     {
-        Preset parsed{};
+        Preset parsed;parsed.fill(idle);
         bool valid=true;
-        for(S32 slot=0;slot<5;++slot)
+        for(S32 slot=0;slot<S32(mix.size());++slot)
         {
-            S32 idx=0;
-            while(idx<S32(std::size(keys)) && mix[slot].asString()!=keys[idx].id)++idx;
-            if(idx==S32(std::size(keys)) || std::find(parsed.begin(),parsed.begin()+slot,idx)!=parsed.begin()+slot)
-            {valid=false;break;}
-            parsed[slot]=idx;
+            const std::string name=mix[slot].asString();
+            if(name.empty())continue;
+            S32 index=0;
+            while(index<S32(std::size(keys)) && name!=keys[index].id)++index;
+            if(index==S32(std::size(keys))){valid=false;break;}
+            parsed[slot]=index;
         }
         if(valid)mMix=parsed;
     }
-    mLines=factory;
+    if(saved.has("ring"))mBuzz=saved["ring"].asBoolean();
+    if(saved.has("keep"))mSave=saved["keep"].asBoolean();
+    for(S32 i=0;i<3;++i){mWire[i]=Wire{};mWire[i].saved=factory[i];mWire[i].order=3-i;}
+    mStamp=3;
     const LLSD& lines=saved["lines"];
-    if(lines.isArray() && lines.size()==3)for(S32 i=0;i<3;++i)
+    if(mSave && lines.isArray() && lines.size()==3)for(S32 i=0;i<3;++i)
     {
-        if(!lines[i].isArray() || lines[i].size()!=2)continue;
-        Direct candidate{};
+        if(!lines[i].isArray())continue;
+        if(lines[i].size()!=2){mWire[i].saved=loose;continue;}
+        Direct pair{};
         for(S32 j=0;j<2;++j)
-            while(candidate[j]<8 && lines[i][j].asString()!=keys[wheel[candidate[j]]].id)++candidate[j];
-        if(candidate[0]<8 && candidate[1]<8 && candidate[0]!=candidate[1])mLines[i]=candidate;
+            while(pair[j]<Tools && lines[i][j].asString()!=keys[wheel[pair[j]]].id)++pair[j];
+        if(pair[0]<Tools && pair[1]<Tools && pair[0]!=pair[1])mWire[i].saved=pair;
     }
 }
 
@@ -402,13 +492,14 @@ void Hud::savePresets() const
 {
     if(mUser.isNull() || mUser!=gAgentID)return;
     LLSD saved;
-    for(const S32 i:mMix)saved["keys"].append(keys[i].id);
-    for(const auto& pair:mLines)
+    for(const S32 i:mMix)saved["keys"].append(i==idle?std::string():std::string(keys[i].id));
+    for(const auto& wire:mWire)
     {
-        LLSD row;
-        for(S32 i:pair)row.append(keys[wheel[i]].id);
+        LLSD row=LLSD::emptyArray();
+        if(wire.saved!=loose)for(S32 i:wire.saved)row.append(keys[wheel[i]].id);
         saved["lines"].append(row);
     }
+    saved["ring"]=mBuzz;saved["keep"]=mSave;
     gSavedPerAccountSettings.setLLSD(presetKey,saved);
 }
 
@@ -420,79 +511,597 @@ bool Hud::permitted(S32 index) const
     return true;
 }
 
-void Hud::selectDial(S32 number)
+bool Hud::launchTool(S32 index)
 {
-    mLit=idle;mSignal=1.f;
-    if(!mPairing)
-    {
-        if(!launchTool(wheel[number]))return hint("This tool is unavailable");
-        playSignature("select",number%6);
-        return;
-    }
-    if(mFirst==idle || mSecond!=idle){mFirst=number;mSecond=idle;}
-    else if(mFirst==number)mFirst=idle;
-    else mSecond=number;
-    playSignature("patch");
+    if(index<0 || !permitted(index)){hint("This tool is unavailable");return false;}
+    if(index==4){showConversations();return true;}
+    if(index==10){LLFloaterReg::showInstance("people",LLSD(),true);return true;}
+    if(mRun(keys[index].id,false))return true;
+    hint("This tool is unavailable");
+    return false;
 }
 
+// ---- cords ----
+void Hud::send(Plug& p,S32 jack,F32 wait,bool quiet)
+{
+    p.held=false;p.fx=p.x;p.fy=p.y;p.to=jack;p.moving=true;p.t=-wait;p.rung=false;p.quiet=quiet;
+    p.d=!mMotion?.001f:jack==idle?.33f:.30f;
+    if(!mMotion)p.t=0.f;
+}
+
+// Every plug goes where its line wants it. A jack takes one plug, so what you
+// did last comes first and an older cord hangs down until the jack is free.
+void Hud::settle(F32 step,bool quiet)
+{
+    std::array<S32,3> order={0,1,2};
+    std::stable_sort(order.begin(),order.end(),[this](S32 a,S32 b)
+    {
+        return mWire[a].busy()!=mWire[b].busy()?mWire[a].busy():mWire[a].order>mWire[b].order;
+    });
+    std::array<bool,Jacks> taken{};
+    std::array<Direct,3> want{};
+    if(mHeld!=idle && mKeep!=idle)taken[mKeep]=true;
+    for(S32 l:order)
+    {
+        want[l]=loose;
+        if(mHeld!=idle && mPlug[mHeld].line==l){want[l][1-mPlug[mHeld].side]=mKeep;continue;}
+        const auto& ends=mWire[l].ends();
+        if((ends[0]!=idle && taken[ends[0]]) || (ends[1]!=idle && taken[ends[1]]))continue;
+        for(S32 side=0;side<2;++side)if(ends[side]!=idle)taken[ends[side]]=true;
+        want[l]=ends;
+    }
+    F32 wait=0.f;
+    for(auto& p:mPlug)
+    {
+        const S32 to=want[p.line][p.side];
+        if(p.held || p.goal()==to)continue;
+        send(p,to,wait,quiet || (to==idle && wait>0.f));
+        wait+=step;
+    }
+}
+
+// What lay in the jacks for a moment goes, and a saved pair returns.
+void Hud::letGo(S32 l)
+{
+    if(!mWire[l].busy())return;
+    mWire[l].temp=loose;mWire[l].until=0.;
+    settle();
+}
+void Hud::letGoAll()
+{
+    if(mSlipNote.kind!=Slip::None)clearTicket(false);
+    bool any=false;
+    for(auto& w:mWire)if(w.busy()){w.temp=loose;w.until=0.;any=true;}
+    if(any){settle(.085f,true);playSignature("unplug");return;}
+    any=std::any_of(mWire.begin(),mWire.end(),[](const Wire& w){return w.saved!=loose;});
+    if(any)
+    {
+        for(S32 i=0;i<3;++i){mPut[i]=mWire[i].saved;mWire[i].saved=loose;}
+        mCanPut=true;hint("All cords down. Right-click again to put them back");
+        playSignature("clear");
+    }
+    else if(mCanPut)
+    {
+        for(S32 i=0;i<3;++i)mWire[i].saved=mPut[i];
+        mCanPut=false;hint("Your cords are back");
+    }
+    else return;
+    settle(.085f,any);savePresets();
+}
+
+S32 Hud::nearest(S32 x,S32 y) const
+{
+    S32 found=idle;
+    F32 best=30.f*mK;
+    for(S32 j=0;j<Jacks;++j)
+    {
+        const bool tool=j<Tools;
+        const F32 jx=tool?X(column(j)):X(1362.f),jy=tool?Y(489.f):Y(shelf(j-Tools));
+        if(!tool && mRows[j-Tools].id.isNull())continue;
+        // The whole row of a friend counts, up to the end of the name.
+        const F32 d=tool?llmin(std::hypot(x-jx,y-jy),std::hypot(x-jx,y-Y(400.f))+4.f*mK):
+            std::hypot(llmax(0.f,llmax(jx-x,x-X(1552.f))),F32(y)-jy);
+        if(d<best){best=d;found=j;}
+    }
+    return found;
+}
+
+// A line with nothing on it, else one that only holds a saved pair.
+S32 Hud::spareLine() const
+{
+    for(S32 l=2;l>=0;--l)if(mWire[l].ends()==loose)return l;
+    for(S32 l=2;l>=0;--l)if(!mWire[l].busy())return l;
+    return 2;
+}
+
+void Hud::beginCord()
+{
+    mPulling=true;mFromPlug=mDrag>=Plug1;mWasIn=false;
+    if(mFromPlug)
+    {
+        mHeld=mDrag-Plug1;
+        auto& p=mPlug[mHeld];
+        mWasIn=p.goal()!=idle;
+        mKeep=plug(p.line,1-p.side).goal();
+    }
+    else
+    {
+        const S32 jack=mDrag,mine=lineAt(jack);
+        S32 l=spareLine();
+        if(mWire[l].ends()!=loose && mine!=idle)l=mine;
+        const S32 side=plug(l,1).goal()==jack?0:1;
+        mHeld=2*l+side;mKeep=jack;
+    }
+    auto& p=mPlug[mHeld];
+    p.held=true;p.moving=false;p.at=idle;
+    playSignature("pull");
+    settle(0.f);
+    hint(mKeep==idle?"Drop it on any lamp or friend":"Drop it on another lamp or a friend to connect them");
+}
+
+void Hud::dropCord(S32 x,S32 y)
+{
+    const S32 to=nearest(x,y),keep=mKeep,held=mHeld;
+    auto& p=mPlug[held];
+    const S32 l=p.line,side=p.side;
+    const bool fromPlug=mFromPlug,wasIn=mWasIn;
+    mHintEnd=0.;
+    p.held=false;p.fx=p.x;p.fy=p.y;mHeld=mKeep=idle;
+    auto& wire=mWire[l];
+    const auto withdraw=[&]
+    {
+        // p hangs in the air: it runs home, or back into its jack.
+        p.at=idle;send(p,idle,0.f,false);settle(.05f,true);
+    };
+    if(to==idle || to==keep)
+    {
+        if(fromPlug && wasIn)
+        {
+            if(wire.busy()){if(mSlipNote.lines>>l&1)clearTicket(false);wire.temp=loose;}
+            else {wire.saved=loose;savePresets();hint(llformat("Line %d is free",l+1));}
+        }
+        return withdraw();
+    }
+    if(to>=Tools && (!canPatch() || !available(mRows[to-Tools].id)))
+    {
+        hint("This friend is unavailable");return withdraw();
+    }
+    Direct pair;
+    pair[side]=to;pair[1-side]=keep;
+    if(keep==idle)
+    {
+        // One end only. With a friend that is a call, with a tool it waits.
+        wire.temp=pair;wire.until=0.;send(p,to,0.f,false);settle(.05f);
+        if(to>=Tools)answer(to-Tools);
+        else hint(std::string("One end is in ")+strips[to]+". Now drag the other plug");
+        return;
+    }
+    const bool friends=to>=Tools && keep>=Tools;
+    if(to<Tools && keep<Tools)
+    {
+        wire.temp=loose;wire.saved=pair;wire.order=++mStamp;mCanPut=false;
+        savePresets();
+    }
+    else
+    {
+        // A friend who is already on a line with others brings the next one in.
+        if(friends && lineAt(to)!=idle && lineAt(to)!=l)pair[side]=idle;
+        else if(const S32 other=lineAt(to);other!=idle && other!=l && mWire[other].busy())mWire[other].temp=loose;
+        wire.temp=pair;wire.until=0.;
+    }
+    if(pair[side]==idle)
+    {
+        const S32 other=lineAt(to);
+        withdraw();
+        auto note=mSlipNote;
+        if(note.kind!=Slip::Group){note=Note{};note.group.push_back(mRows[to-Tools].id);}
+        note.group.push_back(mRows[keep-Tools].id);
+        note.lines|=1<<l|1<<other;
+        note.kind=Slip::Group;
+        mSlipNote=note;
+        return joined(l);
+    }
+    send(p,to,0.f,false);p.tell=true;
+    settle(.05f,true);
+}
+
+// Both ends are in. Say what that means, and wait for a yes where something
+// goes to somebody else.
+void Hud::joined(S32 l)
+{
+    const Direct ends=mWire[l].ends();
+    for(S32 j:ends)light(j,3.f);
+    if(ends[0]<Tools && ends[1]<Tools && ends[0]!=idle && ends[1]!=idle)
+    {
+        hint(llformat("%s + %s. The %s button opens both",strips[ends[0]],strips[ends[1]],colours[l]));
+        return;
+    }
+    Note note;
+    note.lines=1<<l;
+    if(mSlipNote.kind==Slip::Group && (mSlipNote.lines>>l&1) || (ends[0]>=Tools && ends[1]>=Tools))
+    {
+        if(mSlipNote.kind==Slip::Group && (mSlipNote.lines>>l&1))note=mSlipNote;
+        else for(S32 j:ends)note.group.push_back(mRows[j-Tools].id);
+        std::sort(note.group.begin(),note.group.end());
+        note.group.erase(std::unique(note.group.begin(),note.group.end()),note.group.end());
+        std::vector<std::string> names;
+        for(const auto& id:note.group)for(const auto& who:mFriends)if(who.id==id)names.push_back(who.who);
+        note.kind=Slip::Group;note.head="GROUP CALL";note.action="Open chat";
+        note.name.clear();
+        for(size_t i=0;i<names.size();++i)note.name+=(i?i+1==names.size()?" and ":", ":"")+names[i];
+        note.text={"You put them","through. One chat","for all of you."};
+        playSignature("party");
+        return write(note);
+    }
+    const S32 seat=llmax(ends[0],ends[1])-Tools,tool=llmin(ends[0],ends[1]);
+    if(seat<0 || tool<0)return;
+    const auto& who=mRows[seat];
+    if(!permitted(wheel[tool]))
+    {
+        hint("This tool is unavailable");return letGo(l);
+    }
+    note.who=who.id;note.tool=tool;note.head=llformat("LINE %d",l+1);note.action="Open";
+    switch(tool)
+    {
+        case Items: note.kind=Slip::Give;note.name="Give to "+who.who;note.text={"Drop an item","on this ticket, or","click to choose."};note.action="Choose";break;
+        case Photo: note.kind=Slip::Photos;note.name="Photos with "+who.who;note.text={"Take pictures","together in one","photo session."};break;
+        case Places: note.kind=Slip::Teleport;note.name="Bring "+who.who+" here";note.text={"Send a teleport","to where you","stand now?"};note.action="Send it";break;
+        case People: note.kind=Slip::About;note.name=who.who;note.text={"Their profile,","picks and groups.",""};break;
+        default: note.kind=Slip::Beside;note.name=who.who+" · "+strips[tool];note.text={labels[Lamp+tool],"opens beside","your chat."};break;
+    }
+    write(note);
+}
+
+void Hud::stepPlugs(F32 dt)
+{
+    for(auto& p:mPlug)
+    {
+        const LLVector2 home=hole(p);
+        if(p.held)
+        {
+            const F32 f=mMotion?llmin(1.f,30.f*dt):1.f;
+            p.x+=(mMouseX-p.x)*f;p.y+=(mMouseY-p.y)*f;
+        }
+        else if(p.moving)
+        {
+            p.t+=dt;
+            const F32 t=unit(p.t/p.d);
+            const LLVector2 to=p.to==idle?home:socket(p.to);
+            if(!mMotion || p.t>0.f)
+            {
+                const F32 e=!mMotion?1.f:p.to==idle?t*t:smooth(t);
+                p.x=mixed(p.fx,to.mV[VX],e);p.y=mixed(p.fy,to.mV[VY],e)+(p.to==idle || !mMotion?0.f:std::sin(F_PI*t)*u(34.f));
+            }
+            if(!p.rung && p.t>=(p.to==idle || !mMotion?0.f:.12f))
+            {
+                p.rung=true;
+                if(!p.quiet)playSignature(p.to==idle?"unplug":"patch");
+            }
+            if(t>=1.f || (!mMotion && p.t>=0.f))
+            {
+                p.at=p.to;p.moving=false;
+                if(p.at!=idle){p.cord.kick(u(1.6f));mPress[p.at].v+=5.f;}
+                if(p.tell && p.at!=idle){p.tell=false;joined(p.line);}
+                p.tell=false;
+            }
+        }
+        if(!p.held && !p.moving)
+        {
+            const LLVector2 at=p.at==idle?home:socket(p.at);
+            p.x=at.mV[VX];p.y=at.mV[VY];
+        }
+        p.in=!p.held && (p.moving?p.to!=idle && p.t/p.d>.86f:p.at!=idle);
+        if(p.rests())p.cord.drop();
+        else p.cord.step(dt,p.x,p.y-u(p.in?6.5f:30.f),home.mV[VX],home.mV[VY]-u(17.f),mK,mMotion);
+    }
+    const F32 q=mPhone.x,x=X(1384.f),y=Y(648.f)+u(26.f*q),turn=.10f*q,reach=u(164.f*.455f);
+    mPhoneCord.step(dt,x+std::cos(turn)*reach,y+std::sin(turn)*reach-u(3.f),X(1602.f),Y(716.f),mK,mMotion);
+}
+
+// ---- lines ----
 bool Hud::connectPair(const Direct& pair)
 {
-    // Preflight both ends before opening either one. A temporary patch
-    // follows the same rules as a saved line, but never writes preferences.
+    // Both ends are checked before either one opens.
     for(S32 i:pair)
-        if(i<0 || i>=8 || !permitted(wheel[i]) || !LLFloaterReg::isRegistered(targets[i]))
+        if(i<0 || i>=Tools || !permitted(wheel[i]) || !LLFloaterReg::isRegistered(targets[i]))
         {
             hint("A tool on this line is unavailable");
             return false;
         }
     for(S32 i:pair)LLFloaterReg::showInstance(targets[i],LLSD(),true);
-    mSignal=1.f;mScanAt=0.;playSignature("patch");
+    mScanAt=0.;
     return true;
 }
 
+// The button and the key do the same: both tools open, or both close.
 void Hud::line(S32 number)
 {
-    if(mPairing)
+    mButtonIn[number].v+=22.f;
+    const auto& wire=mWire[number];
+    if(wire.busy())
     {
-        if(mSecond==idle)return hint("Choose two different keys or sockets first");
-        mLines[number]={mFirst,mSecond};
-        clearPair();savePresets();playSignature("mark");hint("Line saved · click it to open both tools");
+        const Direct ends=wire.temp;
+        playSignature("lever");
+        if(ends[0]!=idle && ends[1]!=idle)joined(number);
+        return;
     }
-    else if(!connectPair(mLines[number]))return;
-    mSignal=1.f;mLit=number;
+    if(wire.saved==loose)
+    {
+        playSignature("press");
+        return hint(llformat("Line %d is free. Drag from one lamp to another",number+1));
+    }
+    const Direct pair=wire.saved;
+    playSignature("lever");
+    for(S32 side=0;side<2;++side)plug(number,side).cord.kick(u(2.2f));
+    if(mOpen[pair[0]] && mOpen[pair[1]])
+    {
+        for(S32 i:pair)LLFloaterReg::hideInstance(targets[i]);
+        mScanAt=0.;
+        return;
+    }
+    if(!connectPair(pair))return;
+    playSignature("select",pair[0]);
 }
 
-void Hud::open(Sheet panel)
+// ---- friends ----
+const Caller* Hud::calling(const LLUUID& id) const
 {
-    stopVoice();cancelDrag();clearPair();
-    mPanel=panel;mHintEnd=0.;mSlide=mMotion?0.f:1.f;
-    mRecall=panel==Sheet::Messages;
-    if(mRecall)refreshTape();else clearTape();
-    if(panel==Sheet::Favorites){mPicked=mRotary=idle;mAngle=mReturn=0.f;}
-    if(panel==Sheet::Presets){mSlot=0;mDraft=mMix;}
-    if(panel==Sheet::Contacts)refreshFriends();
-    mChannels.clear();
-    if(panel==Sheet::Mix)
+    if(id.isNull())return nullptr;
+    for(const auto& c:mCalls)if(c.from.id==id)
     {
-        mChannels=mPatched;
-        if(mChannels.empty())for(S32 i=0;i<pageSize;++i)
-            if(const auto* person=row(i))mChannels.push_back(*person);
+        const auto known=mKnown.find(id);
+        return known==mKnown.end() || c.count>known->second.heard?&c:nullptr;
     }
-    for(S32 i=Option1;i<=Option3;++i)
-        mButton[i]->setToolTip(std::string(panel==Sheet::Mix?"Drag for volume · right-click to reset":labels[i]));
-    mButton[Action]->setToolTip(std::string(panel==Sheet::Review?"Start chat with listed recipients":
-        panel==Sheet::Mix?"Open full volume mixer":panel==Sheet::Presets?"Save favorites":
-        panel==Sheet::Contacts?"Review friends":panel==Sheet::Messages?"Open conversations":
-        panel==Sheet::Favorites?"Edit My tools":"Search tools and places"));
-    playSignature(panel==Sheet::None?"close":"open");
-    layout();
-    if(panel!=Sheet::None)mButton[Close]->setFocus(true);
-    else if(gFocusMgr.childHasKeyboardFocus(this))setFocus(false);
+    return nullptr;
+}
+
+// Three lines of typing that fit on the ticket.
+std::array<std::string,3> typed(const std::string& words)
+{
+    constexpr size_t wide=16;
+    std::array<std::string,3> out;
+    LLWString left=utf8str_to_wstring(words);
+    for(S32 i=0;i<3 && !left.empty();++i)
+    {
+        size_t cut=left.size();
+        if(cut>wide)
+        {
+            cut=left.rfind(' ',wide);
+            if(cut==LLWString::npos || cut<6)cut=wide;
+        }
+        LLWString row=left.substr(0,cut);
+        while(cut<left.size() && left[cut]==' ')++cut;
+        left=left.substr(cut);
+        if(i==2 && !left.empty())
+        {
+            if(row.size()>wide-1)row.resize(wide-1);
+            row+=LLWString(1,0x2026);
+        }
+        out[i]=wstring_to_utf8str(row);
+    }
+    return out;
+}
+
+// You go through to them: their message on a ticket, or a chat if they are quiet.
+void Hud::answer(S32 row)
+{
+    const Friend who=mRows[row];
+    if(who.id.isNull())return;
+    if(!canPatch() || !available(who.id))return hint("This friend is unavailable");
+    const S32 jack=Tools+row;
+    light(jack,6.f);
+    S32 l=lineAt(jack);
+    if(l==idle)
+    {
+        l=spareLine();
+        mWire[l].temp={idle,jack};
+        settle(.05f);
+    }
+    else playSignature("press");
+    if(mWire[l].busy() && (mWire[l].temp[0]==idle || mWire[l].temp[1]==idle))mWire[l].until=0.;
+    if(const auto* call=calling(who.id))
+    {
+        Note note;
+        note.kind=Slip::Call;note.who=who.id;note.session=call->session;note.lines=mWire[l].busy()?1<<l:0;
+        note.head=call->count>1?llformat("%d MESSAGES",call->count):std::string("INCOMING");
+        note.name=who.who;note.text=typed(call->text);note.action="Reply";
+        mKnown[who.id].heard=call->count;
+        write(note);
+        return;
+    }
+    LLAvatarActions::startIM(who.id);
+    if(mWire[l].busy())mWire[l].until=mNow+3.5;
+}
+
+void Hud::write(Note note)
+{
+    // One ticket at a time. The one before it takes its cords along.
+    const S32 before=mSlipNote.kind==Slip::None?0:mSlipNote.lines&~note.lines;
+    for(S32 l=0;l<3;++l)if(before>>l&1)mWire[l].temp=loose;
+    if(before)settle(.05f,true);
+    mSlipNote=std::move(note);
+    if(mMotion && mSlip.to<.5f)mSlip.put(0.f);
+    mSlip.to=1.f;
+    if(mSlipNote.kind!=Slip::Group)playSignature("open");
+    mButton[Ticket]->setToolTip(mSlipNote.action+" · "+mSlipNote.name);
+}
+
+void Hud::clearTicket(bool heard)
+{
+    if(mSlipNote.kind==Slip::None || mSlip.to<.5f)return;
+    mSlip.to=0.f;
+    if(!mMotion)mSlip.put(0.f);
+    if(heard)playSignature("close");
+    for(S32 l=0;l<3;++l)if((mSlipNote.lines>>l&1) && mWire[l].busy())mWire[l].until=mNow+(heard?.35:.01);
+}
+
+void Hud::actTicket()
+{
+    const Note note=mSlipNote;
+    if(note.kind==Slip::None || mSlip.to<.5f)return;
+    const bool one=note.kind!=Slip::Group;
+    if(!canPatch() || (one && !available(note.who))){hint("This friend is unavailable");return clearTicket();}
+    clearTicket(false);
+    for(S32 l=0;l<3;++l)if((note.lines>>l&1) && mWire[l].busy())mWire[l].until=mNow+1.8;
+    playSignature("press");
+    switch(note.kind)
+    {
+        case Slip::Call:
+            if(LLIMModel::instanceExists() && LLIMModel::instance().findIMSession(note.session))
+            {
+                if(auto* chat=LLFloaterIMSession::show(note.session))chat->setFocus(true);
+            }
+            else LLAvatarActions::startIM(note.who);
+            break;
+        case Slip::Teleport:
+            if(AurexaRLV::blocked("showloc") || !LLAvatarActions::canOfferTeleport(note.who))hint("They cannot be brought here");
+            else LLAvatarActions::offerTeleport(note.who);
+            break;
+        case Slip::Give: LLAvatarActions::share(note.who);break;
+        case Slip::Photos: launchTool(8);break;
+        case Slip::About: LLAvatarActions::showProfile(note.who);break;
+        case Slip::Beside: if(launchTool(wheel[note.tool]))LLAvatarActions::startIM(note.who);break;
+        case Slip::Group:
+        {
+            uuid_vec_t ids;
+            for(const auto& id:note.group)if(available(id))ids.push_back(id);
+            if(ids.size()<2)hint("A friend went offline");
+            else LLAvatarActions::startConference(ids);
+            break;
+        }
+        default:break;
+    }
+}
+
+// Somebody you were not looking at comes to a jack nobody uses.
+void Hud::bringIn(const Friend& who)
+{
+    if(rowOf(who.id)!=idle)return;
+    for(bool strict:{true,false})for(S32 i=Rows-1;i>=0;--i)
+    {
+        if(lineAt(Tools+i)!=idle || (strict && calling(mRows[i].id)))continue;
+        mRows[i]=who;return;
+    }
+}
+
+void Hud::turnRows(S32 by)
+{
+    if(mFriends.size()<=Rows)return;
+    // The rows with a cord keep still while the others move on.
+    std::vector<S32> open_;
+    for(S32 i=0;i<Rows;++i)if(lineAt(Tools+i)==idle)open_.push_back(i);
+    if(open_.empty())return hint("Pull a cord first");
+    std::vector<Friend> rest;
+    S32 at=0;
+    const LLUUID first=mRows[open_.front()].id;
+    for(const auto& who:mFriends)
+    {
+        const S32 row=rowOf(who.id);
+        if(row!=idle && lineAt(Tools+row)!=idle)continue;
+        if(who.id==first)at=S32(rest.size());
+        rest.push_back(who);
+    }
+    const S32 n=S32(rest.size()),seats=S32(open_.size());
+    if(n<=seats)return;
+    at=((at+by*seats)%n+n)%n;
+    for(S32 i=0;i<seats;++i)mRows[open_[i]]=rest[(at+i)%n];
+    playSignature("press");
+}
+
+void Hud::refreshFriends()
+{
+    const S32 before=mOnline;
+    mFriends.clear();
+    if(canPatch())
+    {
+        LLAvatarTracker::buddy_map_t buddies;
+        LLAvatarTracker::instance().copyBuddyList(buddies);
+        for(const auto& [id,buddy]:buddies)
+        {
+            if(!buddy || !buddy->isOnline() || LLMuteList::getInstance()->isMuted(id))continue;
+            LLAvatarName name;
+            if(LLAvatarNameCache::get(id,&name))
+                mFriends.push_back({id,AeloFramePolicy::systemDisplay(name.getDisplayName())});
+        }
+        std::stable_sort(mFriends.begin(),mFriends.end(),[](const Friend& a,const Friend& b){return a.who<b.who;});
+    }
+    mOnline=llmin(Bulbs,S32(mFriends.size()));
+    // The lamp of whoever came or went blinks.
+    if(before!=mOnline && mWoken)mRailFlash[llclamp(llmax(before,mOnline)-1,0,Bulbs-1)]=1.f;
+    const auto here=[this](const LLUUID& id){return std::any_of(mFriends.begin(),mFriends.end(),[&](const Friend& f){return f.id==id;});};
+    std::erase_if(mChosen,[&](const LLUUID& id){return !here(id);});
+    bool moved=false;
+    for(S32 i=0;i<Rows;++i)
+    {
+        if(mRows[i].id.isNull() || here(mRows[i].id))continue;
+        if(mDrag==Friend1+i || mKeep==Tools+i)cancelDrag();
+        for(auto& w:mWire)if(w.temp[0]==Tools+i || w.temp[1]==Tools+i){w.temp=loose;w.until=0.;moved=true;}
+        mRows[i]=Friend{};
+    }
+    if(moved)settle();
+    if(mSlipNote.kind!=Slip::None && mSlip.to>.5f)
+    {
+        const auto& g=mSlipNote.group;
+        if(mSlipNote.kind==Slip::Group?std::any_of(g.begin(),g.end(),[&](const LLUUID& id){return !here(id);}):!here(mSlipNote.who))
+        {
+            clearTicket();hint("Your friend went offline");
+        }
+    }
+    for(S32 i=0;i<Rows;++i)
+    {
+        if(mRows[i].id.notNull()){for(const auto& f:mFriends)if(f.id==mRows[i].id)mRows[i].who=f.who;}
+        else for(const auto& f:mFriends)if(rowOf(f.id)==idle){mRows[i]=f;break;}
+    }
+    mPage=llclamp(mPage,0,llmax(0,pages()-1));
+}
+
+void Hud::refreshCalls()
+{
+    mCalls.clear();
+    if(mPrivate || !LLIMModel::instanceExists())return;
+    for(const auto& [id,session]:LLIMModel::instance().mId2SessionMap)
+    {
+        if(id.isNull() || !session || !session->isP2PSessionType() || session->mParticipantUnreadMessageCount<1)continue;
+        const auto& peer=session->mOtherParticipantID;
+        if(!allowsPictureNotice(0,peer))continue;
+        const auto who=std::find_if(mFriends.begin(),mFriends.end(),[&](const Friend& f){return f.id==peer;});
+        if(who==mFriends.end())continue;
+        S32 scanned=0;
+        for(const auto& msg:session->mMsgs)
+        {
+            if(++scanned>48)break;
+            if(msg["is_history"].asBoolean() || msg["is_region_msg"].asBoolean() || msg["from_id"].asUUID()!=peer)continue;
+            mCalls.push_back({*who,id,plain(msg["message"].asString()),session->mParticipantUnreadMessageCount});
+            break;
+        }
+    }
+    std::erase_if(mKnown,[this](const auto& known)
+    {
+        return std::none_of(mCalls.begin(),mCalls.end(),[&](const Caller& c){return c.from.id==known.first;});
+    });
+    bool ring=false;
+    for(const auto& c:mCalls)
+    {
+        auto& known=mKnown[c.from.id];
+        known.heard=llmin(known.heard,c.count);known.rung=llmin(known.rung,c.count);
+        // They write on while you read: the ticket keeps up with them.
+        if(mSlipNote.kind==Slip::Call && mSlip.to>.5f && mSlipNote.who==c.from.id)
+        {
+            if(c.count>known.heard)mSlipNote.text=typed(c.text);
+            known.heard=known.rung=c.count;
+        }
+        if(c.count<=known.rung)continue;
+        known.rung=c.count;ring=true;
+        bringIn(c.from);
+    }
+    if(!ring)return;
+    mCallAt=mNow;mAgain=1;
+    if(mBuzz)playSignature("call");
 }
 
 void Hud::refreshTape()
 {
-    if(!mRecall || mPrivate || !LLIMModel::instanceExists()){clearTape();return;}
+    if(mPrivate || !LLIMModel::instanceExists()){mTape.clear();mMark=Message{};return;}
     std::vector<Message> latest;
     for(const auto& [id,session]:LLIMModel::instance().mId2SessionMap)
     {
@@ -509,10 +1118,7 @@ void Hud::refreshTape()
             item.session=id;
             item.stamp=msg["timestamp"].asInteger();
             item.who=AeloFramePolicy::systemDisplay(msg["from"].asString());
-            item.text=AeloFramePolicy::systemDisplay(AeloChatHeads::withoutNoLink(AeloLinkText::readable(msg["message"].asString())));
-            LLStringUtil::replaceChar(item.text,'\n',' ');
-            LLStringUtil::replaceChar(item.text,'\r',' ');
-            item.text=utf8str_truncate(item.text,256);
+            item.text=plain(msg["message"].asString());
             item.time=msg["time"].asString();
             if(item.time.size()>5)item.time=item.time.substr(item.time.size()-5);
             if(!item.text.empty())latest.push_back(std::move(item));
@@ -520,217 +1126,233 @@ void Hud::refreshTape()
     }
     std::stable_sort(latest.begin(),latest.end(),[](const Message& a,const Message& b){return a.stamp>b.stamp;});
     if(latest.size()>48)latest.resize(48);
-    S32 cursor=0;
-    bool marked=false;
-    for(S32 i=0;i<S32(latest.size());++i)
-    {
-        if(mIndex>0 && latest[i].matches(mTape[mIndex]))cursor=i;
-        if(latest[i].matches(mMark))marked=true;
-    }
-    if(!marked)mMark=Message{};
-    if(!latest.empty() && (mTape.empty() || !latest.front().matches(mTape.front())))mRing=1.f;
-    mTape.swap(latest);mIndex=cursor;
+    // The one with a bookmark stays on top.
+    const auto marked=std::find_if(latest.begin(),latest.end(),[this](const Message& m){return m.matches(mMark);});
+    if(marked==latest.end())mMark=Message{};
+    else std::rotate(latest.begin(),marked,marked+1);
+    mTape.swap(latest);
+    mPage=llclamp(mPage,0,llmax(0,pages()-1));
 }
 
-void Hud::refreshFriends()
+// ---- the dial ----
+void Hud::windUp(S32 digit)
 {
-    if(!canPatch())
+    if(mWheel==Wheel::Winding)return;
+    mDigit=mShown=digit;mShownFor=1.6f;
+    playSignature("wind");
+    if(!mMotion){mWound=0.f;return dialled(digit);}
+    mWheel=Wheel::Winding;mDialT=0.f;mWound=0.f;
+}
+void Hud::dialTurn(S32 x,S32 y)
+{
+    const F32 a=angleAt(x,y),turned=std::remainder(mLastAngle-a,F_TWO_PI);
+    mLastAngle=a;
+    if(!mPulling && std::abs(x-mGrabX)+std::abs(y-mGrabY)<=5)return;
+    if(!mPulling){mPulling=true;playSignature("wind");}
+    const S32 before=S32(mWound*2.1f);
+    mWound=llclamp(mWound+turned,0.f,windOf(mDrag-Digit1));
+    if(before!=S32(mWound*2.1f) && mNow>mCue){playSignature("focus");mCue=mNow+.085;}
+}
+void Hud::dialled(S32 digit)
+{
+    if(mMotion)playSignature("dial");
+    const S32 tool=mMix[digit];
+    if(tool==idle)return hint(llformat("Number %d is free. Click the middle of the dial to set it",(digit+1)%10));
+    if(!launchTool(tool))return;
+    for(S32 i=0;i<Tools;++i)if(wheel[i]==tool){light(i,2.6f);mPress[i].v+=12.f;playSignature("select",i);return;}
+}
+void Hud::stepDial(F32 dt)
+{
+    mShownFor=llmax(0.f,mShownFor-dt);
+    if(dialling() || mWheel==Wheel::Still)return;
+    mDialT+=dt;
+    if(!mMotion){mWheel=Wheel::Still;mWound=0.f;return;}
+    if(mWheel==Wheel::Winding)
     {
-        mFriends.clear();mPatched.clear();mPage=0;
-        if(mPanel==Sheet::Review || mPanel==Sheet::Mix)open(Sheet::None);
+        mWound=smooth(mDialT/windTime(mDigit))*windOf(mDigit);
+        if(mDialT<windTime(mDigit))return;
+        mWheel=Wheel::Back;mFrom=mWound;mDialT=0.f;
+        dialled(mDigit);
         return;
     }
-    LLAvatarTracker::buddy_map_t buddies;
-    LLAvatarTracker::instance().copyBuddyList(buddies);
-    mFriends.clear();
-    for(const auto& [id,buddy]:buddies)
-    {
-        if(!buddy || !buddy->isOnline() || LLMuteList::getInstance()->isMuted(id))continue;
-        LLAvatarName name;
-        if(LLAvatarNameCache::get(id,&name))
-            mFriends.push_back({id,AeloFramePolicy::systemDisplay(name.getDisplayName())});
-    }
-    std::stable_sort(mFriends.begin(),mFriends.end(),[](const Friend& a,const Friend& b){return a.who<b.who;});
-    mPage=llmin(mPage,llmax(0,S32(mFriends.size())-1)/pageSize);
-    if(mPanel==Sheet::Mix && std::any_of(mChannels.begin(),mChannels.end(),
-        [](const Friend& person){return !available(person.id);}))
-    {
-        open(Sheet::None);
-        hint("Friend unavailable · reopen the mixer to refresh");
-    }
-    for(const auto& link:mPatched)
-    {
-        if(available(link.id))continue;
-        if(mPanel==Sheet::Review)open(Sheet::None);
-        mPatched.clear();
-        hint("Friend unavailable · group selection reset");
-        break;
-    }
+    mWound=mFrom*(1.f-unit(mDialT/.56f));
+    if(mDialT>=.56f)mWheel=Wheel::Still;
 }
 
-void Hud::turn(S32 index)
+// ---- the directory ----
+S32 Hud::pages() const
 {
-    if(!mRecall)return;
-    if(mTape.empty()){hint(mPrivate?"Recall hidden by privacy settings":"No recent direct messages");return;}
-    index=llclamp(index,0,S32(mTape.size())-1);
-    if(index!=mIndex)
-    {
-        if(mNow>mCue){playSignature("rewind");mCue=mNow+.11;}
-        mIndex=index;
-    }
+    const S32 n=mSheet==Sheet::Friends?S32(mFriends.size()):mSheet==Sheet::Messages?S32(mTape.size()):0;
+    const S32 size=mSheet==Sheet::Friends?friendRows:letterRows;
+    return llmax(1,(n+size-1)/size);
 }
 
-void Hud::page(S32 direction)
+void Hud::open(Sheet next)
 {
-    const S32 pages=(S32(mFriends.size())+pageSize-1)/pageSize;
-    if(pages<=1)return;
-    mPage=(mPage+direction+pages)%pages;
-    playSignature("select",mPage%6);
+    if(next==mSheet)return;
+    stopVoice();cancelDrag();
+    const bool was=mSheet!=Sheet::None;
+    if(next!=Sheet::None)mLast=next;
+    mSheet=next;mPage=0;mChange=idle;mHintEnd=0.;
+    if(next==Sheet::Messages)refreshTape();
+    if(next==Sheet::Friends)refreshFriends();
+    mOpening.to=next==Sheet::None?0.f:1.f;
+    if(!mMotion)mOpening.put(mOpening.to);
+    playSignature(next==Sheet::None?"close":was?"press":"open");
     layout();
+    if(next!=Sheet::None)mButton[Close]->setFocus(true);
+    else if(gFocusMgr.childHasKeyboardFocus(this))setFocus(false);
 }
 
-void Hud::patch(const LLUUID& id)
+void Hud::pick(S32 row)
 {
-    if(!canPatch() || !available(id))return hint("This friend is unavailable");
-    const S32 current=linked(id);
-    if(current>=0)
+    if(mSheet==Sheet::Tools || (mSheet==Sheet::Dial && mChange!=idle))
     {
-        mPatched.erase(mPatched.begin()+current);
-        playSignature("off");
-        return;
+        if(mChange!=idle)
+        {
+            // A tool that already has a number moves to this one.
+            for(auto& used:mMix)if(used==row)used=idle;
+            mMix[mChange]=row;mChange=idle;savePresets();playSignature("mark");
+            return layout();
+        }
+        open(Sheet::None);
+        if(launchTool(row))playSignature("select",row%Tools);
     }
-    if(mPatched.size()>=pageSize)return hint("Three lines in use · click a cable to disconnect");
-    for(const auto& person:mFriends)if(person.id==id)
+    else if(mSheet==Sheet::Dial){if(row<Digits){mChange=row;playSignature("press");layout();}}
+    else if(mSheet==Sheet::Friends)
     {
-        mPatched.push_back(person);
-        playSignature("patch");
-        break;
+        const auto* who=friendAt(row);
+        if(!who)return;
+        if(const auto at=std::find(mChosen.begin(),mChosen.end(),who->id);at!=mChosen.end())mChosen.erase(at);
+        else if(mChosen.size()>=8)return hint("Eight friends at most");
+        else mChosen.push_back(who->id);
+        playSignature(chosen(who->id)?"on":"off");
     }
-}
-
-void Hud::confirm()
-{
-    if(mPanel!=Sheet::Review)return;
-    open(Sheet::None);
-    if(!canPatch() || mPatched.empty())return;
-    uuid_vec_t ids;
-    for(const auto& person:mPatched)
+    else if(mSheet==Sheet::Messages)
     {
-        if(!available(person.id))return hint("A friend went offline · check your lines");
-        ids.push_back(person.id);
+        const auto* item=letterAt(row%letterRows);
+        if(!item || mPrivate)return;
+        if(row>=letterRows)
+        {
+            const bool same=mMark.matches(*item);
+            mMark=same?Message{}:*item;playSignature(same?"off":"mark");
+            mPage=0;return refreshTape();
+        }
+        const auto id=item->session;
+        if(!LLIMModel::instanceExists() || !LLIMModel::instance().findIMSession(id))return;
+        open(Sheet::None);
+        if(auto* chat=LLFloaterIMSession::show(id))chat->setFocus(true);
     }
-    if(ids.size()==1)LLAvatarActions::startIM(ids.front());
-    else LLAvatarActions::startConference(ids);
+    else if(mSheet==Sheet::Setup)
+    {
+        if(row<2)
+        {
+            const char* setting=row==0?"AeloSwitchboardSounds":"AeloSwitchboardMotion";
+            const bool on=!gSavedSettings.getBOOL(setting);
+            gSavedSettings.setBOOL(setting,on);playSignature(on?"on":"off");
+        }
+        else if(row<4)
+        {
+            bool& on=row==2?mBuzz:mSave;
+            on=!on;savePresets();playSignature(on?"on":"off");
+        }
+        else
+        {
+            open(Sheet::None);
+            LLFloaterReg::showInstance(row==4?"aurexa_theme":"aelo_settings",LLSD(),true);
+        }
+    }
 }
 
 void Hud::activate(S32 i)
 {
     if(i<0 || i>=Count || mBox[i].isEmpty())return;
-    if(mPanel==Sheet::Mix && i>=Option1 && i<=Option3)return;
-    if(i>=Dial && i<=Dial8)return selectDial(i-Dial);
-    if(i>=Line1 && i<=Line3)return line(i-Line1);
-    if(i==LinkTools)
+    if(i<=Lamp8)
     {
-        const bool start=!mPairing;
-        clearPair();mPairing=start;mHintEnd=0.;
-        playSignature(start?"on":"off");
+        mPress[i].v+=16.f;
+        if(!launchTool(wheel[i]))return;
+        light(i,2.6f);playSignature("select",i);
     }
-    else if(i==Friends)open(Sheet::Contacts);
-    else if(i==Tune)open(Sheet::Favorites);
-    else if(i==Connect)
+    else if(i<=Friend3)answer(i-Friend1);
+    else if(i<=Line3)line(i-Line1);
+    else if(i<=Key3)line(i-Key1);
+    else if(i<=Plug6)
     {
-        if(ready() && connectPair({mFirst,mSecond}))
+        const auto& p=mPlug[i-Plug1];
+        auto& wire=mWire[p.line];
+        if(p.goal()==idle)return hint("Drag the plug to any lamp or friend");
+        if(wire.busy())
         {
-            clearPair();mHintEnd=0.;mLit=idle;layout();
+            if(mSlipNote.lines>>p.line&1)clearTicket(false);
+            return letGo(p.line);
         }
+        wire.saved=loose;settle();savePresets();
+        hint(llformat("Line %d is free",p.line+1));
     }
-    else if(i==Handset){mRing=1.f;showConversations();playSignature("open");}
-    else if(i==Alerts)mRun("notification_well_window",false);
-    else if(i==Power){stopVoice();clearPair();mPower=!mPower;layout();playSignature(mPower?"on":"off");}
-    else if(i==Talk)
+    else if(i<=Digit10)windUp(i-Digit1);
+    else if(i==DialCard)open(Sheet::Dial);
+    else if(i==Handset || i==Talk)
     {
         auto* voice=LLVoiceClient::getInstance();
         if(!voice || !voice->voiceEnabled())LLFloaterReg::showInstance("chat_voice");
     }
-    else if(i>=Slot1 && i<=Slot5 && mPanel==Sheet::Favorites)
-    {
-        const S32 k=mMix[i-Slot1];open(Sheet::None);
-        mPicked=i-Slot1;mSignal=1.f;mLit=idle;
-        mAngle=mReturn=mMotion?stopAngle(mPicked):0.f;mPressed=mClock;
-        playSignature("rewind");
-        if(!launchTool(k))hint("This tool is unavailable");
-    }
-    else if(i>=Slot1 && i<=Slot5){mSlot=i-Slot1;playSignature("select",mSlot);}
-    else if(i>=Pick)
-    {
-        const S32 picked=i-Pick;
-        auto existing=std::find(mDraft.begin(),mDraft.end(),picked);
-        if(existing!=mDraft.end())std::swap(*existing,mDraft[mSlot]);
-        else mDraft[mSlot]=picked;
-        mSlot=(mSlot+1)%5;
-        mSignal=1.f;playSignature("mark");
-    }
-    else if(i==Option1)open(Sheet::Messages);
-    else if(i==Recall)
-    {
-        if(mPrivate || mTape.empty())return;
-        const auto id=mTape[mIndex].session;
-        if(!LLIMModel::instanceExists() || !LLIMModel::instance().findIMSession(id))return;
-        open(Sheet::None);
-        if(auto* chat=LLFloaterIMSession::show(id))chat->setFocus(true);
-    }
-    else if(i==Mark)
-    {
-        if(mTape.empty())return hint("Enable Recall and select a message first");
-        if(mMark.session.isNull()){mMark=mTape[mIndex];playSignature("mark");hint("Marked · press again here to clear");}
-        else if(mMark.matches(mTape[mIndex])){mMark=Message{};playSignature("off");}
-        else for(S32 n=0;n<S32(mTape.size());++n)if(mMark.matches(mTape[n])){turn(n);break;}
-    }
-    else if(i==QuickTools)settings();
-    else if(i==QuickSearch){LLFloaterReg::showInstance("aelo_search_everything");playSignature("open");}
-    else if(i==Unplug){mPatched.clear();playSignature("off");}
+    else if(i==Fold){mFolded=!mFolded;cancelDrag();playSignature(mFolded?"close":"open");}
+    else if(i==Profile){LLAvatarActions::showProfile(gAgentID);playSignature("press");}
     else if(i==Location)
     {
         if(AurexaRLV::blocked("showloc") || AurexaRLV::blocked("showinv"))return hint("Location hidden");
-        LLFloaterReg::showInstance("places");playSignature("open");
+        LLFloaterReg::showInstance("places");playSignature("lever");
     }
-    else if(i==Mixer)open(Sheet::Mix);
-    else if(i==Previous || i==Next)
+    else if(i==Alerts)open(Sheet::Messages);
+    else if(i==QuickSearch){LLFloaterReg::showInstance("aelo_search_everything");playSignature("press");}
+    else if(i==Themes){LLFloaterReg::showInstance("aurexa_theme",LLSD(),true);playSignature("press");}
+    else if(i==Level){LLFloaterReg::showInstance("aelo_volume_mixer");playSignature("press");}
+    else if(i==Ticket)actTicket();
+    else if(i==Dismiss)clearTicket();
+    else if(i==Close){if(mChange!=idle){mChange=idle;playSignature("press");layout();}else open(Sheet::None);}
+    else if(i>=Tab1 && i<=Tab5)open(Sheet(i-Tab1+1));
+    else if(i==Back || i==Forward)
     {
-        const S32 delta=i==Previous?-1:1;
-        if(mRecall)turn(mIndex+delta);else page(delta);
+        const S32 n=pages();
+        mPage=(mPage+(i==Back?n-1:1))%n;
+        playSignature("press");layout();
     }
-    else if(i>=Jack && i<Jack+pageSize)
+    else if(i==Extra1 || i==Extra2)
     {
-        if(const auto* who=row(i-Jack))patch(who->id);
-    }
-    else if(i==Close)open(mPanel==Sheet::Review || mPanel==Sheet::Mix?Sheet::Contacts:
-                          mPanel==Sheet::Presets?Sheet::Favorites:Sheet::None);
-    else if(i==Action)
-    {
-        if(mPanel==Sheet::Favorites)open(Sheet::Presets);
-        else if(mPanel==Sheet::Presets){mMix=mDraft;savePresets();open(Sheet::Favorites);}
-        else if(mPanel==Sheet::Messages){open(Sheet::None);showConversations();}
-        else if(mPanel==Sheet::Contacts)
+        const bool first=i==Extra1;
+        if(mSheet==Sheet::Dial && mChange!=idle){mMix[mChange]=idle;mChange=idle;savePresets();playSignature("off");layout();}
+        else if(mSheet==Sheet::Messages)
         {
-            if(!canPatch() || mPatched.empty())return hint("Choose up to three online friends");
-            open(Sheet::Review);
+            open(Sheet::None);
+            if(first)showConversations();else mRun("notification_well_window",false);
         }
-        else if(mPanel==Sheet::Review)confirm();
-        else if(mPanel==Sheet::Mix){open(Sheet::None);LLFloaterReg::showInstance("aelo_volume_mixer");}
-        else {open(Sheet::None);LLFloaterReg::showInstance("aelo_search_everything");}
+        else if(mSheet==Sheet::Friends && !first){open(Sheet::None);LLFloaterReg::showInstance("aelo_volume_mixer");}
+        else if(mSheet==Sheet::Friends)
+        {
+            uuid_vec_t ids;
+            for(const auto& id:mChosen)if(available(id))ids.push_back(id);
+            if(!canPatch() || ids.empty())return hint("Choose who to talk to first");
+            open(Sheet::None);mChosen.clear();
+            if(ids.size()==1)LLAvatarActions::startIM(ids.front());
+            else {LLAvatarActions::startConference(ids);playSignature("party");}
+        }
     }
-    else if(i==Option2 || i==Option3)
+    else if(i>=Row)pick(i-Row);
+}
+
+// ---- hands on it ----
+void Hud::cancelDrag()
+{
+    const S32 was=mDrag;
+    mDrag=idle;mPulling=false;
+    if(gFocusMgr.getMouseCapture()==this)gFocusMgr.setMouseCapture(nullptr);
+    if(mHeld!=idle)
     {
-        const char* setting=i==Option2?"AeloSwitchboardSounds":"AeloSwitchboardMotion";
-        const bool on=!gSavedSettings.getBOOL(setting);
-        gSavedSettings.setBOOL(setting,on);playSignature(on?"on":"off");
+        auto& p=mPlug[mHeld];
+        mHeld=mKeep=idle;p.held=false;p.at=idle;
+        send(p,idle,0.f,false);settle(.05f,true);
     }
-    else if(i==Themes || i==ViewerSettings)
-    {
-        if(overlayOpen())open(Sheet::None);
-        LLFloaterReg::showInstance(i==Themes?"aurexa_theme":"aelo_settings",LLSD(),true);
-    }
+    if(was>=Digit1 && was<=Digit10 && mWound>0.f){mWheel=Wheel::Back;mFrom=mWound;mDialT=0.f;}
 }
 
 bool Hud::key(KEY code,MASK mask,bool repeated)
@@ -740,32 +1362,23 @@ bool Hud::key(KEY code,MASK mask,bool repeated)
     {
         if(mDrag!=idle){cancelDrag();return true;}
         if(overlayOpen()){activate(Close);return true;}
-        if(mPairing){clearPair();playSignature("close");return true;}
+        if(mSlipNote.kind!=Slip::None && mSlip.to>.5f){clearTicket();return true;}
     }
-    if(mPanel==Sheet::Favorites && mDrag==idle)
+    if(mSheet==Sheet::Dial && mChange==idle && code>='0' && code<='9')
     {
-        if(code>='1' && code<='5'){activate(Slot1+S32(code-'1'));return true;}
-        if(code==KEY_UP || code==KEY_LEFT || code==KEY_DOWN || code==KEY_RIGHT)
-        {
-            const bool back=code==KEY_UP || code==KEY_LEFT;
-            mRotary=mRotary<0?(back?4:0):(mRotary+(back?4:1))%5;
-            mButton[Slot1+mRotary]->setFocus(true);
-            playSignature("select",mRotary);return true;
-        }
-        if(code==KEY_RETURN && mRotary>=0 && mButton[Slot1+mRotary]->hasFocus())
-        {activate(Slot1+mRotary);return true;}
+        const S32 digit=code=='0'?9:S32(code-'1');
+        open(Sheet::None);windUp(digit);
+        return true;
     }
-    if(mPanel==Sheet::Mix && LLVoiceClient::getInstance() && (code==KEY_LEFT || code==KEY_RIGHT))
-    {
-        for(S32 i=0;i<S32(mChannels.size());++i)if(mButton[Option1+i]->hasFocus())
+    if(mSheet==Sheet::Friends && (code==KEY_LEFT || code==KEY_RIGHT))
+        for(S32 i=0;i<friendRows;++i)if(mButton[Row+friendRows+i]->hasFocus() && friendAt(i) && heardIn(friendAt(i)->id))
         {
-            gain(Option1+i,LLVoiceClient::getInstance()->getUserVolume(mChannels[i].id)+(code==KEY_LEFT?-.05f:.05f));
+            gain(i,LLVoiceClient::getInstance()->getUserVolume(friendAt(i)->id)+(code==KEY_LEFT?-.05f:.05f));
             return true;
         }
-    }
-    if((mRecall || mPanel==Sheet::Contacts) && (code==KEY_LEFT || code==KEY_RIGHT))
+    if((code==KEY_LEFT || code==KEY_RIGHT) && !mBox[Back].isEmpty())
     {
-        activate(code==KEY_LEFT?Previous:Next);return true;
+        activate(code==KEY_LEFT?Back:Forward);return true;
     }
     return false;
 }
@@ -773,216 +1386,226 @@ bool Hud::key(KEY code,MASK mask,bool repeated)
 bool Hud::handleMouseDown(S32 x,S32 y,MASK mask)
 {
     const S32 id=hit(x,y);
+    mTabbed=false;
     if(id==idle)
     {
-        if(!overlayOpen())return false;
-        if(!mSheet.rect(0,0,mPanel==Sheet::Favorites?428:300,sheetHeight()).pointInRect(x,y))open(Sheet::None);
+        if(!overlayOpen())return onCase(x,y);
+        if(!mSheetBox.pointInRect(x,y))open(Sheet::None);
         return true;
     }
     AurexaAudio::reserveSignatureClick();
-    if(id==Tune && !overlayOpen())
+    const bool cord=id<=Friend3 || (id>=Plug1 && id<=Plug6),digit=id>=Digit1 && id<=Digit10;
+    const bool slider=mSheet==Sheet::Friends && id>=Row+friendRows;
+    if(cord || digit || slider)
     {
-        open(Sheet::Favorites);mGrabX=x;mGrabY=y;mDrag=Tune;
-        gFocusMgr.setMouseCapture(this);return true;
-    }
-    if(mPanel==Sheet::Favorites && dialHit(x,y)!=idle)
-    {
-        mDrag=id;mGrabX=x;mGrabY=y;mPulling=false;mRotary=id-Slot1;
-        mLastAngle=phaseAt(x,y);mButton[id]->setFocus(true);gFocusMgr.setMouseCapture(this);
-        return true;
-    }
-    if(!overlayOpen() && id>=Dial && id<=Dial8 && y<=mBay.rect(0,52,1,1).mTop)
-    {
-        // A click selects a jack. A drag is a preview until release, and
-        // cannot replace a stored line without a separate numbered press.
-        mDrag=id;mPulling=false;
-        mLeadX=mGrabX=x;mLeadY=mGrabY=y;
+        // A click opens. A drag pulls a cord, winds the dial or sets a volume.
+        mDrag=id;mPulling=false;mGrabX=mMouseX=x;mGrabY=mMouseY=y;
+        if(digit){mWheel=Wheel::Still;mWound=0.f;mLastAngle=angleAt(x,y);}
+        if(slider){mGain=gainAt(x);gain(id-Row-friendRows,mGain);}
         mButton[id]->setFocus(true);
         gFocusMgr.setMouseCapture(this);
         return true;
     }
-    if(mPanel==Sheet::Mix && id>=Option1 && id<=Option3)
-    {
-        mDrag=id;mGain=gainAt(x);mButton[id]->setFocus(true);
-        gFocusMgr.setMouseCapture(this);return true;
-    }
     return LLPanel::handleMouseDown(x,y,mask);
 }
+
 bool Hud::handleMouseUp(S32 x,S32 y,MASK mask)
 {
     if(mDrag==idle)return LLPanel::handleMouseUp(x,y,mask) || overlayOpen();
     const S32 id=mDrag;
-    const bool wheelTurn=winding();
-    if(wheelTurn)dialTurn(x,y);
-    const bool moved=mPulling || std::abs(x-mGrabX)+std::abs(y-mGrabY)>6;
+    const bool moved=mPulling;
+    if(!gFocusMgr.getAppHasFocus() || LLModalDialog::activeCount() || gFocusMgr.getTopCtrl()){cancelDrag();return true;}
+    if(dialling())
+    {
+        if(moved)dialTurn(x,y);
+        const S32 digit=id-Digit1;
+        const bool through=mWound>=windOf(digit)-.24f;
+        cancelDrag();
+        if(!moved)windUp(digit);
+        else if(through){mShown=digit;mShownFor=1.6f;dialled(digit);}
+        return true;
+    }
+    if(mHeld!=idle)
+    {
+        mDrag=idle;mPulling=false;
+        dropCord(x,y);
+        if(gFocusMgr.getMouseCapture()==this)gFocusMgr.setMouseCapture(nullptr);
+        return true;
+    }
     cancelDrag();
-    if(!gFocusMgr.getAppHasFocus() || LLModalDialog::activeCount() || gFocusMgr.getTopCtrl())return true;
-    if(id==Tune)
-    {
-        const S32 slot=hit(x,y);
-        if(moved && slot>=Slot1 && slot<=Slot5)activate(slot);
-        return true;
-    }
-    if(wheelTurn)
-    {
-        if((!moved && dialHit(x,y)==id) || (moved && onRing(x,y) && mAngle>=stopAngle(id-Slot1)-.23f))
-            activate(id);
-        return true;
-    }
-    if(id>=Dial && id<=Dial8)
-    {
-        const S32 target=hit(x,y);
-        if(!mPower || overlayOpen() || target<Dial || target>Dial8)return true;
-        if(target==id)
-        {
-            if(moved)return true;
-            mPairing=true;mHintEnd=0.;selectDial(id-Dial);
-            if(mFirst==idle)clearPair();
-        }
-        else
-        {
-            mFirst=id-Dial;mSecond=target-Dial;mPairing=true;
-            mSignal=1.f;mLit=idle;mHintEnd=0.;playSignature("patch");
-        }
-        return true;
-    }
-    const auto& r=mBox[id];
-    if(!r.isEmpty() && y>=r.mBottom-28 && y<=r.mTop+28)gain(id,gainAt(x));
+    if(id<Row && hit(x,y)==id)activate(id);
     return true;
 }
+
 bool Hud::handleHover(S32 x,S32 y,MASK mask)
 {
-    if(winding()){dialTurn(x,y);return true;}
-    if(mDrag==Tune)
+    if(mDrag==idle)
     {
-        const S32 slot=hit(x,y);
-        mRotary=slot>=Slot1 && slot<=Slot5?slot-Slot1:idle;
+        if(LLPanel::handleHover(x,y,mask) || overlayOpen())return true;
+        if(!onCase(x,y))return false;
+        gViewerWindow->setCursor(UI_CURSOR_ARROW);
         return true;
     }
-    if(wiring())
-    {
-        mLeadX=x;mLeadY=y;
-        if(!mPulling && std::abs(x-mGrabX)+std::abs(y-mGrabY)>6){mPulling=true;playSignature("patch");}
-        return true;
-    }
-    if(mDrag!=idle){mGain=gainAt(x);return true;}
-    return LLPanel::handleHover(x,y,mask) || overlayOpen();
+    mMouseX=x;mMouseY=y;
+    if(dialling())dialTurn(x,y);
+    else if(wiring()){if(!mPulling && std::abs(x-mGrabX)+std::abs(y-mGrabY)>8)beginCord();}
+    else {mGain=gainAt(x);gain(mDrag-Row-friendRows,mGain);}
+    return true;
 }
+
 bool Hud::handleRightMouseDown(S32 x,S32 y,MASK mask)
 {
-    if(mDrag!=idle || mPairing){cancelDrag();clearPair();playSignature("close");return true;}
-    const auto id=hit(x,y);
-    if(mPanel==Sheet::Mix && id>=Option1 && id<=Option3){gain(id,LLVoiceClient::VOLUME_DEFAULT);return true;}
-    if(id==Mark){mMark=Message{};playSignature("off");return true;}
-    if(id==Talk){LLFloaterReg::showInstance("chat_voice");return true;}
-    if(id==Handset){open(Sheet::Messages);return true;}
-    if(id>=Jack && id<Jack+pageSize)
+    if(mDrag!=idle){cancelDrag();return true;}
+    const S32 id=hit(x,y);
+    if(id==Talk || id==Handset){LLFloaterReg::showInstance("chat_voice");return true;}
+    if(id==Ticket || id==Dismiss){clearTicket();return true;}
+    const Friend* who=id>=Friend1 && id<=Friend3?&mRows[id-Friend1]:
+        mSheet==Sheet::Friends && id>=Row && id<Row+friendRows?friendAt(id-Row):nullptr;
+    if(mSheet==Sheet::Friends && id>=Row+friendRows){gain(id-Row-friendRows,LLVoiceClient::VOLUME_DEFAULT);return true;}
+    if(who)
     {
-        if(const auto* person=row(id-Jack);person && !hideNames() && available(person->id))
-            LLAvatarActions::showProfile(person->id);
+        if(!hideNames() && available(who->id))LLAvatarActions::showProfile(who->id);
         return true;
     }
-    return LLPanel::handleRightMouseDown(x,y,mask) || overlayOpen();
+    if(id>=Digit1 && id<=DialCard){open(Sheet::Dial);if(id<=Digit10){mChange=id-Digit1;layout();}return true;}
+    if(!overlayOpen() && !mFolded && onCase(x,y)){letGoAll();return true;}
+    return LLPanel::handleRightMouseDown(x,y,mask) || overlayOpen() || onCase(x,y);
 }
+
 bool Hud::handleScrollWheel(S32 x,S32 y,S32 clicks)
 {
-    if(mRecall)turn(mIndex+clicks);
-    else if(mPanel==Sheet::Contacts && clicks)page(clicks>0?1:-1);
-    return overlayOpen() || LLPanel::handleScrollWheel(x,y,clicks);
+    if(overlayOpen()){if(clicks && !mBox[Back].isEmpty())activate(clicks>0?Forward:Back);return true;}
+    const S32 id=hit(x,y);
+    if(clicks && id>=Friend1 && id<=Friend3){turnRows(clicks>0?1:-1);return true;}
+    return LLPanel::handleScrollWheel(x,y,clicks);
+}
+
+// Something from your inventory, dropped on the ticket of a friend.
+bool Hud::handleDragAndDrop(S32 x,S32 y,MASK mask,bool drop,EDragAndDropType type,void* cargo,EAcceptance* accept,std::string& tip)
+{
+    const bool here=mSlipNote.kind==Slip::Give && mSlip.to>.5f && mBox[Ticket].pointInRect(x,y);
+    if(!here)return LLPanel::handleDragAndDrop(x,y,mask,drop,type,cargo,accept,tip);
+    *accept=ACCEPT_NO;
+    if(!canPatch() || !available(mSlipNote.who) || AurexaRLV::blocked("showinv"))return true;
+    LLToolDragAndDrop::handleGiveDragAndDrop(mSlipNote.who,LLUUID::null,drop,type,cargo,accept);
+    if(drop && *accept>=ACCEPT_YES_COPY_SINGLE){playSignature("mark");clearTicket(false);}
+    return true;
+}
+
+// ---- where everything lies ----
+void Hud::layoutTop()
+{
+    mTop=Top::of(mWidth);
+    const F32 k=mTop.k,w=F32(mWidth),up=(1.f-mSigns)*120.f*k,top=mHeight+up;
+    mCaps={w-(mTop.two?139.f:152.f)*k,top-40.f*k};
+    mMeter={w-(mTop.two?312.f:330.f)*k,top-42.f*k};
+    mPlate={134.f*k,top-38.f*k};
+    mCard=mTop.two?Sign{.5f*w,top-118.f*k}:Sign{llmin(.5f*w,w-538.f*k),top-42.f*k};
+}
+
+void Hud::layoutSheet()
+{
+    // Between the signs and the board when both fit, else in the middle.
+    const F32 head=F32(headerHeight(mWidth)),floor=F32(llmax(0,ll_round(Y(240.f))));
+    mZoom=llclamp(llmin((mWidth-20.f)/PanelWide,(mHeight-20.f)/PanelTall),.5f,1.f);
+    const F32 tall=PanelTall*mZoom,room=mHeight-head-floor;
+    mPanelX=.5f*mWidth;
+    mPanelY=room>=tall+8.f?floor+.5f*room:llclamp(.5f*(mHeight-head+20.f),.5f*tall+6.f,mHeight-.5f*tall-6.f);
+    mSheetBox=sheet(0.f,0.f,PanelWide,PanelTall);
+    for(S32 i=0;i<5;++i)mBox[Tab1+i]=sheet(-.5f*PanelWide+.97879f*PanelWide,(tabY[i]-.5f)*PanelTall,28.f,46.f);
+    mBox[Close]=sheet(PaperRight-19.f,PaperTop+20.f,28.f,26.f);
+    if((mSheet==Sheet::Friends || mSheet==Sheet::Messages) && pages()>1)
+    {
+        mBox[Back]=sheet(PaperRight-76.f,PaperTop+20.f,26.f,26.f);
+        mBox[Forward]=sheet(PaperRight-49.f,PaperTop+20.f,26.f,26.f);
+    }
+    const bool change=mSheet==Sheet::Dial && mChange!=idle;
+    if(mSheet==Sheet::Friends || mSheet==Sheet::Messages)
+    {
+        mBox[Extra1]=sheet(PaperRight-262.f,PaperTop+20.f,112.f,22.f);
+        mBox[Extra2]=sheet(PaperRight-146.f,PaperTop+20.f,104.f,22.f);
+    }
+    if(change)mBox[Extra1]=sheet(PaperRight-94.f,PaperTop+20.f,104.f,22.f);
+    if(mSheet==Sheet::Tools || change)for(S32 i=0;i<15;++i)
+    {
+        const auto at=toolRow(i);
+        mBox[Row+i]=sheet(at.mV[VX]+70.f,at.mV[VY],172.f,33.f);
+    }
+    else if(mSheet==Sheet::Dial)for(S32 i=0;i<Digits;++i)
+    {
+        const auto at=digitRow(i);
+        mBox[Row+i]=sheet(at.mV[VX]+112.f,at.mV[VY],262.f,33.f);
+    }
+    else if(mSheet==Sheet::Friends)for(S32 i=0;i<friendRows;++i)
+    {
+        const auto* who=friendAt(i);
+        if(!who)break;
+        mBox[Row+i]=sheet(PaperLeft+116.f,friendRow(i),204.f,28.f);
+        if(heardIn(who->id))mBox[Row+friendRows+i]=sheet(.5f*(SlideFrom+SlideTo),friendRow(i),SlideTo-SlideFrom+18.f,26.f);
+    }
+    else if(mSheet==Sheet::Messages)for(S32 i=0;i<letterRows;++i)
+    {
+        if(!letterAt(i))break;
+        mBox[Row+i]=sheet(.5f*(PaperLeft+PaperRight)-18.f,letterRow(i),PaperRight-PaperLeft-62.f,44.f);
+        mBox[Row+letterRows+i]=sheet(PaperRight-28.f,letterRow(i),30.f,34.f);
+    }
+    else if(mSheet==Sheet::Setup)for(S32 i=0;i<setupRows;++i)
+        mBox[Row+i]=sheet(.5f*(PaperLeft+PaperRight),friendRow(i),PaperRight-PaperLeft-30.f,29.f);
 }
 
 void Hud::layout()
 {
-    const bool stacked=mWidth<680,low=mHeight<472;
-    const F32 s=llclamp(llmin((mWidth-22.f)/(stacked?548.f:880.f),
-        (mHeight-(low?153.f:190.f))/(stacked?280.f:140.f)),.5f,1.f);
-    const S32 board=(mWidth-ll_round(880*s))/2;
-    const S32 bay=stacked?(mWidth-ll_round(548*s))/2:board+ll_round(144*s);
-    const S32 side=stacked?(mWidth-ll_round(332*s))/2:board;
-    // Retract the complete instrument behind the sill. The brass pull
-    // stays attached to the same edge through a reversal or a resize.
-    const S32 boardHeight=ll_round(140*s)*(stacked?2:1);
-    const S32 inset=ll_round((1.f-WildCard::smooth(mExtension))*F32(boardHeight+5));
-    const S32 base=10+ll_round(140*s)-inset;
-    mBase={side,base,s};
-    mBay={bay,base+(stacked?ll_round(140*s):0),s};
-    mLinesPanel={stacked?side+ll_round(144*s):bay+ll_round(548*s),base,s};
-
-    const S32 lip=ready()?llmin(248,mWidth-30):142;
-    mPull=centered(mWidth/2,mBay.y+12,lip,30);
-    // Only two instruments across the top. Keep the sign centered until
-    // the phone reaches it, then let it slide right before scaling either.
-    const bool wrap=mWidth<444 && mHeight>=480;
-    const F32 hs=llclamp((mWidth-32.f)/(wrap?282.f:526.f),.5f,1.f);
-    // The telephone hangs out of sight until it is needed, or rings.
-    mCalls={10,mHeight-10+ll_round((1.f-mPhone)*126.f*hs),hs};
-    const S32 signX=(mWidth-ll_round(282*hs))/2;
-    mScreen={wrap?signX:llmax(signX,mCalls.rect(0,0,244,110).mRight+10),mHeight-(wrap?124:4),hs};
-    const bool dial=mPanel==Sheet::Favorites;
-    const S32 sw=dial?428:300;
-    const F32 z=llclamp(llmin((mWidth-24.f)/F32(sw),(mHeight-28.f)/F32(sheetHeight())),.6f,1.08f);
-    const S32 slide=ll_round((1.f-WildCard::smooth(mSlide))*14.f);
-    const S32 sheetTop=dial?llmax(ll_round(300.f*z)+10,mHeight-ll_round(114*hs)-10):
-                       (mHeight+ll_round(sheetHeight()*z))/2;
-    mSheet={dial?12:(mWidth-ll_round(sw*z))/2,llmax(ll_round(sheetHeight()*z)+6,sheetTop-slide),z};
+    // One unit of the plan is one unit of the interface until the window is too small for it.
+    mK=llclamp(llmin((mWidth-14.f)/830.f,(mHeight-headerHeight(mWidth)-30.f)/300.f),.38f,1.f);
+    layoutTop();
     std::fill_n(mBox,Count,LLRect());
+    const F32 k=mTop.k;
+    const bool signs=mSigns>=.06f;
+    const LLRect talk=around(mCaps.x+capX[0]*262.f*k,mCaps.y,44.f*k,46.f*k);
+    mLauncher=around(mCaps.x+capX[4]*262.f*k,mCaps.y,44.f*k,46.f*k);
     if(overlayOpen())
     {
-        mBox[Close]=mSheet.rect(231,9,36,34);
-        mBox[Action]=mSheet.rect(15,sheetHeight()-54,270,40);
-        if(mPanel==Sheet::Favorites)
-        {
-            mBox[Close]=mSheet.rect(350,6,36,38);
-            mBox[Action]=mSheet.rect(216,250,195,36);
-            for(S32 i=0;i<5;++i)mBox[Slot1+i]=mSheet.rect(216,52+38*i,195,34);
-        }
-        if(mPanel==Sheet::Contacts)
-        {
-            mBox[Mixer]=mSheet.rect(18,49,127,34);
-            mBox[Unplug]=mSheet.rect(155,49,127,34);
-            for(S32 i=0;i<pageSize;++i)if(row(i))mBox[Jack+i]=mSheet.rect(18,89+45*i,264,42);
-            if(mFriends.size()>pageSize)
-            {
-                mBox[Previous]=mSheet.rect(18,228,47,34);
-                mBox[Next]=mSheet.rect(235,228,47,34);
-            }
-        }
-        if(mPanel==Sheet::Messages && !mTape.empty() && !mPrivate)
-        {
-            mBox[Recall]=mSheet.rect(16,49,268,94);
-            mBox[Previous]=mSheet.rect(16,149,60,38);
-            mBox[Next]=mSheet.rect(224,149,60,38);
-            mBox[Mark]=mSheet.rect(82,149,136,38);
-        }
-        if(mPanel==Sheet::Presets)
-        {
-            for(S32 i=0;i<5;++i)mBox[Slot1+i]=mSheet.rect(18+54*i,77,48,52);
-            for(S32 i=0;i<15;++i)mBox[Pick+i]=mSheet.rect(17+90*(i%3),158+38*(i/3),86,34);
-        }
-        if(mPanel==Sheet::Tools)for(S32 i=0;i<setupRows;++i)mBox[Option1+i]=mSheet.rect(15,49+i*rowPitch,270,32);
-        if(mPanel==Sheet::Mix)for(S32 i=0;i<S32(mChannels.size());++i)
-            if(available(mChannels[i].id) && LLVoiceClient::getInstance() &&
-                LLVoiceClient::getInstance()->isParticipant(mChannels[i].id))
-                mBox[Option1+i]=mSheet.rect(20,65+46*i,258,26);
+        layoutSheet();
+        // The microphone stays where it is for whoever anchors to it.
+        mBox[Talk]=LLRect();
     }
     else
     {
-        mBox[Alerts]=mScreen.rect(6,8,50,52);
-        mBox[Location]=mScreen.rect(56,9,170,51);
-        mBox[QuickSearch]=mScreen.rect(226,8,50,52);
-        // The wheel starts at y=28. Its upper numbers must never key the mic.
-        mBox[Talk]=mCalls.rect(12,1,121,27);
-        mBox[Tune]=mCalls.rect(38,28,78,74);
-        mBox[Handset]=mCalls.rect(135,17,96,26);
-        mBox[Friends]=mCalls.rect(135,44,96,26);
-        mBox[ready()?Connect:Power]=mPull;
-        if(mPower && mExtension>=1.f)
+        if(signs)
         {
-            mBox[QuickTools]=mBase.rect(18,14,111,56);
-            mBox[LinkTools]=mBase.rect(18,70,111,34);
-            mBox[Themes]=mBase.rect(18,104,111,28);
-            for(S32 i=0;i<3;++i)mBox[Line1+i]=mLinesPanel.rect(9,18+34*i,158,32);
-            for(S32 i=0;i<8;++i)mBox[Dial+i]=mBay.rect(12+i*66,15,62,82);
+            if(mTop.plate)mBox[Profile]=around(mPlate.x,mPlate.y,206.f*k,46.f*k);
+            mBox[Location]=around(mCard.x,mCard.y,330.f*k,70.f*k);
+            mBox[Talk]=talk;
+            for(S32 i=1;i<4;++i)mBox[Talk+i]=around(mCaps.x+capX[i]*262.f*k,mCaps.y,44.f*k,46.f*k);
+            mBox[Level]=around(mMeter.x,mMeter.y,70.f*k,64.f*k);
+        }
+        if(mSlipNote.kind!=Slip::None && mSlip.to>.5f)
+        {
+            const F32 x=llmin(.5f*mWidth+u(401.f),mWidth-u(72.f));
+            mBox[Ticket]=area(x,Y(250.f)+u(94.f),134.f,188.f);
+            mBox[Dismiss]=area(x+u(54.f),Y(250.f)+u(166.f),26.f,26.f);
+        }
+        const bool away=mFolded || mLift.x<Standing-40.f;
+        mBox[Fold]=away?area(X(836.f),llmax(u(9.f),Y(278.f)),760.f,30.f):area(X(836.f),Y(258.f),730.f,12.f);
+        if(!away)
+        {
+            for(S32 j=0;j<Tools;++j)mBox[Lamp+j]=area(X(column(j)),Y(415.f),50.f,96.f);
+            for(S32 i=0;i<Rows;++i)if(mRows[i].id.notNull())mBox[Friend1+i]=area(X(1470.f),Y(shelf(i)),116.f,31.f);
+            for(S32 l=0;l<3;++l)
+            {
+                mBox[Line1+l]=area(X(208.f),Y(shelf(l)),118.f,31.f);
+                mBox[Key1+l]=area(X(keyway(l)),Y(668.f),54.f,42.f);
+                for(S32 side=0;side<2;++side)
+                {
+                    const auto& p=plug(l,side);
+                    const auto at=p.goal()==idle?hole(p):socket(p.goal());
+                    mBox[Plug1+2*l+side]=p.goal()==idle?area(at.mV[VX],at.mV[VY]-u(2.f),24.f,46.f):area(at.mV[VX],at.mV[VY]-u(3.f),26.f,26.f);
+                }
+            }
+            for(S32 i=0;i<Digits;++i)
+                mBox[Digit1+i]=area(X(300.f)+u(56.f*Art::Holes[i][0]),Y(638.f)-u(56.f*.565f*Art::Holes[i][1]),18.f,14.f);
+            mBox[DialCard]=area(X(300.f),Y(638.f),46.f,26.f);
+            mBox[Handset]=area(X(1384.f),Y(645.f),162.f,48.f);
         }
     }
     for(S32 i=0;i<Count;++i)
@@ -993,9 +1616,74 @@ void Hud::layout()
     }
 }
 
+LLRect Hud::directoryPlace(S32 span,S32 tall) const
+{
+    // The full list hangs under its cap, inside a frame like the directory's.
+    constexpr S32 edge=30;
+    const S32 left=llclamp(mLauncher.getCenterX()-span/2,llmin(edge,(mWidth-span)/2),llmax(edge,mWidth-span-edge));
+    const S32 top=llclamp(mHeight-headerHeight(mWidth)-edge,llmin(mHeight-10,tall+edge),mHeight-10);
+    return LLRect(left,top,left+span,top-tall);
+}
+
+// ---- time ----
+void Hud::rest(const LLCoordGL& mouse,bool covered,bool focused,F64 now,F32 dt)
+{
+    const S32 x=mouse.mX,y=mouse.mY;
+    const bool here=focused && !covered;
+    const bool keep=!SignatureRest::allowed() || overlayOpen() || mDrag!=idle;
+    const bool ringing=std::any_of(mCalls.begin(),mCalls.end(),[this](const Caller& c){return calling(c.from.id)!=nullptr;});
+    const bool ticket=mSlipNote.kind!=Slip::None && mSlip.to>.5f;
+    const F32 edge=Y(240.f);
+    const bool low=here && std::abs(x-X(836.f))<u(420.f) && y<edge+18.f;
+    const bool top=here && y>=mHeight-(mSigns>.5f?headerHeight(mWidth)+20:6);
+    mSigns.step(top,keep || mVoice,now,dt,mMotion,1.6f);
+    if(mBoard.step(low,keep || mVoice || ringing || ticket,now,dt,mMotion,2.f) && !mFolded)playSignature("wake");
+    if(mPlace.step(now,dt) && mWoken)playSignature("lever");
+}
+
+void Hud::refresh()
+{
+    const bool focused=gFocusMgr.getAppHasFocus();
+    refreshFriends();
+    refreshCalls();
+    if(mSheet==Sheet::Messages)refreshTape();
+    mUnread=gIMMgr && !mPrivate?gIMMgr->getNumberOfUnreadIM():0;
+    LLSD args;
+    args["datetime"]=S32(time_corrected());
+    mTime=gSavedSettings.getBOOL("Use24HourClock")?"[hour, datetime, slt]:[min, datetime, slt]":
+        "[hour12, datetime, slt]:[min, datetime, slt] [ampm, datetime, slt]";
+    LLStringUtil::format(mTime,args);
+    mPeople=-1;
+    if(focused && gAgent.getRegion() && !AurexaRLV::blocked("showloc") && !hideNames())
+    {
+        uuid_vec_t people;
+        LLWorld::getInstance()->getAvatars(&people,nullptr,gAgent.getPositionGlobal(),100.f);
+        mPeople=0;
+        for(const auto& id:people)if(id!=gAgentID)++mPeople;
+    }
+}
+
+// The board comes up, its lamps are tried once, then the cords go in.
+void Hud::awaken(F32 dt)
+{
+    mSince=llmin(60.f,mSince+dt);
+    const auto due=[&](F32 at){return !mMotion || mSince>=at;};
+    if(due(.28f))mPower=mMotion?llmin(1.f,mPower+3.f*dt):1.f;
+    if(!mTested && due(.34f)){mTested=true;if(mMotion)mTest=0.f;}
+    if(!mWoken && due(1.05f)){mWoken=true;settle(.13f);}
+    if(mTest>=0.f){mTest+=.95f*dt;if(mTest>1.25f)mTest=-1.f;}
+    // Left alone, it moves a little now and then.
+    if(mMotion && mWoken && mDrag==idle && mNow-mStirred>11. && mNow>mIdle)
+    {
+        mIdle=mNow+7.+5.*SignaturePiece::chance(S32(mNow));
+        if(SignaturePiece::chance(S32(mNow),3)<.4f)mTest=0.f;
+        else for(auto& p:mPlug)p.cord.kick(u(1.6f*(2.f*SignaturePiece::chance(S32(mNow),p.line+5)-1.f)));
+    }
+}
+
 void Hud::tick(const LLCoordGL& mouse,bool covered,bool fresh)
 {
-    const auto now=LLFrameTimer::getElapsedSeconds();
+    const F64 now=LLFrameTimer::getElapsedSeconds();
     const bool focused=gFocusMgr.getAppHasFocus();
     const F32 dt=mNow>0. && focused?llclamp(F32(now-mNow),0.f,.075f):0.f;
     mNow=now;
@@ -1004,753 +1692,124 @@ void Hud::tick(const LLCoordGL& mouse,bool covered,bool fresh)
     {
         cancelDrag();stopVoice();
     }
-    if(mVoice && gFocusMgr.getMouseCapture()!=mButton[Talk])stopVoice();
+    if(mVoice && gFocusMgr.getMouseCapture()!=mButton[Talk] && gFocusMgr.getMouseCapture()!=mButton[Handset])stopVoice();
     mWidth=getRect().getWidth();mHeight=getRect().getHeight();
-    if(fresh || mUser!=gAgentID)
-    {
-        sleep();mUser=gAgentID;mNow=now;
-        loadPresets();mHover=idle;std::fill_n(mOver,Count,0.f);
-    }
     mMotion=gSavedSettings.getBOOL("AeloSwitchboardMotion") && AeloAppearance::tokens.premiumMotion &&
         !AeloAppearance::tokens.reduceMotion && !AeloHudPack::reduceDockMotion();
-    if(mMotion)
+    if(fresh || mUser!=gAgentID)
     {
-        mClock+=dt;
-        mSlide=llmin(1.f,mSlide+dt*6.f);
-        mSignal=llmax(0.f,mSignal-dt*1.6f);
-        mRing=llmax(0.f,mRing-dt*.96f);
-        // Read the viewer's existing voice level only while transmitting.
-        // With the mic closed, the needle reacts to the patch relay instead.
-        auto* voice=LLVoiceClient::getInstance();
-        const F32 level=voice && focused && voice->getUserPTTState() && voice->voiceEnabled() && gAgentID.notNull()?
-            voice->getCurrentPower(gAgentID):0.f;
-        const F32 target=llmax(.72f*mSignal+.07f,.46f*mRing);
-        mNeedle+=(llmax(target,std::isfinite(level)?WildCard::unit(level*2.f):0.f)-mNeedle)*(1.f-std::exp(-dt*16.f));
+        sleep();mUser=gAgentID;mNow=mStirred=now;
+        loadPresets();mHover=idle;std::fill_n(mOver,Count,0.f);
+        mSigns.reset();mBoard.reset();mPlace.reset();mSigns.until=mBoard.until=now+4.;
+        mLift.put(mMotion?Gone:Standing);
+        playSignature("arrive");
     }
-    else {mSignal=mRing=0.f;mSlide=1.f;mNeedle=.07f;}
-    if(fresh){mPhone.reset();mBoard.reset();mPlace.reset();mPhone.until=mBoard.until=now+4.;}
+    if(mouse.mX!=mMouseX || mouse.mY!=mMouseY)mStirred=now;
+    mMouseX=mouse.mX;mMouseY=mouse.mY;
+    mClock+=dt;
     rest(mouse,covered,focused,now,dt);
-    const bool raised=mPower && mBoard.out(now);
-    const F32 raise=raised?1.f:0.f;
-    mExtension=mMotion?WildCard::unit(mExtension+(raised?dt*4.3f:-dt*3.4f)):raise;
-    if(mPower && focused && now>=mScanAt)
+    mLift.to=mFolded || !mBoard.out(now)?Folded:Standing;
+    mLift.step(dt,mMotion);
+    awaken(dt);
+
+    const bool privacy=!focused || hideNames() || AurexaRLV::blocked("recvim") ||
+        !pictureNotices() || RPTopBar::suppressNotificationPopups();
+    if(mPrivate!=privacy)
+    {
+        mPrivate=privacy;mRefresh=0.;
+        if(privacy)
+        {
+            mCalls.clear();mTape.clear();mMark=Message{};
+            if(mSlipNote.kind==Slip::Call)clearTicket(false);
+        }
+    }
+    if(now>=mRefresh && mDrag==idle){mRefresh=now+.6;refresh();}
+    if(now>=mScanAt)
     {
         mScanAt=now+.24;
-        for(S32 i=0;i<8;++i)
+        for(S32 i=0;i<Tools;++i)
         {
             auto* window=permitted(wheel[i])?LLFloaterReg::findInstance(targets[i]):nullptr;
             mOpen[i]=window && window->isShown() && !window->isMinimized();
         }
     }
-    if(!winding())
+    // The buzzer goes once more if nobody answers.
+    if(mAgain>0 && now-mCallAt>5.4)
     {
-        const F32 t=mMotion?WildCard::unit((mClock-mPressed)/.57f):1.f;
-        mAngle=mReturn*(1.f-WildCard::smooth(t));
-        if(t>=1.f)mPicked=idle;
+        --mAgain;
+        if(mBuzz && std::any_of(mCalls.begin(),mCalls.end(),[this](const Caller& c){return calling(c.from.id)!=nullptr;}))playSignature("call");
     }
-    const bool privacy=!focused || hideNames() || AurexaRLV::blocked("recvim") ||
-        !pictureNotices() || RPTopBar::suppressNotificationPopups();
-    if(mPrivate!=privacy){mPrivate=privacy;mRefresh=0.;if(privacy){clearTape();mRing=0.f;}}
-    if(!canPatch() && (!mFriends.empty() || !mChannels.empty())){cancelDrag();refreshFriends();}
-    if(now>=mRefresh && mDrag==idle)
-    {
-        mRefresh=now+.75;
-        if(mRecall)refreshTape();
-        if(mPanel==Sheet::Contacts || mPanel==Sheet::Mix || mPanel==Sheet::Review)refreshFriends();
-        const S32 unread=gIMMgr?gIMMgr->getNumberOfUnreadIM():0;
-        if(mMotion && !mPrivate && unread>mUnread)mRing=1.f;
-        mUnread=unread;
-        LLSD args;
-        args["datetime"]=S32(time_corrected());
-        mTime=gSavedSettings.getBOOL("Use24HourClock")?"[hour, datetime, slt]:[min, datetime, slt] SLT":
-            "[hour12, datetime, slt]:[min, datetime, slt] [ampm, datetime, slt] SLT";
-        LLStringUtil::format(mTime,args);
-    }
+    for(S32 l=0;l<3;++l)if(mWire[l].busy() && mWire[l].until>0. && now>=mWire[l].until && mHeld==idle)letGo(l);
+
     layout();
-    const S32 hot=focused && !covered?hit(mouse.mX,mouse.mY):idle;
-    if(hot!=mHover && hot!=idle && mDrag==idle && now>mCue)
-    {
-        playSignature("focus");mCue=now+.16;
-    }
-    if(mPanel==Sheet::Favorites && mDrag==idle && hot!=mHover && hot>=Slot1 && hot<=Slot5)
-        mRotary=idle;
+    const S32 hot=focused && !covered && mDrag==idle?hit(mouse.mX,mouse.mY):idle;
+    if(hot!=mHover && hot!=idle && hot!=Fold && now>mCue){playSignature("focus");mCue=now+.16;}
     mHover=hot;
     const F32 step=mMotion?1.f-std::exp(-dt*19.f):1.f;
     for(S32 i=0;i<Count;++i)
-        mOver[i]+=((i==hot || (mButton[i]->hasFocus() && !mBox[i].isEmpty())?1.f:0.f)-mOver[i])*step;
-    const F32 lift=mVoice?1.f:(mHover==Talk?.58f:0.f);
-    mLift+=(lift-mLift)*step;
-    mNote.step(!overlayOpen() && !mPairing && mDrag==idle && mExtension>=1.f && hot>=Dial && hot<=Dial8?hot:-1,dt,mMotion);
-}
-void Hud::rest(const LLCoordGL& mouse,bool covered,bool focused,F64 now,F32 dt)
-{
-    const S32 x=mouse.mX,y=mouse.mY;
-    const bool here=focused && !covered;
-    const bool keep=!SignatureRest::allowed() || overlayOpen() || mDrag!=idle;
-    const LLRect casing(mBase.x-6,mPull.mTop,mWidth-mBase.x+6,0);
-    const bool out=mExtension>.5f;
-    const bool low=here && (SignatureRest::near_(mPull,x,y,out?24:16) || (out && SignatureRest::near_(casing,x,y,20)) || (y>=0 && y<5));
-    const bool top=here && x<mWidth/2+170 && (y>=mHeight-(mPhone>.5f?132:6) || (x<26 && y>mHeight-120));
-    // A call brings the telephone down by itself.
-    mPhone.step(top,keep || mVoice || mRing>.03f,now,dt,mMotion,1.5f);
-    if(mBoard.step(low,keep || mPairing,now,dt,mMotion,1.6f) && mPower)playSignature("wake");
-    if(mPlace.step(now,dt) && !overlayOpen())playSignature("arrive");
-}
-// A departure board. Every leaf flips through a few letters and lands.
-void Hud::flaps()
-{
-    if(!mPlace.standing())return;
-    const F32 drop=mPlace.in(0.f,.45f),shown=mPlace.fade()*drop;
-    LLWString name=utf8str_to_wstring(mPlace.name);
-    if(name.size()>26)name.resize(26);
-    const S32 count=llmax(1,S32(name.size()));
-    const S32 cell=llclamp((mWidth-64)/count,11,30),tall=cell*3/2;
-    const S32 span=llmax(cell*count+26,210),high=tall+46;
-    const S32 cx=mWidth/2,top=mScreen.rect(0,0,282,64).mBottom-14+ll_round((1.f-drop)*70.f);
-    const LLRect body(cx-span/2,top,cx+span/2,top-high);
-    // Two chains, then the walnut case with its brass rim.
-    for(S32 side:{-1,1})
-        for(S32 i=0;i<5;++i)WildCard::plate(centered(cx+side*(span/2-22),top+3+i*5,3,4),1.5f,(i%2?brass:gold)%shown);
-    LLRect rim(body);
-    AurexaProfileDraw::rounded(rim,9.f,rgb(0x6d4426)%shown,rgb(0x2c1a0f)%shown);
-    rim.stretch(-2);AurexaProfileDraw::rounded(rim,8.f,gold%shown,brass%shown);
-    rim.stretch(-1);AurexaProfileDraw::rounded(rim,7.f,rgb(0x12302e)%shown,ink%shown);
-    const S32 y=top-13-tall/2,left=cx-cell*count/2;
-    for(S32 i=0;i<count;++i)
-    {
-        const F32 lands=.34f+.055f*i+.16f*SignatureRest::chance(i);
-        const F32 beat=llmax(0.f,mPlace.age-.10f)/.075f;
-        const bool done=mPlace.age>=lands || !mMotion;
-        const std::string letter=done?wstring_to_utf8str(name.substr(i,1)):
-            std::string(1,char('A'+S32(25.9f*SignatureRest::chance(i,S32(beat)))));
-        const LLRect leaf(left+i*cell+1,y+tall/2,left+(i+1)*cell-1,y-tall/2);
-        AurexaProfileDraw::rounded(leaf,3.f,rgb(0x46524e)%shown,rgb(0x1c2826)%shown);
-        const F32 squash=done?1.f:llmax(.12f,std::abs(std::cos(F_PI*(beat-std::floor(beat)))));
-        {
-            const AurexaProfileDraw::Placed flip(F32(leaf.getCenterX()),F32(y),0.f,1.f,squash);
-            WildCard::label(letter,0,0,cell,(done?ivory:mint)%shown,cell*.068f);
-        }
-        // The seam across the middle, and a flash as the leaf lands.
-        gl_rect_2d(LLRect(leaf.mLeft,y+1,leaf.mRight,y),rgb(0x050c0c)%(.85f*shown));
-        const F32 flash=done && mMotion?SignatureRest::unit(1.f-(mPlace.age-lands)/.30f):0.f;
-        if(flash>0.f)AurexaProfileDraw::rounded(leaf,3.f,gold%(.42f*flash*shown),gold%(.10f*flash*shown));
-    }
-    WildCard::label(mPlace.detail,cx,body.mBottom+16,span-40,mint%(mPlace.in(.5f,.5f)*shown),.95f);
-    for(S32 side:{-1,1})
-    {
-        const F32 glow=mMotion?.5f+.5f*std::cos(mClock*6.f+side):1.f;
-        AurexaProfileDraw::ellipse(centered(cx+side*(span/2-13),body.mBottom+16,7,7),mix(rgb(0x6e4526),gold,glow)%shown);
-    }
-}
+        mOver[i]+=((i==hot || (mButton[i]->hasFocus() && !mBox[i].isEmpty() && mDrag==idle)?1.f:0.f)-mOver[i])*step;
 
-void Hud::panelTrim(const PanelSpace& p,S32 width,S32 h)
-{
-    // Scale only the uninterrupted center enamel and straight brass rails.
-    constexpr S32 sx[]={0,22,108,130},sy[]={0,22,106,128};
-    const S32 u[]={0,22,width-22,width},v[]={0,22,h-22,h};
-    for(S32 i=0;i<3;++i)for(S32 j=0;j<3;++j)
-        mAtlas.draw(p.rect(u[i],v[j],u[i+1]-u[i],v[j+1]-v[j]),
-                    890+3*sx[i],1640+3*sy[j],3*(sx[i+1]-sx[i]),3*(sy[j+1]-sy[j]));
-}
-
-void Hud::drawDial(const PanelSpace& p,S32 cx,S32 cy,F32 scale,S32 active)
-{
-    const auto area=[&](F32 x,F32 y,F32 w,F32 h){
-        return p.rectF(F32(cx)+x*scale,F32(cy)+y*scale,w*scale,h*scale);
-    };
-    // Draw the five caps upright as they travel around the moving finger wheel.
-    const F32 angle=(mMotion || winding())?mAngle:0.f;
-    mAtlas.draw(area(-96,-96,192,192),1300,1300,720,720);
-    mAtlas.draw(area(-99,-99,198,198),480,1640,396,396,1.f,-angle);
-    for(S32 i=0;i<5;++i)
-    {
-        const F32 a=notch(i)+angle;
-        mAtlas.draw(area(68.f*std::cos(a)-15.f,68.f*std::sin(a)-15.f,30.f,30.f),660+i%3*94,1088+i/3*94,90,90);
-    }
-    if(active>=0 && active<5)
-    {
-        const F32 a=notch(active)+angle;
-        AurexaProfileDraw::ellipse(area(68.f*std::cos(a)-15.f,68.f*std::sin(a)-15.f,30.f,30.f),mint%.49f);
-    }
-    mAtlas.draw(area(52,48,42,35),1740,880,250,210);
-}
-
-void Hud::drawAllTools(const LLRect& box,bool over,bool down)
-{
-    if(box.isEmpty())return;
-    const auto& p=mCalls;
-    const S32 drop=down && mMotion?1:0;
-    if(over || down)
-        WildCard::plate(p.rect(137,74+drop,90,20),4.f,mint%(down?.86f:.56f));
-    AurexaProfileDraw::ellipse(p.rect(140,75+drop,14,14),ink);
-    AeloRPDraw::icon(Icon::Apps,p.rect(142,77+drop,10,10),over?mint:ivory);
-    text(p,"All tools",191,84+drop,70,ink,.92f,true);
-    if(over)WildCard::plate(p.rect(166,91,50,2),1.f,ink);
-}
-
-void Hud::drawHeader()
-{
-    const auto& p=mScreen;
-    art(p,0,0,0,880,282,64);
-    art(mCalls,0,0,480,1300,244,110);
-    const auto* region=gAgent.getRegion();
-    const std::string place=AurexaRLV::blocked("showloc")?"Location hidden":region?region->getName():"Connecting…";
-    text(p,place,141,28,148,mOver[Location]>.2f?mint:ivory,1.f,true);
-    text(p,mTime,141,45,130,mint,.85f,true,true);
-
-    // The outer telltale tracks the heading while the two end caps operate
-    // the bell and the directory search. Keep the bell's hit circle fixed.
-    const auto forward=LLViewerCamera::getInstance()->getAtAxis();
-    const F32 heading=std::atan2(forward.mV[0],forward.mV[1]);
-    AurexaProfileDraw::ellipse(p.rectF(30.f+17.f*std::sin(heading),32.f-17.f*std::cos(heading),6,6),mint);
-    const F32 tilt=mMotion?mOver[Alerts]*std::sin(10.f*mClock)*1.5f:0.f;
-    AeloRPDraw::icon(Icon::Bell,p.rectF(25.f+tilt,28,16,16),mOver[Alerts]>.2f?mint:ivory);
-    const S32 lens=18+ll_round(mOver[QuickSearch]*3.f);
-    AeloRPDraw::icon(Icon::Search,p.rect(249-lens/2,35-lens/2,lens,lens),ivory);
-
-    // Hold the actual receiver to talk. It rises off the cradle and the
-    // capsule inside the grip carries the mic light, including latched voice.
+    // Your own voice moves the needle, and a little of every call does.
     auto* voice=LLVoiceClient::getInstance();
-    const bool enabled=voice && voice->voiceEnabled();
-    const bool live=enabled && voice->getUserPTTState();
-    const bool pending=mUnread>0 && !mPrivate;
-    const F32 bell=mMotion && !mPrivate?mRing:0.f;
-    const F32 lift=mMotion?6.f*llmax(mLift,bell*.65f):0.f;
-    const F32 rock=-.055f*std::sin(mClock*25.f)*bell;
-    mAtlas.draw(mCalls.rectF(13,4.f-lift,119,37),0,1080,645,200,1.f,rock);
-    const S32 grip=ll_round(14.f-lift);
-    WildCard::plate(mCalls.rect(47,grip-8,53,16),7.f,live?mint:rgb(0x471912));
-    AeloRPDraw::icon(Icon::Voice,mCalls.rect(51,grip-6,12,12),live?ink:ivory);
-    text(mCalls,live?"LIVE":enabled?"Talk":"Off",80,grip,32,live?ink:ivory,.78f,true);
-    drawDial(mCalls,77,64,.36f,mPicked);
-    AurexaProfileDraw::ellipse(mCalls.rect(64,51,26,26),mOver[Tune]>.15f?mint:ivory);
-    if(mCalls.scale>=.84f)text(mCalls,"Dial",77,64,26,ink,.72f,true);
-    else AeloRPDraw::icon(Icon::Star,mCalls.rect(70,57,14,14),ink);
-    for(S32 i=0;i<2;++i)
+    const bool live=voice && voice->voiceEnabled() && voice->getUserPTTState();
+    const F32 power=focused && live && gAgentID.notNull()?voice->getCurrentPower(gAgentID):0.f;
+    mLevel=std::isfinite(power)?unit(2.f*power):0.f;
+    if((mJitter-=dt)<=0.f)
     {
-        const S32 y=30+27*i;
-        AeloRPDraw::icon(i?Icon::People:Icon::Chat,mCalls.rect(141,y-6,12,12),ivory);
-        const std::string caption=i?"Friends":pending?
-            "Chat "+(mUnread>99?std::string("99+"):std::to_string(mUnread)):"Chat";
-        text(mCalls,caption,191,y,70,ink,.92f,true);
+        mJitter=.07f;
+        const bool talk=std::any_of(mPlug.begin(),mPlug.end(),[](const Plug& p){return p.at>=Tools;});
+        mNeedle.to=live?.08f+.92f*mLevel:talk?.05f+.35f*SignaturePiece::chance(S32(14.f*mClock)):.02f;
     }
-    lamp(mCalls,124,83,pending?.69f+(mMotion?.28f*std::cos(mClock*7.f):0.f):.12f+.66f*bell);
-    // Local sheets suspend the shared hit target. Keep its engraving intact.
-    if(overlayOpen())drawAllTools(directory(),false,false);
-}
+    if(mMotion)mNeedle.step(dt,true);else mNeedle.put(live?mLevel:0.f);
+    mPhone.to=live || mVoice?1.f:0.f;mPhone.step(dt,mMotion);
+    mSlip.step(dt,mMotion);mOpening.step(dt,mMotion);
+    if(mSlip.to<.5f && mSlip.x<.01f && mSlipNote.kind!=Slip::None)mSlipNote=Note{};
 
+    for(S32 j=0;j<Jacks;++j)
+    {
+        F32 to=mLitUntil[j]>now?1.f:lineAt(j)!=idle?.34f:0.f;
+        if(j<Tools){if(mOpen[j])to=1.f;to=llmax(to,.62f*mOver[Lamp+j]);}
+        else if(mRows[j-Tools].id.notNull())
+        {
+            to=llmax(to,llmax(.40f,.70f*mOver[Lamp+j]));
+            if(calling(mRows[j-Tools].id))to=!mMotion || std::fmod(now-mCallAt,.9)<.5?1.f:.06f;
+        }
+        to*=mPower;
+        if(mTest>=0.f)to=llmax(to,unit(1.f-std::abs(11.f*mTest-1.f-j)/1.3f));
+        mLamp[j].to=to;mLamp[j].step(dt,mMotion);mPress[j].step(dt,mMotion);
+    }
+    for(S32 i=0;i<Bulbs;++i)
+    {
+        mRailFlash[i]=llmax(0.f,mRailFlash[i]-1.2f*dt);
+        const F32 wave=mTest>=0.f?unit(1.f-std::abs(60.f*mTest-4.f-i)/5.f):0.f;
+        const F32 to=(i<mOnline?.85f:mRailFlash[i])*mPower+wave;
+        mRail[i]=mMotion?mRail[i]+(to-mRail[i])*llmin(1.f,9.f*dt):to;
+    }
+    for(S32 l=0;l<3;++l)
+    {
+        const auto& pair=mWire[l].saved;
+        mKey[l].to=!mWire[l].busy() && pair!=loose && mOpen[pair[0]] && mOpen[pair[1]]?1.f:0.f;
+        mKey[l].step(dt,mMotion);mButtonIn[l].step(dt,mMotion);
+    }
+    const bool pending=mUnread>0;
+    for(S32 i=0;i<4;++i)
+    {
+        const F32 calm=i==0 && live?1.f:i==1 && pending?(mMotion?.55f+.3f*std::sin(3.f*mClock):.7f):0.f;
+        mCap[i].to=llmax(calm,.75f*mOver[Talk+i])*mPower;mCap[i].step(dt,mMotion);
+    }
 
-void Hud::drawFavorites()
-{
-    const auto& p=mSheet;
-    mAtlas.draw(p.rect(25,10,374,32),0,1780,468,80);
-    text(p,"MY TOOLS    /    SPEED DIAL",204,26,290,ink,1.f,true,true);
-    AeloRPDraw::icon(Icon::Close,p.rect(360,18,16,16),ink);
-    const S32 active=mRotary>=0?mRotary:mHover>=Slot1 && mHover<=Slot5?mHover-Slot1:idle;
-    drawDial(p,110,149,1.f,active);
-    text(p,winding()?"Turn to the stop":"Click a number or turn",110,258,186,ivory,.92f,true);
-    text(p,winding()?(mAngle>=stopAngle(mDrag-Slot1)-.23f?"Release to open":"Reverse to cancel"):"clockwise to the stop",110,272,186,winding()?mint:ivory,.92f,true);
-    for(S32 i=0;i<5;++i)
-    {
-        const auto& key=keys[mMix[i]];
-        const S32 y=52+38*i;
-        const bool lit=i==active;
-        const auto& r=mBox[Slot1+i];
-        if(!mAtlas.draw(r,0,1780,468,80))WildCard::plate(r,4.f,ivory);
-        AurexaProfileDraw::ellipse(p.rect(227,y+6,22,22),lit?mint:ink);
-        text(p,std::to_string(i+1),238,y+17,19,lit?ink:ivory,1.f,true);
-        AeloRPDraw::icon(key.icon,p.rect(257,y+9,16,16),ink);
-        text(p,key.name,281,y+17,118,ink,.96f);
-        if(lit)WildCard::plate(p.rect(255,y+27,139,2),1.f,rgb(0x297469));
-    }
-    WildCard::plate(mBox[Action],5.f,mint);
-    text(p,"Edit My tools",313,268,182,ink,1.f,true);
-}
+    // The card turns over when you come somewhere new.
+    auto* region=gAgent.getRegion();
+    const std::string place=AurexaRLV::blocked("showloc")?std::string("Location hidden"):region?region->getName():std::string("Connecting…");
+    if(place!=mNextPlace){mNextPlace=place;mFlip=mShownPlace.empty()?1.f:0.f;if(mShownPlace.empty())mShownPlace=place;}
+    mFlip=mMotion?llmin(1.f,mFlip+2.6f*dt):1.f;
+    if(mFlip>=.5f)mShownPlace=mNextPlace;
+    const auto ahead=LLViewerCamera::getInstance()->getAtAxis();
+    mHeading=std::atan2(ahead.mV[0],ahead.mV[1]);
 
-
-
-// Share a socket by fitting smaller plugs side by side. The three separate
-// catenaries flatten into lanes along the bottom of the instrument.
-void Hud::drawLead(S32 index,S32 from,S32 to,bool front,bool loose)
-{
-    const auto& p=mBay;
-    const auto lane=[&](S32 jack,bool& shared)
-    {
-        S32 count=0,rank=idle;
-        for(S32 n=0;n<3;++n)
-        {
-            if(mLines[n][0]!=jack && mLines[n][1]!=jack)continue;
-            if(n==index)rank=count;
-            ++count;
-        }
-        shared=count>1;
-        return rank==idle?0.f:(rank-.5f*(count-1))*11.f;
-    };
-    bool firstShared=false,secondShared=false;
-    const F32 scale=p.scale;
-    const F32 snap=mMotion && front && mLit==index?mSignal:0.f;
-    const F32 jump=std::sin(snap*9.42f)*snap*3.f;
-    const F32 ax=p.x+(43.f+from*66+lane(from,firstShared))*scale,ay=p.y-(94.f+jump)*scale;
-    const F32 bx=loose?llclamp(F32(mLeadX),14.f,mWidth-14.f):p.x+(43.f+to*66+lane(to,secondShared))*scale;
-    const F32 by=loose?llclamp(mLeadY-22.f*scale,8.f,mHeight-36.f*scale):p.y-(94.f+jump)*scale;
-    const F32 t=mClock*2.513274f+index*2.15f;
-    const F32 sway=mMotion?scale*(1.7f*std::sin(t)+5.f*snap*std::sin(16.f*snap)):0.f;
-    const F32 sag=scale*(14.f+10.f*index+(mMotion?1.1f*std::sin(t*2.f):0.f)+jump);
-    const F32 shine=front?1.f:.88f;
-    const auto& color=cable[index];
-    constexpr S32 n=56;
-    struct Point { F32 x,y,nx,ny; };
-    Point path[n+1];
-    for(S32 i=0;i<=n;++i)
-    {
-        const F32 u=F32(i)/n,v=u*u*(3.f-2.f*u),edge=2.f*u-1.f;
-        const F32 sq=edge*edge,flow=1.f-sq*sq*sq;
-        auto& q=path[i];
-        q.x=ax+(bx-ax)*v+sway*flow;
-        q.y=ay+(by-ay)*v-sag*flow;
-    }
-    for(S32 i=0;i<=n;++i)
-    {
-        const auto& a=path[llmax(0,i-1)];
-        const auto& b=path[llmin(n,i+1)];
-        const F32 dx=b.x-a.x,dy=b.y-a.y,k=scale/llmax(.01f,std::hypot(dx,dy));
-        path[i].nx=-dy*k;path[i].ny=dx*k;
-    }
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    gGL.begin(LLRender::TRIANGLES);
-    const auto vertex=[&](S32 i,F32 d){const auto& q=path[i];gGL.vertex2f(q.x+q.nx*d,q.y+q.ny*d);};
-    const auto segment=[&](S32 i,F32 a,F32 b,F32 c,F32 d){
-        vertex(i,a);vertex(i+1,c);vertex(i,b);
-        vertex(i+1,c);vertex(i+1,d);vertex(i,b);
-    };
-    const auto band=[&](F32 u,F32 v,const LLColor4& inkColor){
-        gGL.color4fv(inkColor.mV);
-        for(S32 i=0;i<n;++i)segment(i,u,v,u,v);
-    };
-    band(-4.5f,4.5f,rgb(0x090c0b));
-    band(-3.35f,3.35f,color%shine);
-    band(-2.8f,-1.2f,rgb(0x1b1510)%.42f);
-    band(1.2f,2.45f,braid[index]%(.64f*shine));
-    gGL.color4f(.09f,.04f,.02f,.57f);
-    for(S32 i=0;i<n;i+=2)segment(i,-3.f,-1.6f,1.4f,3.f);
-    gGL.end();gGL.color4f(1.f,1.f,1.f,1.f);
-    if(front && mMotion)
-    {
-        const auto& lit=path[llclamp(ll_round(std::fmod(mClock*1.8f,1.f)*F32(n)),0,n)];
-        const auto size=ll_round(42.f*scale);
-        mAtlas.draw(centered(ll_round(lit.x),ll_round(lit.y),size,size),1490,580,192,192,.95f);
-    }
-    if(!front && mMotion && !loose)
-    {
-        // Three beads of light on their way through the braid.
-        for(S32 b=0;b<3;++b)
-        {
-            const F32 u=std::fmod(mClock*.22f+b/3.f+index*.17f,1.f)*F32(n-1);
-            const S32 k=llclamp(S32(u),0,n-1);
-            const F32 f=u-F32(k),x=path[k].x+(path[k+1].x-path[k].x)*f,y=path[k].y+(path[k+1].y-path[k].y)*f;
-            SignatureRest::glow(x,y,11.f*scale,11.f*scale,braid[index]%.62f);
-            WildCard::plate(centered(ll_round(x),ll_round(y),llmax(2,ll_round(3.f*scale)),llmax(2,ll_round(3.f*scale))),1.5f,rgb(0xfff6d8)%.85f);
-        }
-    }
-    const auto ferrule=[&](F32 x,F32 y,bool shared)
-    {
-        if(shared)
-        {
-            const LLRect collar=centered(ll_round(x),ll_round(y+6.5f*scale),ll_round(8.f*scale),ll_round(17.f*scale));
-            WildCard::plate(collar,2.f,rgb(0x090c0b));
-            WildCard::plate(centered(collar.getCenterX(),collar.getCenterY(),ll_round(5.f*scale),collar.getHeight()),1.f,color);
-        }
-        const F32 k=shared?.5f*scale:scale;
-        const auto bounds=centered(ll_round(x),ll_round(y+(shared?18.5f:15.f)*scale),ll_round(24.f*k),ll_round(38.f*k));
-        mAtlas.draw(bounds,1060+index*140,580,120,190);
-    };
-    ferrule(ax,ay,firstShared);ferrule(bx,by,secondShared);
-}
-
-void Hud::drawPull()
-{
-    const bool pair=ready();
-    const S32 id=pair?Connect:Power;
-    const bool down=mButton[id]->hasMouseCapture();
-    auto tab=mPull;
-    if(mMotion && down)tab.mTop-=2;
-    // The catch rises from the top rail; the casing covers its bottom lip.
-    auto socket=tab;socket.stretch(2);
-    WildCard::plate(socket,6.f,rgb(0x311e11));
-    if(mExtension>0.f)
-        for(S32 x:{tab.mLeft+11,tab.mRight-11})
-            AurexaProfileDraw::rounded(centered(x,tab.mBottom,12,16),2.f,ivory,brass);
-    if(!mAtlas.draw(tab,0,1780,468,80))WildCard::plate(tab,5.f,ivory);
-    const S32 y=tab.getCenterY();
-    if(pair)
-    {
-        const std::string label=std::string("Open once  ·  ")+dials[mFirst]+" + "+dials[mSecond];
-        WildCard::label(label,mPull.getCenterX(),y,tab.getWidth()-34,ink,.92f);
-    }
-    else
-    {
-        const S32 x=tab.mLeft+24,d=mPower && mBoard.out(mNow)?3:-3;
-        gl_line_2d(x-5,y+d,x,y-d,ink);
-        gl_line_2d(x,y-d,x+5,y+d,ink);
-        WildCard::label(!mPower?"Open board":mBoard.out(mNow)?"Fold board":"Switchboard",tab.getCenterX()+8,y,98,ink,.87f);
-    }
-    if(mOver[id]>.01f || pair)
-        WildCard::plate(LLRect(tab.mLeft+17,tab.mBottom+6,tab.mRight-17,tab.mBottom+4),1.f,
-                        pair?rgb(0x197669):ink%mOver[id]);
-}
-
-// A glass valve. Its wire glows with the meter and warms the wood below.
-void Hud::valve(F32 x,F32 base,F32 size,F32 heat,S32 index)
-{
-    const F32 flick=mMotion?.88f+.08f*std::sin(mClock*7.1f+index*2.3f)+.04f*std::sin(mClock*17.f+index):1.f;
-    const F32 lit=SignatureRest::unit(heat*flick);
-    const S32 w=ll_round(15.f*size),h=ll_round(29.f*size),cx=ll_round(x),b=ll_round(base);
-    SignatureRest::glow(x,base+h*.45f,w*2.1f,h*1.05f,rgb(0xff8f32)%(.50f*lit));
-    const LLRect glass(cx-w/2,b+h,cx+(w+1)/2,b);
-    AurexaProfileDraw::rounded(glass,w*.5f,rgb(0xfff3dc)%.62f,rgb(0xc98f4e)%.55f);
-    LLRect inner(glass);inner.stretch(-1);
-    AurexaProfileDraw::rounded(inner,w*.5f-1.f,rgb(0x1c2a27)%.78f,mix(rgb(0x1b130c),rgb(0xd9601c),.80f*lit)%.88f);
-    // Plate, grid and the wire itself.
-    gl_rect_2d(LLRect(cx-w/4,b+h*2/3,cx+w/4,b+h/4),rgb(0x39423f)%.85f);
-    for(S32 k:{-1,1})
-    {
-        const S32 at=cx+k*llmax(1,w/7);
-        gl_rect_2d(LLRect(at,b+h*3/4,at+1,b+h/5),mix(rgb(0x7a2c0c),rgb(0xffd98a),lit));
-    }
-    SignatureRest::glow(x,base+h*.45f,w*.55f,h*.42f,rgb(0xffc56a)%(.85f*lit));
-    gl_rect_2d(LLRect(cx-w/3,b+h-4,cx-w/3+1,b+h/3),rgb(0xffffff)%.45f);
-    AurexaProfileDraw::rounded(LLRect(cx-w/2-1,b+4,cx+(w+1)/2+1,b-3),2.f,gold,brass);
-    gl_rect_2d(LLRect(cx-w/2,b+1,cx+(w+1)/2,b),rgb(0x5a3a22));
-}
-// The bell of the telephone, as rings in the air.
-void Hud::calling()
-{
-    if(!mMotion || mRing<=.03f || mPrivate)return;
-    const auto at=mCalls.rect(72,18,0,0);
-    for(S32 k=0;k<3;++k)
-    {
-        const F32 u=std::fmod(mClock*1.1f+k/3.f,1.f),radius=(34.f+46.f*u)*mCalls.scale,a=mRing*(1.f-u)*std::sin(F_PI*llmin(1.f,u*3.f+.2f));
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        gGL.begin(LLRender::TRIANGLE_STRIP);
-        for(S32 i=0;i<=22;++i)
-        {
-            const F32 angle=-2.75f+2.35f*i/22.f,c=std::cos(angle),s=std::sin(angle);
-            const F32 thick=1.6f*std::sin(F_PI*i/22.f)+.3f;
-            gGL.color4fv((gold%a).mV);
-            gGL.vertex2f(at.mLeft+(radius+thick)*c,at.mTop+(radius+thick)*s);
-            gGL.vertex2f(at.mLeft+(radius-thick)*c,at.mTop+(radius-thick)*s);
-        }
-        gGL.end();
-    }
-    gGL.color4f(1.f,1.f,1.f,1.f);
-}
-
-void Hud::drawConsole()
-{
-    const auto& p=mBay;
-    if(mExtension>.6f && mBay.x>mBase.x)
-    {
-        // Seven valves stand behind the rail, four on one end and three on the other.
-        const F32 stand=mBase.rect(0,0,0,0).mTop-3.f,size=1.45f*mBase.scale*llmin(1.f,(mExtension-.6f)*4.f);
-        for(S32 i=0;i<7;++i)
-        {
-            const auto at=i<4?mBase.rect(30+28*i,0,0,0):mLinesPanel.rect(52+34*(i-4),0,0,0);
-            const F32 busy=focusHeat(i);
-            valve(F32(at.mLeft),stand,size*(i%2?.86f:1.f),.66f+.42f*mNeedle+busy,i);
-        }
-    }
-    art(p,0,0,0,0,548,140);
-    art(mBase,0,0,0,438,144,140);
-    art(mLinesPanel,0,0,460,438,188,140,ivory);
-    {
-        // The meter is lit from inside and breathes with the needle.
-        const auto glass=mBase.rect(74,38,0,0);
-        const F32 heat=.34f+.36f*mNeedle+(mMotion?.05f*std::sin(mClock*2.1f):0.f);
-        SignatureRest::glow(F32(glass.mLeft),F32(glass.mTop),58.f*mBase.scale,34.f*mBase.scale,rgb(0xffb65c)%heat);
-    }
-    mAtlas.draw(mBase.rect(35,26,78,78),0,1300,468,468,1.f,.94f-1.88f*mNeedle);
-    // The meter glass opens the operator settings. The engraved theme
-    // plate covers the old printed instruction below the patch selector.
-    AeloRPDraw::icon(Icon::Settings,mBase.rect(30,49,15,15),ink);
-    if(mOver[QuickTools]>.1f)
-    {
-        WildCard::plate(mBase.rect(48,49,61,15),3.f,ivory);
-        text(mBase,"Settings",78,56,58,ink,.8f,true);
-    }
-    if(!mAtlas.draw(mBase.rect(24,104,101,22),137,667,226,75))
-        WildCard::plate(mBase.rect(24,104,101,22),2.f,ink);
-    const auto themeInk=mOver[Themes]>.2f?mint:ivory;
-    AeloRPDraw::icon(Icon::Palette,mBase.rect(38,108,14,14),themeInk);
-    text(mBase,"Themes",79,115,58,themeInk,.9f,true);
-    const bool connecting=mPairing || (wiring() && mPulling);
-    lamp(mBase,36,89,connecting?.98f:.14f+.6f*mOver[LinkTools]);
-    text(mBase,mPairing?"Cancel":"Patch",80,89,73,connecting?mint:ivory,1.f,true);
-    const S32 socket=wiring()?hit(mLeadX,mLeadY):idle;
-    S32 focus=mHover>=Line1 && mHover<=Line3?mHover-Line1:mSignal>.01f?mLit:idle;
-    if(!connecting && mHover>=Dial && mHover<=Dial8)
-    {
-        const S32 jack=mHover-Dial;
-        for(S32 i=0;i<3;++i)
-            if(mLines[i][0]==jack || mLines[i][1]==jack){focus=i;break;}
-    }
-    const bool save=mPairing && mSecond!=idle;
-    for(S32 i=0;i<8;++i)
-    {
-        const S32 x=43+i*66;
-        const bool active=mFirst==i || mSecond==i || mDrag==Dial+i || socket==Dial+i ||
-            (focus!=idle && (mLines[focus][0]==i || mLines[focus][1]==i));
-        const bool heated=active || mOver[Dial+i]>.28f;
-        const bool down=gFocusMgr.getMouseCapture()==mButton[Dial+i];
-        const S32 drop=mMotion?(down?2:-ll_round(mOver[Dial+i]*2.f)):0;
-        if(!mAtlas.draw(p.rect(x-30,18+drop,60,33),heated?1320:1060,438,240,132))
-            WildCard::plate(p.rect(x-29,18,58,32),3.f,ivory);
-        // A lit key throws its light on the panel and lifts its picture.
-        const F32 reach=mOver[Dial+i];
-        if(mMotion && (heated || mOpen[i]))
-        {
-            const auto at=p.rect(x,52,0,0);
-            SignatureRest::glow(F32(at.mLeft),F32(at.mTop),44.f*p.scale,22.f*p.scale,(heated?mint:gold)%(.20f+.28f*reach));
-        }
-        const S32 art_=13+ll_round(2.f*reach);
-        AeloRPDraw::icon(keys[wheel[i]].icon,p.rect(x-art_/2,26+drop-art_/2,art_,art_),heated?rgb(0x0b3a35):ink);
-        text(p,dials[i],x,40+drop,53,ink,.80f,true);
-        if(mOpen[i])WildCard::plate(p.rect(x-11,48+drop,22,2),1.f,rgb(0x156052));
-        const F32 wave=mMotion?.5f+.5f*std::cos(mClock*2.513274f-i*.71f):0.f;
-        lamp(p,x+23,72,heated?1.f:mOpen[i]?.78f+.2f*wave:.09f+.36f*wave*wave*wave*wave);
-    }
-    for(S32 i=0;i<3;++i)
-    {
-        const auto& pair=mLines[i];
-        const S32 y=34+i*34;
-        if(focus==i)WildCard::plate(mLinesPanel.rect(47,y+10,94,2),1.f,cable[i]);
-        if(save)text(mLinesPanel,"Save to line "+std::to_string(i+1),94,y,104,ink,.92f,true);
-        else
-        {
-            for(S32 side=0;side<2;++side)
-            {
-                const S32 at=side?98:42;
-                AeloRPDraw::icon(keys[wheel[pair[side]]].icon,mLinesPanel.rect(at,y-6,12,12),ink);
-                text(mLinesPanel,dials[pair[side]],at+30,y,34,ink,.76f,true);
-            }
-            text(mLinesPanel,"+",92,y,10,ink,.8f,true);
-        }
-        lamp(mLinesPanel,154,y,save || focus==i?1.f:.13f);
-    }
-    // Multiple shortcuts may share a socket. The selected pair is always
-    // routed on top, and a working lead never alters a saved line.
-    for(S32 i=0;i<3;++i)if(focus!=i)drawLead(i,mLines[i][0],mLines[i][1],false);
-    if(focus!=idle)drawLead(focus,mLines[focus][0],mLines[focus][1],true);
-    if(wiring() && mPulling)
-    {
-        const bool target=socket>=Dial && socket<=Dial8 && socket!=mDrag;
-        drawLead(1,mDrag-Dial,target?socket-Dial:idle,true,!target);
-    }
-    else if(save)drawLead(1,mFirst,mSecond,true);
-    else if(mFirst!=idle)mAtlas.draw(p.rect(31+66*mFirst,60,24,38),1200,580,120,190);
-    if(overlayOpen() || mNow<mHintEnd || mPull.mTop+31>=mScreen.y-ll_round(mScreen.scale*64.f))return;
-    std::string guide;
-    if(wiring() && mPulling)guide="Release over another socket to connect the tools";
-    else if(save)guide="Open once or save to a numbered line";
-    else if(mPairing)guide=mFirst==idle?"Choose two keys, then a line to save them":
-        std::string(dials[mFirst])+"   +   Choose a second tool";
-    else if(mHover>=Dial && mHover<=Dial8)
-    {
-        // What the key does first. Wait a little longer for the trick.
-        const char* line=SignatureRest::about(labels[mHover]);
-        guide=std::string(keys[wheel[mHover-Dial]].name)+"   ·   "+
-            (line && mNote.wait<2.6f?line:"Drag from a socket to pair");
-    }
-    else if(mHover>=Line1 && mHover<=Line3)
-    {
-        const auto& pair=mLines[mHover-Line1];
-        guide=std::string("Open ")+keys[wheel[pair[0]]].name+" + "+keys[wheel[pair[1]]].name;
-    }
-    if(!guide.empty())
-    {
-        const S32 width=llmin(mWidth-20,LLFontGL::getFontSansSerifBold()->getWidth(guide)+58);
-        const auto r=centered(mWidth/2,mPull.mTop+18,width,28);
-        LLRect edge(r);edge.translate(0,-3);
-        AurexaProfileDraw::rounded(edge,7.f,ink%.45f,ink%.45f);
-        AurexaProfileDraw::rounded(r,7.f,rgb(0x6d4426),rgb(0x2c1a0f));
-        edge=r;edge.stretch(-1);AurexaProfileDraw::rounded(edge,6.f,gold,brass);
-        edge.stretch(-1);AurexaProfileDraw::rounded(edge,5.f,rgb(0x1a3f3b),ink);
-        for(S32 side:{-1,1})
-        {
-            const S32 x=r.getCenterX()+side*(width/2-12);
-            AurexaProfileDraw::ellipse(centered(x,r.getCenterY(),6,6),gold,brass);
-            gl_rect_2d(centered(x,r.getCenterY(),4,1),rgb(0x5a3a22));
-        }
-        WildCard::label(guide,r.getCenterX(),r.getCenterY(),width-34,ivory,.94f);
-    }
-}
-
-
-void Hud::drawPresets()
-{
-    const auto& p=mSheet;
-    text(p,"1   Choose a key",20,61,255,ivory,.95f);
-    for(S32 i=0;i<5;++i)
-    {
-        const auto& k=keys[mDraft[i]];
-        const auto& r=mBox[Slot1+i];
-        const S32 cx=42+54*i;
-        WildCard::plate(p.rect(18+54*i,81,48,52),4.f,rgb(0x0c0b09));
-        AurexaProfileDraw::rounded(r,4.f,i==mSlot?gold:ivory,i==mSlot?orange:rgb(0xba8348));
-        AeloRPDraw::icon(k.icon,p.rect(cx-9,86,18,18),ink);
-        text(p,k.caption,cx,116,44,ink,.81f,true);
-    }
-    text(p,"2   Assign a tool or swap keys",20,146,258,ivory,.95f);
-    constexpr const char* names[]={"Inventory","Outfits","Sky","Photo","Chat","Pose","Weather","Graphics",
-                                  "Sessions","Creator","People","Places","Alerts","Volume","Shop"};
-    static_assert(std::size(names)==std::size(keys));
-    for(S32 i=0;i<S32(std::size(keys));++i)
-    {
-        const auto& r=mBox[Pick+i];
-        const auto used=std::find(mDraft.begin(),mDraft.end(),i);
-        const bool selected=mDraft[mSlot]==i;
-        const bool assigned=used!=mDraft.end();
-        WildCard::plate(r,3.f,selected?mint:assigned?rgb(0x34534b):rgb(0x324d48));
-        const S32 x=17+90*(i%3),y=158+38*(i/3);
-        text(p,names[i],x+43,y+17,80,selected?ink:ivory,.89f,true);
-        if(assigned && !selected)WildCard::plate(p.rect(x+29,y+29,28,2),1.f,mint);
-    }
-}
-
-void Hud::drawSheet()
-{
-    const auto& p=mSheet;
-    const bool review=mPanel==Sheet::Review;
-    const bool mixing=mPanel==Sheet::Mix;
-    art(p,19,6,950,1080,262,41,ivory);
-    const char* title=review?"Confirm conversation":mixing?"Voice levels":mPanel==Sheet::Contacts?"Friends":
-        mPanel==Sheet::Presets?"Edit favorites":mRecall?"Message recall":"Switchboard";
-    text(p,title,38,26,190,ink,1.1f);
-    AeloRPDraw::icon(Icon::Close,p.rect(241,18,16,16),ink);
-    auto keycap=[&](const LLRect& r,bool lit)
-    {
-        AurexaProfileDraw::rounded(r,5.f,lit?mint:brass,ink);
-        LLRect inner(r);inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner,4.f,lit?mint:rgb(0x28564b),lit?rgb(0x6cdbc5):rgb(0x102922));
-    };
-    const auto option=[&](S32 id,const std::string& value,bool lit=false)
-    {
-        const auto& r=mBox[id];if(r.isEmpty())return;
-        keycap(r,lit);WildCard::label(value,r.getCenterX(),r.getCenterY(),r.getWidth()-8,lit?ink:ivory,.94f);
-    };
-    if(mPanel==Sheet::Contacts)
-    {
-        option(Mixer,"Voice levels");option(Unplug,"Clear");
-        if(!hideNames() && gFocusMgr.getAppHasFocus() && canPatch())
-        {
-            if(mFriends.empty())text(p,"No friends online",150,146,244,ivory,1.f,true);
-            for(S32 i=0;i<pageSize;++i)if(const auto* person=row(i))
-            {
-                const S32 n=linked(person->id);
-                keycap(mBox[Jack+i],n>=0);
-                text(p,person->who,36,110+45*i,194,n>=0?ink:ivory);
-                text(p,n>=0?"−":"+",254,110+45*i,26,n>=0?ink:mint,1.3f,true);
-            }
-            option(Previous,"‹");option(Next,"›");
-            text(p,std::to_string(mPatched.size())+" / 3 selected",150,245,160,mint,.93f,true);
-        }
-        else text(p,"Friends unavailable",150,146,246,ivory,1.f,true);
-    }
-    else if(mRecall)
-    {
-        if(!mPrivate && !mTape.empty())
-        {
-            keycap(mBox[Recall],false);
-            const auto& msg=mTape[mIndex];
-            text(p,msg.who,26,68,182,mint);
-            text(p,msg.time,248,68,60,gold,.83f,true);
-            text(p,msg.text,26,95,245,ivory);
-            text(p,"Open chat   ·   "+std::to_string(mIndex+1)+" / "+std::to_string(mTape.size()),26,123,248,mint,.87f);
-            option(Previous,"‹");option(Next,"›");option(Mark,mMark.session.isNull()?"Mark":mMark.matches(msg)?"Clear mark":"Go to mark");
-        }
-        else text(p,mPrivate?"Hidden by privacy settings":"No recent messages",150,110,256,ivory,1.f,true);
-    }
-    else if(mPanel==Sheet::Presets)drawPresets();
-    else if(mixing)
-    {
-        if(!hideNames() && gFocusMgr.getAppHasFocus())
-        {
-            if(mChannels.empty())text(p,"No friends to mix",150,119,238,ivory,1.f,true);
-            for(S32 n=0;n<S32(mChannels.size());++n)
-            {
-                const auto& who=mChannels[n];
-                const S32 y=59+46*n;
-                text(p,who.who,26,y,152,ivory);
-                const bool live=!mBox[Option1+n].isEmpty();
-                const F32 v=mDrag==Option1+n?mGain:live?LLVoiceClient::getInstance()->getUserVolume(who.id):0.f;
-                text(p,live?std::to_string(ll_round(100*v))+"%":"No voice",240,y,82,live?mint:gold,.87f,true,true);
-                WildCard::plate(p.rect(30,y+17,235,5),2.f,rgb(0x110f0c));
-                if(!live)continue;
-                WildCard::plate(p.rectF(30,F32(y+17),235*v,5),2.f,cable[n]);
-                AurexaProfileDraw::rounded(p.rectF(23+235*v,F32(y+11),14,17),2.f,ivory,rgb(0xb4956b));
-            }
-        }
-    }
-    else if(review)
-    {
-        text(p,mPatched.size()>1?"Start a group chat with":"Start a direct chat with",25,65,250,gold);
-        if(gFocusMgr.getAppHasFocus() && canPatch())for(S32 i=0;i<S32(mPatched.size());++i)
-        {
-            const auto& who=mPatched[i];
-            const S32 y=94+32*i;
-            AurexaProfileDraw::ellipse(p.rect(26,y-5,10,10),ivory,cable[i]);
-            LLAvatarName name;
-            const std::string user=LLAvatarNameCache::get(who.id,&name)?name.getUserName():"";
-            text(p,who.who,46,y-6,230,ivory);
-            text(p,user,46,y+7,230,ivory%.75f,.8f,false,true);
-        }
-    }
-    else
-    {
-        const bool enabled[]={false,bool(gSavedSettings.getBOOL("AeloSwitchboardSounds")),bool(gSavedSettings.getBOOL("AeloSwitchboardMotion"))};
-        for(S32 i=0;i<setupRows;++i)
-        {
-            const S32 y=65+i*rowPitch;
-            keycap(mBox[Option1+i],false);text(p,labels[Option1+i],27,y,209,ivory);
-            if(i==1 || i==2)text(p,enabled[i]?"ON":"OFF",257,y,34,enabled[i]?mint:ivory,.94f,true,true);
-            else AeloRPDraw::icon(Icon::Forward,p.rect(251,y-6,12,12),ivory);
-        }
-    }
-    option(Action,review?(mPatched.size()>1?"Start group chat":"Start direct chat"):
-        mixing?"Open full volume mixer":mPanel==Sheet::Presets?"Save favorites":mPanel==Sheet::Contacts?"Review selection":
-        mRecall?"Open conversations":"Search tools and places",true);
-}
-
-void Hud::draw()
-{
-    drawHeader();
-    calling();
-    drawPull();
-    if(mExtension>0.f)drawConsole();
-    if(!overlayOpen())flaps();
-    if(overlayOpen())
-    {
-        const auto& p=mSheet;
-        const bool phone=mPanel==Sheet::Favorites;
-        const S32 sw=phone?428:300;
-        WildCard::plate(p.rect(-3,0,sw+6,sheetHeight()+4),13.f,rgb(0x0e0b09)%.78f);
-        WildCard::plate(p.rect(2,2,sw-4,sheetHeight()-4),10.f,ink);
-        panelTrim(p,sw,sheetHeight());
-        if(phone)drawFavorites();else drawSheet();
-    }
-    for(S32 i=0;i<Count;++i)
-    {
-        const auto& r=mBox[i];
-        if(r.isEmpty() || mOver[i]<.01f)continue;
-        if(overlayOpen() || (i>=Line1 && i<=Friends))WildCard::plate(r,5.f,ivory%(.13f*mOver[i]));
-        if(mButton[i]->hasFocus())WildCard::plate(LLRect(r.mLeft+6,r.mBottom+3,r.mRight-6,r.mBottom+1),1.f,orange);
-    }
-    if(mNow<mHintEnd && !mHint.empty())
-    {
-        const S32 width=llmin(370,mWidth-14);
-        const auto r=centered(mWidth/2,overlayOpen()?24:llmin(mHeight-20,mPull.mTop+19),width,34);
-        WildCard::plate(r,7.f,ink);
-        WildCard::label(mHint,r.getCenterX(),r.getCenterY(),width-16,ivory,.96f);
-    }
-    LLPanel::draw();
+    stepDial(dt);
+    stepPlugs(dt);
+    mNote.step(!overlayOpen() && mDrag==idle && hot>=Lamp && hot<=Lamp8?hot:-1,dt,mMotion);
 }
 } // namespace Switchboard
+#include "llaeloswitchboardpanels.inc"

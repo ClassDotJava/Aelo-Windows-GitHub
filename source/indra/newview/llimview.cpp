@@ -28,7 +28,9 @@
 #include "llrptopbar.h"
 
 #include "llimview.h"
+#include "llaelophonecall.h"
 #include "llaelochatheads.h"
+#include "llaelovesper.h"
 #include "llaurexashop.h"
 #include "llaurexaexperiencepolicy.h"
 
@@ -172,6 +174,7 @@ static void on_avatar_name_cache_toast(const LLUUID& agent_id,
                                        const LLAvatarName& av_name,
                                        LLSD msg)
 {
+    if (AeloVesper::hold(msg)) return; // Hush may have changed during lookup.
     LLSD args;
     args["MESSAGE"] = msg["message"];
     args["TIME"] = msg["time"];
@@ -429,7 +432,9 @@ void notify_of_message(const LLSD& msg, bool is_dnd_msg)
 
 void on_new_message(const LLSD& msg)
 {
-    if (!msg["offer_count_changed"].asBoolean())
+    // Hush affects presentation only, after the model has handled delivery,
+    // logging and unread counts. DND keeps its normal storage and replay path.
+    if (!msg["offer_count_changed"].asBoolean() && !AeloVesper::hold(msg))
         notify_of_message(msg, false);
 }
 
@@ -3068,6 +3073,7 @@ void LLIncomingCallDialog::onAvatarNameCache(const LLUUID& agent_id,
 void LLIncomingCallDialog::onOpen(const LLSD& key)
 {
     LLCallDialog::onOpen(key);
+    AeloPhoneCall::ring(this, key);
 
     if (gSavedSettings.getBOOL("PlaySoundIncomingVoiceCall"))
     {

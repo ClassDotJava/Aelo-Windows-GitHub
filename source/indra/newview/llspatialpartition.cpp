@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
 #include "llaelodollhousecut.h"
+#include "llaeloworldline.h"
 
 #include "llspatialpartition.h"
 
@@ -3714,14 +3715,18 @@ public:
     virtual bool check(LLViewerOctreeEntry* entry)
     {
         LLDrawable* drawable = (LLDrawable*)entry->getDrawable();
+        // Lines that are not clicks also find what is not on the screen.
+        const auto wanted = AeloWorldLine::finds;
 
-        if (!drawable || !gPipeline.hasRenderType(drawable->getRenderType()) || !drawable->isVisible())
+        if (!drawable || !gPipeline.hasRenderType(drawable->getRenderType()) || (!wanted && !drawable->isVisible()))
         {
             return false;
         }
 
         if (drawable->isSpatialBridge())
         {
+            // They never look for what people wear, and a crowd wears a lot.
+            if (wanted && drawable->getVObj().notNull() && drawable->getVObj()->isAttachment()) return false;
             LLSpatialPartition *part = drawable->asPartition();
             LLSpatialBridge* bridge = part->asBridge();
             if (bridge && gPipeline.hasRenderType(bridge->mDrawableType))
@@ -3733,6 +3738,7 @@ public:
         {
             LLViewerObject* vobj = drawable->getVObj();
 
+            if (wanted && !wanted(vobj)) return false;
             if (vobj && AeloPhoto::hideObject(vobj)) return false; // Local show-only picking.
             // Dollhouse: clicks go through what is sliced away, but not through people.
             const LLVector4a* from = &mStart;

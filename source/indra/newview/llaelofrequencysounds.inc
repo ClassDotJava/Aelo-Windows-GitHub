@@ -10,6 +10,7 @@
     {"travel", 0, "a1b08a33-7e53-59b7-94b8-ddbc005d95b7", "frequency_travel.wav"},
     {"apply", 0, "b9144ff3-2692-59f0-8100-9864c211804c", "frequency_apply.wav"},
     {"reset", 0, "c3cf847d-6dc6-5785-9c85-7ac5872a7f69", "frequency_reset.wav"},
+    {"arrive", 0, "be795f4a-d214-5793-a0cb-0a6bb46e014a", "frequency_arrive.wav"},
     {"select", 0, "7629e2e2-2378-5cc2-b9d7-da70a7c43568", "frequency_select0.wav"},
     {"select", 1, "08a7e3ff-e4a6-592d-a5dd-4a60cd285324", "frequency_select1.wav"},
     {"select", 2, "1cc71bf1-cf38-53a6-a65d-ea58bd7e1f0a", "frequency_select2.wav"},

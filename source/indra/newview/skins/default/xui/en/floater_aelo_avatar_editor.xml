@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<floater name="aelo_avatar_editor" title="Avatar editor" width="520" height="620" min_width="520" min_height="620"
+         can_resize="false" can_minimize="false" save_rect="true" layout="topleft" single_instance="true"
+         help_topic="edit_shape">
+  <!-- Drawn in code: the figure, the parts, the sliders and the skin's pictures (llaeloavatareditor.cpp). -->
+  <line_editor name="search" left="190" top="190" width="310" height="34" layout="topleft" follows="left|top"
+               max_length_bytes="40" text_pad_left="10" visible="false" label="Find a slider, like lip or shoulders"
+               tool_tip="Looks through every part at once" />
+  <line_editor name="value" left="450" top="260" width="42" height="22" layout="topleft" follows="left|top"
+               max_length_bytes="3" text_pad_left="4" visible="false" tool_tip="Type a number from 0 to 100" />
+</floater>

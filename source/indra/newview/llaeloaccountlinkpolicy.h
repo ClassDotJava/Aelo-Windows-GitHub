@@ -17,6 +17,13 @@ inline bool handoffCode(std::string_view value)
         value.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") == std::string_view::npos;
 }
 
+// "Pay in Aelo" on the website. It only opens the shop on your own cart; paying is still asked there.
+inline bool externalCart(std::string_view action, std::string_view navType, bool embeddedBrowser,
+    int count, bool signedIn)
+{
+    return signedIn && !embeddedBrowser && navType == "external" && count == 1 && action == "cart";
+}
+
 inline bool externalAction(std::string_view action, std::string_view navType, bool embeddedBrowser,
     int count, bool signedIn, bool matchingAvatar, bool validService, std::string_view code)
 {

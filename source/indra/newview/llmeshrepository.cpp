@@ -79,6 +79,7 @@
 #include "llstatusbar.h"
 #include "llinventorypanel.h"
 #include "lluploaddialog.h"
+#include "llaeloquietlanding.h"
 #include "llfloaterreg.h"
 #include "llvoavatarself.h"
 #include "llskinningutil.h"
@@ -4656,7 +4657,12 @@ void LLMeshRepository::notifyLoadedMeshes()
         while (!mUploadErrorQ.empty())
         {
             LLSD substitutions(mUploadErrorQ.front());
-            if (substitutions.has("DETAILS"))
+            // A page that sent this mesh itself tells you on its own row.
+            if (AeloQuietLanding::trouble && AeloQuietLanding::trouble({substitutions["LABEL"].asString(), substitutions["MESSAGE"].asString(),
+                substitutions["IDENTIFIER"].asString() != "NetworkError"}))
+            {
+            }
+            else if (substitutions.has("DETAILS"))
             {
                 LLNotificationsUtil::add("MeshUploadErrorDetails", substitutions);
             }
@@ -6189,6 +6195,9 @@ void on_new_single_inventory_upload_complete(
     S32 upload_price)
 {
     bool success = false;
+    // A page that sent this mesh itself shows it, with its price, where you are working.
+    const bool shown = AeloQuietLanding::landed && AeloQuietLanding::landed({server_response["new_inventory_item"].asUUID(),
+        server_response["new_asset"].asUUID(), item_folder_id, item_name, upload_price});
 
     if (upload_price > 0)
     {
@@ -6196,9 +6205,12 @@ void on_new_single_inventory_upload_complete(
         // and display something saying that it cost L$
         LLStatusBar::sendMoneyBalanceRequest();
 
-        LLSD args;
-        args["AMOUNT"] = llformat("%d", upload_price);
-        LLNotificationsUtil::add("UploadPayment", args);
+        if (!shown)
+        {
+            LLSD args;
+            args["AMOUNT"] = llformat("%d", upload_price);
+            LLNotificationsUtil::add("UploadPayment", args);
+        }
     }
 
     if (item_folder_id.notNull())
@@ -6270,7 +6282,7 @@ void on_new_single_inventory_upload_complete(
 
         // Show the preview panel for textures and sounds to let
         // user know that the image (or snapshot) arrived intact.
-        LLInventoryPanel* panel = LLInventoryPanel::getActiveInventoryPanel(false);
+        LLInventoryPanel* panel = shown ? nullptr : LLInventoryPanel::getActiveInventoryPanel(false);
         if (panel)
         {
 
@@ -6278,7 +6290,7 @@ void on_new_single_inventory_upload_complete(
                 server_response["new_inventory_item"].asUUID(),
                 TAKE_FOCUS_NO);
         }
-        else
+        else if (!shown)
         {
             LLInventoryPanel::openInventoryPanelAndSetSelection(true, server_response["new_inventory_item"].asUUID(), true, false, true);
         }

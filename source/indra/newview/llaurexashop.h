@@ -15,6 +15,7 @@ class LLVector3;
 class LLTexture;
 namespace AurexaShop {
 void registerStoreItems(const LLSD&);
+LLUIImagePtr signatureCover(const std::string& theme, LLRectf& region);
 LLUIImagePtr storeItemPreview(const std::string&,bool animate=false);
 void registerDetailUI();void openAccount(bool create=false);
 LLSD profileStickers(const LLUUID&);std::string stickerAssetURL(const std::string&);
@@ -55,7 +56,7 @@ F32 chatFade(F32 elapsed);
 bool notifyChat();
 // Plays the equipped chat pack's or theme's premium message cue (shared cooldown).
 bool playMessageCue();
-void nameEffect(const LLUUID& avatar,LLColor4& color,bool light=false);
+AurexaTextFX::Settings nameEffect(const LLUUID& avatar,LLColor4& color,bool light=false);
 bool nameTagsEnabled();
 bool nameTagPortraitEnabled();
 std::array<S32,4> nameTagInsets(const LLUUID& avatar);

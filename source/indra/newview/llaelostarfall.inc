@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-only
 // Included inside Rift. The trail is a session cache. Only explicit saves
 // go into the resident's account settings, never into the shared HUD layout.
+// The map is a page of RIFT's star atlas: deep sky, the galaxy, a chart with an orbit for every place shown,
+// and the chart's own sheets, lenses and bars of light for everything you can press.
 struct Stop
 {
     std::string title,region;
@@ -58,6 +60,9 @@ class Starfall final : public LLPanel
     std::array<F32,Target> mOver{};
     LLLineEditor* mRouteName=nullptr;
     Sheet mBodies{{"aurexa/signature/rift-planets.png"},16,16};
+    Sheet mDeep{{"aurexa/signature/rift-starfall-sky.png"},1,1};
+    Sheet mPaper{{"aurexa/signature/rift-atlas-chart.png"},1,1};
+    Sheet mCrest{{"aurexa/signature/rift-nexus.png"},4,16};
     std::function<void()> mBack;
     LLUUID mOwner;
     Stop mOrigin,mCatch,mHome;
@@ -486,7 +491,8 @@ class Starfall final : public LLPanel
         mStack=mW<800 || mH<520;
         mMap=LLRect(12,mH-(mStack?91:108),mStack?mW-12:mW-328,mStack?119:74);
         const S32 cx=mW/2,cy=mH/2,l=mMap.mLeft,r=mMap.mRight;
-        mSide=mStack?LLRect(10,112,mW-10,48):LLRect(mW-314,mH-110,mW-24,75);
+        // The sheet is as tall as what it says, so the sky stays open under it.
+        mSide=mStack?LLRect(10,112,mW-10,48):LLRect(mW-314,mH-110,mW-24,llmax(75,mH-658));
         const bool naming=mForm==Form::CopyTrail || mForm==Form::Sketch || (mForm==Form::AddStop && mChoice==0);
         if(!naming && mRouteName->hasFocus())mRouteName->setFocus(false);
         mRouteName->setVisible(naming);
@@ -575,19 +581,43 @@ class Starfall final : public LLPanel
         }
     }
     const LLColor4 frost=rgb(0x9CEEFF),dawn=rgb(0xFFBF97),sky=rgb(0x050616),well=rgb(0x10122A);
+    // A bar of night under a hairline, where a whole sheet of the chart would be too much.
     static void glass(const LLRect& box,F32 r,const LLColor4& c)
     {
-        AurexaProfileDraw::rounded(box,r,c,c);
+        AurexaProfileDraw::rounded(box,r,Chart::lilac%.46f,Chart::iris%.2f);
+        AurexaProfileDraw::rounded(Chart::inner(box,1),llmax(1.f,r-1.f),c,AurexaProfileDraw::mix(c,Chart::abyss,.45f));
     }
+    static S32 inkWidth(const std::string& words,F32 scale)
+    {
+        return ll_round(LLFontGL::getFontSansSerifBold()->getWidthF32(words)*scale);
+    }
+    // The corners of a plate, marked the way a chart marks them.
+    static void brackets(const LLRect& r,S32 reach,const LLColor4& c)
+    {
+        for(S32 i=0;i<4;++i)
+        {
+            const S32 x=i%2?r.mRight:r.mLeft,y=i/2?r.mBottom:r.mTop,sx=i%2?-1:1,sy=i/2?1:-1;
+            gl_rect_2d(llmin(x,x+reach*sx),y+(sy>0?2:0),llmax(x,x+reach*sx),y-(sy>0?0:2),c);
+            gl_rect_2d(x-(sx>0?0:2),llmax(y,y+reach*sy),x+(sx>0?2:0),llmin(y,y+reach*sy),c);
+        }
+    }
+    // The winged crystal that rests on the head of a sheet.
+    void crest(S32 x,S32 top,F32 width)
+    {
+        mCrest.batch([&](auto quad){quad(S32(std::fmod(mTime,3.2f)*20.f)%64,F32(x),F32(top)+2.f,width,width*.25f,LLColor4::white);});
+    }
+    // A wide key is a bar of light, a small one is a lens.
     void keycap(S32 id,const std::string& label,bool bright=false)
     {
         const auto& b=mZone[id];
         if(b.isEmpty())return;
         const F32 hot=mOver[id];
         const bool down=gFocusMgr.getMouseCapture()==mButton[id];
-        const auto color=bright?AurexaProfileDraw::mix(frost,ink,hot):AurexaProfileDraw::mix(rgb(0x212340),rgb(0x40386A),hot);
-        glass(b,b.getHeight()*.46f,color);
-        textAt(label,b.getCenterX(),b.getCenterY()-(down?1:0),b.getWidth()-8,bright?sky:ink,b.getWidth()<90?.88f:1.f,true,true);
+        const bool round=b.getWidth()<=46;
+        if(round)Chart::lens(F32(b.getCenterX()),F32(b.getCenterY()),llmin(b.getWidth(),b.getHeight())*.5f-3.f,hot,Chart::lilac,mTime);
+        else Chart::pill(b,bright,hot,down,mTime,mButton[id]->hasFocus());
+        textAt(label,b.getCenterX(),b.getCenterY()-(down?1:0),b.getWidth()-8,bright && !round?Chart::abyss:ink,
+               round?1.15f:b.getWidth()<90?.88f:1.f,true,true);
     }
     void body(S32 kind,S32 x,S32 y,F32 size,F32 phase=0.f)
     {
@@ -609,19 +639,50 @@ class Starfall final : public LLPanel
         if(elapsed<86400.)return std::to_string(S32(elapsed/3600.))+" h ago";
         return std::to_string(S32(elapsed/86400.))+" d ago";
     }
+    // What a place says under its name on the map.
+    std::string hint(const Stop& p,bool shown) const
+    {
+        if(!shown)return {};
+        if(mTab==Holes)return std::to_string(p.visits)+(p.visits==1?" arrival":" arrivals");
+        if(mTab==Planets && p.item.notNull())return "Landmark";
+        if(mTab==Planets || p.seen<=0.)return p.region;
+        return when(p.seen);
+    }
+    // How much there is on this page of the atlas.
+    std::string tally() const
+    {
+        if(mDrawing)return "Connect the stops in order";
+        const S32 n=mTab==Routes?S32(mRoutes.size()):S32(mList.size());
+        if(n<=0)return "Nothing here yet";
+        const char* one=mTab==Trail?" recent place":mTab==Planets?" saved place":mTab==Holes?" place visited":" route";
+        const char* many=mTab==Trail?" recent places":mTab==Planets?" saved places":mTab==Holes?" places visited":" routes";
+        return std::to_string(n)+(n==1?one:many);
+    }
     void drawDetail()
     {
-        glass(mSide,19.f,well%.96f);
         const S32 x=mSide.getCenterX(),y=mSide.getCenterY(),left=mSide.mLeft+22,t=mSide.mTop,w=mSide.getWidth()-44;
+        if(mStack)glass(mSide,13.f,well%.95f);
+        else
+        {
+            Chart::paper(mPaper,mSide,mTime,mDrawing?dawn:Chart::lilac,.3f);
+            crest(x,t,llmin(188.f,mSide.getWidth()*.66f));
+        }
         if(mDrawing)
         {
-            textAt("Drawing a route",x,mStack?y+12:t-34,w,frost,1.14f,true,true);
-            textAt(std::to_string(mSketch.size())+" stops  ·  Drag or tap in order",x,mStack?y-11:t-62,w,ink,1.f,true,true);
+            textAt("Drawing a route",x,mStack?y+12:t-40,w,dawn,1.14f,true,true);
+            textAt(std::to_string(mSketch.size())+" stops  ·  Drag or tap in order",x,mStack?y-11:t-66,w,ink,1.f,true,true);
             if(!mStack)
             {
-                const S32 first=llmax(0,S32(mSketch.size())-(mSide.getHeight()-95)/38);
+                Chart::ray(F32(x),F32(t-85),w*.5f,dawn%.7f,mTime);
+                const S32 first=llmax(0,S32(mSketch.size())-(mSide.getHeight()-126)/36);
                 for(S32 j=first;j<S32(mSketch.size());++j)
-                    textAt(std::to_string(j+1)+"    "+(visibleStop(mSketch[j])?mSketch[j].title:"Unavailable"),left,t-96-38*(j-first),w,ink);
+                {
+                    const S32 line=t-112-36*(j-first);
+                    if(j>first)gl_rect_2d(left+9,line+27,left+10,line+10,dawn%.45f);
+                    Finish::diamond(left+9,line,9,dawn);
+                    textAt(std::to_string(j+1),left+9,line,18,sky,.8f,true,true);
+                    textAt(visibleStop(mSketch[j])?mSketch[j].title:"Unavailable",left+30,line,w-30,ink);
+                }
             }
             return;
         }
@@ -631,7 +692,12 @@ class Starfall final : public LLPanel
         {
             const char* empty=mTab==Trail?"Your next trip starts here":mTab==Planets?"Save here or catch a shooting star":
                               mTab==Holes?"Teleport to discover wormholes":"Draw a route from your trail";
-            if(!mStack)body(mTab==Holes?6:2,x,y+36,142.f);
+            if(!mStack)
+            {
+                haze(F32(x),F32(y+36),104.f,104.f,Chart::amethyst%.34f);
+                orbitLine(F32(x),F32(y+36),88.f,88.f,0,mTime*.35f,2.4f,Chart::lilac%.55f);
+                body(mTab==Holes?6:2,x,y+36,142.f);
+            }
             textAt(empty,x,y-(mStack?0:65),w,soft,1.f,true,true);return;
         }
         const bool home=mChoosingHome && !hovering;
@@ -639,11 +705,14 @@ class Starfall final : public LLPanel
         const S32 index=hovering?mPreview:mIndex;
         const std::string name=ok?stop->title:"Unavailable";
         const bool route=mTab==Routes && !mRoutes.empty() && !home;
-        const std::string subtitle=home?"Your home point":route?mRoutes[mRoute].name:
+        std::string subtitle=home?"Your home point":route?mRoutes[mRoute].name:
             mTab==Holes?std::to_string(stop->visits)+" arrivals this session":stop->item.notNull()?"Landmark":stop->region;
-        const S32 picH=llclamp(mSide.getHeight()-268,90,188);
-        const LLRect photo=mStack?LLRect(mSide.mLeft+6,t-6,mSide.mLeft+52,t-30):LLRect(left,t-19,left+w,t-19-picH);
+        // A place the viewer's own history remembers has no region to show, so the sheet says which page it is on.
+        if(subtitle.empty())subtitle=mTab==Trail?"On your trail":mTab==Planets?"Saved place":mTab==Holes?"Wormhole":"Route stop";
+        const S32 picH=llclamp(mSide.getHeight()-292,90,200);
+        const LLRect photo=mStack?LLRect(mSide.mLeft+6,t-6,mSide.mLeft+52,t-30):LLRect(left,t-34,left+w,t-34-picH);
         bool real=false;
+        if(!mStack)Chart::well(photo,mTime);
         if(ok && !home && stop->picture.notNull())
         {
             auto* image=LLViewerTextureManager::getFetchedTexture(stop->picture,FTT_DEFAULT,true,LLGLTexture::BOOST_UI);
@@ -654,15 +723,16 @@ class Starfall final : public LLPanel
                 {
                     const auto clip=AurexaProfileDraw::clippedCover(LLRectf(0.f,1.f,1.f,0.f),
                         image->getFullWidth(),image->getFullHeight(),photo.getWidth(),photo.getHeight());
-                    AurexaProfileDraw::rounded(photo,mStack?5.f:13.f,LLColor4::white,LLColor4::white,image,clip);
+                    AurexaProfileDraw::rounded(mStack?photo:Chart::inner(photo,1),mStack?5.f:3.f,LLColor4::white,LLColor4::white,image,clip);
                     real=true;
                 }
             }
         }
+        if(real && !mStack)brackets(photo,10,frost%.9f);
         if(!real)
         {
-            glass(photo,10.f,sky);
-            if(ok)body(home?0:kindAt(index),photo.getCenterX(),photo.getCenterY(),mStack?26.f:F32(picH),F32(index%32));
+            if(mStack)glass(photo,10.f,sky);
+            if(ok)body(home?0:kindAt(index),photo.getCenterX(),photo.getCenterY(),mStack?26.f:F32(llmin(picH,w)-16),F32(index%32));
         }
         const std::string time=ok?when(stop->seen):"";
         if(mStack)
@@ -674,15 +744,30 @@ class Starfall final : public LLPanel
         else
         {
             const S32 below=photo.mBottom;
-            textAt(ok?subtitle:"",left,below-23,w,frost,.99f,true);
-            textAt(name,left,below-53,w,ink,1.35f,true);
-            textAt(time,left,below-82,w,soft,1.f);
-            if(mSide.getHeight()>430 && ok && stop->positioned())
+            LLStringUtil::toUpper(subtitle);
+            textAt(ok?subtitle:"",left,below-22,w,frost,.84f,true);
+            textAt(name,left,below-49,w,ink,1.35f,true);
+            if(mSide.getHeight()<430)textAt(time,left,below-78,w,soft,1.f);
+            else
             {
-                const auto& xyz=stop->position.mdV;
-                const std::string pos=std::to_string(S32(std::fmod(xyz[0],256.)))+", "+
-                    std::to_string(S32(std::fmod(xyz[1],256.)))+", "+std::to_string(ll_round(F32(xyz[2])));
-                if(below-116>mSide.mBottom+133)textAt(pos,left,below-116,w,soft,.98f);
+                Chart::rule(F32(left),F32(below-70),F32(w),Chart::lilac%.6f,mTime);
+                S32 line=below-93;
+                const auto fact=[&](const char* what,const std::string& value)
+                {
+                    if(value.empty() || line<mSide.mBottom+128)return;
+                    Finish::diamond(left+4,line,3,frost);
+                    textAt(what,left+16,line,86,soft,.92f);
+                    textAt(value,left+104,line,w-104,ink,.96f,true);
+                    line-=25;
+                };
+                if(ok && stop->seen>0.)fact("Last visit",time);
+                if(route)fact("Stop",std::to_string(index+1)+" of "+std::to_string(mList.size()));
+                if(ok && stop->positioned())
+                {
+                    const auto& xyz=stop->position.mdV;
+                    fact("Position",std::to_string(S32(std::fmod(xyz[0],256.)))+", "+
+                        std::to_string(S32(std::fmod(xyz[1],256.)))+", "+std::to_string(ll_round(F32(xyz[2]))));
+                }
             }
         }
         const auto* p=selected();
@@ -693,11 +778,57 @@ class Starfall final : public LLPanel
             keycap(Fly,pending()?"Confirm":mChoosingHome?"Go home":"Teleport",true);
         }
     }
+    // The chart laid over the galaxy: a graduated rim, the hours of the sky and the ring where the map begins.
+    void drawChart(F32 cx,F32 cy,F32 rx,F32 ry)
+    {
+        const auto line=Chart::lilac;
+        {
+            CrystalCut marks(mTime);
+            for(S32 i=0;i<24;++i)
+            {
+                const F32 a=i*F_TWO_PI/24.f,u=std::cos(a),v=std::sin(a);
+                const F32 x1=cx+rx*.9f*u,y1=cy+ry*.9f*v;
+                const auto tip=line%(i%6?.13f:.26f);
+                marks.face(cx+rx*.3f*u,cy+ry*.3f*v,x1-v*.8f,y1+u*.8f,x1+v*.8f,y1-u*.8f,line%0.f,tip,tip);
+            }
+            for(S32 i=0;i<120;++i)
+            {
+                const F32 a=i*F_TWO_PI/120.f,u=std::cos(a),v=std::sin(a);
+                const F32 from=i%10==0?.9f:i%5==0?.912f:.92f;
+                const F32 x0=cx+rx*from*u,y0=cy+ry*from*v,x1=cx+rx*.935f*u,y1=cy+ry*.935f*v;
+                const F32 nx=-v*.7f,ny=u*.7f;
+                const auto c=i%10==0?Chart::ice%.8f:line%.45f;
+                marks.face(x0-nx,y0-ny,x0+nx,y0+ny,x1+nx,y1+ny,c,c,c);
+                marks.face(x0-nx,y0-ny,x1+nx,y1+ny,x1-nx,y1-ny,c,c,c);
+            }
+        }
+        orbitLine(cx,cy,rx*.935f,ry*.935f,0,0,F_TWO_PI,line%.55f);
+        orbitLine(cx,cy,rx*.955f,ry*.955f,0,0,F_TWO_PI,line%.22f);
+        orbitLine(cx,cy,rx*.3f,ry*.3f,0,0,F_TWO_PI,line%.2f);
+        // Two lights travel the rim, as they do round the dial that opened the map.
+        const F32 turn=mTime*.11f;
+        orbitLine(cx,cy,rx*.945f,ry*.945f,0,turn,.55f,Chart::ice);
+        orbitLine(cx,cy,rx*.945f,ry*.945f,0,turn+F_PI,.36f,dawn);
+        for(S32 i=0;i<4;++i)
+        {
+            const F32 a=i*F_PI*.5f;
+            Chart::starCut(cx+rx*.945f*std::cos(a),cy+ry*.945f*std::sin(a),i%2?6.f:8.f,.35f,mTime,i%2?Chart::lilac:Chart::ice);
+        }
+    }
     void drawMap()
     {
         const S32 cx=mMap.getCenterX(),cy=mMap.getCenterY(),w=mMap.getWidth(),h=mMap.getHeight();
         galaxySky(F32(cx),F32(cy),F32(w),F32(h),mTime,mMotion?F32(mMouseX):-1.e6f,mMotion?F32(mMouseY):-1.e6f);
         const bool tiny=h<190 || w<430;
+        // With room to spare a planet is larger and says one thing more under its name.
+        const bool roomy=!tiny && w>=760 && h>=520;
+        const F32 rx=w*.5f,ry=h*.5f;
+        if(!tiny)
+        {
+            drawChart(F32(cx),F32(cy),rx,ry);
+            brackets(mMap,14,Chart::lilac%.5f);
+        }
+        const S32 lift=tiny?5:roomy?13:9;
         if(!mZone[Anchor].isEmpty())
         {
             if(centralAnchor())
@@ -705,7 +836,7 @@ class Starfall final : public LLPanel
                 const S32 r=lensRadius(),at=cy-r-13;
                 const F32 heat=mOver[Anchor];
                 if(heat>.01f)orbitLine(F32(cx),F32(cy),F32(r+5),F32(r+5),0,mTime*1.7f,F_TWO_PI*heat,frost%heat);
-                haze(F32(cx),F32(at),62.f,16.f,sky);
+                Chart::chip(centered(cx,at,98,24),heat,frost);
                 textAt("+ Save here",cx,at,94,heat>.2f?ink:frost,.92f,true,true);
             }
             else keycap(Anchor,"Save here");
@@ -713,7 +844,7 @@ class Starfall final : public LLPanel
         const auto connect=[&](S32 a,S32 b,F32 phase)
         {
             const auto start=node(a),end=node(b);
-            starThread(start.getCenterX(),start.getCenterY(),end.getCenterX(),end.getCenterY(),phase,.85f);
+            starThread(start.getCenterX(),start.getCenterY()+lift,end.getCenterX(),end.getCenterY()+lift,phase,.85f);
         };
         if(mDrawing)
         {
@@ -726,7 +857,7 @@ class Starfall final : public LLPanel
                 last=hereIndex;
             }
             if(last>=0 && mMap.pointInRect(mMouseX,mMouseY))
-                starThread(node(last).getCenterX(),node(last).getCenterY(),mMouseX,mMouseY,mTime*1.2f,.7f);
+                starThread(node(last).getCenterX(),node(last).getCenterY()+lift,mMouseX,mMouseY,mTime*1.2f,.7f);
         }
         else if(mTab==Trail || mTab==Routes)
             for(S32 i=1;i<count();++i)connect(i-1,i,mTime*.63f+i*.19f);
@@ -736,23 +867,39 @@ class Starfall final : public LLPanel
             const auto& place=mList[index];
             const auto box=node(i);
             const S32 x=box.getCenterX(),y=box.getCenterY();
-            const bool picked=mDrawing?std::any_of(mSketch.begin(),mSketch.end(),[&](const Stop& p){return p.same(place);}):
-                index==mIndex && !mChoosingHome;
+            // The number on a planet is its place in the route, or in the route being drawn.
+            S32 order=mTab==Routes && !mDrawing?index+1:0;
+            bool picked=!mDrawing && index==mIndex && !mChoosingHome;
+            if(mDrawing)
+                for(S32 j=0;j<S32(mSketch.size());++j)
+                    if(mSketch[j].same(place)){picked=true;order=j+1;break;}
+            const bool shown=visibleStop(place);
             const F32 heat=mOver[Pick+i];
+            const F32 lit=llmax(heat,picked?1.f:0.f);
             const F32 rise=mMotion?TraceCity::ease((mTime-mOpened-.032f*i)/.32f):1.f;
-            const F32 size=llmin(tiny?llclamp(F32(box.getHeight())-11.f,10.f,44.f):87.f,llmin(box.getWidth()*.89f,F32(box.getHeight())))*(1.f+.1f*heat);
+            const F32 most=tiny?llclamp(F32(box.getHeight())-11.f,10.f,44.f):roomy?96.f:87.f;
+            const F32 size=llmin(most,llmin(box.getWidth()*.89f,F32(box.getHeight())+(roomy?8.f:0.f)))*(1.f+.1f*heat);
             const auto color=picked?dawn:i%2?glow:frost;
             const F32 r=size*.54f;
-            const S32 py=y+(tiny?5:9);
+            const S32 py=y+lift;
             const F32 nodeX=F32(x),nodeY=F32(py);
+            if(!tiny)
+            {
+                // Its orbit: the ring of the chart this place rides, bright where the planet is.
+                const F32 dx=(nodeX-cx)/rx,dy=(nodeY-cy)/ry,rho=std::sqrt(dx*dx+dy*dy);
+                orbitLine(F32(cx),F32(cy),rx*rho,ry*rho,0,0,F_TWO_PI,color%(.14f+.26f*lit));
+                if(lit>.02f)orbitLine(F32(cx),F32(cy),rx*rho,ry*rho,0,std::atan2(dy,dx)-.55f*lit,1.1f*lit,color%lit);
+                haze(nodeX,nodeY,size*.76f,size*.76f,sky%.72f);
+            }
             haze(nodeX,nodeY,size*.97f,size*.97f,color%(.15f+.22f*heat));
+            if(!tiny)orbitLine(nodeX,nodeY,r,r,0,0,F_TWO_PI,color%(.22f+.2f*heat));
             if(picked || heat>.08f)
             {
                 const F32 a=mTime*.8f+i*2.2f;
-                orbitLine(nodeX,nodeY,r,r,0,a,4.95f,color%.85f);
-                orbitLine(nodeX,nodeY,r+3,r+3,0,a+3.f,1.18f,color%.63f);
+                orbitLine(nodeX,nodeY,r+3,r+3,0,a,4.95f,color%.85f);
+                orbitLine(nodeX,nodeY,r+6,r+6,0,a+3.f,1.18f,color%.63f);
                 CrystalCut star(mTime);
-                star.flare(x+r*std::cos(a),py+r*std::sin(a),5.f);
+                star.flare(x+(r+3)*std::cos(a),py+(r+3)*std::sin(a),5.f);
             }
             if(mTab==Trail && !tiny)
             {
@@ -765,25 +912,44 @@ class Starfall final : public LLPanel
             }
             if(mTab==Planets && picked && mMotion && mOrbitStart>=0.f && mTime-mOrbitStart<.72f && centralAnchor())
             {
-                const F32 u=TraceCity::ease((mTime-mOrbitStart)/.72f),lift=std::sin(u*F_PI);
-                const S32 px=cx+ll_round((x-cx)*u+lift*38.f);
-                const S32 ty=cy+ll_round((py-cy)*u+lift*53.f);
-                starThread(cx,cy,px,ty,u,lift);
+                const F32 u=TraceCity::ease((mTime-mOrbitStart)/.72f),arc=std::sin(u*F_PI);
+                const S32 px=cx+ll_round((x-cx)*u+arc*38.f);
+                const S32 ty=cy+ll_round((py-cy)*u+arc*53.f);
+                starThread(cx,cy,px,ty,u,arc);
                 body(kindAt(index),px,ty,size*(.16f+.84f*u),F32(7*i));
             }
             else body(kindAt(index),x,py,size*(.3f+.7f*rise),F32(7*i));
-            const S32 label=y-box.getHeight()/2+3;
+            // Its name is on a capsule of night, so it reads over the brightest arm of the galaxy.
+            const std::string name=shown?place.title:"Unavailable";
+            const F32 scale=tiny?.83f:.97f;
+            const S32 label=y-box.getHeight()/2+(roomy?-2:3);
             const S32 space=llmin(box.getWidth()+18,w/4);
-            haze(nodeX,F32(label),space*.71f,14.f,sky);
-            const std::string name=visibleStop(place)?place.title:"Unavailable";
-            textAt((mTab==Routes?std::to_string(index+1)+"  ":"")+name,x,label,space,picked?dawn:ink,tiny?.83f:.97f,true,true);
+            const LLRect tag=centered(x,label,llmin(space+16,inkWidth(name,scale)+26),tiny?18:22);
+            AurexaProfileDraw::rounded(tag,tag.getHeight()*.5f,color%(.3f+.55f*lit),color%(.14f+.3f*lit));
+            AurexaProfileDraw::rounded(Chart::inner(tag,1),tag.getHeight()*.5f-1.f,sky%.88f,Chart::depth%.88f);
+            textAt(name,x,label,tag.getWidth()-14,picked?dawn:ink,scale,true,true);
+            if(roomy)
+            {
+                const std::string more=hint(place,shown);
+                textAt(more,x+1,label-21,space+40,sky,.84f,false,true);
+                textAt(more,x,label-20,space+40,soft,.84f,false,true);
+            }
+            if(order>0 && !tiny)
+            {
+                const S32 bx=x-ll_round(r*.76f),by=py+ll_round(r*.76f);
+                Finish::diamond(bx,by,12,sky);
+                Finish::diamond(bx,by,10,color);
+                if(!picked)Finish::diamond(bx,by,8,sky);
+                textAt(std::to_string(order),bx,by,18,picked?sky:color,.82f,true,true);
+            }
         }
     }
     void drawForm()
     {
         const S32 x=mW/2,y=mH/2,w=mDialog.getWidth();
         gl_rect_2d(getLocalRect(),sky%.89f);
-        glass(mDialog,22.f,well);
+        Chart::paper(mPaper,mDialog,mTime,Chart::lilac,.45f);
+        crest(x,mDialog.mTop,llmin(176.f,w*.5f));
         const bool erase=mForm==Form::Delete,copy=mForm==Form::CopyTrail,add=mForm==Form::AddStop;
         textAt(erase?"Delete route?":copy?"Save travel trail":add?"Add a stop":"Save constellation",x,y+89,w-30,ink,1.33f,true,true);
         const std::string detail=erase?mRoutes[mRoute].name:copy?std::to_string(mChoice)+" latest departures":
@@ -892,7 +1058,7 @@ public:
         {
             if(getVisible())mBack();
             mQueued=false;mReady=mLife+.32f;
-            if(gSavedSettings.getBOOL("AeloPortalSound"))playSignature("arrival");
+            if(gSavedSettings.getBOOL("AeloPortalSound"))welcome();
         }
         if(mReady>=0.f && mLife>=mReady)
         {
@@ -1031,12 +1197,19 @@ public:
     {
         if(!valid())return;
         gl_rect_2d(getLocalRect(),sky%(AeloAppearance::tokens.reduceTransparency?1.f:.965f));
+        // Deep sky fills the window whatever its shape: the picture is two wide and one high.
+        mDeep.batch([&](auto quad){quad(0,mW*.5f,mH*.5f,llmax(F32(mW),2.f*mH),llmax(F32(mH),.5f*mW),LLColor4::white%.6f);});
         drawMap();
         const bool route=mTab==Routes && !mRoutes.empty() && !mDrawing;
         if(!route || mW>=630)
         {
             body(7,30,mH-26,40);
-            textAt("Starfall",54,mH-26,110,ink,1.42f,true);
+            textAt("S T A R F A L L",56,mH-(mStack?26:21),190,ink,1.12f,true);
+            if(!mStack)
+            {
+                textAt(tally(),56,mH-40,210,soft,.86f);
+                Chart::rule(56.f,F32(mH-52),190.f,Chart::lilac%.6f,mTime);
+            }
         }
         if(route)
         {
@@ -1045,17 +1218,29 @@ public:
         }
         if(!mDrawing)
         {
-            body(0,mW-132,mH-26,42);
-            textAt("Home",mW-111,mH-26,50,mChoosingHome || mHot==Home?dawn:ink,.96f,true);
+            const auto& b=mZone[Home];
+            const F32 heat=llmax(mOver[Home],mChoosingHome?1.f:0.f);
+            Chart::chip(Chart::inner(b,3),heat,mChoosingHome?dawn:Chart::lilac);
+            body(0,b.mLeft+23,b.getCenterY(),30);
+            textAt("Home",b.mLeft+42,b.getCenterY(),46,mChoosingHome || mHot==Home?dawn:ink,.96f,true);
         }
         keycap(Exit,"×");
         for(S32 i=0;i<4;++i)
         {
             const auto& b=mZone[i];
             if(b.isEmpty())continue;
-            textAt(titles[i],b.getCenterX(),b.getCenterY(),b.getWidth()-3,i==mTab?frost:mHot==i?ink:soft,
+            const bool on=i==mTab,pictured=b.getWidth()>=96;
+            const F32 heat=mOver[i];
+            if(on || heat>.03f)Chart::chip(Chart::inner(b,2),on?llmax(.5f,heat):.6f*heat,on?frost:Chart::lilac);
+            if(pictured)
+            {
+                // Each page of the atlas wears what it keeps: a comet, a planet, a wormhole, a constellation.
+                if(i==Routes)Chart::starCut(F32(b.mLeft+19),F32(b.getCenterY()),7.f,on?.8f:.2f,mTime,on?frost:Chart::lilac);
+                else body(i==Trail?7:i==Planets?2:6,b.mLeft+19,b.getCenterY(),22.f,F32(5*i));
+            }
+            textAt(titles[i],b.getCenterX()+(pictured?10:0),b.getCenterY(),b.getWidth()-(pictured?36:3),on?frost:mHot==i?ink:soft,
                    mW<430?.85f:1.01f,true,true);
-            if(i==mTab)gl_rect_2d(b.mLeft+9,b.mBottom+2,b.mRight-9,b.mBottom,frost);
+            if(on)Chart::ray(F32(b.getCenterX()),F32(b.mBottom),b.getWidth()*.42f,frost,mTime);
         }
         drawDetail();
         if(!mZone[Prev].isEmpty())
@@ -1069,12 +1254,21 @@ public:
         }
         else{keycap(TracePath,"Draw route",true);keycap(SaveTrail,"Save trail");}
         if(mForm!=Form::None)drawForm();
+        if(mRouteName->getVisible())
+        {
+            // The name is written in a well of the sheet.
+            LLRect field=mRouteName->getRect();field.stretch(4);
+            glass(field,9.f,sky);
+        }
         if(!mNote.empty() && mUntil>mNow)
         {
             const S32 x=mForm==Form::None?mMap.getCenterX():mW/2;
             const S32 y=mForm==Form::None?(mMap.getHeight()>=380?mMap.mTop-13:mMap.getCenterY()):mH/2-52;
-            glass(centered(x,y,274,25),12.f,sky);
-            textAt(mNote,x,y,266,dawn,.97f,true,true);
+            const LLRect r=centered(x,y,llmin(mW-24,llmax(180,inkWidth(mNote,.97f)+52)),28);
+            haze(F32(x),F32(y),r.getWidth()*.6f,26.f,sky%.8f);
+            glass(r,14.f,sky);
+            Chart::starCut(F32(r.mLeft+15),F32(y),5.f,.6f,mTime,dawn);
+            textAt(mNote,x+6,y,r.getWidth()-40,dawn,.97f,true,true);
         }
         LLPanel::draw();
     }

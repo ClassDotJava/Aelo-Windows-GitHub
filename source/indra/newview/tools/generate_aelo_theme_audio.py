@@ -2,6 +2,7 @@
 
 All WAV recordings are CC0-1.0. Generator: SPDX-License-Identifier: LGPL-2.1-only.
 Each score describes the actual materials and rhythms of an illustrated theme.
+Thorn, Vesper, Seam and Murmur are played by aelo_night_audio.py.
 NumPy is an authoring dependency only. Run with --audition DIR for a listening room.
 """
 import argparse
@@ -16,6 +17,10 @@ import wave
 
 import numpy as np
 
+import aelo_night_audio as night
+import aelo_troupe_audio as troupe
+import aelo_void_audio as breach
+
 
 ROOT = Path(__file__).resolve().parents[1]
 RATE = 44100
@@ -29,126 +34,154 @@ class Theme:
     detail: str
     click: str
     message: str
-    lead: str
-    root: int
-    harmony: tuple
-    score: str
-    room: str
+    lead: str = ""
+    root: int = 0
+    harmony: tuple = ()
+    score: str = ""
+    room: str = ""
 
 
 # UI scores: start in milliseconds, voice, MIDI note, level, decay in milliseconds.
 # Login scores: start in seconds, semitones relative to root, relative level.
 THEMES = {
-    "lofi_afterhours": Theme("Lo-Fi Afterhours", "A felted deck switch, dusty electric-piano pickup and a swung late-night chord loop.",
-        "0 deck 54 .9 24; 14 felt 62 .28 36", "0 deck 48 .19 30; 18 rhodes 62 .9 125; 161 rhodes 65 .63 168",
-        "rhodes", 48, (0,3,7,10,14), ".18 19 .72; .90 15 .44; 1.83 14 .61; 3.35 10 .34; 4.20 17 .65; 5.46 14 .44; 6.87 10 .48", "vinyl"),
-    "crimson_court": Theme("Crimson Court", "A velvet-damped brass seal and two notes on court strings.",
-        "0 wood 46 .77 24; 8 brass 65 .36 42", "0 harp 62 .85 115; 97 brass 69 .54 144",
-        "harp", 45, (0,3,7,12), ".24 12 .7; 1.10 19 .56; 2.62 15 .63; 4.08 10 .60; 5.55 17 .43; 6.48 12 .55", "hall"),
-    "gothic_eclipse": Theme("Gothic Eclipse", "A muted bronze strike and a distant chapel bell answering the glass.",
-        "0 bronze 53 .83 52; 3 wood 43 .28 26", "0 bronze 57 .85 145; 160 bell 64 .31 195",
-        "organ", 42, (0,7,12,15), ".4 12 .57; 2.0 15 .47; 3.17 14 .38; 4.95 10 .54; 6.36 7 .44", "hall"),
-    "sakura_daydream": Theme("Sakura Daydream", "Split bamboo and two plucked silk strings over a light courtyard breeze.",
-        "0 bamboo 69 .78 33; 6 silk 70 .18 31", "0 koto 71 .9 112; 115 koto 74 .56 168",
-        "koto", 50, (0,5,7,12), ".21 14 .67; 1.25 19 .48; 1.63 21 .35; 3.15 17 .58; 4.80 12 .61; 6.22 14 .43", "breeze"),
-    "velvet_senpai": Theme("Velvet Senpai", "A satin ribbon brushing a compact clasp and a soft music-box reply.",
-        "0 silk 65 .48 36; 12 pearl 73 .68 37", "0 silk 64 .2 48; 20 celesta 76 .71 130; 150 celesta 71 .48 139",
-        "celesta", 53, (0,4,7,11), ".34 16 .65; 1.55 19 .43; 2.26 14 .5; 4.60 12 .59; 5.48 16 .47; 6.90 11 .35", "felt"),
-    "static_hearts": Theme("Static Hearts", "A short double pulse, a detuned synth reply and a slow analog bass line.",
-        "0 pulse 58 .85 29; 23 pulse 65 .36 25", "0 pulse 65 .68 62; 86 synth 60 .77 103; 193 pulse 67 .41 82",
-        "synth", 42, (0,5,7,10), ".14 12 .65; .64 12 .30; 1.82 17 .52; 3.05 15 .44; 4.14 10 .60; 5.8 17 .42; 7.06 14 .44", "current"),
-    "seaside_reverie": Theme("Seaside Reverie", "Weathered pier wood, sea-glass pebbles and surf washing under a hollow flute.",
-        "0 driftwood 60 .81 34; 15 pearl 76 .31 50", "0 water 71 .56 81; 99 glass 76 .68 165",
-        "flute", 50, (0,2,7,9), ".57 16 .57; 2.21 14 .42; 3.68 9 .45; 5.02 12 .61; 6.72 7 .39", "surf"),
-    "mecha_pulse": Theme("Mecha Pulse", "A servo latching into its detent and a compact two-step power confirmation.",
-        "0 servo 44 .71 31; 22 deck 55 .72 23", "0 servo 51 .50 59; 73 pulse 62 .71 66; 148 pulse 69 .50 82",
-        "pulse", 40, (0,5,7,12), ".10 12 .56; .72 19 .32; 1.45 12 .47; 2.92 17 .48; 4.12 7 .58; 5.60 14 .47; 7.05 12 .46", "machine"),
-    "cozy_breeze": Theme("Cozy Breeze", "A ceramic cup settling onto wood, with a warm kitchen piano.",
-        "0 driftwood 52 .66 30; 6 ceramic 73 .47 53", "0 ceramic 72 .59 75; 91 felt 67 .84 157",
-        "felt", 48, (0,4,7,9), ".22 16 .71; 1.44 12 .55; 2.58 9 .44; 3.75 7 .36; 4.24 14 .58; 5.72 12 .41; 6.74 7 .44", "breeze"),
-    "dreem": Theme("Dreem", "A tiny star charm, suspended celesta and a suspended, airy choir.",
-        "0 pearl 76 .74 47; 12 felt 64 .37 42", "0 celesta 74 .7 131; 136 veil 81 .52 178",
-        "veil", 52, (0,5,7,14), ".38 19 .55; 1.93 17 .49; 3.36 14 .41; 4.91 21 .45; 6.50 19 .55", "air"),
-    "moonveil": Theme("Moonveil", "A silver watch detent and muted low bells with a little space between them.",
-        "0 clock 69 .67 27; 11 silver 67 .39 46", "0 silver 65 .70 122; 167 bell 58 .52 174",
-        "bell", 43, (0,7,10,14), ".52 14 .57; 2.48 19 .39; 3.77 17 .46; 5.42 10 .47; 6.90 14 .45", "air"),
-    "contact_sheet": Theme("Contact Sheet", "A cushioned two-stage camera shutter and film slipping through a gate.",
-        "0 shutter 62 .84 22; 24 shutter 51 .63 28; 29 felt 52 .28 29",
-        "0 paper 65 .52 76; 57 shutter 62 .77 29; 103 shutter 53 .43 38; 149 felt 64 .30 88",
-        "felt", 46, (0,5,7,10), ".30 12 .58; 1.92 15 .40; 3.15 10 .45; 4.45 17 .49; 6.35 12 .44", "film"),
-    "glasshouse": Theme("Glasshouse", "Water tapping greenhouse glass, then a second droplet on a lower pane.",
-        "0 water 76 .58 39; 5 glass 71 .46 54", "0 water 78 .66 90; 128 water 71 .69 131; 140 glass 66 .28 131",
-        "glass", 53, (0,2,7,11), ".19 11 .52; 1.56 19 .50; 2.88 14 .42; 4.44 9 .47; 5.32 16 .52; 7.18 11 .34", "rain"),
-    "deep_current": Theme("Deep Current", "A submerged pressure key and a rounded sonar return through deep water.",
-        "0 water 51 .88 45; 3 deck 42 .40 31", "0 sonar 65 .77 107; 166 sonar 60 .37 155",
-        "sonar", 38, (0,5,7,14), ".54 19 .53; 2.17 17 .39; 3.64 12 .44; 5.23 14 .55; 6.65 7 .42", "deep"),
-    "velvet_hour": Theme("Velvet Hour", "A theatre control engaging, a felt piano cue and footsteps of a slow waltz.",
-        "0 felt 55 .62 38; 14 brass 67 .42 41", "0 felt 67 .81 122; 145 harp 74 .51 148",
-        "felt", 46, (0,4,7,12), ".26 12 .68; 1.00 16 .45; 1.76 19 .39; 3.25 16 .52; 4.05 14 .62; 4.82 17 .40; 6.35 12 .49", "hall"),
-    "arcade_cabinet": Theme("Arcade Cabinet", "A spring-loaded arcade key and a round, band-limited score chirp.",
-        "0 deck 48 .87 26; 6 triangle 77 .35 31", "0 chip 67 .65 62; 68 triangle 74 .69 66; 135 chip 79 .42 90",
-        "triangle", 45, (0,4,7,12), ".15 12 .66; .65 16 .41; 1.13 19 .56; 2.18 21 .49; 3.57 16 .4; 4.18 14 .54; 5.10 17 .49; 6.57 12 .55", "current"),
-    "paper_district": Theme("Paper District", "A paper fold opening, the light flap of a paper plane, a wooden town clock.",
-        "0 paper 71 .80 33; 10 bamboo 64 .49 31", "0 paper 72 .70 68; 78 paper 65 .46 62; 122 wood 72 .50 78",
-        "bamboo", 51, (0,4,7,14), ".16 16 .67; 1.11 19 .45; 2.08 14 .49; 3.52 12 .39; 4.34 9 .51; 5.86 14 .49; 6.70 12 .53", "paper"),
-    "sample_room": Theme("Sample Room", "A sewing needle, a muted presser foot and cloth sliding across the worktable.",
-        "0 needle 72 .60 23; 19 silk 61 .52 39; 21 wood 48 .32 26",
-        "0 silk 65 .68 76; 72 needle 69 .52 37; 142 harp 65 .55 101",
-        "harp", 48, (0,2,7,9), ".28 14 .48; 1.53 12 .64; 2.30 16 .42; 4.44 9 .51; 5.66 14 .45; 7.04 12 .46", "felt"),
-    "night_service": Theme("Night Service", "A railway relay, a warm two-tone station signal and a carriage rhythm.",
-        "0 relay 47 .78 27; 22 wood 56 .43 30", "0 signal 66 .69 103; 174 signal 61 .67 146",
-        "signal", 42, (0,5,7,10), ".55 19 .45; 1.90 14 .51; 3.63 12 .37; 4.82 17 .42; 6.28 10 .53", "rail"),
-    "kitty_hotline": Theme("Kitty Hotline", "A rubber phone key and a gentle, harmonized flip-phone ring.",
-        "0 rubber 66 .76 31; 9 triangle 76 .32 32", "0 phone 74 .68 63; 78 phone 78 .61 67; 191 phone 74 .41 77",
-        "phone", 50, (0,4,7,11), ".28 16 .52; .71 19 .34; 2.11 14 .51; 3.50 12 .40; 4.72 16 .47; 6.25 11 .40", "felt"),
-    "chromaforge": Theme("Chromaforge", "A precision iris detent and a prismatic glass interval with a metallic undertone.",
-        "0 clock 53 .70 25; 12 glass 71 .53 45", "0 silver 67 .67 93; 76 glass 71 .46 117; 168 glass 78 .39 140",
-        "silver", 47, (0,4,7,14), ".22 12 .55; 1.20 19 .48; 2.63 16 .53; 4.15 14 .49; 5.44 21 .41; 6.85 12 .42", "machine"),
-    "lumen_grove": Theme("Lumen Grove", "A seed pod tapped on bark and hollow thumb-piano notes in the canopy.",
-        "0 wood 64 .79 39; 11 seed 77 .34 38", "0 kalimba 69 .76 106; 122 kalimba 76 .51 146",
-        "kalimba", 48, (0,5,7,9), ".19 12 .54; 1.36 19 .44; 2.39 17 .44; 3.53 21 .34; 4.73 14 .5; 6.44 9 .51", "leaves"),
-    "sunstone_relay": Theme("Sunstone Relay", "A brass winding stop and a mellow relay resonating through the orrery.",
-        "0 relay 50 .58 27; 7 brass 69 .62 50", "0 brass 62 .69 107; 116 bell 69 .57 151",
-        "brass", 50, (0,4,7,12), ".31 12 .52; 1.92 16 .48; 3.09 19 .43; 4.52 14 .47; 6.32 7 .54", "wind"),
-    "pixel_blush": Theme("Pixel Blush", "A cushioned game key and a tiny descending pastel pocket-console melody.",
-        "0 rubber 65 .70 29; 5 chip 79 .38 34", "0 triangle 81 .61 69; 81 chip 76 .53 66; 151 triangle 74 .50 95",
-        "chip", 53, (0,4,7,9), ".23 16 .51; .73 19 .38; 1.72 21 .49; 2.78 19 .37; 4.30 14 .52; 5.25 16 .44; 6.63 12 .47", "air"),
-    "ink_mischief": Theme("Ink & Mischief", "A nib taps the drawing board. An envelope rustles into place with a pair of plucked notes.",
-        "0 wood 56 .67 20; 5 paper 69 .32 17; 12 needle 76 .13 19",
-        "0 paper 61 .33 45; 44 harp 69 .72 87; 155 harp 64 .52 114",
-        "harp", 50, (0,4,7,9), ".24 16 .55; .81 14 .32; 1.56 9 .42; 2.78 12 .47; 4.39 19 .34; 5.49 16 .43; 6.77 14 .36", "paper"),
-    "koi_garden": Theme("Koi Garden", "An ivory key settling into lacquer. A water drop answers the little garden chime.",
-        "0 driftwood 59 .33 20; 3 porcelain 71 .78 37; 12 water 59 .19 24",
-        "0 porcelain 74 .68 83; 13 water 62 .29 58; 132 porcelain 81 .39 107; 145 felt 69 .28 90",
-        "koto", 47, (0,7,10,14), ".29 12 .44; 1.31 19 .28; 1.68 14 .34; 3.13 10 .22; 4.49 17 .38; 5.44 14 .26; 6.84 12 .37", "garden"),
+    "lofi_afterhours": Theme("Lo-Fi Afterhours", "A felted cassette key, a soft electric piano answer and a lazy backbeat.",
+        "@lofi_afterhours", "0 deck 48 .22 19; 12 rhodes 63 .68 95; 133 rhodes 70 .45 133; 146 felt 58 .23 96",
+        "rhodes", 48, (0,3,7,10,14), ".19 15 .53; .71 22 .38; 1.31 19 .30; 2.83 14 .37; 4.26 17 .46; 5.41 12 .34; 6.75 10 .27", "vinyl"),
+    "crimson_court": Theme("Crimson Court", "A brass seal pressed into wax, answered by a low harp and a velvet-muted horn.",
+        "@crimson_court", "0 wood 48 .28 22; 7 harp 60 .63 93; 111 brass 64 .26 81; 125 harp 67 .48 135",
+        "harp", 45, (0,3,7,10), ".22 15 .53; 1.02 19 .39; 1.46 22 .27; 3.20 12 .35; 4.49 17 .44; 5.94 13 .28; 6.49 10 .37", "hall"),
+    "gothic_eclipse": Theme("Gothic Eclipse", "A dark bronze knocker and a pair of low chapel bells over a distant organ.",
+        "@gothic_eclipse", "0 bronze 54 .51 102; 11 felt 42 .32 64; 178 bell 61 .42 133; 192 veil 73 .19 80",
+        "organ", 42, (0,7,12,15), ".28 12 .45; 1.71 19 .26; 2.34 15 .28; 4.46 10 .38; 5.25 17 .23; 6.43 13 .29", "hall"),
+    "sakura_daydream": Theme("Sakura Daydream", "A hollow bamboo tap, two plucked silk strings and a courtyard breeze.",
+        "@sakura_daydream", "0 bamboo 59 .35 30; 10 silkstring 69 .56 80; 105 koto 76 .39 116; 118 silk 71 .11 40",
+        "koto", 50, (0,5,7,12), ".25 19 .46; .58 26 .24; 1.82 21 .35; 3.12 14 .26; 4.45 14 .4; 5.64 9 .26; 6.69 12 .32", "breeze"),
+    "velvet_senpai": Theme("Velvet Senpai", "A satin clasp closes with a pearl tick. A music box plays the reply.",
+        "@velvet_senpai", "0 silk 64 .23 42; 16 celesta 72 .55 92; 26 pearl 79 .19 63; 133 felt 69 .55 128",
+        "celesta", 53, (0,4,7,11), ".21 19 .40; .59 16 .33; 1.66 11 .25; 3.05 16 .38; 4.62 14 .37; 5.83 11 .24; 6.64 7 .34", "felt"),
+    "static_hearts": Theme("Static Hearts", "A tiny electronic heartbeat, a detuned synth reply and a pulsing bass line.",
+        "@static_hearts", "0 pulse 61 .62 50; 64 pulse 68 .34 52; 148 synth 65 .51 103; 168 triangle 73 .14 67",
+        "synth", 42, (0,5,7,10), ".15 19 .38; .69 19 .21; 1.42 22 .29; 2.71 17 .35; 4.16 15 .37; 4.72 15 .18; 5.66 10 .32; 7.02 17 .28", "current"),
+    "seaside_reverie": Theme("Seaside Reverie", "A shell on driftwood, two sea-glass notes and a flute over soft surf.",
+        "@seaside_reverie", "0 driftwood 58 .27 25; 10 crystal 69 .53 89; 48 bead 76 .24 43; 153 flute 74 .49 111",
+        "flute", 50, (0,2,7,9), ".52 16 .49; 1.94 19 .34; 2.56 14 .28; 4.54 11 .39; 5.25 9 .25; 6.68 14 .43", "surf"),
+    "mecha_pulse": Theme("Mecha Pulse", "A servo slides into a cushioned latch. A compact two-step signal confirms contact.",
+        "@mecha_pulse", "0 servo 50 .40 30; 29 pulse 59 .6 61; 105 signal 66 .56 104; 116 triangle 78 .12 57",
+        "pulse", 40, (0,5,7,12), ".48 24 .36; .87 31 .27; 1.23 24 .23; 2.35 17 .37; 4.43 26 .33; 4.97 19 .25; 6.25 12 .41; 7.32 26 .24", "machine"),
+    "cozy_breeze": Theme("Cozy Breeze", "A cup settles on a wooden tray. A warm piano answers the little porcelain ring.",
+        "@cozy_breeze", "0 ceramic 64 .39 54; 9 felt 67 .58 99; 136 rhodes 64 .51 135; 150 felt 52 .23 86",
+        "felt", 48, (0,4,7,9), ".28 19 .44; .95 16 .40; 1.83 12 .31; 3.43 9 .27; 4.28 14 .42; 5.71 11 .30; 6.80 7 .34", "breeze"),
+    "dreem": Theme("Dreem", "A star charm opens into a floating chord, followed by a soft celesta and choir.",
+        "@dreem", "0 celesta 68 .61 89; 42 glint 75 .22 76; 139 veil 80 .42 129; 156 felt 68 .31 108",
+        "veil", 52, (0,5,7,14), ".33 19 .55; 1.67 26 .22; 2.80 21 .21; 4.35 14 .30; 5.13 19 .23; 6.82 12 .30", "air"),
+    "moonveil": Theme("Moonveil", "A watch catches on a silver tooth. Two quiet bell tones fall a fifth apart.",
+        "@moonveil", "0 clock 55 .28 19; 11 silver 69 .56 90; 166 bell 62 .42 136; 179 felt 50 .23 75",
+        "bell", 43, (0,7,10,14), ".49 19 .39; 1.73 12 .29; 2.91 14 .26; 4.50 17 .33; 5.96 20 .21; 6.49 10 .29", "air"),
+    "contact_sheet": Theme("Contact Sheet", "A split shutter, the short pull of film and a pair of muted keys.",
+        "@contact_sheet", "0 stock 51 .41 25; 32 shutter 55 .28 27; 64 felt 65 .56 81; 148 rhodes 60 .45 115",
+        "felt", 46, (0,5,7,10), ".31 14 .45; 1.39 19 .31; 1.74 17 .26; 3.18 12 .33; 4.52 15 .36; 5.31 10 .28; 6.73 12 .31", "film"),
+    "glasshouse": Theme("Glasshouse", "A raindrop rises in pitch and rings against a lower pane of glass.",
+        "@glasshouse", "0 bead 72 .54 64; 13 glass 72 .26 83; 126 felt 65 .47 120; 132 pool 65 .19 67",
+        "glass", 53, (0,2,7,11), ".27 19 .36; .81 12 .26; 2.43 14 .32; 3.36 11 .25; 4.62 14 .38; 5.82 9 .25; 7.14 7 .26", "rain"),
+    "deep_current": Theme("Deep Current", "A low pressure switch, a bubble and a sonar echo deep below the surface.",
+        "@deep_current", "0 pool 52 .42 43; 9 sonar 64 .67 81; 154 sonar 59 .48 121; 190 bead 71 .13 56",
+        "sonar", 38, (0,5,7,14), ".39 19 .46; .92 26 .21; 2.63 17 .36; 4.31 14 .38; 5.04 9 .21; 6.44 16 .31", "deep"),
+    "velvet_hour": Theme("Velvet Hour", "A curtain switch, a mellow grand piano and a slow waltz on the stage.",
+        "@velvet_hour", "0 felt 62 .66 101; 69 brass 69 .21 61; 156 harp 74 .45 126",
+        "felt", 46, (0,4,7,12), ".21 16 .48; .86 19 .27; 1.52 24 .20; 2.23 14 .36; 4.22 11 .38; 4.90 14 .25; 5.54 19 .19; 6.26 7 .32", "hall"),
+    "arcade_cabinet": Theme("Arcade Cabinet", "A sprung arcade button and a soft rising three-note score.",
+        "@arcade_cabinet", "0 rubber 57 .44 25; 12 triangle 69 .56 49; 76 chip 73 .39 51; 149 triangle 76 .45 89",
+        "triangle", 45, (0,4,7,12), ".16 12 .45; .48 16 .29; .83 19 .36; 2.16 21 .28; 3.24 19 .25; 4.19 11 .37; 4.86 14 .31; 6.47 7 .34", "current"),
+    "paper_district": Theme("Paper District", "A paper corner folds down. A wooden town clock answers the rustle of a page.",
+        "@paper_district", "0 paper 65 .32 46; 45 bamboo 63 .46 43; 119 kalimba 70 .51 93; 133 felt 58 .19 107",
+        "bamboo", 51, (0,4,7,14), ".17 19 .46; .88 16 .34; 2.02 12 .36; 3.46 14 .24; 4.40 11 .39; 5.74 14 .25; 6.62 7 .32", "paper"),
+    "sample_room": Theme("Sample Room", "A needle seats in a fabric pad. A harp pluck follows the soft pull of thread.",
+        "@sample_room", "0 needle 61 .39 18; 17 silk 60 .27 42; 45 harp 67 .56 79; 153 silkstring 62 .42 116",
+        "harp", 48, (0,2,7,9), ".24 19 .47; .66 14 .27; 1.41 12 .33; 2.80 9 .29; 4.29 16 .34; 5.43 14 .29; 6.84 7 .35", "felt"),
+    "night_service": Theme("Night Service", "A pair of carriage latches, a warm station chime and a train passing at night.",
+        "@night_service", "0 relay 49 .39 24; 19 signal 66 .62 91; 184 signal 61 .51 119; 196 rhodes 49 .25 70",
+        "signal", 42, (0,5,7,10), ".49 24 .39; 1.27 19 .32; 2.59 15 .24; 4.48 17 .35; 5.33 12 .26; 6.43 10 .29", "rail"),
+    "kitty_hotline": Theme("Kitty Hotline", "A rubber keypad pop and the lilting ring of a pocket phone.",
+        "@kitty_hotline", "0 rubber 61 .32 25; 14 phone 69 .55 56; 80 triangle 74 .44 55; 166 phone 69 .36 93",
+        "phone", 50, (0,4,7,11), ".23 19 .41; .72 24 .24; 1.39 19 .26; 2.66 16 .36; 4.29 14 .34; 5.64 11 .25; 6.77 7 .29", "felt"),
+    "chromaforge": Theme("Chromaforge", "An iris turns to a stop. A brushed metal tap splits into prismatic harmonics.",
+        "@chromaforge", "0 iris 58 .32 22; 17 silver 66 .52 72; 77 prism 70 .34 65; 148 crystal 73 .36 115",
+        "silver", 47, (0,4,7,14), ".25 19 .39; .87 23 .21; 2.18 16 .3; 3.32 14 .27; 4.46 11 .37; 5.79 19 .21; 6.58 14 .28", "machine"),
+    "lumen_grove": Theme("Lumen Grove", "A seed pod on bark and two thumb-piano tines ringing through leaves.",
+        "@lumen_grove", "0 wood 57 .35 26; 11 kalimba 69 .57 86; 117 kalimba 72 .42 114; 135 flute 60 .22 109",
+        "kalimba", 48, (0,5,7,9), ".20 21 .41; .82 19 .28; 1.63 12 .32; 2.97 17 .28; 4.23 14 .35; 4.87 16 .23; 6.33 7 .34", "leaves"),
+    "sunstone_relay": Theme("Sunstone Relay", "A winding key catches, then warm brass rings in the orrery.",
+        "@sunstone_relay", "0 relay 53 .41 23; 13 brass 62 .55 76; 103 bell 69 .36 108; 137 felt 74 .24 116",
+        "brass", 50, (0,4,7,12), ".24 12 .41; .88 19 .33; 2.12 16 .25; 3.21 14 .25; 4.35 19 .35; 5.67 11 .22; 6.48 7 .34", "wind"),
+    "pixel_blush": Theme("Pixel Blush", "A padded console key and a descending pocket-game jingle.",
+        "@pixel_blush", "0 rubber 62 .32 21; 8 triangle 77 .55 54; 78 chip 72 .39 51; 143 triangle 69 .43 96",
+        "chip", 53, (0,4,7,9), ".18 19 .36; .54 16 .31; 1.11 12 .35; 2.66 16 .27; 4.16 14 .34; 4.83 11 .27; 6.54 7 .29", "air"),
+    "ink_mischief": Theme("Ink & Mischief", "A pen taps twice on the drawing board and a playful pluck slips out of an envelope.",
+        "@ink_mischief", "0 stock 57 .38 20; 20 paper 64 .26 49; 54 harp 66 .56 74; 135 koto 73 .42 97",
+        "harp", 50, (0,4,7,9), ".23 16 .46; .54 23 .23; 1.33 19 .32; 2.81 12 .3; 4.40 14 .36; 5.01 11 .26; 6.57 7 .34", "paper"),
+    "koi_garden": Theme("Koi Garden", "An ivory key touches lacquer. A droplet ripples into a garden chime.",
+        "@koi_garden", "0 porcelain 71 .51 84; 22 bead 66 .32 48; 133 furin 78 .28 113; 146 felt 66 .36 117",
+        "koto", 47, (0,7,10,14), ".31 19 .38; 1.48 26 .21; 2.05 22 .25; 3.37 14 .28; 4.53 17 .35; 5.92 12 .27; 6.69 10 .31", "garden"),
+    "noir_studio": Theme("Noir Studio", "Lens detent, shutter release and a close felt piano.",
+        "@noir_studio", "0 shutter 61 .61 26; 19 felt 62 .60 109; 145 felt 69 .46 137",
+        "felt", 43, (0,7,10,14), ".30 19 .48; 1.08 14 .32; 2.89 10 .42; 4.54 12 .41; 6.39 7 .39", "film"),
+    "aura": Theme("Aura", "Suspended glass harmonics and a climbing pair of droplets.",
+        "@aura", "0 glass 76 .64 86; 63 water 83 .33 71; 143 glass 88 .27 124",
+        "veil", 52, (0,7,11,14), ".18 14 .43; 1.88 19 .29; 3.28 26 .34; 4.25 23 .32; 6.23 19 .45", "air"),
+    "oxblood": Theme("Oxblood", "A leather clasp, silver chain and low strings.",
+        "@oxblood", "0 felt 53 .60 104; 14 silver 69 .40 74; 150 harp 65 .52 146",
+        "harp", 41, (0,3,7,14), ".42 12 .47; 1.78 15 .39; 2.31 19 .26; 4.10 14 .44; 5.28 10 .32; 6.34 7 .40", "hall"),
+    "archive": Theme("Archive", "A paper shuffle with a wooden date stamp and a folding page.",
+        "@archive", "0 paper 63 .58 64; 73 wood 55 .57 47; 118 felt 67 .52 113",
+        "bamboo", 46, (0,4,9,14), ".32 16 .54; 1.65 12 .34; 2.05 9 .34; 3.42 14 .41; 5.11 16 .39; 6.57 21 .32", "paper"),
+    "afterimage": Theme("Afterimage", "A rising scan with a short octave echo.",
+        "@afterimage", "0 triangle 66 .60 67; 76 chip 73 .43 66; 145 triangle 78 .36 105",
+        "triangle", 42, (0,5,7,10), ".14 12 .42; .67 19 .35; 1.35 22 .28; 2.91 17 .36; 4.26 12 .43; 4.77 19 .36; 6.56 10 .40", "current"),
+    "milk_and_honey": Theme("Milk and Honey", "A honey drop against warm porcelain and soft keys.",
+        "@milk_and_honey", "0 water 68 .57 74; 19 porcelain 72 .36 91; 123 felt 76 .51 122",
+        "felt", 48, (0,4,7,9), ".23 16 .51; 1.14 19 .32; 2.21 21 .34; 3.47 16 .40; 5.13 12 .49; 6.58 9 .34", "breeze"),
+    "titanium": Theme("Titanium", "A spring-loaded dial followed by a brushed silver ping.",
+        "@titanium", "0 relay 58 .63 29; 8 silver 72 .41 94; 109 signal 65 .48 99",
+        "signal", 45, (0,7,12,14), ".36 19 .39; 1.57 14 .31; 2.77 12 .44; 4.18 7 .37; 5.56 14 .33; 6.91 12 .31", "machine"),
+    "blush_index": Theme("Blush Index", "A satin snap and a pair of tiny heart charms.",
+        "@blush_index", "0 silk 62 .40 75; 15 silver 73 .62 69; 126 bell 80 .34 104",
+        "bell", 49, (0,4,7,14), ".40 12 .44; 1.41 19 .34; 2.11 16 .31; 3.46 21 .37; 4.59 19 .33; 6.74 14 .41", "felt"),
     "rift": Theme("RIFT", "A crystalline tap and a pair of ascending glass notes over a suspended twilight chord.",
         "0 felt 52 .56 19; 3 prism 64 .64 32; 20 prism 71 .13 25",
         "0 prism 64 .66 105; 27 prism 71 .31 97; 132 prism 76 .36 137",
         "prism", 40, (0,7,12,15,21), ".31 24 .34; .40 31 .14; 1.14 26 .24; 2.57 19 .27; 3.35 21 .18; 4.37 22 .21; 4.46 29 .10; 5.28 17 .23; 6.6 19 .28; 7.23 14 .16", "twilight"),
-    "wildcard": Theme("Wild Card", "Brushed playing cards and a clay chip on felt. A soft piano trio plays after dark.",
-        "0 paper 63 .53 21; 6 wood 54 .59 21; 17 ceramic 69 .20 22",
-        "0 paper 65 .26 37; 18 rhodes 65 .81 100; 115 rhodes 72 .58 126; 119 ceramic 79 .17 57",
-        "rhodes", 41, (0,7,14,16,21), ".32 24 .47; .68 21 .28; 1.33 19 .37; 2.65 16 .49; 3.31 14 .23; 4.30 21 .39; 4.66 19 .29; 5.33 16 .36; 6.66 14 .33; 7.32 12 .33", "club"),
-    "graffiti": Theme("Graffiti", "A spray cap snaps into place. A passing train keeps time with a laid-back beat.",
-        "0 cap 60 .73 14; 4 rubber 51 .62 20; 17 cap 52 .33 11; 22 pellet 66 .105 12",
-        "0 cap 59 .43 13; 3 rhodes 60 .62 89; 28 rhodes 63 .35 77; 130 rhodes 65 .55 112; 141 pellet 72 .069 26",
-        "rhodes", 41, (0,7,10,14,15), ".09 19 .25; .39 22 .16; .87 24 .31; 1.64 19 .21; 2.39 15 .18; 2.88 14 .21; 3.65 10 .19; 4.13 17 .26; 4.39 20 .19; 4.91 22 .27; 5.64 17 .22; 6.41 13 .18; 6.90 12 .19; 7.89 14 .13", "metro"),
-    "switchboard": Theme("Switchboard", "Brass plugs, sprung keys and a soft double ring over a late shift at the exchange.",
-        "0 keycap 54 .83 15; 5 socket 68 .29 17; 19 keycap 50 .31 14",
-        "0 keycap 52 .27 22; 12 ringer 64 .72 96; 77 ringer 64 .28 50; 159 ringer 69 .53 127; 164 felt 57 .31 81",
-        "rhodes", 45, (0,7,10,14), ".06 19 .36; .23 24 .21; .73 22 .27; 1.54 19 .32; 2.13 14 .24; 2.70 17 .28; 3.69 10 .21; 4.05 17 .33; 4.22 22 .19; 4.73 20 .25; 5.52 17 .31; 6.11 12 .29; 6.73 15 .20; 7.71 17 .22", "exchange"),
+    "wildcard": Theme("Wild Card", "Card stock, a riffled deck and coins on felt. A small court band plays by candle light.",
+        "@troupe", "@troupe"),
+    "graffiti": Theme("Graffiti", "A spray can, a marker and a tin of caps. The crew on the wall hums a slow, dusty beat.",
+        "@troupe", "@troupe"),
+    "switchboard": Theme("Switchboard", "Brass plugs, bakelite keys and relays on an operator's desk. A small hotel trio plays while you hold.",
+        "@troupe", "@troupe"),
     "papercraft": Theme("Papercraft", "A crisp fold and a quiet ink stamp. Silk strings answer a wind chime.",
-        "0 crease 64 .36 18; 7 stock 57 .62 16; 18 stock 68 .26 12; 22 silkstring 62 .31 20",
+        "0 crease 64 .36 18; 7 stock 57 .81 16; 18 stock 68 .26 12; 22 silkstring 62 .31 20",
         "0 crease 62 .21 26; 12 silkstring 62 .58 91; 99 silkstring 69 .42 110; 128 furin 74 .27 131",
         "silkstring", 50, (0,7,12,15), ".27 12 .35; .58 19 .21; 1.29 17 .24; 2.36 15 .28; 2.64 12 .24; 3.29 7 .25; 4.27 7 .26; 4.56 10 .20; 5.34 14 .26; 6.41 17 .17; 6.59 14 .18; 7.32 12 .24", "washi"),
     "ghostlight": Theme("Ghostlight", "A tiny spirit stirs the lantern glass. A velvet shutter catches a second, fading reflection.",
         "0 iris 56 .38 13; 3 felt 55 .61 18; 7 wisp 67 .51 30",
-        "0 wisp 67 .73 114; 17 veil 55 .41 95; 115 wisp 74 .55 128; 204 glint 79 .16 99",
+        "0 wisp 67 .73 114; 17 veil 55 .41 95; 115 wisp 74 .67 128; 204 glint 79 .16 99",
         "wisp", 43, (0,7,12,15,21), ".33 19 .26; .55 26 .17; 1.27 24 .19; 2.86 15 .25; 3.37 21 .12; 4.37 14 .23; 4.59 21 .14; 5.30 19 .20; 6.59 12 .24; 7.49 14 .14", "spirit"),
     "drift": Theme("Drift", "A cushioned tap, two clear notes for an incoming message and a suspended electric piano loop.",
         "0 rubber 53 .64 15; 4 beacon 64 .5 21; 9 felt 71 .29 24",
         "0 felt 57 .45 69; 8 beacon 64 .59 90; 102 rhodes 71 .55 109; 164 pearl 76 .15 75",
         "rhodes", 45, (0,7,11,14,21), ".15 19 .33; .66 23 .28; 1.47 26 .29; 2.15 21 .31; 3.65 14 .2; 4.15 16 .34; 4.72 19 .21; 5.48 26 .18; 6.23 21 .33; 7.58 19 .19", "air"),
+    "murmur": Theme("Murmur", "A knock on bone and a drop of water. Ravens answer from the trees over a low, breathing drone.",
+        "@night", "@night"),
+    "thorn": Theme("Thorn", "An iron latch falls shut and a chain settles. A church organ and one far bell hold a cold chord.",
+        "@night", "@night"),
+    "vesper": Theme("Vesper", "A dry beat of moth wings and a worn music box, playing in minor over a dusty harmonium.",
+        "@night", "@night"),
+    "seam": Theme("Seam", "Brass teeth close and a stud snaps home. Something growls under low, distorted strings.",
+        "@night", "@night"),
+    "void": Theme("Void", "Thick glass cracks, falls and mends. Something very large calls from the dark behind it.",
+        "@void", "@void"),
+    "mono": Theme("MONO", "Brushed metal with a low cushioned tap, paired notes for messages and a quiet suspended chord.",
+        "0 rubber 54 .68 15; 2 beacon 71 .58 14; 5 felt 61 .32 26",
+        "0 felt 63 .29 34; 4 beacon 71 .72 69; 106 rhodes 78 .6 91; 111 crystal 83 .08 56",
+        "rhodes", 47, (0,7,10,14,17), ".20 19 .36; .96 14 .26; 1.35 22 .23; 2.94 17 .23; 3.39 19 .19; 4.25 17 .26; 4.96 12 .27; 5.32 20 .21; 6.81 15 .28; 7.56 12 .14", "graphite"),
     "frequency": Theme("Frequency", "A soft switch and a muted electric piano answer each other over a slow vinyl loop.",
         "0 rubber 50 .54 14; 3 felt 54 .73 19; 9 rhodes 66 .22 21",
         "0 felt 57 .57 41; 6 rhodes 64 .68 85; 109 rhodes 71 .54 103; 115 synth 61 .22 93",
@@ -238,6 +271,8 @@ MODES = {
     "stock": ((1,.65,1),(1.38,.42,.70),(2.58,.22,.57),(4.96,.17,.38)),
     "silkstring": ((1,1,1),(2.001,.51,.69),(3.006,.32,.51),(4.01,.17,.40),(6.03,.08,.21)),
     "furin": ((1,1,1),(1.004,.46,.91),(2.74,.15,.51),(4.21,.05,.33)),
+    # One zipper tooth: a small die-cast scoop, bright and quickly gone.
+    "tooth": ((1,.8,1),(2.31,.52,.62),(3.89,.31,.41),(5.6,.15,.27)),
 }
 # Smooth bandpass noise for contacts, woven materials, leaves and paper.
 FRICTION = {
@@ -251,6 +286,7 @@ FRICTION = {
     "bead": (500,1890,.056), "pool": (180,1130,.075),
     "cap": (360,2540,.51), "pellet": (810,3670,.44),
     "stock": (420,2060,.69), "silkstring": (560,2400,.058),
+    "tooth": (900,4200,.36), "twill": (240,1700,.9),
 }
 
 
@@ -268,9 +304,12 @@ def filtered_noise(n, low, high, rng):
 def stroke(kind, t, decay, rng):
     # A nozzle holds pressure, while paper fibres give way in small clusters.
     u = np.clip(t / (3.25*decay), 0, 1)
-    if kind=="aerosol":
-        stream = filtered_noise(len(t),740,3400,rng)
-        mist = filtered_noise(len(t),2250,4900,rng)
+    if kind in ("aerosol","nozzle"):
+        # Roll off the hiss when the nozzle is the main sound. Retain the
+        # fine mist on distant accents under the train and cap movements.
+        jet, spray = (3000,3700) if kind=="nozzle" else (3400,4900)
+        stream = filtered_noise(len(t),740,jet,rng)
+        mist = filtered_noise(len(t),2250,spray,rng)
         pressure = np.interp(u,np.linspace(0,1,12),rng.uniform(.79,1,12))
         valve = np.minimum(1,u*19) * np.minimum(1,(1-u)*5)
         return valve**2 * pressure * ((.66-.29*u)*stream + .19*mist)
@@ -285,7 +324,7 @@ def stroke(kind, t, decay, rng):
 def voice(kind, midi, decay, rng):
     # Keep the ring's natural release for five time constants, then taper to zero.
     t = np.arange(max(2, round(5 * decay * RATE))) / RATE
-    if kind in ("aerosol","crease"):
+    if kind in ("aerosol","nozzle","crease"):
         return stroke(kind,t,decay,rng)
     hz = 440 * 2 ** ((midi - 69) / 12)
     attack = {"flute":.039, "veil":.065, "organ":.042, "felt":.005, "rhodes":.007,
@@ -293,7 +332,8 @@ def voice(kind, midi, decay, rng):
               "keycap":.0014,"socket":.0011,"iris":.0016,"braid":.009,
               "ringer":.006,"glint":.006,"wisp":.011,
               "bead":.0028,"pool":.006,"crystal":.005,
-              "cap":.0009,"pellet":.00075,"stock":.0015,"silkstring":.002,"furin":.007}.get(kind, .0032)
+              "cap":.0009,"pellet":.00075,"stock":.0015,"silkstring":.002,"furin":.007,
+              "tooth":.0011,"twill":.008}.get(kind, .0032)
     bend = {"water":.39, "servo":-.22, "rubber":.18, "deck":.12, "koto":.032,
             "sonar":.024, "shutter":.07, "porcelain":-.03, "beacon":-.115,
             "keycap":.12,"socket":.038,"iris":.15,"wisp":-.085,
@@ -320,6 +360,9 @@ def voice(kind, midi, decay, rng):
         if kind=="braid":
             # The uneven ribbing on a cloth cord speeds up as the cable drops.
             noise *= .34+.66*np.sin(np.pi*(27*t+134*t*t))**4
+        if kind=="twill":
+            # A thumb drawn across denim: the diagonal ribs pass evenly.
+            noise *= .42+.58*np.sin(np.pi*41*t)**2
         signal += gain * noise * np.exp(-t/(decay*.77))
     attack_curve = 1 - np.exp(-t/attack)
     tail = np.clip((t[-1]-t) / min(.025,decay/2),0,1)
@@ -343,7 +386,111 @@ def pcm(samples, rms, ceiling):
     return np.rint(samples*gain*32767).astype("<i2")
 
 
+# Each note is (delay, starting Hz, ending Hz, duration, gain).
+ATELIER_CLICKS = {
+    "lofi_afterhours": [[0, 293, 128, 0.088, 0.174], [0.018, 392, 368, 0.153, 0.052], [0.032, 587, 549, 0.132, 0.026]],
+    "crimson_court": [[0, 264, 115, 0.106, 0.184], [0.009, 441, 437, 0.19, 0.054], [0.034, 661, 659, 0.159, 0.027]],
+    "gothic_eclipse": [[0, 220, 176, 0.139, 0.16], [0.004, 329, 321, 0.201, 0.079], [0.031, 818, 812, 0.165, 0.027]],
+    "sakura_daydream": [[0, 481, 291, 0.082, 0.152], [0.008, 881, 878, 0.161, 0.062], [0.028, 1321, 1308, 0.128, 0.021]],
+    "velvet_senpai": [[0, 524, 317, 0.086, 0.122], [0.013, 784, 785, 0.189, 0.061], [0.039, 1173, 1179, 0.136, 0.024]],
+    "static_hearts": [[0, 378, 222, 0.074, 0.159], [0.012, 739, 742, 0.118, 0.043], [0.055, 441, 274, 0.084, 0.089]],
+    "seaside_reverie": [[0, 360, 190, 0.101, 0.151], [0.017, 587, 591, 0.177, 0.059], [0.043, 883, 887, 0.157, 0.032]],
+    "mecha_pulse": [[0, 584, 201, 0.066, 0.167], [0.019, 211, 94, 0.081, 0.122], [0.032, 1130, 1070, 0.103, 0.027]],
+    "cozy_breeze": [[0, 258, 130, 0.098, 0.176], [0.007, 659, 651, 0.201, 0.047], [0.021, 987, 985, 0.147, 0.022]],
+    "dreem": [[0, 553, 555, 0.232, 0.107], [0.018, 832, 831, 0.224, 0.048], [0.056, 1244, 1245, 0.151, 0.019]],
+    "moonveil": [[0, 456, 202, 0.072, 0.126], [0.012, 783, 784, 0.21, 0.066], [0.034, 1568, 1552, 0.142, 0.016]],
+    "contact_sheet": [[0, 529, 212, 0.062, 0.174], [0.018, 271, 141, 0.073, 0.135], [0.057, 470, 287, 0.052, 0.059]],
+    "glasshouse": [[0, 364, 633, 0.113, 0.132], [0.008, 838, 832, 0.201, 0.042], [0.043, 622, 608, 0.132, 0.029]],
+    "deep_current": [[0, 192, 263, 0.133, 0.172], [0.015, 382, 393, 0.199, 0.056], [0.054, 766, 781, 0.117, 0.019]],
+    "velvet_hour": [[0, 317, 173, 0.105, 0.157], [0.014, 466, 465, 0.193, 0.071], [0.049, 698, 702, 0.128, 0.023]],
+    "arcade_cabinet": [[0, 304, 130, 0.079, 0.177], [0.009, 440, 442, 0.096, 0.069], [0.039, 660, 665, 0.103, 0.044]],
+    "paper_district": [[0, 428, 247, 0.071, 0.131], [0.019, 196, 121, 0.103, 0.111], [0.041, 623, 607, 0.085, 0.026]],
+    "sample_room": [[0, 508, 284, 0.057, 0.137], [0.013, 294, 183, 0.083, 0.111], [0.033, 1180, 1159, 0.096, 0.023]],
+    "night_service": [[0, 244, 128, 0.088, 0.167], [0.032, 358, 157, 0.069, 0.092], [0.048, 552, 552, 0.146, 0.036]],
+    "kitty_hotline": [[0, 291, 415, 0.077, 0.133], [0.009, 583, 588, 0.113, 0.058], [0.028, 782, 777, 0.132, 0.038]],
+    "chromaforge": [[0, 488, 164, 0.089, 0.16], [0.008, 740, 737, 0.192, 0.058], [0.022, 1109, 1116, 0.15, 0.028], [0.041, 1478, 1479, 0.12, 0.013]],
+    "lumen_grove": [[0, 380, 258, 0.101, 0.125], [0.009, 523, 521, 0.192, 0.067], [0.029, 1420, 1394, 0.115, 0.021]],
+    "sunstone_relay": [[0, 397, 147, 0.095, 0.143], [0.017, 588, 579, 0.17, 0.074], [0.046, 880, 875, 0.138, 0.025]],
+    "pixel_blush": [[0, 418, 352, 0.079, 0.122], [0.008, 696, 700, 0.138, 0.06], [0.037, 525, 522, 0.109, 0.046]],
+    "ink_mischief": [[0, 480, 224, 0.062, 0.164], [0.039, 648, 327, 0.063, 0.077], [0.047, 884, 860, 0.089, 0.023]],
+    "koi_garden": [[0, 296, 191, 0.09, 0.124], [0.011, 459, 699, 0.099, 0.071], [0.028, 993, 990, 0.198, 0.034]],
+    "noir_studio": [[0, 330, 110, 0.06, 0.2], [0.028, 1060, 350, 0.055, 0.07], [0.063, 430, 178, 0.046, 0.13]],
+    "aura": [[0, 657, 659, 0.3, 0.1], [0.026, 960, 989, 0.26, 0.047], [0.05, 1320, 1318, 0.21, 0.028]],
+    "oxblood": [[0, 236, 146, 0.13, 0.21], [0.01, 880, 880, 0.21, 0.048], [0.02, 1323, 1319, 0.19, 0.017]],
+    "archive": [[0, 388, 165, 0.055, 0.13], [0.03, 195, 96, 0.099, 0.19]],
+    "afterimage": [[0, 369, 739, 0.06, 0.118], [0.023, 817, 987, 0.086, 0.055], [0.055, 367, 740, 0.09, 0.026]],
+    "milk_and_honey": [[0, 340, 528, 0.095, 0.14], [0.032, 780, 812, 0.16, 0.053], [0.044, 1048, 1055, 0.15, 0.03]],
+    "titanium": [[0, 540, 127, 0.06, 0.19], [0.012, 238, 134, 0.074, 0.12], [0.024, 1760, 1680, 0.08, 0.032]],
+    "blush_index": [[0, 610, 440, 0.08, 0.12], [0.02, 1100, 1108, 0.194, 0.049], [0.047, 1655, 1661, 0.145, 0.023]],
+}
+
+
+# Material, MIDI note, decay (ms), gain. Keep these impacts under the
+# pitched key so repeated clicks don't build up a layer of hiss.
+ATELIER_CONTACTS = {
+    "lofi_afterhours": ("deck", 49, 10, 0.035),
+    "crimson_court": ("wood", 47, 12, 0.036),
+    "sakura_daydream": ("bamboo", 57, 11, 0.033),
+    "velvet_senpai": ("silk", 62, 19, 0.028),
+    "seaside_reverie": ("driftwood", 53, 13, 0.04),
+    "mecha_pulse": ("socket", 52, 9, 0.028),
+    "cozy_breeze": ("driftwood", 49, 15, 0.036),
+    "moonveil": ("clock", 56, 8, 0.034),
+    "contact_sheet": ("shutter", 58, 11, 0.067),
+    "deep_current": ("pool", 51, 11, 0.046),
+    "velvet_hour": ("felt", 51, 18, 0.044),
+    "arcade_cabinet": ("keycap", 54, 11, 0.027),
+    "paper_district": ("paper", 61, 21, 0.053),
+    "sample_room": ("silk", 60, 17, 0.041),
+    "night_service": ("relay", 48, 13, 0.038),
+    "kitty_hotline": ("rubber", 58, 10, 0.037),
+    "chromaforge": ("iris", 54, 8, 0.025),
+    "lumen_grove": ("seed", 56, 10, 0.04),
+    "sunstone_relay": ("relay", 54, 13, 0.031),
+    "pixel_blush": ("rubber", 60, 12, 0.031),
+    "ink_mischief": ("stock", 60, 9, 0.054),
+    "koi_garden": ("porcelain", 64, 21, 0.042),
+}
+
+
+def atelier_click(key, rng):
+    notes = ATELIER_CLICKS[key]
+    track = np.zeros(round((max(t+d for t,_,_,d,_ in notes)+.025)*RATE))
+    for start, low, high, length, gain in notes:
+        t = np.arange(round(length*RATE))/RATE
+        hz = low*(high/low)**np.minimum(1, t/(length*.48))
+        angle = 2*np.pi*np.cumsum(hz)/RATE
+        wave = np.sin(angle)
+        if low < 600 and key != "milk_and_honey":
+            wave = 2/np.pi*np.arcsin(wave)
+        envelope = np.exp(np.interp(t, [0,.004,length], np.log([1e-5,gain,1e-5])))
+        place(track, wave*envelope, start, 1.)
+    if key in ATELIER_CONTACTS:
+        kind, midi, decay_ms, level = ATELIER_CONTACTS[key]
+        place(track, voice(kind, midi, decay_ms / 1000, rng), 0., level)
+    if key in ("noir_studio","archive","titanium","blush_index"):
+        paper = key == "archive"
+        x = np.linspace(0,1,round(RATE*(.103 if paper else .026)))
+        noise = rng.uniform(-.5,.5,len(x))*np.sin(np.pi*x)*(1-x)**1.7
+        if paper:
+            noise *= .6+.4*np.cos(x*17)
+        # Constant-peak bandpass, Q .83, matching the mechanical contact layer.
+        w = 2*np.pi*(1540 if paper else 2440)/RATE
+        a, b = np.sin(w)/(2*.83), 2*np.cos(w)
+        band = np.zeros_like(noise)
+        for i in range(2,len(x)):
+            band[i] = (a*(noise[i]-noise[i-2])+b*band[i-1]-(1-a)*band[i-2])/(1+a)
+        place(track, band, 0, .10 if key=="blush_index" else .27)
+    # End the near-silent tail inside the rapid-input cue budget.
+    track = track[:round(.210*RATE)]
+    track[-882:] *= np.linspace(1,0,882)**2
+    track[0] = 0
+    return pcm(track,.062,.221)
+
+
 def cue(score, role, rng):
+    if role == "click" and score.startswith("@"):
+        return atelier_click(score[1:], rng)
     events = [(float(at)/1000, kind, int(note), float(level), int(ms)/1000)
               for at,kind,note,level,ms in (event.split() for event in score.split(";"))]
     # UI cues end promptly even on rapid pointer gestures.
@@ -375,8 +522,9 @@ ROOMS = {
     "garden": (210,1230,.042),
     "coast": (120,1160,.056),
     "twilight": (84,930,.057), "club": (190,1120,.031),
-    "exchange": (140,780,.022), "spirit": (120,950,.034),
+    "spirit": (120,950,.034),
     "liquid": (125,830,.019),
+    "graphite": (80,610,.014),
     "metro": (74,400,.036), "washi": (235,1030,.032), "press": (140,710,.018),
 }
 
@@ -392,7 +540,7 @@ def ambience(theme, rng):
     for onset, shift in ((.08,0),(4.08,-2 if 3 in theme.harmony or 10 in theme.harmony else -5)):
         for i, interval in enumerate(theme.harmony):
             harmony_voice = {"vinyl":"rhodes","hall":"organ","rail":"signal","current":"synth",
-                             "machine":"synth","deep":"sonar","leaves":"flute","exchange":"rhodes",
+                             "machine":"synth","deep":"sonar","leaves":"flute",
                              "metro":"rhodes"}.get(theme.room,"veil")
             sound = voice(harmony_voice,theme.root+shift+interval,.68,rng)
             place(track,sound,onset+.026*i,.20/(1+.12*i),True)
@@ -439,12 +587,6 @@ def ambience(theme, rng):
         for at in (.12,3.56,5.85):
             place(track,voice("crease",60,.065,rng),at,.048,True)
             place(track,voice("crease",60,.045,rng),at+.17,.032,True)
-    elif theme.room == "exchange":
-        for i, pitch in enumerate((45,52,48,45,43,50,46,43)):
-            place(track,voice("felt",pitch,.19,rng),i+.043,.22,True)
-            place(track,voice("keycap",52,.018,rng),i+.696,.034,True)
-        for at, pitch in ((.22,69),(1.56,64),(4.21,67),(5.56,62)):
-            place(track,voice("ringer",pitch,.21,rng),at,.048,True)
     elif theme.room == "spirit":
         # Reversed, fading glimmers inhale into the two lantern phrases.
         for at, pitch in ((.33,62),(2.86,58),(4.37,57),(6.59,55)):
@@ -475,15 +617,15 @@ def ambience(theme, rng):
             place(track,voice(instrument,theme.root+12+(n%3)*3,.035,rng),at,.08 if n%2 else .12,True)
     # Early room returns are deliberately dull and low-level. Roll preserves the wrap.
     track = track + .13*np.roll(track,round(.089*RATE)) + .07*np.roll(track,round(.143*RATE))
-    if theme.room in ("exchange","spirit","metro","washi","press","liquid"):
+    if theme.room in ("exchange","spirit","metro","washi","press","liquid","graphite"):
         return pcm(track,.047,.20)
     return pcm(track,.072,.255)
 
 
-def wav_bytes(samples):
+def wav_bytes(samples, rate=RATE):
     buffer = io.BytesIO()
     with wave.open(buffer,"wb") as output:
-        output.setparams((1,2,RATE,0,"NONE","not compressed"))
+        output.setparams((1,2,rate,0,"NONE","not compressed"))
         output.writeframes(samples.tobytes())
     return buffer.getvalue()
 
@@ -509,6 +651,8 @@ TRACE_SCORE = {
     "send": [(10,0,.21,.72,.36,-.23),(17,.054,.28,.91,.22,.34)],
     "glitch": [(3,0,.076,.81,.36,-.4),(15,.038,.067,1.21,.19,.43),(0,.086,.17,1.34,.36,0)],
     "select": [(0,0,.16,.93,.4,0)],
+    "arrive": [(0,0,.11,.97,.20,-.2),(7,.085,.11,.97,.18,.2),(12,.17,.11,.97,.16,-.1),
+               (7,.29,.52,.90,.30,0),(14,.35,.48,.95,.18,.3)],
 }
 TRACE_STEPS = (0,3,5,7,10,12)
 
@@ -618,72 +762,6 @@ def rift_phrase(key, step=0):
     return pcm(track,.010 if key in ("focus","select") else .021,.086)
 
 
-# First slide time in milliseconds, and the number and spacing of the cards.
-CARD_MOVES = {
-    "focus": (0,1,0), "select": (0,1,0), "open": (0,1,0), "close": (0,2,26),
-    "flick": (0,1,0), "deal": (0,5,47), "fold": (0,5,32), "shuffle": (0,9,23),
-    "chip": (0,0,0), "travel": (0,3,60), "shutter": (22,1,0),
-    "on": (22,1,0), "off": (0,0,0),
-    "meld": (0,4,37), "sleeve": (0,2,44), "reveal": (0,3,52), "pocket": (0,2,30),
-    "ink": (0,1,0), "felt": (0,4,29),
-}
-
-
-def card_slide(rng, pitch, length):
-    # A falling band-pass sweep in the paper, followed by the dry snap of
-    # bent card stock straightening. The sweep tracks the speed of the deal.
-    t = np.arange(round(length * RATE))/RATE
-    phase = np.geomspace(pitch,650,len(t))*(2*np.pi/RATE)
-    alpha = np.sin(phase)/(2*1.05)
-    cosine = np.cos(phase)
-    # Roll off the hiss above the audible paper texture before the sweep.
-    noise = filtered_noise(len(t),280,3400,rng)*.43
-    brush = np.zeros(len(t))
-    for i in range(2,len(t)):
-        brush[i] = (alpha[i]*(noise[i]-noise[i-2]) + 2*cosine[i]*brush[i-1] -
-                    (1-alpha[i])*brush[i-2]) / (1+alpha[i])
-    brush *= np.exp(np.interp(t,(0,.15*length,length),np.log((1e-5,.049,1e-5))))
-    tap = np.arange(round(.065*RATE))/RATE
-    hz = np.geomspace(370*2550/pitch,118,len(tap))
-    snap = np.sin(2*np.pi*np.cumsum(hz)/RATE)
-    snap *= np.exp(np.interp(tap,(0,.004,.065),np.log((1e-5,.028,1e-5))))
-    place(brush,snap,length*.30,1.)
-    return brush
-
-
-def card_phrase(key, step=0):
-    rng = np.random.default_rng(seed_for(f"card:{key}:{step}"))
-    start, count, delay = CARD_MOVES[key]
-    track = np.zeros(round((.235 + (start + max(0,count-1)*delay)/1000)*RATE))
-    for i in range(count):
-        index = count-i-1 if key=="fold" else i
-        pitch = 2550-95*(index+step)+rng.uniform(-55,55)
-        length = {"flick":.112, "select":.120, "focus":.11, "shuffle":.128}.get(key,.15)+.006*index
-        place(track,card_slide(rng,pitch,length),(start+i*delay)/1000,1.-.032*i)
-    # Poker chips have a low wooden stop and a shorter ceramic edge.
-    if key in ("on","off","chip","fold","travel","deal","shuffle"):
-        at = max(0,(count-1)*delay/1000+.06) if count>1 else 0.
-        note = {"on":77,"off":64,"travel":74}.get(key,70)
-        place(track,voice("wood",55,.018,rng),at,.027)
-        place(track,voice("ceramic",note,.023,rng),at+.004,.021)
-        if key=="chip":
-            place(track,voice("porcelain",74,.03,rng),at+.046,.012)
-    elif key in ("meld", "sleeve", "reveal", "pocket", "ink", "felt"):
-        # Muted edge taps and a rolled chord after the paper settles.
-        notes={"meld": (55,62,69), "sleeve": (62,67), "reveal": (55,62,66,69,74),
-               "pocket": (55,50), "ink": (60,62), "felt": (45,52)}[key]
-        for j,note in enumerate(notes):
-            at=.046+j*.039
-            place(track,voice("wood",note,.035,rng),at,.033)
-            place(track,voice("porcelain",note,.048,rng),at+.007,.013 if key!="reveal" else .022)
-    elif key=="shutter":
-        place(track,voice("shutter",58,.024,rng),0.,.032)
-        place(track,voice("deck",51,.023,rng),.039,.03)
-    tail = round(.012*RATE)
-    track[-tail:] *= np.linspace(1,0,tail)**2
-    return pcm(track,.011 if key in ("select","focus") else .023,.097)
-
-
 # Match repeated gestures by active energy. Leave more headroom for hover
 # than for deliberate actions and keep the message easily distinguishable.
 GESTURE_LEVELS = {
@@ -702,39 +780,15 @@ GESTURE_LEVELS = {
     "frequency_on":(.018,.081), "frequency_off":(.017,.076),
     "frequency_send":(.018,.078), "frequency_travel":(.020,.090),
     "frequency_reset":(.017,.075), "frequency_needle":(.017,.075),
+    "frequency_arrive":(.013,.058),
+    "sweep":(.013,.060), "turn":(.0070,.034),
     "chroma_click":(.047,.158), "chroma_message":(.049,.177),
     "spray":(.017,.084), "shake":(.018,.092), "stamp":(.022,.096),
     "fold":(.017,.081), "flight":(.019,.090), "travel":(.020,.092),
     "material_click":(.032,.143), "material_message":(.042,.170),
 }
 
-# An operator's plug brushes the socket before the spring catches. The low
-# wooden thump arrives last. For the camera, two curtains release in sequence.
 MATERIAL_SCORES = {
-    "graffiti":{
-        "focus":"0 cap 58 .66 10; 3 felt 49 .47 13",
-        "wake":"0 aerosol 62 .20 22; 9 cap 52 .44 12; 46 rubber 50 .46 20; 78 felt 57 .42 22",
-        "arrive":"0 pellet 69 .30 12; 70 pellet 66 .30 12; 148 aerosol 62 .17 96; 172 rhodes 60 .34 120; 292 rhodes 67 .28 150",
-        "open":"0 cap 54 .58 14; 13 pellet 72 .28 13; 19 aerosol 62 .29 30; 32 rhodes 60 .36 48",
-        "close":"0 aerosol 62 .26 18; 28 cap 55 .63 15; 42 cap 49 .37 13; 46 rubber 48 .55 23",
-        "on":"0 cap 59 .63 15; 10 rubber 52 .44 14; 24 rhodes 60 .44 52; 69 rhodes 65 .33 54",
-        "off":"0 rhodes 60 .45 30; 34 cap 52 .58 12; 49 rubber 53 .67 24",
-        "spray":"0 cap 61 .46 12; 8 aerosol 62 .75 69; 13 rubber 55 .27 25; 211 cap 55 .27 12",
-        "stamp":"0 stock 61 .51 13; 6 rubber 49 .73 27; 9 kick 41 .43 31; 18 cap 55 .34 12; 36 pellet 63 .16 16",
-        "shake":"0 pellet 69 .73 15; 9 pellet 74 .28 8; 16 cap 53 .46 17; 74 pellet 65 .57 16; 81 pellet 71 .34 9; 88 cap 49 .46 17; 146 pellet 68 .41 15; 155 pellet 72 .19 10",
-    },
-    "switchboard":{
-        "focus":"0 keycap 59 .70 11; 7 felt 52 .39 13",
-        "wake":"0 wood 47 .34 22; 30 socket 61 .30 16; 58 keycap 52 .46 16",
-        "arrive":"0 keycap 56 .34 11; 62 keycap 58 .34 11; 124 keycap 55 .34 11; 186 keycap 59 .36 11; 250 wood 49 .34 24; 262 ringer 64 .20 130; 300 ringer 69 .14 150",
-        "open":"0 keycap 49 .66 21; 12 braid 50 .31 28; 45 socket 62 .37 21; 51 wood 54 .45 25",
-        "close":"0 braid 51 .34 22; 24 keycap 47 .91 25; 32 socket 58 .16 15; 48 wood 46 .27 18",
-        "on":"0 keycap 54 .82 18; 17 socket 64 .39 16; 31 ringer 64 .24 56",
-        "off":"0 socket 59 .33 16; 18 keycap 50 .80 18; 23 felt 52 .31 34",
-        "patch":"0 braid 53 .40 31; 17 socket 71 .32 14; 46 socket 64 .65 19; 50 keycap 48 .94 28; 66 wood 50 .26 27; 70 ringer 57 .18 56",
-        "rewind":"0 braid 52 .38 22; 3 socket 64 .51 11; 19 keycap 56 .62 12; 37 keycap 52 .33 14",
-        "mark":"0 keycap 54 .65 18; 13 socket 69 .31 21; 27 ringer 64 .30 61; 68 ringer 69 .18 60",
-    },
     "papercraft":{
         "focus":"0 stock 61 .53 11; 2 crease 60 .21 12",
         "wake":"0 crease 59 .34 34; 40 stock 60 .34 14; 74 paper 60 .24 22",
@@ -766,15 +820,9 @@ MATERIAL_SCORES = {
 def material_score(theme, key, step):
     if key!="select":
         return MATERIAL_SCORES[theme][key]
-    if theme=="graffiti":
-        pitch=(53,56,58,60,63,65)[step]
-        return f"0 cap {55+step} .64 11; 4 rubber 50 .39 13; 8 rhodes {pitch} .34 25"
     if theme=="papercraft":
         pitch=(57,60,62,65,67,69)[step]
         return f"0 stock {56+step} .54 13; 4 crease 60 .26 17; 13 silkstring {pitch} .34 29"
-    if theme=="switchboard":
-        pitch=(53,55,51,54,52,56)[step]
-        return f"0 keycap {pitch} .83 16; 5 socket {pitch+12} .27 14; {16+step} wood 50 .24 16"
     pitch=(55,58,62,65,67,70)[step]
     return f"0 iris 55 .26 12; 4 felt 55 .52 16; 6 wisp {pitch} .53 31"
 
@@ -820,6 +868,8 @@ FREQUENCY_ACTIONS = {
     "travel":"0 synth 45 .45 159; 12 rhodes 57 .70 93; 84 rhodes 61 .51 87; 161 rhodes 68 .39 164",
     "apply":"0 kick 45 .48 41; 8 rhodes 57 .66 59; 31 rhodes 61 .45 81; 65 rhodes 68 .40 101",
     "reset":"0 rhodes 64 .47 44; 32 rhodes 61 .49 31; 77 felt 57 .70 46; 83 kick 45 .47 29",
+    # The deck finds the new station: two soft notes and a long synth answer.
+    "arrive":"0 felt 57 .30 18; 40 rubber 50 .30 16; 92 rhodes 57 .34 90; 190 rhodes 64 .30 110; 300 synth 71 .16 150",
 }
 
 
@@ -883,8 +933,39 @@ def sidekick_phrase(key, step=0):
     return cue(score, key, np.random.default_rng(seed_for(f"sidekick/{key}/{step}")))
 
 
+# One pencil stroke along a contour, then the height it was drawn at. The same
+# three glass notes climb, return, and settle in the sonar when land is reached.
+ISOLINE_ACTIONS = {
+    "focus": "0 felt 61 .40 10; 4 glass 73 .10 12",
+    "open": "0 paper 62 .22 24; 14 glass 61 .34 34; 62 glass 68 .30 44; 110 glass 73 .20 62",
+    "close": "0 glass 73 .20 26; 38 glass 68 .30 32; 78 glass 61 .34 40; 88 felt 49 .42 26",
+    "wake": "0 paper 59 .20 20; 26 glass 61 .26 40; 60 glass 68 .16 44",
+    "arrive": "0 paper 58 .14 120; 0 veil 49 .24 150; 40 glass 61 .34 90; 150 glass 68 .30 110; 262 sonar 75 .22 150",
+    # White turns to Dark and back as one band of light crosses the ridge.
+    "sweep": "0 silk 60 .40 60; 60 glass 73 .20 40; 104 glass 68 .24 52",
+}
+
+# An escapement lets go one tooth at a time. Pearl and harp are the sky behind it.
+MERIDIAN_ACTIONS = {
+    "focus": "0 porcelain 68 .30 8; 3 silver 80 .10 14",
+    "open": "0 clock 56 .34 14; 40 clock 57 .30 14; 78 clock 59 .26 14; 96 pearl 69 .30 60; 150 pearl 76 .24 80",
+    "close": "0 pearl 76 .30 30; 40 pearl 69 .34 34; 82 clock 56 .40 18; 90 felt 52 .40 26",
+    "wake": "0 clock 57 .24 14; 44 clock 59 .20 14; 90 harp 69 .22 70",
+    "arrive": "0 harp 57 .34 120; 90 harp 64 .30 120; 180 harp 69 .26 130; 284 glass 81 .12 170; 300 pearl 76 .20 160",
+    # One tooth of the rim passes under your finger.
+    "turn": "0 clock 62 .50 8; 3 porcelain 74 .16 8",
+}
+
+
+def quiet_phrase(theme, actions):
+    return lambda key, step: cue(actions[key], key, np.random.default_rng(seed_for(f"{theme}/{key}")))
+
+
 COMMON_GESTURES = ("open","close","on","off","focus","select")
+# These are built from what makes them, in modules of their own.
+PLAYERS = {**{theme: night for theme in night.CUES}, "wildcard": troupe, "graffiti": troupe, "switchboard": troupe, "void": breach}
 HUD_SCORES = {
+    **{theme: (player.CUES[theme], lambda key, step, name=theme, by=player: by.phrase(name,key,step)) for theme, player in PLAYERS.items()},
     **{theme: (COMMON_GESTURES + tuple(key for key in scores if key not in COMMON_GESTURES),
                lambda key,step,name=theme: world_phrase(name,key,step))
        for theme,scores in MATERIAL_SCORES.items()},
@@ -893,24 +974,34 @@ HUD_SCORES = {
     "chroma": ((*CHROMA_ACTIONS, "select"), chroma_phrase),
     "sidekick": ((*SIDEKICK_ACTIONS, "select"), sidekick_phrase),
     "typeset": (PRESS_ACTIONS, lambda key,step: cue(PRESS_ACTIONS[key], key, np.random.default_rng(seed_for("press/"+key)))),
+    "isoline": (ISOLINE_ACTIONS, quiet_phrase("isoline", ISOLINE_ACTIONS)),
+    "meridian": (MERIDIAN_ACTIONS, quiet_phrase("meridian", MERIDIAN_ACTIONS)),
     "trace": (TRACE_SCORE, trace_phrase),
     "rift": ((*RIFT_PITCH, *STARFALL), rift_phrase),
-    "wildcard": (CARD_MOVES, card_phrase),
 }
+
+
+def select_steps(theme):
+    return 8 if theme in night.CUES or theme == "void" else troupe.STEPS[theme] if PLAYERS.get(theme) is troupe else len(TRACE_STEPS)
 
 
 def generate_hud(root, theme, score, render):
     rows = ["// Generated by generate_aelo_theme_audio.py. These HUD cues stay out of the click picker."]
     for key in score:
-        for index in range(len(TRACE_STEPS) if key=="select" else 1):
-            name = f"{theme}_{key}"+(str(index) if key=="select" else "")+".wav"
+        # In Void every tool has its own note, under the pointer as well as pressed.
+        many = key=="select" or (theme=="void" and key=="focus")
+        for index in range(select_steps(theme) if many else 1):
+            name = f"{theme}_{key}"+(str(index) if many else "")+".wav"
             data = wav_bytes(render(key,index))
             write_changed(root/"app_settings/aurexa_audio"/name,data)
             rows.append(f'    {{"{key}", {index}, "{sound_id(name,data)}", "{name}"}},')
     write_changed(root/f"llaelo{theme}sounds.inc", ("\n".join(rows)+"\n").encode())
 
 
-def generate(root=ROOT, *, login_only=False, audition=None):
+def generate(root=ROOT, *, login_only=False, audition=None, only=()):
+    """Render the premium recordings. Themes that are not named in only keep the files they ship with."""
+    if set(only)-THEMES.keys():
+        raise ValueError(f"Unrecognized themes: {set(only)-THEMES.keys()}")
     manifest_path = root/"app_settings/aurexa_theme_manifests.json"
     manifest = json.loads(manifest_path.read_bytes())
     premium = {key for key,t in manifest["themes"].items() if t.get("premium")}
@@ -918,25 +1009,35 @@ def generate(root=ROOT, *, login_only=False, audition=None):
         raise ValueError(f"Premium sound coverage differs: {premium ^ THEMES.keys()}")
     assets = root/"app_settings/aurexa_audio"
     rows = []
+    def recording(key, name, render):
+        if only and key not in only:
+            return (assets/name).read_bytes()
+        data = wav_bytes(render())
+        write_changed(assets/name,data)
+        return data
     for key, theme in THEMES.items():
         if not login_only:
             for role in ("click","message"):
                 name = f"premium_{key}_{role}.wav"
                 prefix = "material_" if key in MATERIAL_SCORES else key+"_" if key in ("frequency","chroma") else ""
                 sound_role = prefix + role
-                data = wav_bytes(cue(getattr(theme,role),sound_role,np.random.default_rng(seed_for(name))))
-                write_changed(assets/name,data)
+                data = recording(key,name,lambda: PLAYERS[key].phrase(key,role) if key in PLAYERS else
+                    cue(getattr(theme,role),sound_role,np.random.default_rng(seed_for(name))))
                 token = key if role=="click" else key+"_chat"
                 selection = LEGACY_IDS.get(token, str(uuid.uuid5(NAMESPACE, "selection:"+token)))
                 rows.append(f'    {{"{token}", "{theme.label} {role}", "{selection}", "{name}", "{sound_id(name,data)}"}},')
         name = "login_"+key+".wav"
-        data = wav_bytes(ambience(theme,np.random.default_rng(seed_for(name))))
-        write_changed(assets/name,data)
+        data = recording(key,name,lambda: PLAYERS[key].login(key) if key in PLAYERS else
+            ambience(theme,np.random.default_rng(seed_for(name))))
         manifest["themes"][key]["login"]["audio"] = {
             "asset":"aurexa_audio/"+name,"uuid":sound_id(key,data),"gain":.30}
     if not login_only:
         for theme, (score, render) in HUD_SCORES.items():
-            generate_hud(root,theme,score,render)
+            if not only or theme in only:
+                generate_hud(root,theme,score,render)
+        if not only or "graffiti" in only:
+            # The crew on the wall is a drum machine: one file, a part each.
+            write_changed(assets/"graffiti_beat.wav",wav_bytes(troupe.loop_sheet(),RATE//2))
         write_changed(root.parent/"llui/llaelopremiumsounds.inc", ("// Original material cues. Generated by generate_aelo_theme_audio.py.\n"+"\n".join(rows)+"\n").encode())
     write_changed(manifest_path,(json.dumps(manifest,indent=2,ensure_ascii=True)+"\n").encode())
     if audition:
@@ -958,7 +1059,7 @@ def listening_room(dest, assets):
         if key in HUD_SCORES:
             cards.append("<details><summary>HUD sounds</summary>")
             for action in HUD_SCORES[key][0]:
-                for i in range(len(TRACE_STEPS) if action=="select" else 1):
+                for i in range(select_steps(key) if action=="select" else 1):
                     suffix = str(i) if action=="select" else ""
                     path = Path(os.path.relpath(assets/f"{key}_{action}{suffix}.wav",dest)).as_posix()
                     label = action.title() + (f" {i+1}" if suffix else "")
@@ -1008,5 +1109,6 @@ LEGACY_IDS = {
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audition", type=Path, help="write an offline audition page for the bundled sounds")
+    parser.add_argument("--only", nargs="+", default=(), metavar="THEME", help="render these themes and leave the rest as they are")
     options = parser.parse_args()
-    generate(audition=options.audition)
+    generate(audition=options.audition, only=options.only)

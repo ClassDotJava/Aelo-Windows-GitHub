@@ -95,7 +95,6 @@
 #include "llappviewer.h"
 #include "llstartup.h"
 #include "rpphotostudio/rpphotorestore.h"
-#include "llaurexaalpha.h"
 
 #if LL_VELOPACK && LL_WINDOWS
 #include "llvelopack.h"
@@ -1035,13 +1034,6 @@ bool idle_startup()
 
     if (STATE_LOGIN_CLEANUP == LLStartUp::getStartupState())
     {
-        // Covers auto-login and SLURL entry paths as well as the Sign in button.
-        if (!AurexaAlpha::allowLogin())
-        {
-            show_connect_box = true;
-            LLStartUp::setStartupState(STATE_LOGIN_SHOW);
-            return false;
-        }
         // Post login screen, we should see if any settings have changed that may
         // require us to either start/stop or change the socks proxy. As various communications
         // past this point may require the proxy to be up.

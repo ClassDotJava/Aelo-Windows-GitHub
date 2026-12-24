@@ -16,13 +16,49 @@ constexpr float tau=6.283185307f;
 // Source-space anchors are crop-local, as in the original fitted chrome painters.
 // The cap stays the same size when the bar gets longer or a user hides shortcuts.
 template<class Emit> void dock(std::string_view id,int width,int height,double seconds,bool motion,
-                                Emit emit,double shutterAt=-100.)
+                                Emit emit,double shutterAt=-100.,float action=0.f)
 {
     if(!motion||width<30||height<20)return;
     const float w=float(width),h=float(height),phase=float(std::fmod(seconds,12.))/12.f;
     if(const auto material=AeloCrafted::theme(id);material!=AeloCrafted::Theme::None)
     {
         AeloCrafted::scene(material,AeloCrafted::Part::Dock,width,height,seconds,true,emit);
+        const auto cap=AeloCrafted::dockInsets(material,height);
+        const auto [left,right]=AeloDockFit::ends(w,float(cap[0]),float(cap[1]));
+        if(material==AeloCrafted::Theme::SampleRoom)
+        {
+            // Tension travels from the pinned swatch to the needle. Catch the
+            // shaft on the upstroke and tighten the last loop when a tool opens.
+            const float u=.5f-.5f*std::cos(tau*phase*2.f),lift=std::sin(tau*phase*6.f);
+            const auto stitch=[&](float x,float y){return Point{w-right+(44.f+86.f*u+x)/355.f*right,
+                (171.f-23.f*u+y)/410.f*h};};
+            const auto glint=stitch(.75f*(13.f+6.f*lift),-.75f*(40.f+20.f*lift));
+            halo(glint,h*.046f,{1.f,.97f,.83f,.4f+.23f*lift+.36f*action},emit);
+            Point prev=stitch(0,0);
+            for(int n=1;n<=10;++n)
+            {
+                const float k=float(n)*.1f;
+                const auto end=stitch(-21.f*k,(-7.f-6.f*lift)*(1.f-.82f*action)*std::sin(k*tau*.5f)+6.f*k);
+                line(prev,end,std::clamp(.011f*h,.64f,1.4f),{.55f,.18f,.24f,.78f},emit);prev=end;
+            }
+        }
+        else
+        {
+            // Both locomotive lamps wash the wet metal below them. A short
+            // passing reflection lengthens, then recedes into the platform.
+            for(float lamp:{128.f,218.f})
+            {
+                const float x=lamp*left/330.f;
+                const float wash=.5f-.5f*std::cos(phase*tau*3.f-.007f*lamp);
+                const float y=h*(.788f+.088f*wash+.068f*action);
+                const float radius=std::min(.074f*h,.13f*left);
+                const auto edge=[&](float dx,float dy,float a){return AeloCrafted::Colored{x+dx,dy,{1.f,.68f,.31f,a}};};
+                const auto hot=edge(0,h*.714f,.31f+.22f*wash+.42f*action);
+                const auto end=edge(0,y,0);
+                emit(hot,edge(-radius,y,0),end);
+                emit(hot,end,edge(radius,y,0));
+            }
+        }
         return;
     }
     if(id=="contact_sheet")
@@ -45,13 +81,20 @@ template<class Emit> void dock(std::string_view id,int width,int height,double s
             triangle(iris(a,1),iris(b+.34f*closed,inner),iris(a+.34f*closed,inner),blade,emit);
             line(iris(a,1),iris(a+.34f*closed,inner),.8f,{.73f,.57f,.39f,.68f*closed},emit);}
         // An exposure develops within the tilted print borders, never across its paper mount.
-        const float develop=(1.f-std::cos(tau*phase*3.f))*.5f;
         for(int i=0;i<4;++i){const float u=float(i%2)*.5f,v=float(i/2)*.5f;
             const auto cell=[&](float s,float t){return map(1944.f+177.f*s-64.f*t,100.f+53.f*s+183.f*t);};
-            const Tint emulsion{.19f,.10f,.052f,.33f*std::pow(develop,1.f+float(i)*.3f)};
+            const float develop=.5f-.5f*std::cos(tau*phase*3.f-float(i)*.98f);
+            const Tint emulsion{.19f,.10f,.052f,.46f*develop*develop*(1.f-.83f*action)};
             if(i==3)triangle(cell(u+.035f,v+.035f),cell(u+.44f,v+.035f),cell(u+.035f,v+.43f),emulsion,emit);
             else{triangle(cell(u+.035f,v+.035f),cell(u+.46f,v+.035f),cell(u+.46f,v+.46f),emulsion,emit);
                 triangle(cell(u+.035f,v+.035f),cell(u+.46f,v+.46f),cell(u+.035f,v+.46f),emulsion,emit);}}
+        const float irisLight=std::max(closed,action);
+        if(irisLight>.005f)
+        {
+            // A cyan lens coating catches light as the shutter releases.
+            const auto glint=iris(-2.65f+.96f*irisLight,.84f);
+            halo(glint,std::min(rx,ry)*.46f,{.58f,.94f,1.f,.78f*irisLight},emit);
+        }
         return;
     }
     if(id!="pixel_blush")return;
@@ -68,12 +111,13 @@ template<class Emit> void dock(std::string_view id,int width,int height,double s
     // The little handheld face sends a pixel heart; the rabbit snores on its cushion.
     const float size=std::max(1.f,std::round(h/48.f));
     for(int i=0;i<2;++i){const float beat=std::fmod(phase*3.f+float(i)*.5f,1.f);
-        const Point origin=i?map(1510+17*beat,78-35*beat):map(210,111-19*beat);
-        const float opacity=std::sin(beat*tau*.5f);
+        const Point origin=i?map(1510+17*beat+9*std::sin(beat*tau),78-39*beat):map(210,111-19*beat-13*action);
+        const float opacity=std::max(std::sin(beat*tau*.5f),action);
         const Tint tint=i?Tint{.65f,.25f,.45f,.86f*opacity}:Tint{.83f,.22f,.46f,.95f*opacity};
         const std::array<unsigned,4> rows=i?std::array<unsigned,4>{7,2,4,7}:std::array<unsigned,4>{10,15,6,0};
+        const float step=size+(!i&&action>.63f&&h>=48.f?1.f:0.f);
         for(int row=0;row<4;++row)for(int col=0;col<4;++col)if(rows[row]&(1u<<unsigned(3-col)))
-            pixel({origin.x+float(col)*size,origin.y+float(row)*size},size,tint);}
+            pixel({origin.x+float(col)*step-1.5f*(step-size),origin.y+float(row)*step},step,tint);}
 }
 
 template<class Emit> void window(std::string_view id,int w,int h,double seconds,bool motion,Emit emit)

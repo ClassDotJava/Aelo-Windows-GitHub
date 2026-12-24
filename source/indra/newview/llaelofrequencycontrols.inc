@@ -127,7 +127,7 @@ void Hud::refresh()
     const auto* here=gAgent.getRegion();
     mRegion=AurexaRLV::blocked("showloc")?"Location hidden":here?here->getName():"World";
     mMoney=!gStatusBar || gSavedSettings.getBOOL("ObscureBalanceInStatusBar")?"L$ ••••":
-        "L$ "+AeloPayNote::grouped(gStatusBar->getBalance());
+        AeloWallet::shown("L$ "+AeloPayNote::grouped(gStatusBar->getBalance()));
     LLSD format;format["datetime"]=S32(time_corrected());
     mClock=gSavedSettings.getBOOL("Use24HourClock")?"[hour, datetime, slt]:[min, datetime, slt] SLT":
         "[hour12, datetime, slt]:[min, datetime, slt] [ampm, datetime, slt] SLT";
@@ -301,6 +301,7 @@ void Hud::tick(const LLCoordGL& mouse,bool covered,bool fresh)
     }
     mLevel[3]=llclamp(.5f+.5f*std::log2(llmax(.5f,gSavedSettings.getF32("RenderExposure"))),0.f,1.f);
     live(dt,fresh);
+    if(mPlace.step(mNow,dt) && !mOpen)sound("arrive");
     layout();
     const auto oldHot=mHot;
     mHot=covered || !mFocused?-1:hit(mouse.mX,mouse.mY);

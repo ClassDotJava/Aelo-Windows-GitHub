@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llrprigavatarsnapshot.h"
+#include "llrprigsubject.h"
 
 #include "llagent.h"
 #include "llcontrolavatar.h"
@@ -13,7 +14,9 @@
 #include "llviewerinventory.h"
 #include "llvoavatarself.h"
 #include "llvovolume.h"
+#include "llvolumemgr.h"
 #include "glm/gtc/matrix_transform.hpp"
+#include <cstring>
 
 namespace RPRigPreview
 {
@@ -38,11 +41,12 @@ bool visitParts(const LLViewerObject* root, bool prims, const auto& visitor)
         if (const auto* volume = dynamic_cast<const LLVOVolume*>(object);
             volume && (volume->isMesh() || (prims && !volume->isFlexible())) && !visitor(*volume))
             return false;
-        for (const auto& child : object->getChildren())
-        {
-            if (remaining.size() >= maxParts) return false;
-            remaining.push_back(child.get());
-        }
+        // Last child first onto the stack, so parts come off it in link
+        // order: see-through faces stacked on one another keep the order
+        // their creator gave them.
+        const auto& children = object->getChildren();
+        if (remaining.size() + children.size() > maxParts) return false;
+        for (auto child = children.rbegin(); child != children.rend(); ++child) remaining.push_back(child->get());
     }
     return true;
 }
@@ -55,6 +59,16 @@ ImportedModel unavailable(const char* message)
 }
 
 glm::mat4 toGlm(const LLMatrix4& matrix) { return glm::make_mat4(&matrix.mMatrix[0][0]); }
+
+// Something someone else wears, found by the worn object's own id.
+LLViewerObject* wornObject(LLVOAvatar& avatar, const LLUUID& id)
+{
+    for (const auto& [point, attachment] : avatar.mAttachmentPoints)
+        if (attachment)
+            for (const auto& object : attachment->mAttachedObjects)
+                if (object && object->getID() == id) return object.get();
+    return nullptr;
+}
 
 // Where a part's own vertices sit in the agent frame. Attachments draw as
 // active drawables: the render matrix is the root's (no size), and the part's
@@ -81,23 +95,26 @@ enum class Part { Ok, Skip, Wait, Ignore };
 std::vector<WornMesh> listSelfMeshes(bool includePrims)
 {
     std::vector<WornMesh> result;
-    if (!gAgent.getRegion() || !isAgentAvatarValid() || !gAgentAvatarp->isBuilt()) return result;
-    for (const auto& [point, attachment] : gAgentAvatarp->mAttachmentPoints)
+    auto* avatar = Subject::avatar();
+    if (!gAgent.getRegion() || !avatar || !avatar->isBuilt()) return result;
+    // Your things are known by their inventory item; someone else's by the worn object.
+    const bool mine = avatar->isSelf();
+    for (const auto& [point, attachment] : avatar->mAttachmentPoints)
     {
         if (!attachment || attachment->getIsHUDAttachment()) continue;
         for (const auto& object : attachment->mAttachedObjects)
         {
             if (!object || object->isDead() || object->isHUDAttachment()) continue;
-            const auto item = object->getAttachmentItemID();
-            const auto* entry = gInventory.getItem(item);
-            if (!entry) continue;
+            const auto item = mine ? object->getAttachmentItemID() : object->getID();
+            const auto* entry = mine ? gInventory.getItem(item) : nullptr;
+            if (mine ? !entry : item.isNull()) continue;
             bool drawable = false;
             visitParts(object.get(), includePrims, [&](const LLVOVolume&)
             {
                 drawable = true;
                 return false;
             });
-            if (drawable) result.push_back({item, entry->getName()});
+            if (drawable) result.push_back({item, entry ? entry->getName() : item.asString()});
         }
     }
     std::stable_sort(result.begin(), result.end(), [](const WornMesh& a, const WornMesh& b) { return a.name < b.name; });
@@ -106,9 +123,10 @@ std::vector<WornMesh> listSelfMeshes(bool includePrims)
 
 ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRigid, SnapshotPolicy::Counts limits)
 {
-    if (!gAgent.getRegion() || !isAgentAvatarValid() || !gAgentAvatarp->isBuilt())
+    auto* avatar = Subject::avatar();
+    if (!gAgent.getRegion() || !avatar || !avatar->isBuilt())
         return unavailable("Your avatar is still loading.");
-    const auto* root = gAgentAvatarp->getWornAttachment(item);
+    const auto* root = avatar->isSelf() ? gAgentAvatarp->getWornAttachment(item) : wornObject(*avatar, item);
     if (!root || root->isDead() || root->isHUDAttachment())
         return unavailable("This mesh is no longer worn. Refresh the list.");
 
@@ -116,7 +134,7 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRi
     LLJoint* anchor = nullptr;
     int anchorIndex = -1;
     if (includeRigid)
-        for (const auto& [point, attachment] : gAgentAvatarp->mAttachmentPoints)
+        for (const auto& [point, attachment] : avatar->mAttachmentPoints)
             if (attachment && attachment->isObjectAttached(root))
             {
                 anchor = attachment->getParent();
@@ -135,10 +153,20 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRi
     std::size_t skipped = 0;
     const auto capturePart = [&](const LLVOVolume& part) -> Part
     {
+        // Which baked textures its faces show is known before the mesh
+        // arrives, so the system part under a mesh head or body hides at once.
+        for (S32 f = 0; f < part.getNumTEs(); ++f)
+            if (const auto* te = part.getTE(static_cast<U8>(f)))
+            {
+                const auto bake = LLAvatarAppearanceDefines::LLAvatarAppearanceDictionary::assetIdToBakedTextureIndex(te->getID());
+                if (bake != LLAvatarAppearanceDefines::BAKED_NUM_INDICES) model.bakes |= 1u << static_cast<unsigned>(bake);
+            }
         const auto* volume = part.getVolume();
         if (!volume) return Part::Wait;
         const bool mesh = part.isMesh();
         if (mesh && !volume->isMeshAssetLoaded()) return Part::Wait;
+        // Read as it is for now; its finest detail replaces it when it arrives.
+        if (mesh && LLVolumeLODGroup::getVolumeDetailFromScale(volume->getDetail()) < LLVolumeLODGroup::NUM_LODS - 1) model.coarse = true;
         const auto* skin = mesh ? part.getSkinInfo() : nullptr;
         if (mesh && !skin && !part.isSkinInfoUnavaliable()) return Part::Wait; // weights not arrived yet
         const bool frozen = skin && puppet;
@@ -168,7 +196,7 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRi
             // bone and carry their offset and scale, so the body still loads.
             if (joint < 0)
             {
-                LLJoint* volumeJoint = gAgentAvatarp->getJoint(skin->mJointNames[i]);
+                LLJoint* volumeJoint = avatar->getJoint(skin->mJointNames[i]);
                 glm::mat4 local(1.f);
                 for (int depth = 0; volumeJoint && joint < 0 && depth < 4; ++depth)
                 {
@@ -215,6 +243,7 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRi
             }
             Surface surface;
             surface.skin = palette;
+            surface.rigid = rigid;
             if (te)
             {
                 using namespace LLAvatarAppearanceDefines;
@@ -226,14 +255,13 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRi
                 case BAKED_HEAD: surface.skinLayer = TEX_HEAD_BODYPAINT; break;
                 case BAKED_UPPER: surface.skinLayer = TEX_UPPER_BODYPAINT; break;
                 case BAKED_LOWER: surface.skinLayer = TEX_LOWER_BODYPAINT; break;
-                default:
-                    if (!LLAvatarAppearanceDictionary::isBakedImageId(te->getID()))
-                    {
-                        surface.textureObject = part.getID();
-                        surface.textureFace = f;
-                    }
-                    break;
+                default: break;
                 }
+                // Every face keeps where it came from: its colour, how
+                // see-through it is and how its picture is placed are read
+                // from the face itself, baked skin included.
+                surface.textureObject = part.getID();
+                surface.textureFace = f;
             }
             surface.vertices.resize(face.mNumVertices);
             surface.indices.assign(face.mIndices, face.mIndices + face.mNumIndices);
@@ -302,21 +330,77 @@ ImportedModel captureSelfMesh(const Rig& rig, const LLUUID& item, bool includeRi
     {
         switch (capturePart(part))
         {
-        case Part::Wait: waiting = true; return false;
+        // A part that is still loading no longer holds back the rest of the
+        // item (a head never waits for its last eyelash): what has arrived
+        // shows now, and the item is read again when the rest is in.
+        case Part::Wait: waiting = true; return true;
         case Part::Skip: ++skipped; return !tooBig;
         case Part::Ok:
         case Part::Ignore: return true;
         }
         return true;
     });
-    if (waiting) return unavailable("The worn mesh is still loading. Use Refresh worn mesh to try again.");
-    if (tooBig) return unavailable("This attachment exceeds the available 3D preview limit.");
-    if (!complete) return unavailable("This attachment has too many parts to preview.");
+    // What is known about the item even when nothing of it can be drawn yet.
+    const auto none = [&](const char* message)
+    {
+        auto empty = unavailable(message);
+        empty.pending = waiting;
+        empty.coarse = model.coarse;
+        empty.bakes = model.bakes;
+        return empty;
+    };
+    if (tooBig) return none("This attachment exceeds the available 3D preview limit.");
+    if (!complete) return none("This attachment has too many parts to preview.");
+    model.pending = waiting;
     if (skipped)
         model.notes.push_back(std::to_string(skipped) + (skipped == 1 ? " part" : " parts") + " of this item could not be shown in the preview.");
+    if (waiting) model.notes.push_back("Part of this item is still loading.");
     // A completely hidden attachment contributes nothing to a full-outfit capture.
     if (model.surfaces.empty() && !(includeRigid && hiddenFaces && !visibleFaces))
-        return unavailable(skipped ? "This attachment uses bones the preview can't show." : "No loaded rigged surfaces were found on this attachment.");
+        return none(waiting ? "The worn mesh is still loading. Use Refresh worn mesh to try again." :
+            skipped ? "This attachment uses bones the preview can't show." : "No loaded rigged surfaces were found on this attachment.");
     return model;
+}
+
+std::size_t wornState(const LLUUID& item)
+{
+    auto* avatar = Subject::avatar();
+    if (!gAgent.getRegion() || !avatar || !avatar->isBuilt()) return 0;
+    const auto* root = avatar->isSelf() ? gAgentAvatarp->getWornAttachment(item) : wornObject(*avatar, item);
+    if (!root || root->isDead()) return 0;
+    std::size_t state = 1469598103934665603ull;
+    const auto mix = [&](std::size_t value) { state = (state ^ value) * 1099511628211ull; };
+    const auto mixNumber = [&](F32 value)
+    {
+        U32 bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
+        mix(bits);
+    };
+    visitParts(root, true, [&](const LLVOVolume& part)
+    {
+        mix(std::hash<LLUUID>()(part.getID()));
+        const auto* volume = part.getVolume();
+        const bool mesh = part.isMesh();
+        // Whether its shape and weights have arrived; not how detailed it is
+        // right now, which only changes with where your camera is.
+        mix(volume ? std::hash<LLUUID>()(volume->getParams().getSculptID()) : 0);
+        mix(volume && (!mesh || volume->isMeshAssetLoaded()) ? 1 : 0);
+        mix(mesh && part.getSkinInfo() ? 1 : 0);
+        // Moved, turned or resized on its attachment point.
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            mixNumber(part.getPosition().mV[axis]);
+            mixNumber(part.getScale().mV[axis]);
+        }
+        for (int axis = 0; axis < 4; ++axis) mixNumber(part.getRotation().mQ[axis]);
+        for (S32 f = 0; f < part.getNumTEs(); ++f)
+            if (const auto* te = part.getTE(static_cast<U8>(f)))
+            {
+                mix(SnapshotPolicy::hiddenLegacyFace(te->getColor().mV[3], te->getGLTFRenderMaterial() != nullptr) ? 2 : 1);
+                mix(static_cast<std::size_t>(LLAvatarAppearanceDefines::LLAvatarAppearanceDictionary::assetIdToBakedTextureIndex(te->getID())));
+            }
+        return true;
+    });
+    return state | 1;
 }
 }

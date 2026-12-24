@@ -64,7 +64,13 @@ void main()
     if (aurexaSparkleStrength > 0.0)
     {
         vec2 pixel = max(aeloPhotoScale, 1.0) / vec2(textureSize(diffuseMap, 0));
-        if (aurexaDiamondGlints != 0)
+        if (aurexaDiamondGlints == 2)
+        {
+            // Diamond stars are already drawn. Screen them on, so they show on any bloom setting.
+            vec3 add = clamp(aurexaSeed(tc) * aurexaSparkleStrength, vec3(0), vec3(1));
+            frag_color.rgb = vec3(1) - (vec3(1) - clamp(frag_color.rgb, vec3(0), vec3(1))) * (vec3(1) - add);
+        }
+        else if (aurexaDiamondGlints != 0)
         {
             // Channel separation of actual highlights approximates gem dispersion.
             // No timer or random flicker: changing scene reflections drive motion.

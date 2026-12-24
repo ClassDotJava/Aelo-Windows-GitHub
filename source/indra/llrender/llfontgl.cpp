@@ -404,7 +404,7 @@ S32 LLFontGL::render(const LLWString &wstr, S32 begin_offset, F32 x, F32 y, cons
                       col, glyph_style, shadow, drop_shadow_strength);
             if(AurexaTextFX::active()) AurexaTextFX::appendAura(text_aura,glyph_effect,
                 screen_rect.mLeft,screen_rect.mTop,screen_rect.mRight,screen_rect.mBottom,
-                F32(col.mV[VALPHA])/255.f,S32(wch));
+                F32(col.mV[VALPHA])/255.f,S32(i-begin_offset));
         }
 
         chars_drawn++;

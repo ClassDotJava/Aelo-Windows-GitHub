@@ -1,6 +1,8 @@
 /** Aelo local pose editing. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaurexapose.h"
+#include "llaeloface.h"
+#include "llaelotrack.h"
 #include "llvoavatar.h"
 #include "llviewerobjectlist.h"
 #include "lljoint.h"
@@ -74,7 +76,7 @@ static void restore(LLVOAvatar& av) {
 }
 void stop() {
  ++session().generation;
- if(auto* av=avatar()) { if(av->getSkeletonSerialNum()==session().serial) restore(*av);if(av->getRootJoint())av->getRootJoint()->updateWorldMatrixChildren();av->dirtyMesh(); }
+ if(auto* av=avatar()) { AeloFace::beforeUpdate(*av); AeloTrack::beforeUpdate(*av); if(av->getSkeletonSerialNum()==session().serial) restore(*av);if(av->getRootJoint())av->getRootJoint()->updateWorldMatrixChildren();av->dirtyMesh(); }
  session().streaming=false;session().streamRotations.clear();
  session().target.setNull();session().bones.clear();session().selected.clear();past.clear();future.clear();
  gAgentCamera.clearGeneralKeys();
@@ -103,6 +105,9 @@ bool start(const LLUUID& id) {
  session().message="Movement locked. Pick a joint, then drag a ring. End posing unlocks movement.";return true;
 }
 void beforeUpdate(LLVOAvatar& av) {
+ // The face tool sits on top of everything, so it comes off first. Tracking is under it.
+ AeloFace::beforeUpdate(av);
+ AeloTrack::beforeUpdate(av);
  restoreShared(av);
  if(!isTarget(av))return;
  if(av.getSkeletonSerialNum()!=session().serial) {
@@ -110,7 +115,13 @@ void beforeUpdate(LLVOAvatar& av) {
  }
  restore(av);
 }
+static bool afterUpdatePose(LLVOAvatar& av);
 bool afterUpdate(LLVOAvatar& av) {
+ // The pose first, then tracking turns the head and arms, then the face tool's expression over it.
+ const bool posed=afterUpdatePose(av),tracked=AeloTrack::afterUpdate(av),faced=AeloFace::afterUpdate(av);
+ return posed||tracked||faced;
+}
+static bool afterUpdatePose(LLVOAvatar& av) {
  if(!isTarget(av))return applyShared(av);
  if(av.getSkeletonSerialNum()!=session().serial){session().target.setNull();session().bones.clear();past.clear();future.clear();session().message="Skeleton changed during animation. Pose stopped.";return false;}
  if(session().streaming){

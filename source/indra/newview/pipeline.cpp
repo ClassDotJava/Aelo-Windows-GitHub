@@ -26,16 +26,24 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotostudio.h"
+#include "llaelophotofx.h"
 #include "llaelotraceview.h"
 #include "llrptopbar.h"
 #include "llaelolook.h"
 #include "llaeloclouds.h"
 #include "llaeloweather.h"
+#include "llaelomurmurview.h"
+#include "llaelovesper.h"
 #include "llaelosurfaceplacement.h"
+#include "llaelodecorator.h"
 #include "llaelodollhouse.h"
 #include "llaelomaterialize.h"
+#include "llaeloloadingring.h"
+#include "llaelovoid.h"
+#include "llaelofacecam.h"
 #include "llaurexarp.h"
 #include "llaeloflycam.h"
+#include "llaeloflycamfocus.h"
 #include "llaurexagem.h"
 #include "llaurexacameramotion.h"
 #include "llaurexagraphics.h"
@@ -324,6 +332,12 @@ static LLStaticHashedString sStableShadowSoftness("aelo_shadow_softness");
 static LLStaticHashedString sLightingProjection("aelo_light_projection");
 static LLStaticHashedString sContactStrength("aelo_contact_strength");
 static LLStaticHashedString sMaterialGlints("aelo_material_glints");
+static LLStaticHashedString sGlintWorld("aelo_glint_world");
+static LLStaticHashedString sGlintOrigin("aelo_glint_origin");
+static LLStaticHashedString sFacet("aelo_facet");
+static LLStaticHashedString sFacetMotion("aelo_facet_motion");
+static LLStaticHashedString sGlintShape("aelo_glint_shape");
+static LLStaticHashedString sGlintLook("aelo_glint_look");
 static LLStaticHashedString sSmaaRTMetrics("SMAA_RT_METRICS");
 
 //----------------------------------------
@@ -951,6 +965,34 @@ void LLPipeline::resizeShadowTexture()
     gResizeShadowTexture = false;
 }
 
+// Aelo "draw smaller": the world is drawn at a part of the window's size and
+// enlarged on its way to the screen, which is much lighter on a weak graphics
+// card. Photo mode, large snapshots and probes are always drawn at full size.
+namespace AeloRenderScale
+{
+static F32 sAsked = 1.f;    // what the last window-sized allocation used
+static F32 sTried = 1.f;    // the last value a resize was requested for
+static bool sScaled = false;
+static F32 wanted()
+{
+    static LLCachedControl<F32> scale(gSavedSettings, "AeloRenderScale", 1.f);
+    const F32 value = scale();
+    if (!(value > 0.f) || value >= .995f || AeloPhoto::cameraMode()) return 1.f;
+    return llmax(value, .5f);
+}
+// Once per frame: when the choice changes, the buffers are made again. A
+// value is only ever asked for once, so a failed resize cannot repeat forever.
+static void check()
+{
+    const F32 want = wanted();
+    if (want != sAsked && want != sTried)
+    {
+        sTried = want;
+        gResizeScreenTexture = true;
+    }
+}
+}
+
 void LLPipeline::resizeScreenTexture()
 {
     if (gPipeline.shadersLoaded())
@@ -958,7 +1000,11 @@ void LLPipeline::resizeScreenTexture()
         GLuint resX = gViewerWindow->getWorldViewWidthRaw();
         GLuint resY = gViewerWindow->getWorldViewHeightRaw();
 
-        if (gResizeScreenTexture || (resX != mRT->screen.getWidth()) || (resY != mRT->screen.getHeight()))
+        // Drawn smaller, the buffers no longer match the window: compare what was asked for.
+        const bool changed = AeloRenderScale::sScaled
+            ? (resX != mRT->width || resY != mRT->height || !mRT->screen.isComplete())
+            : ((resX != mRT->screen.getWidth()) || (resY != mRT->screen.getHeight()));
+        if (gResizeScreenTexture || changed)
         {
             releaseScreenBuffers();
             releaseSunShadowTargets();
@@ -1063,6 +1109,22 @@ bool LLPipeline::allocateScreenBufferInternal(U32 resX, U32 resY)
     {
         resX /= res_mod;
         resY /= res_mod;
+    }
+
+    // Aelo "draw smaller" (see AeloRenderScale): only the ordinary window view.
+    if (mRT == &mMainRT)
+    {
+        AeloRenderScale::sScaled = false;
+        if (gViewerWindow && resX == (U32)gViewerWindow->getWorldViewWidthRaw() && resY == (U32)gViewerWindow->getWorldViewHeightRaw())
+        {
+            AeloRenderScale::sAsked = AeloRenderScale::wanted();
+            if (AeloRenderScale::sAsked < 1.f && resX > 640 && resY > 360)
+            {
+                resX = (U32)((F32)resX * AeloRenderScale::sAsked + .5f);
+                resY = (U32)((F32)resY * AeloRenderScale::sAsked + .5f);
+                AeloRenderScale::sScaled = true;
+            }
+        }
     }
 
     S32 shadow_detail = RenderShadowDetail;
@@ -1381,11 +1443,16 @@ void LLPipeline::refreshCachedSettings()
 }
 
 void releaseAeloAppearanceBlur();
+// Diamond stones: one texel per screen cell. Never freed at exit; released with the other buffers.
+static LLRenderTarget& aeloStones() { static auto* stones = new LLRenderTarget; return *stones; }
 
 void LLPipeline::releaseGLBuffers()
 {
     releaseAeloAppearanceBlur();
+    AeloLoadingRing::release();
+    AeloVoid::release();
     mAurexaSparkleMap.release();
+    aeloStones().release();
     assertInitialized();
 
     if (mNoiseMap)
@@ -1479,6 +1546,9 @@ void LLPipeline::releaseScreenBuffers()
     mHeroProbeRT.screen.release();
     mHeroProbeRT.deferredScreen.release();
     mHeroProbeRT.deferredLight.release();
+
+    // Face Call's camera keeps pictures of its own, made again when next needed.
+    AeloFaceCam::release();
 }
 
 void LLPipeline::releaseSunShadowTarget(U32 index)
@@ -4414,7 +4484,8 @@ void LLPipeline::renderGeomPostDeferred(LLCamera& camera)
 
     // turn off atmospherics and water haze for low detail reflection probe
     static LLCachedControl<S32> probe_level(gSavedSettings, "RenderReflectionProbeLevel", 0);
-    bool low_detail_probe = probe_level == 0 && gCubeSnapshot;
+    // A Face Call picture of you is drawn in full, whatever the probes get.
+    bool low_detail_probe = probe_level == 0 && gCubeSnapshot && AeloFaceCam::reach() <= 0.f;
     done_atmospherics = done_atmospherics || low_detail_probe;
     done_water_haze   = done_water_haze || low_detail_probe;
 
@@ -4506,6 +4577,7 @@ void LLPipeline::renderGeomPostDeferred(LLCamera& camera)
         AurexaTools::renderGrid();
         AeloDollhouse::render();
         if(!gSnapshot)AeloSurfacePlacement::render();
+        if(!gSnapshot)AeloDecorator::renderPreview();
     }
 
     if (gUseWireframe)
@@ -5851,6 +5923,12 @@ void LLPipeline::calcNearbyLights(LLCamera& camera)
                 drawable->clearState(LLDrawable::NEARBY_LIGHT);
                 continue;
             }
+            // Parcel only and the other Aelo views that hide things: a hidden lamp lights nothing.
+            if (AurexaTools::hideObject(volight))
+            {
+                drawable->clearState(LLDrawable::NEARBY_LIGHT);
+                continue;
+            }
 
             F32 dist = calc_light_dist(volight, cam_pos, max_dist);
             F32 fade = light->fade;
@@ -5903,6 +5981,10 @@ void LLPipeline::calcNearbyLights(LLCamera& camera)
                 continue; // no lighting from HUD objects
             }
             if (!sRenderAttachedLights && light && light->isAttachment())
+            {
+                continue;
+            }
+            if (AurexaTools::hideObject(light))
             {
                 continue;
             }
@@ -6070,6 +6152,31 @@ void LLPipeline::setupHWLights()
     mLightMovingMask = 0;
 
     static LLCachedControl<S32> local_light_count(gSavedSettings, "RenderLocalLightCount", 256);
+
+    // Photo mode's lamps come first, so hair and glass are lit by them too.
+    {
+        std::array<AeloPhotoFX::LampLight, 3> lamps;
+        const S32 lamp_count = AeloPhotoFX::lampLights(lamps);
+        for (S32 i = 0; i < lamp_count; ++i, ++cur_light)
+        {
+            const auto& lamp = lamps[i];
+            const LLColor4 lamp_color(lamp.colour.mV[0], lamp.colour.mV[1], lamp.colour.mV[2], 0.f);
+            mHWLightColors[cur_light] = lamp_color;
+            mLightMovingMask |= (1 << cur_light);
+            LLLightState* light_state = gGL.getLight(cur_light);
+            light_state->setPosition(LLVector4(lamp.at, 1.f));
+            light_state->setDiffuse(lamp_color);
+            light_state->setAmbient(LLColor4::black);
+            light_state->setConstantAttenuation(0.f);
+            light_state->setSize(lamp.reach * 1.5f);
+            light_state->setFalloff(lamp.falloff * DEFERRED_LIGHT_FALLOFF);
+            light_state->setLinearAttenuation(3.f * (1.f + lamp.falloff * 2.f) / (lamp.reach * 1.5f));
+            light_state->setQuadraticAttenuation(lamp.falloff * DEFERRED_LIGHT_FALLOFF + 1.f);
+            light_state->setSpotExponent(0.f);
+            light_state->setSpotCutoff(180.f);
+            light_state->setSpecular(LLColor4(0.f, 0.f, 1.f, 0.f));
+        }
+    }
 
     if (local_light_count >= 1)
     {
@@ -7489,6 +7596,20 @@ static bool aeloTraceLiveWorld(LLPipeline& pipeline)
            !AeloPhoto::isolatingSubjects() && !AeloPhoto::gradingCutout() && !AeloPhoto::mattePass();
 }
 
+// User-selected photographic looks belong on world captures too, but must
+// never be baked into probe faces, object previews, masks or impostors.
+static bool aeloSignatureWorld(LLPipeline& pipeline)
+{
+    static LLCachedControl<bool> compare(gSavedSettings, "AurexaEffectsCompare", false);
+    static LLCachedControl<bool> buildNoPost(gSavedSettings, "RenderDisablePostProcessing", false);
+    return !compare() && !(buildNoPost && gFloaterTools && gFloaterTools->isAvailable()) &&
+           !gSnapshotNoPost && !gCubeSnapshot && !LLPipeline::sReflectionRender && !LLPipeline::sShadowRender &&
+           !LLPipeline::sImpostorRender && !LLPipeline::sRenderingHUDs &&
+           LLViewerCamera::sCurCameraID == LLViewerCamera::CAMERA_WORLD &&
+           pipeline.mRT == &pipeline.mMainRT && !pipeline.mHeroProbeManager.isMirrorPass() &&
+           !AeloPhoto::isolatingSubjects() && !AeloPhoto::gradingCutout() && !AeloPhoto::mattePass();
+}
+
 static const LLStaticHashedString& aeloTraceUniform()
 {
     static const LLStaticHashedString trace_view("aeloTraceView");
@@ -7522,7 +7643,9 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
 
         LLSettingsSky::ptr_t psky = LLEnvironment::instance().getCurrentSky();
 
-        bool no_post = gSnapshotNoPost || psky->getReflectionProbeAmbiance(should_auto_adjust) == 0.f || (buildNoPost && gFloaterTools && gFloaterTools->isAvailable());
+        static LLCachedControl<bool> has_hdr(gSavedSettings, "RenderHDREnabled", true);
+        const bool hdr = gGLManager.mGLVersion > 4.05f && has_hdr();
+        bool no_post = !hdr || gSnapshotNoPost || psky->getReflectionProbeAmbiance(should_auto_adjust) == 0.f || (buildNoPost && gFloaterTools && gFloaterTools->isAvailable());
         LLGLSLShader* shader = nullptr;
         if(gamma_correct)
         {
@@ -7547,7 +7670,7 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
 
         shader->bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, src, false, LLTexUnit::TFO_POINT);
 
-        shader->bindTexture(LLShaderMgr::EXPOSURE_MAP, &mExposureMap);
+        if (hdr) shader->bindTexture(LLShaderMgr::EXPOSURE_MAP, &mExposureMap);
 
         shader->uniform2f(LLShaderMgr::DEFERRED_SCREEN_RES, (GLfloat)src->getWidth(), (GLfloat)src->getHeight());
 
@@ -7581,14 +7704,33 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
         shader->uniform1i(LLStaticHashedString("aurexa_black_background"),
             AeloPhoto::isolatingSubjects()&&!cutout_grade&&!sReflectionRender&&!sShadowRender?1:0);
         static LLCachedControl<bool> compare(gSavedSettings, "AurexaEffectsCompare", false);
-        const bool grade = aurexa_enabled && !gSnapshotNoPost &&
+        const bool grade = hdr && aurexa_enabled && !gSnapshotNoPost &&
             !(buildNoPost && gFloaterTools && gFloaterTools->isAvailable()) && !compare();
         using AurexaGraphics::bounded;
-        const F32 grade_strength = grade ? bounded(aurexa_strength, 0.f, 1.f, .8f) : 0.f;
-        shader->uniform4f(aurexa_grade, grade_strength,
-            bounded(aurexa_contrast, .5f, 2.f, 1.f),
-            bounded(aurexa_saturation, 0.f, 2.5f, 1.f),
-            bounded(aurexa_warmth, -1.f, 1.f, 0.f));
+        const bool signature = aeloSignatureWorld(*this);
+        // Original on either side of a Seam sweep is the user's current grade.
+        const auto resolve = [grade](AeloVesper::Grade value)
+        {
+            if (value.strength > 0.f) return value;
+            return AeloVesper::Grade{grade ? bounded(aurexa_strength, 0.f, 1.f, .8f) : 0.f,
+                bounded(aurexa_contrast, .5f, 2.f, 1.f), bounded(aurexa_saturation, 0.f, 2.5f, 1.f),
+                bounded(aurexa_warmth, -1.f, 1.f, 0.f)};
+        };
+        const auto next = resolve(signature ? AeloVesper::grade() : AeloVesper::Grade{});
+        const auto sweep = signature ? AeloVesper::split() : AeloVesper::Split{};
+        shader->uniform4f(aurexa_grade, next.strength, next.contrast, next.saturation, next.warmth);
+        static LLStaticHashedString split("aeloSeamSplit"), prior("aeloSeamPrevious");
+        shader->uniform4f(split, sweep.previous.finish, next.finish, sweep.threshold, sweep.light);
+        F32 grade_strength = next.strength;
+        if (sweep.active())
+        {
+            const auto previous = resolve(sweep.previous);
+            shader->uniform4f(prior, previous.strength, previous.contrast, previous.saturation, previous.warmth);
+            grade_strength = llmax(grade_strength, previous.strength);
+        }
+        static LLStaticHashedString film("aeloMurmurFilm");
+        const auto& shot = AeloMurmur::shot;
+        shader->uniform4f(film, signature ? shot.weight : 0.f, shot.exposure, shot.silver, shot.moon);
 
         static LLStaticHashedString fx("aurexa_fx");
         static LLStaticHashedString levels("aurexa_levels");
@@ -7652,16 +7794,23 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
         }
         static LLStaticHashedString photo_scale("aelo_photo_scale");
         shader->uniform1f(photo_scale, AeloPhotoMatch::state.scale);
-        shader->uniform1f(tonemap_mix, grade ? bounded(aurexa_tonemix, 0.f, 1.f, .95f) : psky->getTonemapMix(should_auto_adjust()));
+        // Tone Mapping Mix keeps working under the Aelo colour look: its shipped value
+        // gives the look's own mix, lower goes toward linear and higher toward full.
+        static LLCachedControl<F32> stock_tonemix(gSavedSettings, "RenderTonemapMix", .7f);
+        F32 look_mix = bounded(aurexa_tonemix, 0.f, 1.f, .95f);
+        const F32 mix_dial = llclamp(F32(stock_tonemix), 0.f, 1.f);
+        look_mix = mix_dial <= .7f ? look_mix * mix_dial / .7f : look_mix + (1.f - look_mix) * (mix_dial - .7f) / .3f;
+        shader->uniform1f(tonemap_mix, grade ? look_mix : psky->getTonemapMix(should_auto_adjust()));
         const bool scenePass=!gSnapshotNoPost&&!gCubeSnapshot&&!sReflectionRender&&!sShadowRender&&!AeloPhoto::isolatingSubjects()&&!cutout_grade;
         bindAeloTraceView(*shader, scenePass && aeloTraceLiveWorld(*this), false);
         // Realism first: weather then refines the shared sky and camera inputs.
-        const bool look=AeloLook::bind(*shader,scenePass);
+        const bool look=AeloLook::bind(*shader,hdr && scenePass);
         const bool weather=AeloWeather::bind(*shader,scenePass);
         const S32 weatherDepth=weather||look?shader->bindTexture(LLShaderMgr::DEFERRED_DEPTH,&mRT->deferredScreen,true,LLTexUnit::TFO_POINT):-1;
-        // Ray-traced lighting reads the surface directions from the G-buffer.
+        // Ray-traced lighting reads the surface directions from the G-buffer,
+        // and so does the weather: wet skin shines on its real curves.
         S32 rayNormals=-1;
-        if(look&&gSavedSettings.getBOOL("AeloRayTracing"))
+        if((look&&gSavedSettings.getBOOL("AeloRayTracing"))||weather)
         {
             rayNormals=shader->enableTexture(LLShaderMgr::NORMAL_MAP,mRT->deferredScreen.getUsage());
             if(rayNormals>-1)
@@ -7675,6 +7824,8 @@ void LLPipeline::tonemap(LLRenderTarget* src, LLRenderTarget* dst, bool gamma_co
         mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
 
         if(weatherDepth>=0)gGL.getTexUnit(weatherDepth)->unbind(mRT->deferredScreen.getUsage());
+        // The weather's picture of the roofs overhead.
+        if(const S32 roofs=weather?shader->getTextureChannel(LLShaderMgr::DIFFUSE_MAP):-1;roofs>=0)gGL.getTexUnit(roofs)->unbind(LLTexUnit::TT_TEXTURE);
         if(rayNormals>=0)gGL.getTexUnit(rayNormals)->unbind(mRT->deferredScreen.getUsage());
         if(lut_channel>=0)gGL.getTexUnit(lut_channel)->unbind(LLTexUnit::TT_TEXTURE);
         gGL.getTexUnit(channel)->unbind(src->getUsage());
@@ -7776,6 +7927,11 @@ void LLPipeline::generateGlow(LLRenderTarget* src)
         static const LLStaticHashedString bloom_amount("aelo_bloom");
         static const LLStaticHashedString bloom_threshold("aelo_bloom_threshold");
         gGlowExtractProgram.uniform1f(bloom_amount, bloom_ready ? bloom : 0.f);
+        // Bloom keeps a little spread of its own (see below), so object glow is
+        // trimmed here and still follows its slider all the way down to none.
+        static const LLStaticHashedString glow_cut("aelo_glow_cut");
+        gGlowExtractProgram.uniform1f(glow_cut,
+            bloom_ready && RenderGlowStrength < 0.2f ? 1.f - llmax(RenderGlowStrength, 0.f) / 0.2f : 0.f);
         gGlowExtractProgram.uniform1f(bloom_threshold, llclamp(F32(aelo_bloom_threshold), 0.3f, 0.97f));
 
         if (RenderGlowNoise)
@@ -7979,6 +8135,7 @@ void LLPipeline::applyFXAA(LLRenderTarget* src, LLRenderTarget* dst)
             gGLViewport[3] = gViewerWindow->getWorldViewRectRaw().getHeight();
 
             glViewport(gGLViewport[0], gGLViewport[1], gGLViewport[2], gGLViewport[3]);
+            if (AeloRenderScale::sScaled) glViewport(0, 0, width, height); // drawn smaller: fill the target, not the window
 
             F32 scale_x = (F32)width / mFXAAMap.getWidth();
             F32 scale_y = (F32)height / mFXAAMap.getHeight();
@@ -8221,14 +8378,17 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
     static LLCachedControl<F32> fire_legacy(gSavedSettings, "AurexaDiamondFire");
     static LLCachedControl<F32> fire_colour(gSavedSettings, "AeloDiamondSparkleColour", .7f);
     static LLCachedControl<S32> debugSetting(gSavedSettings, "AurexaSparkleDebug");
-    // Diamond sparkle: coloured fire on pave and iced jewellery.
+    // Diamond sparkle: stones that flash and throw stars on polished jewellery.
     static LLCachedControl<bool> fireOn(gSavedSettings, "AeloDiamondSparkle", false);
-    static LLCachedControl<F32> fireStrength(gSavedSettings, "AeloDiamondSparkleStrength", .8f);
+    static LLCachedControl<F32> fireStrength(gSavedSettings, "AeloDiamondSparkleStrength", 1.f);
     static LLCachedControl<F32> fireDensity(gSavedSettings, "AeloDiamondSparkleDensity", .45f);
     static LLCachedControl<F32> fireStones(gSavedSettings, "AeloDiamondSparkleStones", 220.f);
     static LLCachedControl<F32> fireSharp(gSavedSettings, "AeloDiamondSparkleSharpness", 90.f);
     static LLCachedControl<F32> fireTwinkle(gSavedSettings, "AeloDiamondSparkleTwinkle", .45f);
     static LLCachedControl<F32> fireSize(gSavedSettings, "AeloDiamondSparkleSize", 3.f);
+    static LLCachedControl<F32> starSize(gSavedSettings, "AeloDiamondStarSize", 20.f);
+    static LLCachedControl<F32> starPoints(gSavedSettings, "AeloDiamondStarPoints", 4.f);
+    static LLCachedControl<F32> danceSpeed(gSavedSettings, "AeloDiamondDanceSpeed", 1.f);
     const S32 debug = llclamp(S32(debugSetting()), 0, 4);
     static S32 lastDebug = -1;
     static bool lastEnabled = false;
@@ -8243,12 +8403,24 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
     }
     // Photos keep the sparkle; clear-background passes must not add light.
     const bool fire = fireOn() && !(gSnapshot && AeloPhoto::mattePass());
-    const GLfloat highlightStrength = enabled() ? static_cast<GLfloat>(AurexaCameraMotion::bounded(intensity(), 0, 2, .4)) : 0.f;
+    // Natural material glints: the real light flashing off jewellery stones gets the
+    // camera's star glare, sized and lit by the glint sliders.
+    static LLCachedControl<F32> glints(gSavedSettings, "AeloMaterialGlints", 0.f);
+    static LLCachedControl<S32> glintStyle(gSavedSettings, "AeloMaterialGlintStyle", 0);
+    static LLCachedControl<F32> glintSize(gSavedSettings, "AeloMaterialGlintSize", .35f);
+    const F32 naturalGlints = glintStyle() == 0 && !(gSnapshot && AeloPhoto::mattePass())
+        ? F32(AurexaCameraMotion::bounded(glints(), 0, 1, 0)) : 0.f;
+    const bool highlights = enabled() || naturalGlints > 0.f;
+    const GLfloat highlightStrength = llmax(enabled() ? static_cast<GLfloat>(AurexaCameraMotion::bounded(intensity(), 0, 2, .4)) : 0.f,
+        naturalGlints > 0.f ? .6f + 1.4f * naturalGlints : 0.f);
     const GLfloat strength = llmax(highlightStrength,
-        fire ? static_cast<GLfloat>(AurexaCameraMotion::bounded(fireStrength(), 0, 2, .8)) : 0.f);
+        fire ? static_cast<GLfloat>(AurexaCameraMotion::bounded(fireStrength(), 0, 2, 1)) : 0.f);
     // Debug stripes never read the mask. The other diagnostics need it even at zero strength.
-    const bool needs_mask = debug > 1 || (debug == 0 && (enabled() || fire) && strength > 0.f);
-    bool sparkle = needs_mask && !AurexaGem::legacyReflections() && !gCubeSnapshot &&
+    const bool needs_mask = debug > 1 || (debug == 0 && (highlights || fire) && strength > 0.f);
+    // Legacy reflections bring their own bright spots, so they only replace the old ones.
+    // The diamonds read the surface itself and sparkle either way.
+    const bool spots = highlights && !AurexaGem::legacyReflections();
+    bool sparkle = needs_mask && (fire || spots) && !gCubeSnapshot &&
                    gAurexaSparkleExtractProgram.isComplete();
     if (sparkle && (mAurexaSparkleMap.getWidth() != src->getWidth() || mAurexaSparkleMap.getHeight() != src->getHeight()))
     {
@@ -8260,9 +8432,19 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
             LL_WARNS() << "Aelo sparkles disabled: highlight buffer allocation failed" << LL_ENDL;
         }
     }
+    // Stars need their stone cells; without room for them the old flashes stay.
+    const F32 starLength = static_cast<F32>(AurexaCameraMotion::bounded(starSize(), 3, 40, 20));
+    const F32 cellPixels = llmax(8.f, starLength * .7f);
+    bool stars = sparkle && fire;
+    if (stars)
+    {
+        const F32 scale = llmax(AeloPhotoMatch::state.scale, 1.f);
+        const U32 across = U32(std::ceil(src->getWidth() / (cellPixels * scale))), up = U32(std::ceil(src->getHeight() / (cellPixels * scale)));
+        auto& stones = aeloStones();
+        if ((stones.getWidth() != across || stones.getHeight() != up) && (stones.release(), !stones.allocate(across, up, GL_RGBA8))) stars = false;
+    }
     if (sparkle)
     {
-        mAurexaSparkleMap.bindTarget();
         auto& shader = gAurexaSparkleExtractProgram;
         shader.bind();
         shader.bindTexture(LLShaderMgr::DEFERRED_DIFFUSE, src);
@@ -8271,7 +8453,9 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
         if (channel >= 0) mRT->deferredScreen.bindTexture(1, channel, LLTexUnit::TFO_POINT);
         channel = shader.enableTexture(LLShaderMgr::NORMAL_MAP, mRT->deferredScreen.getUsage());
         if (channel >= 0) mRT->deferredScreen.bindTexture(2, channel, LLTexUnit::TFO_POINT);
-        shader.uniform1f(LLStaticHashedString("aurexaThreshold"), static_cast<GLfloat>(AurexaCameraMotion::bounded(threshold(), .5, .98, .8)));
+        // With only the diamonds on, nothing else in the picture is brightened.
+        shader.uniform1f(LLStaticHashedString("aurexaThreshold"), !spots ? 2.f : enabled()
+            ? static_cast<GLfloat>(AurexaCameraMotion::bounded(threshold(), .5, .98, .8)) : .75f);
         shader.uniform1i(LLStaticHashedString("aurexaMaterialsOnly"), materials() ? 1 : 0);
         shader.uniform1i(LLStaticHashedString("aurexaSparkleDebug"), debug);
         shader.uniform1f(LLStaticHashedString("aeloPhotoScale"), AeloPhotoMatch::state.scale);
@@ -8279,28 +8463,57 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
         if (fire)
         {
             const glm::mat4 invProj = glm::inverse(get_current_projection());
-            const glm::mat4 invView = glm::inverse(get_current_modelview());
+            // Measured from the whole metre nearest the camera. Counted from a region's
+            // corner, every stone far from it came out the same and none could twinkle.
+            glm::mat4 invView = glm::inverse(get_current_modelview());
+            const glm::vec3 origin = glm::floor(glm::vec3(invView[3]));
+            invView[3] -= glm::vec4(origin, 0.f);
             shader.uniformMatrix4fv(LLStaticHashedString("aurexaInvProj"), 1, GL_FALSE, glm::value_ptr(invProj));
             shader.uniformMatrix4fv(LLStaticHashedString("aurexaInvView"), 1, GL_FALSE, glm::value_ptr(invView));
+            shader.uniform3fv(LLStaticHashedString("aurexaFireOrigin"), 1, glm::value_ptr(origin));
+            // What one pixel covers a metre away. A photo larger than the screen counts in screen pixels.
+            const F32 perPixel = src->getHeight() > 0 ? 2.f * std::tan(LLViewerCamera::getInstance()->getView() * .5f) /
+                F32(src->getHeight()) * llmax(AeloPhotoMatch::state.scale, 1.f) : .001f;
             const LLVector4& light = LLEnvironment::instance().getIsSunUp() ? mTransformedSunDir : mTransformedMoonDir;
             shader.uniform3f(LLStaticHashedString("aurexaLightDir"), light.mV[0], light.mV[1], light.mV[2]);
+            // Finer stones stand closer together on screen, at any zoom.
             shader.uniform4f(LLStaticHashedString("aurexaFireShape"),
-                static_cast<GLfloat>(AurexaCameraMotion::bounded(fireStones(), 40, 600, 220)),
+                llclamp(1100.f / static_cast<GLfloat>(AurexaCameraMotion::bounded(fireStones(), 40, 600, 220)), 2.5f, 24.f),
                 static_cast<GLfloat>(AurexaCameraMotion::bounded(fireDensity(), .05, 1, .45)),
-                .35f,
-                static_cast<GLfloat>(AurexaCameraMotion::bounded(fireSharp(), 8, 400, 90)));
+                perPixel,
+                .67f * static_cast<GLfloat>(AurexaCameraMotion::bounded(fireSharp(), 8, 400, 90)));
             static LLCachedControl<bool> reducedMotion(gSavedSettings, "AurexaReducedMotion", false);
             shader.uniform3f(LLStaticHashedString("aurexaFireLook"),
                 static_cast<GLfloat>(AurexaCameraMotion::bounded(fire_colour(), 0, 1, .7)),
                 reducedMotion() ? 0.f : static_cast<GLfloat>(AurexaCameraMotion::bounded(fireTwinkle(), 0, 1, .45)),
                 static_cast<GLfloat>(std::fmod(LLFrameTimer::getElapsedSeconds(), 3600.0)));
+            shader.uniform1f(LLStaticHashedString("aurexaDanceSpeed"), static_cast<GLfloat>(AurexaCameraMotion::bounded(danceSpeed(), 0, 3, 1)));
+            shader.uniform4f(LLStaticHashedString("aurexaStarShape"), cellPixels, starLength,
+                static_cast<GLfloat>(AurexaCameraMotion::bounded(std::round(starPoints() / 2.f) * 2.f, 4, 8, 4)), .3927f);
         }
+        if (stars)
+        {
+            // Pass 1: the brightest stone of each screen cell, and where in the cell it is.
+            // The place travels in the fourth channel, so that one is written too.
+            auto& stones = aeloStones();
+            gGL.setColorMask(true, true);
+            stones.bindTarget();
+            shader.uniform1i(LLStaticHashedString("aurexaStarMode"), 1);
+            mScreenTriangleVB->setBuffer();
+            mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+            stones.flush();
+            shader.bindTexture(LLShaderMgr::DEFERRED_BLOOM, &stones, false, LLTexUnit::TFO_POINT);
+        }
+        else shader.bindTexture(LLShaderMgr::DEFERRED_BLOOM, &mGlow[1]); // a valid texture; no star reads it
+        // Pass 2: the stars, and the old bright-spot glints.
+        mAurexaSparkleMap.bindTarget();
+        shader.uniform1i(LLStaticHashedString("aurexaStarMode"), stars ? 2 : 0);
         mScreenTriangleVB->setBuffer();
         mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
         shader.unbind();
         mAurexaSparkleMap.flush();
     }
-    else if (!enabled() && mAurexaSparkleMap.getWidth()) mAurexaSparkleMap.release();
+    else if (!highlights && mAurexaSparkleMap.getWidth()) mAurexaSparkleMap.release();
 
     dst->bindTarget();
     gGlowCombineProgram.bind();
@@ -8309,11 +8522,12 @@ void LLPipeline::combineGlow(LLRenderTarget* src, LLRenderTarget* dst)
     // Bind a valid texture even when disabled. No sparkle samples execute then.
     gGlowCombineProgram.bindTexture(LLShaderMgr::DIFFUSE_MAP, sparkle ? &mAurexaSparkleMap : &mGlow[1]);
     gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleStrength"), sparkle ? strength : 0.f);
-    gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleRadius"), fire && !enabled()
+    gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaSparkleRadius"), fire && !highlights
         ? static_cast<GLfloat>(AurexaCameraMotion::bounded(fireSize(), 1, 12, 3))
+        : !enabled() ? 3.f + 9.f * llclamp((F32(glintSize()) - .1f) / .4f, 0.f, 1.f)
         : static_cast<GLfloat>(AurexaCameraMotion::bounded(size(), 1, 12, 6)));
     gGlowCombineProgram.uniform1f(LLStaticHashedString("aeloPhotoScale"), AeloPhotoMatch::state.scale);
-    gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaDiamondGlints"), diamond() || fire ? 1 : 0);
+    gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaDiamondGlints"), stars ? 2 : diamond() || fire ? 1 : 0);
     gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaSparkleDebug"), debug);
     gGlowCombineProgram.uniform1i(LLStaticHashedString("aurexaSparkleReady"), sparkle ? 1 : 0);
     gGlowCombineProgram.uniform1f(LLStaticHashedString("aurexaDiamondFire"),
@@ -8418,7 +8632,8 @@ void LLPipeline::renderDoF(LLRenderTarget* src, LLRenderTarget* dst)
 
             // convert to mm
             F32 subject_distance = current_distance * 1000.f;
-            F32 fnumber = CameraFNumber;
+            // Aelo: the fly cam opens its lens on whoever is in the middle of the view.
+            F32 fnumber = AeloFlycamFocus::aperture(CameraFNumber);
             F32 default_focal_length = CameraFocalLength;
 
             F32 fov = LLViewerCamera::getInstance()->getView();
@@ -8548,6 +8763,7 @@ void LLPipeline::renderFinalize()
 
     LL_RECORD_BLOCK_TIME(FTM_RENDER_BLOOM);
     LL_PROFILE_GPU_ZONE("renderFinalize");
+    if (!gSnapshot) AeloRenderScale::check();
 
     gGL.color4f(1, 1, 1, 1);
     LLGLDepthTest depth(GL_FALSE);
@@ -8614,7 +8830,13 @@ void LLPipeline::renderFinalize()
     }
     else
     {
-        gammaCorrect(&mRT->screen, &mPostPingMap);
+        // The NO_POST variant still has the depth and normal inputs needed
+        // for rain. A non-HDR viewer never samples the HDR exposure buffer.
+        if ((AeloMurmur::shot.weight > 0.f || AeloVesper::grade().strength > 0.f ||
+             AeloVesper::split().active()) && aeloSignatureWorld(*this))
+            tonemap(&mRT->screen, &mPostPingMap, true);
+        else
+            gammaCorrect(&mRT->screen, &mPostPingMap);
     }
 
     LLVertexBuffer::unbind();
@@ -8651,6 +8873,27 @@ void LLPipeline::renderFinalize()
         generateSMAABuffers(sourceBuffer);
         applySMAA(sourceBuffer, targetBuffer);
         std::swap(sourceBuffer, targetBuffer);
+    }
+
+    // The loading ring round avatars that are still on their way, over the finished picture.
+    if (!gCubeSnapshot && AeloLoadingRing::render(*sourceBuffer, *targetBuffer))
+    {
+        std::swap(sourceBuffer, targetBuffer);
+        glViewport(gGLViewport[0], gGLViewport[1], gGLViewport[2], gGLViewport[3]);
+    }
+
+    // Photo mode's looks and effects, over the finished picture.
+    if (!gCubeSnapshot && AeloPhotoFX::render(*sourceBuffer, *targetBuffer))
+    {
+        std::swap(sourceBuffer, targetBuffer);
+        glViewport(gGLViewport[0], gGLViewport[1], gGLViewport[2], gGLViewport[3]);
+    }
+
+    // The Void theme: this picture becomes a broken pane with space behind it.
+    if (!gCubeSnapshot && AeloVoid::render(*sourceBuffer, *targetBuffer))
+    {
+        std::swap(sourceBuffer, targetBuffer);
+        glViewport(gGLViewport[0], gGLViewport[1], gGLViewport[2], gGLViewport[3]);
     }
 
     if (RenderBufferVisualization > -1)
@@ -8771,12 +9014,63 @@ void LLPipeline::bindShadowMaps(LLGLSLShader& shader)
     }
 }
 
+// Material glints on jewellery, in one of two styles. Natural (the default): the surface
+// itself turns into tiny cut stones while it is drawn, and the viewer's own light sparks
+// off them. Sparkle: star sparks added in the lighting passes. Every surface and lighting
+// shader gets the same settings; each uses the part for its style.
+void aeloBindMaterialGlints(LLGLSLShader& shader)
+{
+    static LLCachedControl<F32> materialGlints(gSavedSettings, "AeloMaterialGlints", 0.f);
+    static LLCachedControl<S32> glintStyle(gSavedSettings, "AeloMaterialGlintStyle", 0);
+    static LLCachedControl<F32> glintFlakes(gSavedSettings, "AeloMaterialGlintFlakes", 160.f);
+    static LLCachedControl<F32> glintAmount(gSavedSettings, "AeloMaterialGlintAmount", .5f);
+    static LLCachedControl<F32> glintSize(gSavedSettings, "AeloMaterialGlintSize", .35f);
+    static LLCachedControl<F32> glintDance(gSavedSettings, "AeloMaterialGlintDance", .5f);
+    static LLCachedControl<F32> glintSpeed(gSavedSettings, "AeloMaterialGlintSpeed", 1.f);
+    static LLCachedControl<F32> glintColour(gSavedSettings, "AeloMaterialGlintColour", .8f);
+    static LLCachedControl<bool> glintStill(gSavedSettings, "AurexaReducedMotion", false);
+    // Not in reflections, shadows or cut-outs: sparks belong to what you look at.
+    const bool sceneLighting = !gCubeSnapshot && !LLPipeline::sReflectionRender && !LLPipeline::sImpostorRender &&
+        !LLPipeline::sShadowRender && !LLPipeline::sRenderingHUDs && !AeloPhoto::isolatingSubjects() && !AeloPhoto::mattePass();
+    const F32 strength = sceneLighting ? AurexaGraphics::bounded(materialGlints(), 0.f, 1.f, 0.f) : 0.f;
+    const bool sparkle = glintStyle() == 1;
+    const F32 dance = glintStill() ? 0.f : F32(AurexaGraphics::bounded(glintDance(), 0.f, 1.f, .5f));
+    const F32 time = F32(std::fmod(LLFrameTimer::getElapsedSeconds(), 3600.0) * AurexaGraphics::bounded(glintSpeed(), 0.f, 3.f, 1.f));
+    // Natural uses the same sliders as Sparkle: pixels between stones, how many, star
+    // size, dance and colour.
+    const GLfloat facet[4] = {sparkle ? 0.f : strength, std::max(5.f, 2400.f / F32(AurexaGraphics::bounded(glintFlakes(), 40.f, 600.f, 160.f))),
+        F32(AurexaGraphics::bounded(glintAmount(), .05f, 1.f, .5f)), F32(AurexaGraphics::bounded(glintSize(), 0.f, 1.f, .35f))};
+    const GLfloat facetMotion[4] = {dance, time, F32(AurexaGraphics::bounded(glintColour(), 0.f, 1.f, .8f)), 0.f};
+    shader.uniform4fv(sFacet, 1, facet);
+    shader.uniform4fv(sFacetMotion, 1, facetMotion);
+    shader.uniform1f(sMaterialGlints, sparkle ? strength : 0.f);
+    if (!sparkle || strength <= 0.f) return;
+    // Measure from the whole metre nearest the camera, so close-up flakes stay sharp.
+    glm::mat4 glintWorld = glm::inverse(get_current_modelview());
+    const glm::vec3 glintOrigin = glm::floor(glm::vec3(glintWorld[3]));
+    glintWorld[3] -= glm::vec4(glintOrigin, 0.f);
+    const F32 glintPixels = gPipeline.mRT->deferredScreen.getHeight() > 0
+        ? 2.f * std::tan(LLViewerCamera::getInstance()->getView() * .5f) / F32(gPipeline.mRT->deferredScreen.getHeight()) : .001f;
+    // Finer glitter means fewer pixels between flakes, at any zoom.
+    const GLfloat glintShape[4] = {
+        std::max(5.f, 2400.f / F32(AurexaGraphics::bounded(glintFlakes(), 40.f, 600.f, 160.f))),
+        F32(AurexaGraphics::bounded(glintAmount(), .05f, 1.f, .5f)),
+        dance, time};
+    const GLfloat glintLook[4] = {F32(AurexaGraphics::bounded(glintColour(), 0.f, 1.f, .8f)),
+        F32(AurexaGraphics::bounded(glintSize(), .1f, .5f, .35f)), glintPixels, 0.f};
+    shader.uniformMatrix4fv(sGlintWorld, 1, GL_FALSE, glm::value_ptr(glintWorld));
+    shader.uniform3fv(sGlintOrigin, 1, glm::value_ptr(glintOrigin));
+    shader.uniform4fv(sGlintShape, 1, glintShape);
+    shader.uniform4fv(sGlintLook, 1, glintLook);
+}
+
 void LLPipeline::bindDeferredShaderFast(LLGLSLShader& shader)
 {
     if (shader.mCanBindFast)
     { // was previously fully bound, use fast path
         shader.bind();
         AurexaGem::bind(shader, gCubeSnapshot);
+        aeloBindMaterialGlints(shader);
         bindLightFunc(shader);
         bindShadowMaps(shader);
         bindReflectionProbes(shader);
@@ -8796,6 +9090,7 @@ void LLPipeline::bindDeferredShader(LLGLSLShader& shader, LLRenderTarget* light_
 
     shader.bind();
     AurexaGem::bind(shader, gCubeSnapshot);
+    aeloBindMaterialGlints(shader);
     S32 channel = 0;
     channel = shader.enableTexture(LLShaderMgr::DEFERRED_DIFFUSE, deferred_target->getUsage());
     if (channel > -1)
@@ -9070,18 +9365,13 @@ void LLPipeline::renderDeferredLighting()
         mTransformedMoonDir.set(tc_moon);
 
         static LLCachedControl<bool> stableShadowFilter(gSavedSettings, "AeloStableShadowFilter", false);
-        static LLCachedControl<F32> materialGlints(gSavedSettings, "AeloMaterialGlints", 0.f);
         static LLCachedControl<F32> contactDepth(gSavedSettings, "AeloContactDepth", 1.f);
         static LLCachedControl<F32> shadowSharpness(gSavedSettings, "AeloShadowSharpness", .5f);
         const bool sceneLighting = !gCubeSnapshot && !sReflectionRender && !sImpostorRender &&
             !AeloPhoto::isolatingSubjects() && !AeloPhoto::mattePass();
         const bool stableFilter = stableShadowFilter && sceneLighting;
-        const F32 glintStrength = sceneLighting ? AurexaGraphics::bounded(materialGlints(), 0.f, 1.f, 0.f) : 0.f;
-        const auto bindGlints = [this, glintStrength](LLGLSLShader& shader)
-        {
-            bindDeferredShader(shader);
-            shader.uniform1f(sMaterialGlints, glintStrength);
-        };
+        // Material glints are set up in bindDeferredShader, for lighting and see-through shaders alike.
+        const auto bindGlints = [this](LLGLSLShader& shader) { bindDeferredShader(shader); };
         const S32 sunUp = LLEnvironment::instance().getIsSunUp() ? 1 : 0;
         if ((RenderDeferredSSAO && !gCubeSnapshot) || RenderShadowDetail > 0)
         {
@@ -9106,7 +9396,10 @@ void LLPipeline::renderDeferredLighting()
                 if (stableFilter)
                 {
                     const F32 sharpness = AurexaGraphics::bounded(shadowSharpness(), 0.f, 1.f, .5f);
-                    sun_shader.uniform1f(sStableShadowSoftness, lerp(3.4f, 0.12f, sharpness));
+                    // Shadow softness widens or tightens the Aelo filter too; its shipped
+                    // value (1.4) leaves the filter exactly as Shadow sharpness set it.
+                    sun_shader.uniform1f(sStableShadowSoftness,
+                        llclamp(lerp(3.4f, 0.12f, sharpness) * RenderShadowBlurSize / 1.4f, 0.1f, 6.f));
                     const auto projection = get_current_projection();
                     sun_shader.uniform4f(sLightingProjection, projection[0][0] * 0.5f, projection[1][1] * 0.5f,
                         0.5f - projection[2][0] * 0.5f, 0.5f - projection[2][1] * 0.5f);
@@ -9132,7 +9425,8 @@ void LLPipeline::renderDeferredLighting()
             deferred_light_target->flush();
         }
 
-        if (RenderDeferredSSAO && !gCubeSnapshot)
+        // Shadow softness also works with ambient occlusion switched off.
+        if ((RenderDeferredSSAO || (RenderShadowDetail > 0 && !stableFilter && RenderShadowBlurSize > 0.f)) && !gCubeSnapshot)
         {
             // soften direct lighting lightmap
             LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("renderDeferredLighting - soften shadow");
@@ -9219,7 +9513,6 @@ void LLPipeline::renderDeferredLighting()
             soften_shader.uniform1f(ssao_scale_str, ssao_scale);
             soften_shader.uniform1f(ssao_max_str, ssao_max);
             soften_shader.uniform1i(sStableShadowFilter, stableFilter ? 1 : 0);
-            soften_shader.uniform1f(sMaterialGlints, glintStrength);
 
             LLEnvironment &environment = LLEnvironment::instance();
 
@@ -9243,7 +9536,10 @@ void LLPipeline::renderDeferredLighting()
         static LLCachedControl<S32> local_light_count(gSavedSettings, "RenderLocalLightCount", 256);
         static LLCachedControl<S32> probe_level(gSavedSettings, "RenderReflectionProbeLevel", 0);
 
-        if (local_light_count > 0 && (!gCubeSnapshot || probe_level > 0))
+        std::array<AeloPhotoFX::LampLight, 3> photo_lamps;
+        const S32 photo_lamp_count = AeloPhotoFX::lampLights(photo_lamps);
+
+        if ((local_light_count > 0 && (!gCubeSnapshot || probe_level > 0 || AeloFaceCam::reach() > 0.f)) || photo_lamp_count > 0)
         {
             gGL.setSceneBlendType(LLRender::BT_ADD);
             std::list<LLVector4>        fullscreen_lights;
@@ -9366,6 +9662,15 @@ void LLPipeline::renderDeferredLighting()
                         fullscreen_lights.push_back(LLVector4(tc.x, tc.y, tc.z, s));
                         light_colors.push_back(LLVector4(col.mV[0], col.mV[1], col.mV[2], volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF)));
                     }
+                }
+
+                for (S32 i = 0; i < photo_lamp_count; ++i)
+                {
+                    const auto& lamp = photo_lamps[i];
+                    glm::vec3 tc(lamp.at.mV[0], lamp.at.mV[1], lamp.at.mV[2]);
+                    tc = mul_mat4_vec3(mat, tc);
+                    fullscreen_lights.push_back(LLVector4(tc.x, tc.y, tc.z, lamp.reach * 1.5f));
+                    light_colors.push_back(LLVector4(lamp.colour.mV[0], lamp.colour.mV[1], lamp.colour.mV[2], lamp.falloff * DEFERRED_LIGHT_FALLOFF));
                 }
 
                 // Bookmark comment to allow searching for mSpecialRenderMode == 3 (avatar edit mode),

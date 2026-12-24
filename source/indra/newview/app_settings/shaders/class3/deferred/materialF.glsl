@@ -54,6 +54,7 @@ in vec3 vary_position;
 
 void mirrorClip(vec3 pos);
 vec4 encodeNormal(vec3 n, float env, float gbuffer_flag);
+vec3 aeloFacetNormal(vec3 n, vec3 pos, vec2 uv, float gloss, float reflective, out vec4 stone);
 
 #if (DIFFUSE_ALPHA_MODE == DIFFUSE_ALPHA_MODE_BLEND)
 
@@ -77,6 +78,8 @@ void aurexaLegacyHighlights(inout vec3 color, vec3 directSpecular, vec4 spec, fl
 void aurexaLegacyReflection(inout vec3 color, vec3 beforeEnv, vec3 reflection,
                             vec4 spec, float env, float emissive);
 void applyLegacyEnv(inout vec3 color, vec3 legacyenv, vec4 spec, vec3 pos, vec3 norm, float envIntensity);
+vec3 materialGlint(vec3 pos, vec3 n, vec3 v, vec3 lightDir, vec3 incident,
+    vec3 specular, float gloss, float visibility, float footprint);
 
 uniform samplerCube environmentMap;
 uniform sampler2D     lightFunc;
@@ -317,6 +320,12 @@ void main()
     float env = env_intensity * spec.a;
     float glossiness = specular_color.a;
     vec3 norm = getNormal(glossiness);
+    // Natural glints: polished jewellery becomes tiny cut stones the light sparks off.
+    vec4 facetStone;
+    norm = aeloFacetNormal(norm, vary_position, vary_texcoord0.xy, max(glossiness, env),
+        max(max(spec.r, spec.g), max(spec.b, env)), facetStone);
+    glossiness = mix(glossiness, 0.85, facetStone.a);
+    spec.rgb *= facetStone.rgb;
 #if (DIFFUSE_ALPHA_MODE == DIFFUSE_ALPHA_MODE_BLEND)
     // Evaluate derivatives before divergent material/light branches.
     float gemFootprint = max(length(dFdx(norm)), length(dFdy(norm)));
@@ -436,6 +445,14 @@ void main()
     color += light;
     aurexaLegacyHighlights(color, legacyDirectSpecular, spec, env, emissive);
     aurexaLegacyFacetGlints(color, norm, pos.xyz, light_dir, sunlit_linear, spec, shadow, emissive, gemFootprint);
+    // Glitter on see-through stones, which are drawn here instead of in the lighting pass.
+    {
+        vec3 glintSpecular = max(spec.rgb, vec3(env));
+        float glintGloss = max(glossiness, env);
+        color += materialGlint(pos.xyz, norm, npos, light_dir, sunlit_linear, glintSpecular, glintGloss, shadow * (1.0 - emissive), 0.0);
+        color += materialGlint(pos.xyz, norm, npos, reflect(-npos, norm), max(max(glossenv, legacyenv), amblit_linear * 0.5),
+            glintSpecular, glintGloss, 1.0 - emissive, 0.0);
+    }
     if (aurexaGemSelected > 0.5)
     {
         vec3 gem = aurexaGemLighting(norm, pos.xyz, light_dir, sunlit_linear,

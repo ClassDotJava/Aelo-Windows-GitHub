@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only
 #include "llviewerprecompiledheaders.h"
 #include "llaelophotosession.h"
+#include "llaeloclosekey.h"
 #include "llaeloflycam.h"
 #include "llaelophotostudio.h"
 #include "llaeloposestand.h"
@@ -423,35 +424,30 @@ void Floater::draw()
     for(const auto* key:{"invite","pose","pose_stop","countdown"})getChild<LLButton>(key)->setEnabled(host&&session.online);
     getChild<LLButton>("countdown")->setEnabled(host&&session.online&&session.countdown<=now());
     getChild<LLTextBox>("status")->setText(statusText);
-    if(auto* close=findChild<LLButton>("llfloater_close_btn")){const LLRect box(W-40,H-12,W-12,H-40);if(close->getRect()!=box)close->setShape(box);}
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    {
-        LLColor4 face=c.surface,rim=c.rim;face.mV[VALPHA]=.98f;rim.mV[VALPHA]=1.f;
-        AurexaProfileDraw::rounded(getLocalRect(),14.f,rim,rim);
-        LLRect inner=getLocalRect();inner.stretch(-1);
-        AurexaProfileDraw::rounded(inner,13.f,face,face);
-    }
-    gl_rect_2d(1,H-52,W-1,H-53,c.text%.08f);
+    AeloCloseKey::place(this, LLRect(W-40,H-12,W-12,H-40));
+    const std::string pill=!joined?std::string("No session"):host?
+        llformat("Hosting \xC2\xB7 %d / 4 guests",S32(session.guests.size())):"Joined";
+    const S32 pillWidth=AeloRPDraw::textWidth(pill,true)+30;
+    if(!AeloRPDraw::window(this,14.f,{53,44+AeloRPDraw::textWidth("Photo session",true,false),W-48-pillWidth}))
+        gl_rect_2d(1,H-52,W-1,H-53,c.text%.08f);
     LLFloater::draw();
 
     // Header and state
     AeloRPDraw::icon("path:3,8 3,19 21,19 21,8 16.5,8 15,5 9,5 7.5,8 3,8|c12,13,3.5",LLRect(16,H-16,36,H-36),c.text);
     AeloRPDraw::text("Photo session",44,H-26,c.text,true,160,0,false);
     {
-        const std::string pill=!joined?std::string("No session"):host?
-            llformat("Hosting \xC2\xB7 %d / 4 guests",S32(session.guests.size())):"Joined";
         const bool live=joined&&session.online;
-        const S32 w=AeloRPDraw::textWidth(pill,true)+30,x=W-48-w;
+        const S32 w=pillWidth,x=W-48-w;
         const LLRect box(x,H-14,x+w,H-38);
         const LLColor4 tone=live?c.bar:c.muted;
-        AurexaProfileDraw::rounded(box,12.f,tone%.16f,tone%.16f);
+        AeloRPDraw::rounded(box,12.f,tone%.16f,tone%.16f);
         AurexaProfileDraw::ellipse(LLRect(box.mLeft+10,box.getCenterY()+4,box.mLeft+18,box.getCenterY()-4),tone);
-        AeloRPDraw::text(pill,box.mLeft+24,box.getCenterY(),live?c.bar:c.muted,true,w-28);
+        AeloRPDraw::text(pill,box.mLeft+24,box.getCenterY(),live?c.good:c.muted,true,w-28);
     }
     if(auto* close=findChild<LLButton>("llfloater_close_btn");close&&close->getVisible())
     {
         const auto& b=close->getRect();
-        if(AeloRPDraw::hovered(this,close))AurexaProfileDraw::rounded(b,8.f,c.text%.1f,c.text%.1f);
+        if(AeloRPDraw::hovered(this,close))AeloRPDraw::rounded(b,8.f,c.text%.1f,c.text%.1f);
         AeloRPDraw::icon("close",LLRect(b.getCenterX()-8,b.getCenterY()+8,b.getCenterX()+8,b.getCenterY()-8),c.text,2.f);
     }
     // Nothing yet: what it is and one button.
@@ -491,7 +487,7 @@ void Floater::draw()
             const S32 w=AeloRPDraw::textWidth(role,true)+16;
             const LLRect tag(W-12-w,face.getCenterY()+10,W-12,face.getCenterY()-10);
             const LLColor4 tone=role=="Host"?c.accent:role=="Invited"?c.warn:c.bar;
-            AurexaProfileDraw::rounded(tag,10.f,tone%.16f,tone%.16f);
+            AeloRPDraw::rounded(tag,10.f,tone%.16f,tone%.16f);
             AeloRPDraw::text(role,tag.getCenterX(),tag.getCenterY(),tone,true,w,1);
             top-=36;
         }
@@ -514,8 +510,8 @@ void Floater::draw()
             auto* chip=getChild<LLButton>("pose_"+std::to_string(i));
             const auto& b=chip->getRect();
             const bool on=chosen==chips[i].second;
-            if(on)AurexaProfileDraw::rounded(b,15.f,c.text,c.text);
-            else{const LLColor4 line=c.text%(AeloRPDraw::hovered(this,chip)?.3f:.16f);AurexaProfileDraw::rounded(b,15.f,line,line);LLRect hole(b);hole.stretch(-1);AurexaProfileDraw::rounded(hole,14.f,c.surface,c.surface);}
+            if(on)AeloRPDraw::rounded(b,15.f,c.text,c.text);
+            else{const LLColor4 line=c.text%(AeloRPDraw::hovered(this,chip)?.3f:.16f);AeloRPDraw::rounded(b,15.f,line,line);LLRect hole(b);hole.stretch(-1);AeloRPDraw::rounded(hole,14.f,c.surface,c.surface);}
             AeloRPDraw::text(chips[i].first,b.getCenterX(),b.getCenterY(),on?c.surface:c.muted,on,b.getWidth(),1);
         }
         AeloRPDraw::outlined(this,getChild<LLButton>("pose"),"Ask everyone");
@@ -534,8 +530,8 @@ void Floater::draw()
     {
         const auto& b=leave->getRect();
         const LLColor4 line=c.bad%(AeloRPDraw::hovered(this,leave)?.6f:.35f);
-        AurexaProfileDraw::rounded(b,9.f,line,line);
-        LLRect hole(b);hole.stretch(-1);AurexaProfileDraw::rounded(hole,8.f,c.surface,c.surface);
+        AeloRPDraw::rounded(b,9.f,line,line);
+        LLRect hole(b);hole.stretch(-1);AeloRPDraw::rounded(hole,8.f,c.surface,c.surface);
         AeloRPDraw::text(host?"End session":"Leave session",b.getCenterX(),b.getCenterY(),c.bad,true,b.getWidth(),1);
     }
 }

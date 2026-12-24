@@ -30,6 +30,7 @@
 #include "llchathistory.h"
 #include "llaelolinktext.h"
 #include "llaelochatmedia.h"
+#include "llaelochattext.h"
 #include "lliconctrl.h"
 #include "llaelohudpack.h"
 #include "llaeloframepolicy.h"
@@ -39,6 +40,7 @@
 #include "llaurexaconversation.h"
 #include "llrptopbar.h"
 #include "llaurexashop.h"
+#include "llaeloshopbot.h"
 #include "rpsocial.h"
 #include "llaeloavatarportrait.h"
 #include "llfloateraurexarp.h" // AeloRPDraw
@@ -846,11 +848,13 @@ public:
                     style_params_name.readonly_color(userNameColor);
                     user_name->appendText("  - " + username, false, style_params_name);
                 }
+                appendBotTag(user_name);
             }
             else
             {
                 mFrom = chat.mFromName;
                 user_name->setValue(mFrom);
+                appendBotTag(user_name);
                 updateMinUserNameWidth();
             }
         }
@@ -920,14 +924,13 @@ public:
         LLTextBox* user_name = mUserNameTextBox; //getChild<LLTextBox>("user_name");
         LLTextBox* time_box = mTimeBoxTextBox; //getChild<LLTextBox>("time_box");
 
-        const auto badge = mSourceType == CHAT_SOURCE_AGENT
-            ? RPSocial::primaryBadge(mAvatarID,RPSocial::BadgePlacement::Chat) : RPSocial::BadgeAppearance{};
         LLRect user_name_rect = user_name->getRect();
-        if (mAccountBadgeSpace != badge.space())
+        const auto badges = accountBadges(user_name_rect.getWidth() + mAccountBadgeSpace);
+        if (mAccountBadgeSpace != badges.space())
         {
-            user_name_rect.mRight += mAccountBadgeSpace-badge.space();
+            user_name_rect.mRight += mAccountBadgeSpace-badges.space();
             user_name->setShape(user_name_rect);
-            mAccountBadgeSpace = badge.space();
+            mAccountBadgeSpace = badges.space();
         }
         S32 user_name_width = user_name_rect.getWidth();
         S32 time_box_width = time_box->getRect().getWidth();
@@ -950,9 +953,30 @@ public:
 
         if (mInfoCtrl && mInfoCtrl->getVisible()) showInfoCtrl();
         LLPanel::draw();
-        if (badge)
-            RPSocial::drawNameBadge(badge, user_name->getRect(),
-                user_name->getTextPixelWidth() + user_name->getHPad(), getDrawContext().mAlpha);
+        if (badges)
+        {
+            const LLRect& name = user_name->getRect();
+            RPSocial::drawBadges(badges, name.mLeft + llmin(name.getWidth(), user_name->getTextPixelWidth() + user_name->getHPad()),
+                name.getCenterY(), getDrawContext().mAlpha);
+        }
+    }
+
+    // The sender's badges, where the name and they have this much room together.
+    RPSocial::BadgeRow accountBadges(S32 room)
+    {
+        RPSocial::BadgeRow badges;
+        if (mSourceType == CHAT_SOURCE_AGENT) badges = RPSocial::nameBadges(mAvatarID, RPSocial::BadgePlacement::Chat);
+        badges.beside(room, mUserNameTextBox->getTextPixelWidth() + mUserNameTextBox->getHPad());
+        return badges;
+    }
+
+    // Gives the name and the badges this room. Says how far the badges reach.
+    S32 placeName(LLRect room)
+    {
+        mAccountBadgeSpace = accountBadges(room.getWidth()).space();
+        room.mRight -= mAccountBadgeSpace;
+        mUserNameTextBox->setShape(room);
+        return mAccountBadgeSpace;
     }
 
     void updateMinUserNameWidth()
@@ -963,6 +987,20 @@ public:
             const LLWString& text = user_name->getWText();
             mMinUserNameWidth = mUserNameFont->getWidth(text.c_str()) + PADDING;
         }
+    }
+
+    // The Aelo Shop's account is automated (a Scripted Agent). Say so next
+    // to its name so no one takes it for a person.
+    void appendBotTag(LLTextBox* user_name)
+    {
+        if (mSourceType != CHAT_SOURCE_AGENT || !AeloShopBot::is(mAvatarID)) return;
+        LLStyle::Params tag;
+        const LLUIColor ink = LLUIColorTable::instance().getColor("EmphasisColor");
+        tag.color(ink);
+        tag.readonly_color(ink);
+        tag.font.name("SansSerifSmall");
+        tag.font.style("BOLD");
+        user_name->appendText("  \xC2\xB7 Bot", false, tag);
     }
 
 protected:
@@ -1163,6 +1201,7 @@ private:
             style_params_name.readonly_color(userNameColor);
             user_name->appendText("  - " + av_name.getUserName(), false, style_params_name);
         }
+        appendBotTag(user_name);
         setToolTip( av_name.getUserName() );
         // name might have changed, update width
         updateMinUserNameWidth();
@@ -1567,30 +1606,39 @@ private:
     std::string mOrigin, mPage, mLoaded;
 };
 
-class AeloCompactChatBadge final : public LLPanel
+class AeloCompactChatBadges final : public LLPanel
 {
 public:
-    AeloCompactChatBadge(const LLUUID& avatar,S32 pixels,LLTextEditor& editor)
+    AeloCompactChatBadges(const LLUUID& avatar,LLTextEditor& editor)
         : LLPanel(LLPanel::Params()),mAvatar(avatar),mEditor(editor)
     {
-        setRect(LLRect(0,pixels,pixels,0));
+        const auto badges=row();
+        setRect(LLRect(0,badges.tallest(),badges.width(),0));
         setMouseOpaque(false);
     }
 
     void draw() override
     {
-        const auto badge=RPSocial::primaryBadge(mAvatar,RPSocial::BadgePlacement::Chat);
-        if (!badge) return;
-        if (getRect().getWidth()!=badge.pixels)
+        const auto badges=row();
+        if (!badges) return;
+        const S32 width=badges.width(),height=badges.tallest();
+        if (getRect().getWidth()!=width || getRect().getHeight()!=height)
         {
-            reshape(badge.pixels,badge.pixels);
+            reshape(width,height);
             mEditor.needsReflow();
         }
-        if (auto icon = RPSocial::badgeImage(badge.mark))
-            icon->draw(getLocalRect(),LLColor4::white % getDrawContext().mAlpha);
+        RPSocial::drawBadges(badges,-RPSocial::BADGE_GAP,height/2,getDrawContext().mAlpha);
     }
 
 private:
+    // They stand on one line with the name and the words.
+    RPSocial::BadgeRow row() const
+    {
+        auto badges=RPSocial::nameBadges(mAvatar,RPSocial::BadgePlacement::Chat);
+        badges.fit(mEditor.getRect().getWidth()*2/5);
+        return badges;
+    }
+
     LLUUID mAvatar;
     LLTextEditor& mEditor;
 };
@@ -1957,6 +2005,7 @@ public:
 
     bool isImage() const { return mLink.kind == AeloChatMedia::Kind::Image; }
     bool isGif() const { return mLink.isGif(); }
+    const std::string& source() const { return mLink.source; }
     S32 preferredHeight() const
     {
         if (isImage()) return IMAGE_HEIGHT;
@@ -2758,7 +2807,7 @@ public:
    mHeaderBaseHeight=mHeaderHeight=mHeader->getRect().getHeight();addChild(mHeader);
   }
   LLTextBox::Params p;p.name="aurexa_pack_text_message";p.wrap=true;p.clip_partial=false;p.read_only=true;p.parse_urls=true;p.trusted_content=false;p.use_emoji=true;p.allow_scroll=false;p.max_text_length=65536;p.font=AurexaChat::font();p.text_color=style.color();p.text_readonly_color=style.readonly_color();
-  mBody=LLUICtrlFactory::create<LLTextBox>(p);addChild(mBody);
+  mBody=LLUICtrlFactory::create<AeloChatText>(p);addChild(mBody);
   std::string text=chat.mText;if(text.substr(0,4)=="/me "||text.substr(0,4)=="/me'")text=chat.mFromName+text.substr(3);
   if (gSavedSettings.getBOOL("AeloChatMediaEnabled") &&
       AeloChatMedia::approvedOrigin(gSavedSettings.getString("AeloChatMediaOrigin")) &&
@@ -2776,6 +2825,17 @@ public:
   mBody->setText(text);
   mBody->setVisible(mHasBody);
   setToolTip(chat.mFromName + " · " + chat.mTimeStr);
+ }
+ // What stands in front of its words when several messages are copied.
+ void copiesAs(const std::string& head) { mBody->copiesAs(head, mMedia ? mMedia->source() : std::string()); }
+ // The room around the words works like the words.
+ bool handleMouseDown(S32 x,S32 y,MASK mask) override {
+  if(childrenHandleMouseDown(x,y,mask))return true;
+  return mHasBody ? mBody->press(x-mBody->getRect().mLeft,y-mBody->getRect().mBottom,mask) : LLPanel::handleMouseDown(x,y,mask);
+ }
+ bool handleRightMouseDown(S32 x,S32 y,MASK mask) override {
+  if(childrenHandleRightMouseDown(x,y,mask))return true;
+  return mHasBody ? mBody->menu(x-mBody->getRect().mLeft,y-mBody->getRect().mBottom) : LLPanel::handleRightMouseDown(x,y,mask);
  }
  bool joinNext(Style style) {
   if(mStyle!=style || mMedia || (style!=Style::Grouped && style!=Style::Framed && style!=Style::Plain)) return false;
@@ -2827,10 +2887,12 @@ public:
       S32 nameEnd = PLAIN_INDENT;
       if (mHeaderName)
       {
-          mHeaderName->setShape(LLRect(PLAIN_INDENT, mHeaderHeight, nameRight, 0));
-          // The badge sits right after the name; the time comes after the badge.
-          const S32 badge = RPSocial::primaryBadge(mSender, RPSocial::BadgePlacement::Chat).space();
-          nameEnd = llmin(nameRight, PLAIN_INDENT + mHeaderName->getTextPixelWidth() + 8 + badge);
+          const LLRect room(PLAIN_INDENT, mHeaderHeight, nameRight, 0);
+          S32 badges = 0;
+          if (auto* header = dynamic_cast<LLChatHistoryHeader*>(mHeader)) badges = header->placeName(room);
+          else mHeaderName->setShape(room);
+          // Badges sit right after the name; the time comes after them.
+          nameEnd = llmin(nameRight, PLAIN_INDENT + mHeaderName->getTextPixelWidth() + 8 + badges);
       }
       if (mHeaderTime)
       {
@@ -2854,11 +2916,11 @@ public:
   if(spacing!=std::array<S32,4>{mInset,mTopInset,mRightInset,mBottom}){
    reshape(getRect().getWidth(),getRect().getHeight(),false);mEditor.needsReflow();
   }
-  // A badge that arrives after the message moves the time along.
+  // Badges that arrive after the message move the time along.
   if(plain&&mHeaderName&&mSender.notNull()&&LLFrameTimer::getElapsedSeconds()>=mBadgeCheck){
    mBadgeCheck=LLFrameTimer::getElapsedSeconds()+1.;
-   const S32 badge=RPSocial::primaryBadge(mSender,RPSocial::BadgePlacement::Chat).space();
-   if(badge!=mBadgeSpace){mBadgeSpace=badge;reshape(getRect().getWidth(),getRect().getHeight(),false);mEditor.needsReflow();}
+   const S32 badges=RPSocial::nameBadges(mSender,RPSocial::BadgePlacement::Chat).space();
+   if(badges!=mBadgeSpace){mBadgeSpace=badges;reshape(getRect().getWidth(),getRect().getHeight(),false);mEditor.needsReflow();}
   }
   LLRect box=getLocalRect();if(mMine)box.mLeft+=pad;else box.mRight-=pad;
   const F32 age=F32(LLFrameTimer::getTotalSeconds()-mBirth);
@@ -2936,11 +2998,12 @@ public:
   // behind the text: the window itself for plain rows.
   const LLColor4 behind = plain ? (modern ? AeloAppearance::tokens.surface : AurexaThemePalette::current().surface) :
       AurexaShop::chatStyled() ? AurexaShop::chatSurface(mMine) : AurexaThemePalette::current().surface;
+  AurexaTextFX::Settings nameRecipe;
   if (mHeaderName && mSender.notNull())
   {
       LLColor4 name = embedded ? ink : mHeaderNameColor.get();
       const bool light = behind.mV[0] * .299f + behind.mV[1] * .587f + behind.mV[2] * .114f > .55f;
-      AurexaShop::nameEffect(mSender, name, light);
+      nameRecipe = AurexaShop::nameEffect(mSender, name, light);
       if (!mNameShown || name != mShownName)
       {
           mHeaderName->setColor(name);
@@ -2949,8 +3012,9 @@ public:
           mNameShown = true;
       }
   }
+  AurexaTextFX::NameTarget heading(static_cast<const LLTextBase*>(mHeaderName), nameRecipe);
   AurexaTextFX::Scope body_ink(AurexaShop::chatGlyphEffect(mSender, behind));
-        LLPanel::draw();
+  LLPanel::draw();
   if (plain && mHeader && mHeader->getVisible())
   {
       if (auto* icon = mIcon)
@@ -3003,7 +3067,7 @@ private:
  }
  LLUUID mGroup;std::string mRole,mSenderName;F64 mRoleNext=0.,mBadgeCheck=0.;S32 mBadgeSpace=-1;S32 mRoleX=0;LLIconCtrl* mIcon=nullptr;
  LLColor4 mShownName;bool mNameShown=false;
- LLTextEditor& mEditor;LLColor4 mInk;LLView* mHeader=nullptr;LLTextBox* mBody=nullptr;AeloChatMediaCard* mMedia=nullptr;
+ LLTextEditor& mEditor;LLColor4 mInk;LLView* mHeader=nullptr;AeloChatText* mBody=nullptr;AeloChatMediaCard* mMedia=nullptr;
  S32 mHeaderHeight=0,mHeaderBaseHeight=0,mInset=10,mRightInset=10,mTopInset=7,mBottom=7;LLUUID mSender;Style mStyle;
  bool mTopCap=true,mBottomCap=true,mMine=false,mHasBody=true;F64 mBirth=0.;
  LLTextBox *mHeaderName=nullptr,*mHeaderTime=nullptr;LLUIColor mHeaderNameColor,mHeaderReadonlyColor;
@@ -3198,6 +3262,8 @@ void LLChatHistory::appendMessage(const LLChat& incoming, const LLSD &args, cons
         LLInlineViewSegment::Params p;p.view=bubble;p.force_newline=true;p.left_pad=mLeftWidgetPad;p.right_pad=mRightWidgetPad;
         p.top_pad=style==BubbleStyle::Legacy?(grouped?3:9):joined||style==BubbleStyle::Compact?0:5;
         p.bottom_pad=style==BubbleStyle::Legacy?3:0;
+        // "/me waves" already says who it is.
+        bubble->copiesAs("["+chat.mTimeStr+"] "+(irc_me?std::string():chat.mFromName+(delimiter.empty()?" ":delimiter)));
         mEditor->appendWidget(p,"\n["+chat.mTimeStr+"] "+chat.mFromName+delimiter+chat.mText,false);
         mLastFromName=chat.mFromName;mLastFromID=chat.mFromID;mLastMessageTime=now;mIsLastMessageFromLog=message_from_log;
         mEditor->blockUndo();if(from_me)mEditor->setCursorAndScrollToEnd();return;
@@ -3257,13 +3323,11 @@ void LLChatHistory::appendMessage(const LLChat& incoming, const LLSD &args, cons
                 LLStyle::Params link_params(body_message_params);
                 link_params.overwriteFrom(LLStyleMap::instance().lookupAgent(chat.mFromID));
 
-                const auto badge = chat.mSourceType==CHAT_SOURCE_AGENT
-                    ? RPSocial::primaryBadge(chat.mFromID,RPSocial::BadgePlacement::Chat) : RPSocial::BadgeAppearance{};
-                if (badge)
+                if (chat.mSourceType==CHAT_SOURCE_AGENT && RPSocial::primaryBadge(chat.mFromID,RPSocial::BadgePlacement::Chat))
                 {
                     mEditor->appendText(std::string(link_params.link_href), prependNewLineState, link_params);
                     LLInlineViewSegment::Params widget;
-                    widget.view=new AeloCompactChatBadge(chat.mFromID,badge.pixels,*mEditor);
+                    widget.view=new AeloCompactChatBadges(chat.mFromID,*mEditor);
                     widget.left_pad=RPSocial::BADGE_GAP;
                     mEditor->appendWidget(widget," ",false);
                     mEditor->appendText(delimiter,false,body_message_params);

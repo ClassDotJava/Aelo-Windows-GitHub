@@ -30,7 +30,7 @@
   <text name="cursor_style_label" left="564" top="720" width="123" height="20" layout="topleft" follows="left|top" text_color="AurexaText">Cursor style</text>
   <text name="appearance_shape_label" left="698" top="720" width="123" height="20" layout="topleft" follows="left|top" text_color="AurexaText">Button shape</text>
   <text name="window_corners_label" left="832" top="720" width="123" height="20" layout="topleft" follows="left|top" text_color="AurexaText">Window corners</text>
-  <combo_box name="cursor_style" left="564" top="746" width="123" height="30" layout="topleft" follows="left|top" tool_tip="Choose the pointer and hand style or follow your theme." />
+  <combo_box name="cursor_style" control_name="AeloCursorStyle" left="564" top="746" width="123" height="30" layout="topleft" follows="left|top" tool_tip="Choose the pointer and hand style, follow your theme, or turn Aelo's cursor off." />
   <combo_box name="appearance_shape" left="698" top="746" width="123" height="30" layout="topleft" follows="left|top" tool_tip="Choose how rounded buttons are across themes." />
   <combo_box name="window_corners" left="832" top="746" width="123" height="30" layout="topleft" follows="left|top" tool_tip="Choose how round windows are on the free themes." />
   <text name="chat_label" left="564" top="438" width="390" height="18" text_color="AurexaText" layout="topleft" follows="left|top" font_shadow="none">NEARBY CHAT</text>
@@ -85,8 +85,7 @@
   <check_box name="premium_theme_motion" label="Animate artwork" tool_tip="Play premium theme artwork, name-tag scenes, chat-pack interiors and decorations. Reduce interface motion pauses playback." control_name="AurexaPremiumMotion" left="564" top="792" width="185" height="28" layout="topleft" follows="left|top" />
   <check_box name="theme_dock_motion_override" label="Always animate docks" control_name="AeloDockMotionOverride" left="760" top="792" width="195" height="28" layout="topleft" follows="left|top" tool_tip="Animate docks when system effects are off. Reduce interface motion still takes priority." />
   <text name="profile_settings_heading" left="564" top="833" width="391" height="22" layout="topleft" follows="left|top" font="SansSerifBold" text_color="AurexaText">Profile</text>
-  <check_box name="profile_show_decorations" label="Show profile decorations" control_name="AurexaProfileDecorations" left="564" top="858" width="195" height="26" layout="topleft" follows="left|top" tool_tip="Show equipped profile artwork and stickers across Aelo." />
-  <check_box name="profile_redesigned_layout" label="Use redesigned profile" control_name="AeloRedesignedProfile" left="760" top="858" width="195" height="26" layout="topleft" follows="left|top" tool_tip="Reopen a profile window to apply the layout change." />
+  <check_box name="profile_show_decorations" label="Show profile decorations" control_name="AurexaProfileDecorations" left="564" top="858" width="391" height="26" layout="topleft" follows="left|top" tool_tip="Show equipped profile artwork and stickers across Aelo." />
   <text name="profile_appearance_label" left="564" top="900" width="175" height="20" layout="topleft" follows="left|top" text_color="AurexaText">Profile artwork</text>
   <combo_box name="profile_appearance" left="748" top="894" width="207" height="30" layout="topleft" follows="left|top" tool_tip="Choose how equipped art appears on profiles you view." />
     </panel>

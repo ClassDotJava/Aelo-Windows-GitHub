@@ -588,6 +588,8 @@ public:
     S32 height() const override {return edge+barTall+6;}
     S32 stackEnd() const override {return mW>=900 && mH>=360?shelfEnd():0;}
     LLRect voiceBox() const override {return overlayOpen()?LLRect():mBox[Mic];}
+    void toolSeats(S32 places,std::vector<LLRect>& seats) const override;
+    void drawToolSeat(const LLRect& seat,const std::string& title,AeloIcons::Icon glyph,const AeloToolSeat::Face& face) override;
     LLRect allToolsBox() const override {return overlayOpen()?LLRect():mAll;}
     void settings() override
     {

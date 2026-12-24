@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<panel name="panel_profile_firstlife" label="Real life" top="0" left="0" width="716" height="380" follows="all" layout="topleft">
+  <profile_image name="real_world_pic" follows="top|left" layout="topleft" top="8" left="8" height="160" width="160" />
+  <loading_indicator name="image_upload_indicator" top="76" left="76" height="23" width="23" follows="top|left" layout="topleft" visible="false" />
+  <button name="fl_upload_image" label="Upload a picture" top="176" left="8" height="24" width="160" follows="top|left" layout="topleft" />
+  <button name="fl_change_image" label="Choose from inventory" top="204" left="8" height="24" width="160" follows="top|left" layout="topleft" />
+  <button name="fl_remove_image" label="Remove" top="232" left="8" height="24" width="160" follows="top|left" layout="topleft" />
+  <text_editor name="fl_description_edit" trusted_content="false" enabled="false" top="8" left="180" right="-8" bottom="-40" follows="all" layout="topleft" font="SansSerif" text_color="AurexaText" text_readonly_color="AurexaText" bg_readonly_color="Transparent" border_visible="false" max_length="65000" parse_urls="true" word_wrap="true" />
+  <loading_indicator name="progress_indicator" top="8" right="-12" height="23" width="23" follows="top|right" layout="topleft" visible="false" />
+  <button name="fl_save_changes" label="Save" bottom="-8" right="-104" height="24" width="90" enabled="false" follows="right|bottom" layout="topleft" />
+  <button name="fl_discard_changes" label="Discard" bottom="-8" right="-8" height="24" width="90" enabled="false" follows="right|bottom" layout="topleft" />
+</panel>

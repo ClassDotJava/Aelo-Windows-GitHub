@@ -26,9 +26,14 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaeloflycam.h"
+#include "llaelocamerafollow.h"
 #include "llaelophotostudio.h"
 #include "llaelosmartcamera.h"
 #include "llaelodollhouse.h"
+#include "llaelomonoglide.h"
+#include "llaelopadgame.h"
+#include "llaelomurmurview.h"
+#include "llaurexarlv.h"
 #include "llagentcamera.h"
 #include "llaurexaviewcontrols.h"
 
@@ -293,6 +298,8 @@ LLAgentCamera::~LLAgentCamera()
 //-----------------------------------------------------------------------------
 void LLAgentCamera::resetView(bool reset_camera, bool change_camera)
 {
+    if (reset_camera || change_camera) AeloPadGame::forget(); // the pad's camera swings back behind you
+    if (reset_camera && AeloMono::Glide::engaged()) AeloMono::Glide::release();
     if(reset_camera&&(!AeloPhoto::cameraMode()||AeloFlycam::navigating())) AeloFlycam::stop();
     if ((reset_camera || change_camera) && isAurexaTracking()) stopAurexaTracking();
     if (change_camera) mAurexaMotionValid = false;
@@ -814,6 +821,8 @@ void LLAgentCamera::setCameraZoomFraction(F32 fraction)
     // 0.f -> camera zoomed all the way out
     // 1.f -> camera zoomed all the way in
     LLObjectSelectionHandle selection = LLSelectMgr::getInstance()->getSelection();
+    if (!selection->getObjectCount() || selection->getSelectType() != SELECT_TYPE_HUD)
+        AeloMono::Glide::manualCamera();
 
     if (selection->getObjectCount() && selection->getSelectType() == SELECT_TYPE_HUD)
     {
@@ -873,6 +882,7 @@ F32 LLAgentCamera::getAgentHUDTargetZoom()
 //-----------------------------------------------------------------------------
 void LLAgentCamera::cameraOrbitAround(const F32 radians)
 {
+    AeloMono::Glide::manualCamera();
     LLObjectSelectionHandle selection = LLSelectMgr::getInstance()->getSelection();
     if (!AeloPhoto::cameraMode() && selection->getObjectCount() && selection->getSelectType() == SELECT_TYPE_HUD)
     {
@@ -897,6 +907,7 @@ void LLAgentCamera::cameraOrbitAround(const F32 radians)
 //-----------------------------------------------------------------------------
 void LLAgentCamera::cameraOrbitOver(const F32 angle)
 {
+    AeloMono::Glide::manualCamera();
     LLObjectSelectionHandle selection = LLSelectMgr::getInstance()->getSelection();
     if (!AeloPhoto::cameraMode() && selection->getObjectCount() && selection->getSelectType() == SELECT_TYPE_HUD)
     {
@@ -928,6 +939,7 @@ void LLAgentCamera::cameraOrbitOver(const F32 angle)
 //-----------------------------------------------------------------------------
 void LLAgentCamera::cameraRollOver(const F32 angle)
 {
+    AeloMono::Glide::manualCamera();
     mRollAngle += fmod(angle, F_TWO_PI);
 }
 
@@ -1024,6 +1036,7 @@ void LLAgentCamera::cameraZoomIn(const F32 fraction)
 //-----------------------------------------------------------------------------
 void LLAgentCamera::cameraOrbitIn(const F32 meters)
 {
+    AeloMono::Glide::manualCamera();
     if (mFocusOnAvatar && mCameraMode == CAMERA_MODE_THIRD_PERSON)
     {
         F32 camera_offset_dist = llmax(0.001f, getCameraOffsetInitial().magVec() * gSavedSettings.getF32("CameraOffsetScale"));
@@ -1098,6 +1111,7 @@ void LLAgentCamera::setCameraSmoothingLastPositionGlobal(const LLVector3d& camer
 //-----------------------------------------------------------------------------
 void LLAgentCamera::cameraPanIn(F32 meters)
 {
+    AeloMono::Glide::manualCamera();
     LLVector3d at_axis;
     at_axis.setVec(LLViewerCamera::getInstance()->getAtAxis());
 
@@ -1116,6 +1130,7 @@ void LLAgentCamera::cameraPanIn(F32 meters)
 //-----------------------------------------------------------------------------
 void LLAgentCamera::cameraPanLeft(F32 meters)
 {
+    AeloMono::Glide::manualCamera();
     LLVector3d left_axis;
     left_axis.setVec(LLViewerCamera::getInstance()->getLeftAxis());
 
@@ -1138,6 +1153,7 @@ void LLAgentCamera::cameraPanLeft(F32 meters)
 //-----------------------------------------------------------------------------
 void LLAgentCamera::cameraPanUp(F32 meters)
 {
+    AeloMono::Glide::manualCamera();
     LLVector3d up_axis;
     up_axis.setVec(LLViewerCamera::getInstance()->getUpAxis());
 
@@ -1564,7 +1580,6 @@ void LLAgentCamera::updateCamera()
             LLViewerJoystick::instance().getOverrideCamera() || LLToolMgr::instance().inBuildMode() ||
             AeloPhoto::cameraMode() || AeloFlycam::active() || AeloDollhouse::active() ||
             (mSitCameraEnabled && isAgentAvatarValid() && gAgentAvatarp->isSitting());
-        frame.leftAxis = gAgent.getLeftAxis();
         AeloSmartCamera::apply(frame, camera_pos_global, mFocusGlobal);
     }
 
@@ -1590,12 +1605,51 @@ void LLAgentCamera::updateCamera()
     // Dollhouse glides its own view over the normal camera and back off it.
     AeloDollhouse::camera(position_agent, focus_agent, mCameraUpVector);
 
-    if (!LLViewerCamera::getInstance()->updateCameraLocation(position_agent, mCameraUpVector, focus_agent))
+    F32 shown_fov = AeloDollhouse::fieldOfView(AeloFlycam::fieldOfView(
+        LLViewerCamera::instance().getDefaultFOV(), 1.f + mCameraCurrentFOVZoomFactor));
+    if (AeloMono::Glide::camera(position_agent, focus_agent, mCameraUpVector, shown_fov))
+    {
+        // Saved and interpolated views obey the same ground and distance
+        // restrictions as the live camera, even after a change of region.
+        LLVector3d eye = gAgent.getPosGlobalFromAgent(position_agent);
+        bool constrained = false;
+        constrainCameraPositionGlobal(eye, constrained);
+        if (constrained)
+        {
+            const LLVector3 next = gAgent.getPosAgentFromGlobal(eye);
+            focus_agent += next - position_agent;
+            position_agent = next;
+        }
+    }
+
+    // A framing correction on the freshly computed view. Leave focus targets,
+    // follow state, the simulator's lens and the camera's real position alone.
+    const auto& shot = AeloMurmur::shot;
+    const bool composing = shot.weight > 0.f && AeloMurmur::framingAvailable();
+    LLVector3 displayed_up = mCameraUpVector;
+    if (composing)
+    {
+        auto& view = LLViewerCamera::instance();
+        const F32 target = 2.f * std::atan(12.f / (shot.lens * shot.crop));
+        shown_fov = llclamp(shown_fov + (target - shown_fov) * shot.weight, view.getMinView(), view.getMaxView());
+        LLVector3 forward = focus_agent - position_agent;
+        const F32 distance = forward.normalize();
+        if (distance > .0001f)
+        {
+            const F32 yaw = std::atan(2.f * shot.pan * std::tan(.5f * shown_fov) * view.getAspect());
+            forward.rotVec(-yaw * shot.weight, displayed_up);
+            focus_agent = position_agent + forward * distance;
+            displayed_up.rotVec(shot.roll * shot.weight * DEG_TO_RAD, forward);
+        }
+    }
+
+    if (!LLViewerCamera::getInstance()->updateCameraLocation(position_agent, displayed_up, focus_agent))
         return;
 
-    // Change FOV
-    LLViewerCamera::instance().setView(AeloDollhouse::fieldOfView(AeloFlycam::fieldOfView(
-        LLViewerCamera::instance().getDefaultFOV(), 1.f + mCameraCurrentFOVZoomFactor)));
+    // Glide animates a local lens. Do not send a reliable AgentFOV message
+    // on every interpolation frame. Normal viewer updates resume on release.
+    if (composing || AeloMono::Glide::engaged()) LLViewerCamera::instance().setViewNoBroadcast(shown_fov);
+    else LLViewerCamera::instance().setView(shown_fov);
 
     // follow camera when in customize mode
     if (cameraCustomizeAvatar())
@@ -1821,7 +1875,8 @@ LLVector3d LLAgentCamera::calcThirdPersonFocusOffset()
     }
 
     static LLCachedControl<LLVector3d> focus_offset_initial(gSavedSettings, "FocusOffsetRearView", LLVector3d());
-    return focus_offset_initial * agent_rot;
+    // With a pad, what the camera looks at swings round you with it.
+    return AeloPadGame::aimCamera(focus_offset_initial * agent_rot);
 }
 
 void LLAgentCamera::setupSitCamera()
@@ -1983,6 +2038,8 @@ LLVector3d LLAgentCamera::calcCameraPositionTargetGlobal(bool *hit_limit)
             {
                 local_camera_offset = gAgent.getFrameAgent().rotateToAbsolute( local_camera_offset );
             }
+            // The pad's right stick swings the camera round you (llaelopadgame.cpp).
+            AeloPadGame::swingCamera(local_camera_offset);
 
             if (!isDisableCameraConstraints() && !mCameraCollidePlane.isExactlyZero() &&
                 (!isAgentAvatarValid() || !gAgentAvatarp->isSitting()))
@@ -2040,6 +2097,7 @@ LLVector3d LLAgentCamera::calcCameraPositionTargetGlobal(bool *hit_limit)
 
             camera_offset.setVec( local_camera_offset );
             camera_position_global = frame_center_global + head_offset + camera_offset;
+            camera_position_global += AeloPadGame::shoulderOffset();
 
             if (isAgentAvatarValid())
             {
@@ -2334,16 +2392,28 @@ F32 LLAgentCamera::getCameraMinOffGround()
 }
 
 
-//-----------------------------------------------------------------------------
-// resetCamera()
-//-----------------------------------------------------------------------------
+bool AeloMurmur::framingAvailable()
+{
+    return !gDisconnected && gAgent.getRegion() && gAgent.getTeleportState() == LLAgent::TELEPORT_NONE &&
+           isAgentAvatarValid() && gAgentCamera.cameraThirdPerson() && !gAgentCamera.isAurexaTracking() &&
+           !gAgent.isCameraExternallyDriven() && LLViewerJoystick::instance().getCameraNeedsUpdate() &&
+           !LLViewerJoystick::instance().getOverrideCamera() && !AeloFlycam::active() &&
+           !AeloPhoto::cameraMode() && !AeloDollhouse::active() && !LLToolMgr::instance().inBuildMode() &&
+           !AeloMono::Glide::engaged() && !AurexaRLV::blocked("setcam");
+}
+
 void LLAgentCamera::setAurexaRoll(F32 degrees)
 {
+    AeloMono::Glide::manualCamera();
     mAurexaRollDegrees = AurexaViewControls::rollDegrees(degrees);
 }
 
+//-----------------------------------------------------------------------------
+// resetCamera()
+//-----------------------------------------------------------------------------
 void LLAgentCamera::resetCamera()
 {
+    if (AeloMono::Glide::engaged()) AeloMono::Glide::release();
     if(!AeloPhoto::cameraMode()||AeloFlycam::navigating()) AeloFlycam::stop();
     stopAurexaTracking();
     setAurexaRoll(0.f);
@@ -2653,6 +2723,7 @@ void LLAgentCamera::changeCameraToCustomizeAvatar()
 
 void LLAgentCamera::switchCameraPreset(ECameraPreset preset)
 {
+    AeloMono::Glide::manualCamera();
     //zoom is supposed to be reset for the front and group views
     mCameraZoomFraction = 1.f;
 
@@ -2755,6 +2826,9 @@ void LLAgentCamera::setFocusGlobal(const LLPickInfo& pick)
 
 void LLAgentCamera::setFocusGlobal(const LLVector3d& focus, const LLUUID &object_id)
 {
+    AeloMono::Glide::manualCamera();
+    // Photo mode's follow keeps its subject: Alt-drag circles round it instead of choosing a new one.
+    if (AeloCameraFollow::on()) return;
     if (isAurexaTracking()) stopAurexaTracking("Tracking stopped: a new focus was selected.");
     setFocusObject(gObjectList.findObject(object_id));
     LLVector3d old_focus = mFocusTargetGlobal;
@@ -2967,6 +3041,7 @@ bool LLAgentCamera::restorePhotoView(const PhotoView& view)
 
 void LLAgentCamera::setCameraPosAndFocusGlobal(const LLVector3d& camera_pos, const LLVector3d& focus, const LLUUID &object_id)
 {
+    AeloMono::Glide::manualCamera();
     const auto* target=gObjectList.findObject(object_id);
     const bool quick_focus=gSavedSettings.getBOOL("AurexaResponsiveZoom") && target && target->isAvatar() && !AeloFlycam::active();
     if(quick_focus)notifyAurexaCameraInput();
@@ -3788,9 +3863,13 @@ void LLAgentCamera::updateAurexaTracking()
     target.mdV[VZ] += AurexaCameraMotion::bounded(height(), -3, 3, 0);
     const double dt = LLFrameTimer::getFrameDeltaTimeF32();
     // Update only once per frame; calcFocusPositionTargetGlobal can be called many times.
+    const LLVector3d before = mFocusTargetGlobal;
     for (int axis = 0; axis < 3; ++axis)
         mFocusTargetGlobal.mdV[axis] = mAurexaTrackSpring[axis].step(target.mdV[axis], dt, response(), bounce());
+    const LLVector3d sprung = mFocusTargetGlobal;
     mFocusTargetGlobal += mPanFocusDiff;
+    // Photo mode's follow: the camera stays put and turns, or swings round with its subject.
+    AeloCameraFollow::shape(before, mFocusTargetGlobal, sprung, mCameraFocusOffsetTarget, mCameraFocusOffset);
 }
 
 void LLAgentCamera::notifyAurexaCameraInput()
@@ -3814,7 +3893,12 @@ void LLAgentCamera::smoothAurexaCamera(LLVector3d& position, bool hit_limit)
         if(gSavedSettings.getBOOL("AurexaResponsiveZoom") && LLFrameTimer::getElapsedSeconds()<mAurexaResponsiveUntil)
             half_life=llmin(half_life,.04);
         const double alpha = AurexaCameraMotion::blend(dt,half_life);
-        if (isAurexaTracking())
+        if (AeloCameraFollow::staysPut())
+        {
+            // The camera keeps its own place while it turns to its subject.
+            position = lerp(mAurexaMotionPosition, position, alpha);
+        }
+        else if (isAurexaTracking())
         {
             // Target motion already has its own spring: smooth the orbit offset
             // separately so panning does not cancel or double-filter the target.

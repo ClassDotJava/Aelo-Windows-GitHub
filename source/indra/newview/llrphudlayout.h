@@ -210,26 +210,21 @@ struct Layout
 
 struct CreatorLayout
 {
-    Bounds header, dock, inspector, status;
-    int button, columns;
+    // One panel on the right; the stage is the open world beside it.
+    Bounds panel, stage;
 };
 // Logical UI units; monitor and per-window DPI stay owned by native views.
-inline constexpr CreatorLayout creatorWorkspace(int width, int height, bool compact, int preferredWidth = 0, int toolCount = 13)
+// `full` makes room for the complete editor and the way back above it.
+inline constexpr CreatorLayout creatorWorkspace(int width, int height, bool full = false)
 {
-    const int inset = 12, gap = 8;
-    const int top = std::max(inset, height - inset);
-    const int headerHeight = width < 1160 ? 88 : 48;
-    const int button = compact ? 32 : 40;
-    const int room = std::max(button + 16, top - headerHeight - 100);
-    const int rows = std::max(1, (room - gap) / (button + gap));
-    const int columns = std::clamp((std::max(1,toolCount) + rows - 1) / rows, 1, 4);
-    const int dockWidth = columns * (button + gap) + gap;
-    const int inspectorWidth = std::clamp(preferredWidth > 0 ? preferredWidth : width / 3, 430, 560);
-    const int right = std::max(inset, width - inset);
-    return {{inset, top - headerHeight, right, top},
-        {inset, 100, inset + dockWidth, top - headerHeight - gap},
-        {std::max(inset + dockWidth + gap, right - inspectorWidth), 100, right, top - headerHeight - gap},
-        {inset, inset, right, 88}, button, columns};
+    const int inset = 16, gap = 14;
+    const int right = std::max(inset, width - inset), top = std::max(inset, height - inset);
+    const int side = full ? std::clamp(width / 3, 430, 560) : width < 1100 ? 340 : 376;
+    const int edge = std::max(inset, right - side);
+    CreatorLayout out{};
+    out.panel = {edge, inset, right, top - (full ? 46 : 0)};
+    out.stage = {inset, inset, std::max(inset, edge - gap), top};
+    return out;
 }
 
 template<std::size_t N>

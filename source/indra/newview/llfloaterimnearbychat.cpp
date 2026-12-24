@@ -69,6 +69,7 @@
 #include "llkeyboard.h"
 #include "llanimationstates.h"
 #include "llviewerstats.h"
+#include "llcallbacklist.h"
 #include "llcommandhandler.h"
 #include "llviewercontrol.h"
 #include "llnavigationbar.h"
@@ -84,6 +85,7 @@
 #include "llstartup.h"
 #include "llrptopbar.h"
 
+#include <algorithm>
 #include <map>
 
 S32 LLFloaterIMNearbyChat::sLastSpecialChatChannel = 0;
@@ -283,6 +285,12 @@ bool buildGestureAutocompleteRows(
 
         rows.push_back({ trigger, trigger, name });
     }
+
+    // A word typed in full comes first, so Enter plays that one and not a longer one.
+    std::stable_partition(rows.begin(), rows.end(), [&lower_prefix](const LLGestureAutocompleteHelper::Row& row)
+    {
+        return LLStringUtil::compareInsensitive(row.trigger, lower_prefix) == 0;
+    });
 
     total = unique.size();
 
@@ -779,8 +787,16 @@ void LLFloaterIMNearbyChat::onChatBoxKeystroke()
                 total,
                 [this](std::string trigger)
                 {
-                    mInputEditor->setText(trigger + " ");
+                    // Enter plays the gesture. Tab or a click fills its word in, so more can follow.
+                    const bool play = gKeyboard && gKeyboard->getKeyDown(KEY_RETURN);
+                    mInputEditor->setText(play ? trigger : trigger + " ");
                     mInputEditor->endOfDoc();
+                    if (!play) return;
+                    // The list is still closing: send once it is gone.
+                    doOnIdleOneTime([handle = getDerivedHandle<LLFloaterIMNearbyChat>()]()
+                    {
+                        if (auto* self = handle.get()) self->sendChat(CHAT_TYPE_NORMAL);
+                    });
                 });
             return;
         }

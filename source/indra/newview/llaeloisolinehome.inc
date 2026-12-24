@@ -311,7 +311,7 @@ private:
         LLAvatarName avatar;
         mResident=LLAvatarNameCache::get(gAgentID,&avatar) ? avatar.getDisplayName() : "My profile";
         mBalance=!gStatusBar || gSavedSettings.getBOOL("ObscureBalanceInStatusBar")
-            ? "L$ ••••" : "L$ "+number(gStatusBar->getBalance());
+            ? "L$ ••••" : AeloWallet::shown("L$ "+number(gStatusBar->getBalance()));
         LLSD time;
         time["datetime"]=S32(time_corrected());
         mClock=gSavedSettings.getBOOL("Use24HourClock") ? "[hour, datetime, slt]:[min, datetime, slt] SLT"

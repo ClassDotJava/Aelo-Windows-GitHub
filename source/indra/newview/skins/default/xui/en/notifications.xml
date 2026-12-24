@@ -6337,10 +6337,11 @@ Keep Aelo up to date automatically? Updates will download in the background and 
     <usetemplate name="okcancelbuttons" yestext="Yes, update automatically" notext="No, ask me each time" />
   </notification>
   <notification name="AurexaShopConfirmPurchase" type="alertmodal">
-Buy [ITEM] for L$[PRICE]? The payment goes directly to the shop avatar [OWNER]. Ownership unlocks only after the backend verifies the receipt. No vendor object or prepaid credit is used.
+Buy [ITEM] for L$[PRICE]? The payment goes directly to the Aelo Shop bot [OWNER], an automated account. Ownership unlocks only after the backend verifies the receipt. No vendor object or prepaid credit is used.
 <tag>confirm</tag>
     <usetemplate name="okcancelbuttons" yestext="Pay L$[PRICE]" notext="Cancel" />
   </notification>
+  <notification name="AeloGiftArrived" type="notify">[SENDER] sent you a gift! It's waiting in the Decoration Shop, still in its box.<usetemplate name="okcancelbuttons" yestext="Open it" notext="Later" /></notification>
   <notification name="AurexaShopConfirmGift" type="alertmodal">
 Send [ITEM] to avatar [RECIPIENT]?
 

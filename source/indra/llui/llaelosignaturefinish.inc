@@ -13,10 +13,64 @@ inline bool moves(const Paper& p)
     return p.world!=Paper::World::None?worldMotion:p.rift?riftMotion:cardMotion;
 }
 
+// The crew's paints. They run there and back, so yellow never meets cyan and
+// the wall stays free of green.
+inline LLColor4 wetPaint(F32 u)
+{
+    static const std::array paints{rgb(0xFFE11A),rgb(0xFF8A24),rgb(0xFF3D9A),rgb(0xA05CFF),rgb(0x22D3F5)};
+    constexpr S32 last=S32(paints.size())-1;
+    u=(1.f-std::abs(2.f*(u-std::floor(u))-1.f))*last;
+    const S32 i=llmin(S32(u),last-1);
+    return mix(paints[i],paints[i+1],u-i);
+}
+
 inline Paper paper(std::string_view id)
 {
     const bool dark=AeloAppearance::wildCardDark;
     Paper p(isWorld(id)?id!="papercraft" && id!="drift":isRift(id) || dark);
+    if(id=="murmur")
+    {
+        p.world=Paper::World::Murmur;
+        p.face=rgb(0x111112); p.raised=rgb(0x222223);
+        p.ink=rgb(0xF2EEE5); p.muted=rgb(0xBFBBB4); p.rule=rgb(0x57534F);
+        return p;
+    }
+    if(id=="thorn")
+    {
+        p.world=Paper::World::Thorn;
+        p.face=rgb(0x0B0A0B); p.raised=rgb(0x1D1A1B);
+        p.ink=rgb(0xF1E9DC); p.muted=rgb(0xC4BAAC); p.rule=rgb(0x5A5049);
+        return p;
+    }
+    if(id=="vesper")
+    {
+        p.world=Paper::World::Vesper;
+        p.face=rgb(0x0C0B0F); p.raised=rgb(0x1E1B23);
+        p.ink=rgb(0xEFECF1); p.muted=rgb(0xBFB9C6); p.rule=rgb(0x55505D);
+        return p;
+    }
+    if(id=="void")
+    {
+        p.world=Paper::World::Void;
+        p.face=rgb(0x07040F); p.raised=rgb(0x17102A);
+        p.ink=rgb(0xF4F0FC); p.muted=rgb(0xBDB4D4); p.rule=rgb(0x574C78);
+        return p;
+    }
+    if(id=="seam")
+    {
+        p.world=Paper::World::Seam;
+        p.face=rgb(0x0D0C0D); p.raised=rgb(0x211E1F);
+        p.ink=rgb(0xF0ECE4); p.muted=rgb(0xC2BBB2); p.rule=rgb(0x5B5450);
+        return p;
+    }
+    if(id=="mono")
+    {
+        p.world=Paper::World::Mono;
+        p.face=AeloAppearance::monoSurface(false); p.raised=AeloAppearance::monoSurface(true);
+        p.ink=rgb(0xF9F9FA); p.muted=rgb(0xB1B2B4);
+        p.rule=mix(p.face,p.ink,.17f);
+        return p;
+    }
     if(id=="frequency")
     {
         p.world=Paper::World::Frequency;
@@ -51,15 +105,15 @@ inline Paper paper(std::string_view id)
     if(id=="graffiti")
     {
         p.world=Paper::World::Graffiti;
-        p.face=rgb(0x101D31);p.ink=rgb(0xFFF3D6);p.raised=rgb(0x203651);
-        p.rule=rgb(0x8CE7FA);p.muted=rgb(0xCDDFEF);
+        p.face=rgb(0x14121A);p.ink=rgb(0xFFFAF2);p.raised=rgb(0x25212F);
+        p.rule=rgb(0xDCD6E4);p.muted=rgb(0xC9C2D2);
         return p;
     }
     if(id=="switchboard")
     {
         p.world=Paper::World::Switchboard;
-        p.face=rgb(0x0B2222);p.ink=rgb(0xFFE8B5);p.raised=rgb(0x1B3B38);
-        p.rule=rgb(0xDBAA60);p.muted=rgb(0xCFC7AC);
+        p.face=rgb(0x17130F);p.ink=rgb(0xFFF0D6);p.raised=rgb(0x2C241C);
+        p.rule=rgb(0xC4935A);p.muted=rgb(0xCDBFA6);
         return p;
     }
     if(id=="papercraft")
@@ -78,20 +132,26 @@ inline Paper paper(std::string_view id)
     }
     p.rift=isRift(id);
     p.wildCard=isWildCard(id);
-    p.face=rgb(p.rift?0x17152B:dark?0x16191D:0xFFF6E3);
+    p.face=rgb(p.rift?0x17152B:dark?0x10142C:0xFFF6E3);
     p.ink=rgb(p.rift?0xF7F5FF:dark?0xFFF3D8:0x241A15);
-    p.raised=rgb(p.rift?0x211D39:dark?0x22252B:0xFFFBEF);
-    p.rule=rgb(p.rift?0x746998:dark?0x98733E:0xB99862);
+    p.raised=rgb(p.rift?0x211D39:dark?0x1D2450:0xFFFBEF);
+    p.rule=rgb(p.rift?0x746998:dark?0xA88445:0xB99862);
     p.muted=rgb(p.rift?0xC1BBD9:dark?0xD5C7B0:0x665441);
     return p;
 }
 inline LLColor4 accent(const Paper& p)
 {
+    if(p.world==Paper::World::Murmur)return rgb(0xE85A40);
+    if(p.world==Paper::World::Thorn)return rgb(0xEC4A4D);
+    if(p.world==Paper::World::Vesper)return rgb(0xBDAFD8);
+    if(p.world==Paper::World::Seam)return rgb(0xDE6060);
+    if(p.world==Paper::World::Void)return rgb(0xB49AFF);
+    if(p.world==Paper::World::Mono)return rgb(0xECEDFF);
     if(p.world==Paper::World::Frequency)return rgb(0x61E6FF);
     if(p.world==Paper::World::Chroma)return AeloAppearance::chromaAccent();
     if(p.world==Paper::World::Drift)return rgb(0x235FF4);
-    if(p.world==Paper::World::Graffiti)return rgb(0xFF9438);
-    if(p.world==Paper::World::Switchboard)return rgb(0x77E2D3);
+    if(p.world==Paper::World::Graffiti)return rgb(0xFF3D9A);
+    if(p.world==Paper::World::Switchboard)return rgb(0xFFB048);
     if(p.world==Paper::World::Papercraft)return rgb(0xB33520);
     if(p.world==Paper::World::Ghostlight)return rgb(0x97F5E9);
     if(p.world==Paper::World::Typeset)return rgb(AeloAppearance::typesetPaper?0xB33310:0xFF7143);
@@ -107,10 +167,67 @@ inline void bevel(const LLRect& r,F32 cut,const LLColor4& top,const LLColor4& bo
         {e,t,.71f,.71f},{l+cut,t,-.38f,.92f},{l,t-cut,-.92f,.38f}};
     AurexaProfileDraw::fillContour(r,top,bottom,6,[&](S32 i){return corners[i];});
 }
+inline bool nightEdition(const Paper& p)
+{
+    return p.world==Paper::World::Murmur || p.world==Paper::World::Thorn || p.world==Paper::World::Vesper ||
+           p.world==Paper::World::Seam || p.world==Paper::World::Void;
+}
+inline F32 nightRadius(const Paper& p)
+{
+    return p.world==Paper::World::Murmur?3.f:p.world==Paper::World::Vesper?4.f:5.f;
+}
+
+// Seam's hardware is blackened steel with a polished upper edge.
+namespace SeamHardware
+{
+inline void bezel(const LLRect& box,F32 radius,const LLColor4& rim,const LLColor4& heel,
+                  const LLColor4& top,const LLColor4& foot,F32 alpha,bool focus=false)
+{
+    if(box.isEmpty() || alpha<=0.f)return;
+    const S32 size=llmin(box.getWidth(),box.getHeight());
+    const S32 inset=focus && size>=16?2:1;
+    radius=llclamp(radius,0.f,.5f*size);
+    // Fade the underlying edge faster than its inset so a disabled key
+    // never brightens as the silver underneath starts to show through.
+    AurexaProfileDraw::rounded(box,radius,rim%(alpha*alpha),heel%(alpha*alpha));
+    LLRect inside(box);
+    inside.stretch(-inset);
+    if(!inside.isEmpty())
+        AurexaProfileDraw::rounded(inside,llmax(0.f,radius-inset),top%alpha,foot%alpha);
+}
+
+// The two halves of a tiny zip meet under a travelling highlight. Use
+// only the bottom three pixels, away from the caret and printed label.
+inline void teeth(const LLRect& box,F32 reach,const LLColor4& metal,const LLColor4& glint,F32 alpha)
+{
+    if(box.getWidth()<60 || box.getHeight()<22 || alpha<=.01f || AeloAppearance::tokens.increaseContrast)return;
+    const F32 x=F32(box.mRight-26),y=F32(box.mBottom);
+    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+    gGL.begin(LLRender::TRIANGLES);
+    for(S32 i=0;i<6;++i)
+    {
+        const F32 at=x+3.f*i,progress=5.f*reach-i;
+        const F32 lit=llmax(0.f,1.f-std::abs(progress)*.66f);
+        const F32 gap=llclamp(.5f-progress,0.f,1.f);
+        const F32 top=y+2.5f+(i%2?-.5f:.5f)*gap;
+        const auto tint=mix(metal,glint,lit)%alpha;
+        gGL.color4fv(tint.mV);
+        gGL.vertex2f(at,top);gGL.vertex2f(at,top-2.f);gGL.vertex2f(at+2.f,top);
+        gGL.vertex2f(at+2.f,top);gGL.vertex2f(at,top-2.f);gGL.vertex2f(at+2.f,top-2.f);
+    }
+    gGL.end();
+    gGL.color4f(1.f,1.f,1.f,1.f);
+}
+
+}
+
 inline void plate(const Paper& p,const LLRect& box,const LLColor4& line,const LLColor4& fill,
                   F32 alpha,F32 size=7.f)
 {
     if(box.isEmpty())return;
+    if(nightEdition(p))size=llmin(size,nightRadius(p));
+    if(p.world==Paper::World::Seam)
+        return SeamHardware::bezel(box,size,mix(line,p.ink,.16f),line,mix(fill,p.ink,.022f),fill,alpha);
     if(p.world==Paper::World::Chroma || p.world==Paper::World::Frequency)
     {
         const F32 radius=llmin(size,.5f*llmin(box.getWidth(),box.getHeight()));
@@ -120,7 +237,7 @@ inline void plate(const Paper& p,const LLRect& box,const LLColor4& line,const LL
             mix(fill,p.ink,.046f)%alpha,fill%alpha);
         return;
     }
-    if(p.world==Paper::World::Drift)
+    if(p.world==Paper::World::Drift || p.world==Paper::World::Mono)
         return Isoline::plate(box,size,line%alpha,fill%alpha);
     if(p.world==Paper::World::Typeset)
     {
@@ -141,7 +258,7 @@ inline void plate(const Paper& p,const LLRect& box,const LLColor4& line,const LL
         return;
     }
     if(p.world==Paper::World::Papercraft)size=llmin(size,2.f);
-    if(p.rift || p.world==Paper::World::Graffiti)
+    if(p.rift || p.world==Paper::World::Thorn)
     {
         bevel(box,size,mix(line,rgb(0xDDEAFF),.24f)%alpha,line%alpha);
         LLRect inner(box);inner.stretch(-1);
@@ -173,15 +290,18 @@ inline void chromaRim(const LLRect& box,F32 radius,F32 phase,F32 alpha)
     {
         const F32 x=sign>0?F32(box.mLeft):F32(box.mRight);
         const F32 y=sign>0?F32(box.mTop):F32(box.mBottom);
-        const F32 peak=.5f+.26f*std::sin(phase+sign);
+        const F32 peak=.5f+.20f*std::sin(phase+sign), half=radius*F_PI*.25f;
         for(S32 i=0;i<=length;++i)
         {
             const auto& n=circle[llclamp(i-tail,0,arc)*(AurexaProfileDraw::circleSegments/4/arc)];
             const F32 nx=sign*n.mV[VX], ny=-sign*n.mV[VY], u=F32(i)/length;
             const F32 dx=tailX*llmax(0,i-tail-arc)/tail,dy=tailY*llmax(0,tail-i)/tail;
             const F32 falloff=4.f*u*(1.f-u);
-            const F32 d=(u-peak)*9.f, glint=1.f/(1.f+d*d);
-            const F32 width=depth*falloff*falloff*(.42f+.82f*glint+.22f*std::sin(F_TWO_PI*u-phase));
+            // The light travels by distance, so it keeps its shape around the short bend.
+            const F32 bend=F32(llclamp(i-tail,0,arc))/arc*2.f-1.f;
+            const F32 along=.5f+.5f*(bend*half+dx-dy)/(half+(i<tail+arc/2?tailY:tailX));
+            const F32 d=(along-peak)*7.f, glint=1.f/(1.f+d*d);
+            const F32 width=depth*falloff*falloff*(.42f+.82f*glint+.22f*std::sin(F_TWO_PI*along-phase));
             path[i]={x+sign*(radius+dx)-nx*radius,y-sign*(radius+dy)-ny*radius,nx,ny,width,
                      mix(silver,pearl,glint)%(alpha*falloff)};
         }
@@ -329,14 +449,14 @@ inline void ornament(const Paper& p,F32 cx,F32 cy,S32 header,F32 time,F32 alpha)
             const F32 progress=time*1.35f+.38f*F32(i);
             const F32 u=progress-std::floor(progress);
             const F32 drift=.95f*F32(i)-3.4f;
-            tint((i%2?p.rule:rgb(0xD9FF1B))%(1.f-u*u));
+            tint(wetPaint(.2f*i)%(1.f-u*u));
             oval(1.f+13.f*u,6.5f+drift*u-9.f*u*u,1.2f-u*.7f,1.f-u*.4f);
         }
     }
     else if(p.world==Paper::World::Switchboard)
     {
-        // Two brass jacks joined by a slack patch cord. The lamps pass the call along.
-        const auto cord=accent(p);
+        // Two brass jacks joined by a slack red cord. The lamps pass the call along.
+        const auto cord=rgb(0xD23A2E);
         const F32 sag=5.f+.6f*std::sin(2.f*time);
         for(S32 i=0;i<3;++i)
         {
@@ -447,7 +567,7 @@ inline void ornament(const Paper& p,F32 cx,F32 cy,S32 header,F32 time,F32 alpha)
 
 inline void edge(const Paper& p,const LLRect& r,F32 time,F32 alpha)
 {
-    if(p.world==Paper::World::Drift || p.world==Paper::World::Chroma || p.world==Paper::World::Frequency)return;
+    if(p.world==Paper::World::Drift || p.world==Paper::World::Chroma || p.world==Paper::World::Frequency || p.world==Paper::World::Mono)return;
     if(r.getWidth()<60 || r.getHeight()<9)return;
     const F32 t=moves(p)?time:0.f;
     if(p.world==Paper::World::Typeset)
@@ -470,14 +590,15 @@ inline void edge(const Paper& p,const LLRect& r,F32 time,F32 alpha)
     };
     if(p.world==Paper::World::Graffiti)
     {
-        // Track lights run ahead of the train.
+        // Wet beads of every paint run along the keyline.
         const S32 count=llclamp(wide/70,2,8);
         for(S32 i=0;i<count;++i)
         {
             F32 u=seconds/6.f+F32(i)/count;
             u-=std::floor(u);
             const F32 x=u*wide,fade=alpha*llmin(1.f,10.f*u*(1.f-u));
-            dash(x-9.f,x,light%(.45f*fade));dash(x,x+4.f,rgb(0xD9FF1B)%fade);
+            const auto wet=wetPaint(.2f*i);
+            dash(x-14.f,x,wet%(.5f*fade));dash(x,x+5.f,wet%fade);
         }
     }
     else if(p.world==Paper::World::Switchboard)
@@ -528,9 +649,41 @@ inline void edge(const Paper& p,const LLRect& r,F32 time,F32 alpha)
         for(S32 i=-10;i<=10;++i)dash(x+i*5.f-2.5f,x+i*5.f+2.5f,light%(alpha*(1.f-std::abs(i)/11.f)));
     }
 }
+// Vesper, Thorn and Murmur frames are drawn in llaelonightwindows.inc.
+// The dark Signatures: drawn in llaelonightwindows.inc.
+namespace Night
+{
+inline void key(const Paper& p,const LLRect& r,bool solid,bool focus,F32 down,F32 lit,F32 opacity);
+inline void field(const Paper& p,const LLRect& r,F32 focus,F32 alpha);
+inline void row(const Paper& p,const LLRect& r,F32 hover,F32 chosen,F32 alpha);
+inline void slider(const Paper& p,const LLRect& box,bool across,F32 from,F32 to,F32 place,F32 size,F32 hot,F32 alpha);
+}
+// Void's are in llaelovoidwindows.inc.
+namespace Hollow
+{
+inline void window(const Paper& p,const LLRect& r,F32 alpha,bool animate);
+inline void card(const Paper& p,const LLRect& r,F32 alpha,F32 heat);
+inline void header(const Paper& p,const LLRect& r,S32 band,F32 alpha);
+inline void key(const Paper& p,const LLRect& r,bool solid,bool focus,F32 down,F32 lit,F32 opacity);
+inline void row(const Paper& p,const LLRect& r,F32 hover,F32 chosen,F32 alpha);
+inline void field(const Paper& p,const LLRect& r,F32 focus,F32 alpha);
+inline void slider(const Paper& p,const LLRect& box,bool across,F32 from,F32 to,F32 place,F32 size,F32 hot,F32 alpha);
+}
+inline void nightCard(const Paper& p,const LLRect& r,F32 alpha,F32 heat=0.f);
+inline void nightWindow(const Paper& p,const LLRect& r,F32 alpha,bool animate);
+inline void nightHeader(const Paper& p,const LLRect& r,S32 header,F32 alpha);
 inline void window(const Paper& p,const LLRect& r,F32 alpha,bool animate=true)
 {
     if(r.isEmpty() || alpha<=0.f)return;
+    if(nightEdition(p))return nightWindow(p,r,alpha,animate);
+    if(p.world==Paper::World::Mono)
+    {
+        // The same uninterrupted matte surface as the MONO drawer. The
+        // hairline remains a single logical pixel at every window size.
+        const F32 radius=llclamp(.06f*llmin(r.getWidth(),r.getHeight()),9.f,22.f);
+        plate(p,r,mix(p.face,p.ink,.13f),p.face,alpha,radius);
+        return;
+    }
     if(p.world==Paper::World::Frequency)
     {
         plate(p,r,p.rule,p.face,alpha,14.f);
@@ -619,6 +772,14 @@ inline void button(const Paper& p,const LLRect& r,bool solid,bool focus,F32 down
     const F32 lit=llclamp(heat+.45f*down,0.f,1.f);
     const auto foil=accent(p);
     if(!rim && !solid && !focus && lit<.01f)return;
+    if(nightEdition(p))return Night::key(p,r,solid,focus,down,lit,alpha*((rim||solid||focus)?1.f:lit));
+    if(p.world==Paper::World::Mono)
+    {
+        const F32 opacity=alpha*((rim||solid||focus)?1.f:lit);
+        const auto fill=solid?mix(p.ink,foil,lit):mix(p.raised,p.ink,.085f*lit+.045f*down);
+        const auto line=focus?(solid?p.muted:foil):solid?fill:mix(fill,p.ink,.035f+.11f*lit);
+        return plate(p,r,line,fill,opacity,llmin(22.f,.5f*r.getHeight()));
+    }
     if(p.world==Paper::World::Frequency)
     {
         const F32 opacity=alpha*((rim||solid||focus)?1.f:lit);
@@ -673,15 +834,35 @@ inline void button(const Paper& p,const LLRect& r,bool solid,bool focus,F32 down
         }
         return;
     }
-    if(p.world==Paper::World::Graffiti || p.world==Paper::World::Papercraft)
+    if(p.world==Paper::World::Graffiti)
+    {
+        // A sticker with a white keyline. Paint runs along its foot under the
+        // pointer and hangs there in a drop.
+        if(r.isEmpty())return;
+        const F32 opacity=alpha*((rim||solid||focus)?1.f:lit);
+        const auto edge=focus?p.ink:solid?mix(foil,p.ink,.55f):mix(p.rule,foil,lit);
+        const auto top=solid?mix(foil,p.ink,.16f):mix(p.raised,foil,.10f*lit);
+        const auto foot=solid?mix(foil,p.face,.06f):mix(p.raised,p.face,.45f);
+        AurexaProfileDraw::rounded(r,6.f,edge%opacity,mix(edge,p.face,focus?0.f:.22f)%opacity);
+        LLRect inset(r);
+        inset.stretch(focus && llmin(r.getWidth(),r.getHeight())>=16?-2:-1);
+        if(inset.isEmpty())return;
+        AurexaProfileDraw::rounded(inset,5.f,mix(top,foot,down)%opacity,mix(foot,top,down)%opacity);
+        if(lit<.01f || inset.getWidth()<38 || inset.getHeight()<17)return;
+        const S32 x=inset.mLeft+6,y=inset.mBottom+4,stop=x+ll_round(F32(inset.getWidth()-12)*lit);
+        const auto paint=(solid?p.face:foil)%opacity;
+        gl_rect_2d(x,y,stop,y-2,paint);
+        gl_rect_2d(stop-3,y,stop,y-2-ll_round(2.f*lit),paint);
+        return;
+    }
+    if(p.world==Paper::World::Papercraft)
     {
         if(r.isEmpty())return;
-        const bool train=p.world==Paper::World::Graffiti;
         const F32 opacity=alpha*((rim||solid||focus)?1.f:lit);
         const auto edge=focus?p.ink:mix(p.rule,foil,lit);
-        const auto lip=solid?mix(foil,train?p.ink:p.face,train?.18f:.025f):mix(p.raised,p.rule,.11f*lit);
-        const auto foot=solid?foil:mix(p.raised,train?p.face:rgb(0xF2C484),.34f);
-        const F32 corner=train?5.f:3.f+2.f*lit;
+        const auto lip=solid?mix(foil,p.face,.025f):mix(p.raised,p.rule,.11f*lit);
+        const auto foot=solid?foil:mix(p.raised,rgb(0xF2C484),.34f);
+        const F32 corner=3.f+2.f*lit;
         bevel(r,corner,edge%opacity,mix(edge,p.face,focus?0.f:.38f)%opacity);
         LLRect inset(r);
         const S32 pad=focus && llmin(r.getWidth(),r.getHeight())>=16?2:1;
@@ -689,29 +870,16 @@ inline void button(const Paper& p,const LLRect& r,bool solid,bool focus,F32 down
         if(inset.isEmpty())return;
         bevel(inset,corner-1.f,mix(lip,foot,down)%opacity,mix(foot,lip,down)%opacity);
         if(inset.getWidth()<38 || inset.getHeight()<17)return;
-        if(train)
-        {
-            // A station light runs along the enamel strip as the door arms.
-            const S32 x=inset.mLeft+6,y=inset.mBottom+2;
-            const S32 width=inset.getWidth()-12;
-            const auto track=solid?p.face:p.rule;
-            gl_rect_2d(x,y+1,x+width,y,track%(.27f*opacity));
-            const S32 stop=x+ll_round(F32(width)*lit);
-            gl_rect_2d(stop-1,y+2,stop+2,y-1,(solid?p.face:foil)%opacity);
-        }
-        else
-        {
-            // Turn back a corner, keeping the text, icon and hit box still.
-            const F32 x=F32(inset.mRight),y=F32(inset.mBottom);
-            const F32 fold=6.f+lit*2.f-down;
-            gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-            gGL.begin(LLRender::TRIANGLES);
-            gGL.color4fv(((solid?p.face:p.rule)%opacity).mV);
-            gGL.vertex2f(x-fold,y);gGL.vertex2f(x,y+fold);gGL.vertex2f(x-fold,y+fold);
-            gGL.color4fv((rgb(0xF8CB81)%opacity).mV);
-            gGL.vertex2f(x-fold,y);gGL.vertex2f(x,y+fold);gGL.vertex2f(x-fold*.73f,y+fold*.72f);
-            gGL.end();
-        }
+        // Turn back a corner, keeping the text, icon and hit box still.
+        const F32 x=F32(inset.mRight),y=F32(inset.mBottom);
+        const F32 fold=6.f+lit*2.f-down;
+        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
+        gGL.begin(LLRender::TRIANGLES);
+        gGL.color4fv(((solid?p.face:p.rule)%opacity).mV);
+        gGL.vertex2f(x-fold,y);gGL.vertex2f(x,y+fold);gGL.vertex2f(x-fold,y+fold);
+        gGL.color4fv((rgb(0xF8CB81)%opacity).mV);
+        gGL.vertex2f(x-fold,y);gGL.vertex2f(x,y+fold);gGL.vertex2f(x-fold*.73f,y+fold*.72f);
+        gGL.end();
         return;
     }
     if(p.world==Paper::World::Switchboard || p.world==Paper::World::Ghostlight)
@@ -768,12 +936,17 @@ inline void draw(const Paper& p,Surface role,const LLRect& r,F32 alpha,F32 hover
 {
     switch(role)
     {
-        case Surface::Window: case Surface::TopBar: case Surface::Compass:
-        case Surface::Dock: case Surface::VerticalDock:return window(p,r,alpha,animate);
+        case Surface::Window:return window(p,r,alpha,animate);
+        case Surface::TopBar: case Surface::Compass:
+        case Surface::Dock: case Surface::VerticalDock:
+            // The Night HUDs draw their own bars; keep the frames for windows.
+            if(nightEdition(p))return plate(p,r,mix(p.rule,p.ink,.12f),p.face,alpha,nightRadius(p));
+            return window(p,r,alpha,animate);
         case Surface::Panel: case Surface::Chat:return plate(p,r,p.rule,p.raised,alpha);
         case Surface::Field: case Surface::FieldFocused:
+            if(nightEdition(p))return Night::field(p,r,role==Surface::FieldFocused?1.f:0.f,alpha);
             if(p.world==Paper::World::Chroma)return Liquid::field(p,r,role==Surface::FieldFocused?1.f:0.f,alpha);
-            if(p.world==Paper::World::Drift)
+            if(p.world==Paper::World::Drift || p.world==Paper::World::Mono)
                 return plate(p,r,role==Surface::FieldFocused?accent(p):p.rule,p.raised,alpha,llmin(16.f,r.getHeight()*.5f));
             return plate(p,r,role==Surface::FieldFocused?accent(p):p.rule,p.face,alpha);
         default:break;

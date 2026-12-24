@@ -95,6 +95,7 @@ class Hud final : public SignaturePanel
     F32 mWay=1.f;
     F32 mFrom=0.f, mTo=0.f, mSpin=0.f, mArm=0.f, mLight=0.f, mTime=0.f, mTheta=0.f, mPanelAge=0.f, mOrbit=0.f;
     std::string mHint, mRegion, mMoney, mClock;
+    SignatureRest::Arrival mPlace;
     void sound(const char* cue, S32 index=0) const
     {
         if(mFocused && gSavedSettings.getBOOL("AeloFrequencySounds")) AurexaAudio::playSignature(cue,index);
@@ -208,7 +209,7 @@ public:
         Beat::stop();Scene::reset();AeloNativePremium::SignatureFinish::frequencyLevel=0.f;
         mOpen=false;mAuto=0;mLift=1.f;mGroove=0.f;mImage=nullptr;mPicture.setNull();mAccount.setNull();mSession.setNull();
         mLast=mRefresh=mUntil=mMessageAt=mConfirm=0.;mTime=mSpin=mArm=mLight=mTheta=0.f;
-        mUnread=0;mHeat.fill(0.f);
+        mUnread=0;mHeat.fill(0.f);mPlace.reset();
         for(auto* b:mButton)if(b)b->setVisible(false);
     }
     bool pauseForMode() override
@@ -222,6 +223,8 @@ public:
     S32 height() const override {return llmax(mStrip.mTop+6,llmax(mWheel.mTop,mRack.mTop));}
     S32 stackEnd() const override {return llmax(mWheel.mRight,mBox[Card].mRight);}
     LLRect voiceBox() const override {return mBox[Talk];}
+    void toolSeats(S32 places,std::vector<LLRect>& seats) const override;
+    void drawToolSeat(const LLRect& seat,const std::string& title,AeloIcons::Icon glyph,const AeloToolSeat::Face& face) override;
     LLRect allToolsBox() const override {return mOpen?LLRect():mBox[AllTools];}
     void drawAllTools(const LLRect& box,bool over,bool down) override
     {
