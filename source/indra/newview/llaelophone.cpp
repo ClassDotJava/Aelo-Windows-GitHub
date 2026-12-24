@@ -214,8 +214,26 @@ struct Canvas
         const LLColor4 tint(1.f, 1.f, 1.f, alpha * fade);
         AurexaProfileDraw::rounded(rect(x, y, w, h), L(r), tint, tint, atlas, atlasPart(ax, ay, aw, ah));
     }
+    // The atlas downloads the first time a phone is opened. Until it is here (or
+    // if it can't be fetched) its pieces are drawn plainly, so nothing is missing.
+    void plainIcon(S32 app, F32 x, F32 y, F32 size, F32 fade) const
+    {
+        using AeloIcons::Icon;
+        struct Look { U32 upper, lower; Icon icon; };
+        static constexpr Look looks[] = {{0x6fe08a, 0x1f9a48, Icon::People}, {0xa9b0ff, 0x5a63d8, Icon::Chat}, {0x5c5f69, 0x23242a, Icon::Photo},
+            {0xff8fb8, 0xd2336a, Icon::Music}, {0xffb36b, 0xd9602f, Icon::Image}, {0x62d8b4, 0x1f8a78, Icon::Pin}, {0x4a4c57, 0x15161a, Icon::Document},
+            {0xffc060, 0xd9802a, Icon::Shop}, {0xc49bff, 0x7a4bd0, Icon::Outfit}, {0xc9a878, 0x80603a, Icon::Package}, {0x7cc4ff, 0x2f78cf, Icon::Weather},
+            {0xf6f6f8, 0xc9cad2, Icon::None}, {0x7a80f5, 0x3a3fb0, Icon::Search}, {0xff8f9e, 0xc23a68, Icon::Cinema}, {0x4a4c57, 0x15161a, Icon::Palette},
+            {0x9a9da8, 0x565963, Icon::Settings}, {0x6fe0a4, 0x1f9a60, Icon::Voice}, {0xb0a2ff, 0xd8649c, Icon::Star}};
+        static_assert(sizeof(looks) / sizeof(looks[0]) == AppCount);
+        if (app < 0 || app >= AppCount) return;
+        const Look& look = looks[app];
+        box(x, y, size, size, size * .235f, rgb(look.upper, fade), rgb(look.lower, fade));
+        if (look.icon != Icon::None) glyph(look.icon, x + size * .5f, y + size * .5f, size * .5f, Ink % fade);
+    }
     void appIcon(S32 app, F32 x, F32 y, F32 size, F32 fade = 1.f) const
     {
+        if (!atlas) { plainIcon(app, x, y, size, fade); return; }
         // Two rows of eight; Face Call and Moments came later and sit where there was room.
         const bool late = app >= 16;
         art(late ? 1900.f : 960.f + F32(app % 8) * 136.f, late ? (app == Moments ? 868.f : 284.f) : F32(app / 8) * 136.f, 136.f, 136.f, x - size / 15.f,
@@ -224,6 +242,13 @@ struct Canvas
     // A Face Call button's glyph, size points square, in any colour.
     void sprite(Sprite which, F32 cx, F32 cy, F32 size, const LLColor4& color) const
     {
+        if (!atlas)
+        {
+            using AeloIcons::Icon;
+            static constexpr Icon plain[] = {Icon::Voice, Icon::Close, Icon::Cinema, Icon::Voice, Icon::Muted, Icon::Profile, Icon::Chat};
+            glyph(plain[S32(which)], cx, cy, size * .8f, color);
+            return;
+        }
         if (!atlas || color.mV[3] * alpha <= .004f) return;
         const S32 at = S32(which);
         const LLColor4 tint = color % alpha;
@@ -232,6 +257,21 @@ struct Canvas
     }
     void sign(Sign which, F32 cx, F32 cy, F32 size, const LLColor4& color) const
     {
+        if (!atlas)
+        {
+            using AeloIcons::Icon;
+            const F32 bar = size * .13f, reach = size * .34f;
+            if (which == Sign::Plus)
+            {
+                box(cx - reach, cy - bar * .5f, reach * 2.f, bar, bar * .5f, color);
+                box(cx - bar * .5f, cy - reach, bar, reach * 2.f, bar * .5f, color);
+            }
+            else if (which == Sign::More)
+                for (S32 i = -1; i <= 1; ++i) disc(cx + F32(i) * size * .28f, cy, size * .09f, color);
+            else if (which == Sign::Tick) disc(cx, cy, size * .24f, color);
+            else glyph(which == Sign::Up ? Icon::Upload : which == Sign::Quote ? Icon::Chat : Icon::Star, cx, cy, size * .8f, color);
+            return;
+        }
         if (!atlas || color.mV[3] * alpha <= .004f) return;
         const S32 at = S32(which);
         const LLColor4 tint = color % alpha;
@@ -832,7 +872,7 @@ struct LLFloaterAeloPhone::Impl
     }
     void launch(S32 which)
     {
-        static const std::map<S32, const char*> windows = {{Camera, "snapshot"}, {Photos, "aelo_photo_studio"}, {Shop, "aurexa_shop"},
+        static const std::map<S32, const char*> windows = {{Camera, "aelo_photo_studio"}, {Photos, "aelo_photo_studio"}, {Shop, "aurexa_shop"},
             {Outfits, "aelo_outfits"}, {Inventory, "inventory"}, {Weather, "aelo_weather"}, {Search, "aelo_search_everything"},
             {Together, "aelo_together"}, {Themes, "aurexa_theme"}};
         if (which == Events) LLFloaterReg::showInstance("search", LLSD().with("category", "events"), true);
@@ -925,6 +965,11 @@ struct LLFloaterAeloPhone::Impl
         static LLCachedControl<S32> chosen(gSavedSettings, "AeloPhoneWallpaper", 0);
         const S32 which = llclamp(S32(chosen()), 0, 3);
         const F32 w = ScreenW / zoom, h = ScreenH / zoom;
+        if (!c.atlas)
+        {
+            static constexpr U32 plain[][2] = {{0x6a5fe0, 0x25134f}, {0xf08a5c, 0x43203f}, {0x17a398, 0x10305f}, {0x5a5d68, 0x17181c}};
+            c.box(0.f, 0.f, ScreenW, ScreenH, Corner, rgb(plain[which][0]), rgb(plain[which][1]));
+        }
         c.art(960.f + F32(which % 2) * 390.f + (390.f - w) * .5f, 280.f + F32(which / 2) * 844.f + (844.f - h) * .5f, w, h,
             0.f, 0.f, ScreenW, ScreenH, 1.f, Corner);
         if (dim > 0.f) c.box(0.f, 0.f, ScreenW, ScreenH, Corner, Black % dim);
@@ -2489,6 +2534,7 @@ struct LLFloaterAeloPhone::Impl
 
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
         const F32 lockAt = unit(lock.value), o = ease(open.value);
+        if (!c.atlas) c.box(-14.f, -14.f, ScreenW + 28.f, ScreenH + 28.f, Corner + 14.f, rgb(0x3c3e46), rgb(0x1b1c21));
         {
             const LLLocalClipRect screen(c.rect(0.f, 0.f, ScreenW, ScreenH));
             wallpaper(1.06f + .05f * lockAt + .05f * o, .1f + .12f * lockAt + .3f * o);

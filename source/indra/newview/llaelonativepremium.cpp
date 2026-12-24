@@ -947,6 +947,7 @@ void update()
             else if (id=="vesper") AeloCursors::publishGenerated(AeloCursors::vesperPointer());
             else if (id=="seam") AeloCursors::publishGenerated(AeloCursors::seamPointer());
             else if (id=="void") AeloCursors::publishGenerated(AeloCursors::voidPointer());
+            else if (id=="paradox") AeloCursors::publishGenerated(AeloCursors::paradoxPointer());
             else if (id=="mono") AeloCursors::publishGenerated(AeloCursors::monoPointer());
             else if (id=="frequency") AeloCursors::publishGenerated(AeloCursors::frequencyPointer());
             else if (id=="chroma") AeloCursors::publishGenerated(AeloCursors::chromaPointer());

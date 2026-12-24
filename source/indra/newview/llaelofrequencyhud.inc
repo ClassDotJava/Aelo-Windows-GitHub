@@ -22,7 +22,7 @@ S32 headerHeight(S32 width, S32 height)
 struct PadTool { const char* id; const char* name; Glyph icon; };
 constexpr PadTool padTools[] = {
     {"aelo_weather","Weather",Glyph::Weather},{"aelo_flycam","Flycam",Glyph::Flycam},{"aurexa_pose","Pose",Glyph::Pose},{"aurexa_ao","AO",Glyph::Animation},
-    {"map","Map",Glyph::Map},{"gestures","Gestures",Glyph::Gesture},{"aelo_smart_camera","Camera",Glyph::SmartCamera},{"aurexa_shop","Shop",Glyph::Shop},
+    {"map","Map",Glyph::Map},{"gestures","Gestures",Glyph::Gesture},{"aelo_smart_camera","Smart cam",Glyph::SmartCamera},{"aurexa_shop","Shop",Glyph::Shop},
     {"minimap","Mini-map",Glyph::Minimap},{"aelo_pose_stand","Stand",Glyph::Skeleton},{"aelo_dollhouse","Dollhouse",Glyph::Home},{"aurexa_environment","Sky",Glyph::Sky},
     {"aurexa_experience","Color lab",Glyph::ColorLab},{"aelo_accessory_motion","Cloth",Glyph::Necklace},{"aelo_go_to","Go to",Glyph::Pin},{"profile","Profile",Glyph::Profile},
     {"search","Search",Glyph::Search},{"aelo_now_playing","Playing",Glyph::Music}

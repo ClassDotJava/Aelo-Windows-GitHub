@@ -139,7 +139,7 @@ bool Hud::handleMouseUp(S32 x,S32 y,MASK mask)
 // ---------------------------------------------------------------- the tools
 const char* Hud::registry(S32 tool)
 {
-    static constexpr const char* list[]={"inventory","appearance","im_container","aelo_people","snapshot","places","aurexa_environment"};
+    static constexpr const char* list[]={"aelo_inventory_flow","aelo_outfits","im_container","aelo_people","aelo_photo_studio","places","aurexa_environment"};
     return list[tool];
 }
 void Hud::open(S32 tool)

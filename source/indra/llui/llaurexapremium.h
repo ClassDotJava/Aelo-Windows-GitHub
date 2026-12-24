@@ -12,14 +12,14 @@
 #include <cmath>
 #include <string>
 namespace AurexaPremium {
-inline bool geometric(const std::string& s){return s=="isoline"||s=="isoline_dark"||s=="meridian"||s=="sidekick"||s=="trace"||s=="rift"||s=="wildcard"||s=="graffiti"||s=="switchboard"||s=="papercraft"||s=="ghostlight"||s=="typeset"||s=="drift"||s=="chroma"||s=="frequency"||s=="mono"||s=="murmur"||s=="thorn"||s=="vesper"||s=="seam"||s=="void";}
+inline bool geometric(const std::string& s){return s=="isoline"||s=="isoline_dark"||s=="meridian"||s=="sidekick"||s=="trace"||s=="rift"||s=="wildcard"||s=="graffiti"||s=="switchboard"||s=="papercraft"||s=="ghostlight"||s=="typeset"||s=="drift"||s=="chroma"||s=="frequency"||s=="mono"||s=="murmur"||s=="thorn"||s=="vesper"||s=="seam"||s=="void"||s=="paradox";}
 inline bool light(const std::string& s){
  if(const auto* profile=AeloAtelier::find(s))return profile->light;
  if(s=="meridian")return AeloNativePremium::Meridian::palette().light;
  if(s=="papercraft")return true;
  if(s=="wildcard")return !AeloAppearance::wildCardDark;
  if(s=="typeset")return AeloAppearance::typesetPaper;
- if(geometric(s))return s=="isoline"||s=="sidekick"||s=="drift";
+ if(geometric(s))return s=="isoline"||s=="sidekick"||s=="drift"||s=="paradox";
  if(const auto* p=AeloReference::find(s)){
   // Determine the reading surface from the painted paper and its ink. A
   // material can use its own dark ink (e.g. jade) on a light window.
@@ -36,6 +36,7 @@ inline LLColor4 accent(const std::string& s){
  if(s=="vesper")return AeloAppearance::rgb(0xBDAFD8);
  if(s=="seam")return AeloAppearance::rgb(0xDE6060);
  if(s=="void")return AeloAppearance::rgb(0xB49AFF);
+ if(s=="paradox")return AeloAppearance::rgb(0x6A4FD0);
  if(s=="mono")return AeloAppearance::rgb(0xECEDFF);
  if(s=="frequency")return AeloAppearance::rgb(0x61E6FF);
  if(s=="chroma")return AeloAppearance::chromaAccent();
@@ -127,6 +128,7 @@ inline LLColor4 surface(const std::string& s,bool raised=false){
  if(s=="vesper")return AeloAppearance::rgb(raised?0x1E1B23:0x0C0B0F);
  if(s=="seam")return AeloAppearance::rgb(raised?0x211E1F:0x0D0C0D);
  if(s=="void")return AeloAppearance::rgb(raised?0x17102A:0x07040F);
+ if(s=="paradox")return AeloAppearance::rgb(raised?0xFFFFFF:0xF7F4FE);
  if(s=="mono")return AeloAppearance::monoSurface(raised);
  if(s=="frequency")return AeloAppearance::rgb(raised?0x232A35:0x10141C);
  if(s=="chroma")return AeloAppearance::chromaSurface(raised);

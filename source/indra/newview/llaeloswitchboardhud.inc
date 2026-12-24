@@ -192,7 +192,7 @@ class Hud final : public SignaturePanel
     std::array<F64,Jacks> mLitUntil{};
     std::array<F32,Bulbs> mRail{},mRailFlash{};
     F32 mPower=0.f,mSince=0.f,mTest=-1.f,mClock=0.f,mFlip=1.f,mJitter=0.f;
-    bool mFolded=false,mTested=false,mWoken=false,mTucked=false;
+    bool mFolded=false,mTested=false,mWoken=false;
     // Its cords.
     std::array<Plug,6> mPlug;
     std::array<Wire,3> mWire;
@@ -258,7 +258,7 @@ class Hud final : public SignaturePanel
         for(const auto& p:mPlug)if(!p.held && p.goal()==jack && jack!=idle)return p.line;
         return idle;
     }
-    bool wiring() const {return mDrag>=Lamp && mDrag<=Friend3 || mDrag>=Plug1 && mDrag<=Plug6;}
+    bool wiring() const {return (mDrag>=Lamp && mDrag<=Friend3) || (mDrag>=Plug1 && mDrag<=Plug6);}
     bool dialling() const {return mDrag>=Digit1 && mDrag<=Digit10;}
     void hint(const std::string& words){mHint=words;mHintEnd=mNow+3.2;}
     void stopVoice(){if(mVoice){mRun("speak",true);playSignature("hang");}mVoice=false;}
@@ -718,7 +718,7 @@ void Hud::joined(S32 l)
     }
     Note note;
     note.lines=1<<l;
-    if(mSlipNote.kind==Slip::Group && (mSlipNote.lines>>l&1) || (ends[0]>=Tools && ends[1]>=Tools))
+    if((mSlipNote.kind==Slip::Group && (mSlipNote.lines>>l&1)) || (ends[0]>=Tools && ends[1]>=Tools))
     {
         if(mSlipNote.kind==Slip::Group && (mSlipNote.lines>>l&1))note=mSlipNote;
         else for(S32 j:ends)note.group.push_back(mRows[j-Tools].id);

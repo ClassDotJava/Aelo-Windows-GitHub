@@ -76,6 +76,9 @@ constexpr auto seamCues = std::to_array<HudCue>({
 constexpr auto voidCues = std::to_array<HudCue>({
 #include "llaelovoidsounds.inc"
 });
+constexpr auto paradoxCues = std::to_array<HudCue>({
+#include "llaeloparadoxsounds.inc"
+});
 constexpr auto frequencyCues = std::to_array<HudCue>({
 #include "llaelofrequencysounds.inc"
 });
@@ -117,6 +120,7 @@ CueBank<thornCues> thornAudio;
 CueBank<vesperCues> vesperAudio;
 CueBank<seamCues> seamAudio;
 CueBank<voidCues> voidAudio;
+CueBank<paradoxCues> paradoxAudio;
 CueBank<frequencyCues> frequencyAudio;
 CueBank<chromaCues> chromaAudio;
 CueBank<sidekickCues> sidekickAudio;
@@ -265,7 +269,7 @@ void playHudCue(const CueBank<Sounds>& bank, std::string_view theme, std::string
         if (now < nextCue[i] || (cue == "select" && now < nextSelection)) return;
         if (cue == "select") nextSelection = now + (last > 7 ? .12 : .055); // a whole cast has longer voices
         const F64 interval = (cue == "travel" || cue == "shuffle") ? .46 :
-                             ((theme == "murmur" || theme == "thorn" || theme == "vesper" || theme == "seam" || theme == "void" ||
+                             ((theme == "murmur" || theme == "thorn" || theme == "vesper" || theme == "seam" || theme == "void" || theme == "paradox" ||
                                theme == "frequency" || theme == "chroma" || theme == "sidekick" || theme == "meridian" || isIsoline(theme)) &&
                               cue == "focus") ? .19 : .085;
         nextCue[i] = now + interval;
@@ -290,7 +294,7 @@ void AurexaAudio::reserveSignatureClick()
     const auto theme = AurexaGlass::premiumStyle();
     if ((theme == "rift" || theme == "wildcard" ||
          theme == "graffiti" || theme == "switchboard" || theme == "papercraft" || theme == "ghostlight" ||
-         theme == "murmur" || theme == "thorn" || theme == "vesper" || theme == "seam" || theme == "void" ||
+         theme == "murmur" || theme == "thorn" || theme == "vesper" || theme == "seam" || theme == "void" || theme == "paradox" ||
          theme == "typeset" || theme == "drift" || theme == "frequency" || theme == "mono" || theme == "chroma" || theme == "sidekick") && useHudCues()) AurexaSound::claimClick();
 }
 
@@ -310,6 +314,7 @@ void AurexaAudio::playSignature(std::string_view cue, int index)
     else if (theme == "vesper") playHudCue(vesperAudio, theme, cue, index);
     else if (theme == "seam") playHudCue(seamAudio, theme, cue, index);
     else if (theme == "void") playHudCue(voidAudio, theme, cue, index);
+    else if (theme == "paradox") playHudCue(paradoxAudio, theme, cue, index);
     else if (theme == "frequency") playHudCue(frequencyAudio, theme, cue, index);
     else if (theme == "mono")
     {
@@ -347,6 +352,7 @@ void AurexaAudio::updateLogin()
     else if (theme == "vesper" && gSavedSettings.getBOOL("AeloVesperSounds")) vesperAudio.prepare();
     else if (theme == "seam" && gSavedSettings.getBOOL("AeloSeamSounds")) seamAudio.prepare();
     else if (theme == "void" && gSavedSettings.getBOOL("AeloVoidSounds")) voidAudio.prepare();
+    else if (theme == "paradox" && gSavedSettings.getBOOL("AeloParadoxSounds")) paradoxAudio.prepare();
     else if (theme == "frequency" && gSavedSettings.getBOOL("AeloFrequencySounds")) frequencyAudio.prepare();
     else if (theme == "chroma" && gSavedSettings.getBOOL("AeloChromaSounds")) chromaAudio.prepare();
     else if (theme == "sidekick" && gSavedSettings.getBOOL("AeloSidekickSounds")) sidekickAudio.prepare();

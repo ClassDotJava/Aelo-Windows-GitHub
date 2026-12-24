@@ -2309,6 +2309,24 @@ bool voidSplinters(const LLFloater& window)
         AurexaGlass::enabled(&window) && AeloNativePremium::SignatureFinish::worldMotion &&
         AeloNativePremium::Isoline::lively();
 }
+// Paradox: a window is a slit torn into the picture. It tears open and closes to a line.
+bool paradoxTears(const LLFloater& window)
+{
+    return AurexaGlass::premiumStyle() == "paradox" && !AurexaGlass::drawPackSurface && !window.getIsChrome() &&
+        AurexaGlass::enabled(&window) && AeloNativePremium::SignatureFinish::worldMotion &&
+        AeloNativePremium::Isoline::lively() && AeloParadoxShare::on();
+}
+// Where a window with its own size really stands: it grows from its upper left corner.
+LLRect standing(const LLRect& bounds, F32 zoom)
+{
+    LLRect result = bounds;
+    if (zoom != 1.f)
+    {
+        result.mRight = bounds.mLeft + ll_round(bounds.getWidth() * zoom);
+        result.mBottom = bounds.mTop - ll_round(bounds.getHeight() * zoom);
+    }
+    return result;
+}
 }
 
 AeloWindowMotion::Pose LLFloater::aeloPose() const
@@ -2345,6 +2363,11 @@ void LLFloater::aeloArrive(AeloWindowMotion::Kind kind)
         feel.open = LLFrameTimer::getElapsedSeconds() - AeloVoidShare::gave < 2.5 ? 5.f : 9.f;
         feel.depth = feel.travel = feel.bend = 0.f;
     }
+    if (kind == AeloWindowMotion::Kind::Arrive && !feel.still && paradoxTears(*this))
+    {
+        feel.open = 8.5f;
+        feel.depth = feel.travel = feel.bend = 0.f;
+    }
     // The Genie style pours every window out of its button, not only restored ones.
     if (kind == AeloWindowMotion::Kind::Arrive && feel.bend > 0.f) kind = AeloWindowMotion::Kind::Launch;
     AeloWindowMotion::Drive drive;
@@ -2362,18 +2385,19 @@ bool LLFloater::aeloLeave(AeloWindowMotion::Kind kind, const AeloOriginMotion::A
     const bool dissolve = kind == AeloWindowMotion::Kind::Arrive &&
         AeloOriginMotion::haunt.animated() && spiritWindow(*this);
     const bool splinters = (kind == AeloWindowMotion::Kind::Arrive || AeloVoidShare::pulling) && voidSplinters(*this);
+    const bool tears = (kind == AeloWindowMotion::Kind::Arrive || AeloParadoxShare::chord.on) && paradoxTears(*this);
     auto origin = anchor;
-    if (kind == AeloWindowMotion::Kind::Arrive && !splinters)
+    if (kind == AeloWindowMotion::Kind::Arrive && !splinters && !tears)
     {
         // Back the way it came, when that is still on screen.
         if (const auto* source = mAeloOrigin.view.get(); source && source->isInVisibleChain()) origin = mAeloOrigin;
         if (AeloOriginMotion::configuredFeel(AeloAppearance::tokens.reduceMotion).bend > 0.f && !origin.bounds().isEmpty())
             kind = AeloWindowMotion::Kind::Launch;
     }
-    LLRect picture = calcScreenRect();
+    LLRect picture = standing(calcScreenRect(), aeloWindowScale());
     picture.stretch(llmax(16, S32(AeloNativePremium::windowOutset(AurexaGlass::premiumStyle()))));
     return AeloMotionRender::leave(*this, mInstanceName, picture, origin, kind,
-        arrival.active ? &arrival.drive : nullptr, dissolve, aeloWindowScale(), splinters);
+        arrival.active ? &arrival.drive : nullptr, dissolve, aeloWindowScale(), splinters, tears);
 }
 
 // virtual
@@ -4276,9 +4300,16 @@ void LLFloaterView::drawWindow(LLView* child)
         return;
     }
     // Shadows and premium rims sit outside the window and belong to the picture.
-    LLRect picture = bounds;
+    const LLRect shown = standing(bounds, window->aeloWindowScale());
+    LLRect picture = shown;
     const auto nativeStyle = AurexaGlass::premiumStyle();
     picture.stretch(llmax(16, S32(AeloNativePremium::windowOutset(nativeStyle))));
+    if (arrival.kind == AeloWindowMotion::Kind::Arrive && !arrival.feel.still && paradoxTears(*window) &&
+        AeloMotionRender::tear(*window, picture, shown, llclamp(arrival.drive.value, 0.f, 1.f), [&paint] { paint(); }))
+    {
+        window->dirtyRect();
+        return;
+    }
     // These reveals travel with the live window, including during a resize.
     const bool trace = AeloNativePremium::isTrace(AurexaGlass::premiumStyle()) &&
         AeloNativePremium::TraceStyle::moving && !AeloAppearance::tokens.reduceMotion;

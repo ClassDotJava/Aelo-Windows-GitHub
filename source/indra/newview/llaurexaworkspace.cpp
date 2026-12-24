@@ -1263,7 +1263,7 @@ const std::array<const char*,4> creatorActionHelp[] = {
  {{"Read your product inventory selection.", "Review direct contents and missing extras.", "Inspect the selected rezzed product.", "Open photo resolution and save options."}},
  {{"Compare your product under different skies.", "Adjust exposure and the graphics look.", "Edit materials on permitted object faces.", "Save and recall nearby camera views."}}
 };
-const char* creatorWindows[] = {"aelo_inventory_flow", "appearance", "build", "camera", "snapshot", "aurexa_environment", "aurexa_camera_motion", "aurexa_graphics", "aelo_photo_studio", "aelo_bulk_mesh"};
+const char* creatorWindows[] = {"aelo_inventory_flow", "aelo_outfits", "build", "camera", "snapshot", "aurexa_environment", "aurexa_camera_motion", "aurexa_graphics", "aelo_photo_studio", "aelo_bulk_mesh"};
 std::string permissionText(U32 mask) {
  return std::string(mask & PERM_COPY ? "Copy " : "No-copy ") + (mask & PERM_MODIFY ? "Modify " : "No-modify ") + (mask & PERM_TRANSFER ? "Transfer" : "No-transfer");
 }
@@ -1497,7 +1497,7 @@ void LLFloaterAurexaCreator::layout(S32 operation)
  LLSD positions=layouts[name];
  if(positions.isUndefined()) {
     std::vector<std::string> windows;
-    if(name=="Building")windows={"build","aelo_inventory_flow"};else if(name=="Outfits")windows={"appearance","aelo_inventory_flow"};else if(name=="Photography")windows={"aelo_photo_studio"};else{report("No layout saved with that name.");return;}
+    if(name=="Building")windows={"build","aelo_inventory_flow"};else if(name=="Outfits")windows={"aelo_outfits","aelo_inventory_flow"};else if(name=="Photography")windows={"aelo_photo_studio"};else{report("No layout saved with that name.");return;}
     const S32 width=gFloaterView?gFloaterView->getRect().getWidth():1280;
     const S32 height=gFloaterView?gFloaterView->getRect().getHeight():720;
     for(size_t i=0;i<windows.size();++i){auto* f=LLFloaterReg::getInstance(windows[i]);if(!f)continue;positions[windows[i]]["left"]=i==1?llmax(16,width-f->getRect().getWidth()-16):16;positions[windows[i]]["bottom"]=name=="Photography"&&i==0?80:llmax(80,height-f->getRect().getHeight()-32);positions[windows[i]]["visible"]=true;}
@@ -1523,7 +1523,7 @@ void LLFloaterAurexaCreator::action(S32 n)
  case 8:if(n==0)captureInventory();else if(n==1)previewNames();else if(n==2)applyNames();else show("aelo_inventory_flow");break;
  case 9:if(n==0)captureInventory();else if(n<3)collection(n);else openItem();break;
  case 10:if(n==0)inspectWorld();else if(n==1)show("aurexa_graphics");else if(n==2)creatorBuild("Texture");else show("aelo_inventory_flow");break;
- case 12:if(n==0)captureInventory();else if(n==1)inspectInventory(true);else if(n==2)inspectWorld();else show("snapshot");break;
+ case 12:if(n==0)captureInventory();else if(n==1)inspectInventory(true);else if(n==2)inspectWorld();else LLFloaterReg::showInstance("aelo_photo_studio",LLSD("output"));break;
  case 13:if(n==0)show("aurexa_environment");else if(n==1)show("aurexa_graphics");else if(n==2)material();else page(5);break;
  default:break;
  }

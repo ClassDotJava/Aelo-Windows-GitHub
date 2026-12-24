@@ -130,7 +130,8 @@
     // The ring round someone's picture, bright while there is something new.
     void halo(const LLUUID& avatar, F32 cx, F32 cy, F32 r, bool bright)
     {
-        if (bright) c.art(1898.f, 1466.f, 140.f, 140.f, cx - r, cy - r, r * 2.f, r * 2.f, 1.f, r);
+        if (bright && !c.atlas) c.disc(cx, cy, r, rgb(0x9b8cff), rgb(0xf29cc4));
+        else if (bright) c.art(1898.f, 1466.f, 140.f, 140.f, cx - r, cy - r, r * 2.f, r * 2.f, 1.f, r);
         else c.disc(cx, cy, r, rgb(0x3a3a42));
         c.disc(cx, cy, r - 3.f, Black);
         c.portrait(avatar, nameOf(avatar), cx, cy, r - 6.f);
@@ -363,6 +364,7 @@
             const F32 x = 57.f + F32(i) * 69.f;
             if (i == 2)
             {
+                if (!c.atlas) c.disc(x, 790.f, 24.f, rgb(0x9b8cff), rgb(0xf29cc4));
                 c.art(1898.f, 1466.f, 140.f, 140.f, x - 24.f, 766.f, 48.f, 48.f, 1.f, 24.f);
                 c.sign(Sign::Plus, x, 790.f, 26.f, Ink);
                 c.hit(x - 30.f, 758.f, 60.f, 64.f, [this] { tap(); mo.sheet = Sheet::New; });

@@ -234,6 +234,7 @@ private:
 #include "llaelovesperhud.inc"
 #include "llaeloseamhud.inc"
 #include "llaelovoidhud.inc"
+#include "llaeloparadoxhud.inc"
 
 bool Orbit::worldTools() {return mWorld && mWorld->allTools();}
 
@@ -287,6 +288,7 @@ bool Orbit::updateWorld(const LLCoordGL& mouse)
             else if(id=="vesper")hud=new Vesper::Hud(p,launch,[this]{show(Page::Tools);});
             else if(id=="seam")hud=new Seam::Hud(p,launch,[this]{show(Page::Tools);});
             else if(id=="void")hud=new Void::Hud(p,launch,[this]{show(Page::Tools);});
+            else if(id=="paradox")hud=new Paradox::Hud(p,launch,[this]{show(Page::Tools);});
             else return false;
             addChildInBack(hud);
         }
@@ -317,7 +319,7 @@ bool Orbit::updateWorld(const LLCoordGL& mouse)
     const bool press=id=="typeset";
     const auto* mono=id=="mono"?static_cast<const Mono::Hud*>(mWorld):nullptr;
     const S32 header=mono?mono->topInset():
-        id=="murmur"?Murmur::headerHeight(w,h):id=="thorn"?Thorn::headerHeight(w,h):id=="vesper"?Vesper::headerHeight(w,h):id=="seam"?Seam::headerHeight(w,h):id=="void"?Void::headerHeight(w,h):
+        id=="murmur"?Murmur::headerHeight(w,h):id=="thorn"?Thorn::headerHeight(w,h):id=="vesper"?Vesper::headerHeight(w,h):id=="seam"?Seam::headerHeight(w,h):id=="void"?Void::headerHeight(w,h):id=="paradox"?Paradox::headerHeight(w,h):
         id=="frequency"?Frequency::headerHeight(w,h):id=="graffiti"?Graffiti::headerHeight(w):id=="chroma"?66:id=="drift"?72:press?Typeset::topHeight(w,h):id=="switchboard"?Switchboard::headerHeight(w):spirit?96:paper?(w<466?100:80):(w<592?134:80);
     const S32 rightHeader=press?header+36:header;
     const S32 trayTop=llmax(36,h-rightHeader-6);
@@ -325,8 +327,8 @@ bool Orbit::updateWorld(const LLCoordGL& mouse)
     // and open sleeve when there is enough room for a usable window.
     const S32 beside=mWorld->stackEnd();
     const bool inset=(id=="thorn" || id=="vesper" || id=="seam") && beside>0 && w-beside>=460;
-    const S32 rail=mono?mono->stackEnd():inset?beside+8:id=="murmur" && w>=700?llmax(12,beside):press && w>=650?Typeset::indexWidth(w)+8:spirit?140:paper?198:12;
-    const S32 right=press && w>=820?w-166:spirit && w>=600?w-140:w-12;
+    const S32 rail=mono?mono->stackEnd():id=="paradox"?Paradox::leftOf(w,h):inset?beside+8:id=="murmur" && w>=700?llmax(12,beside):press && w>=650?Typeset::indexWidth(w)+8:spirit?140:paper?198:12;
+    const S32 right=id=="paradox"?Paradox::rightOf(w,h):press && w>=820?w-166:spirit && w>=600?w-140:w-12;
     const S32 paperWidth=llclamp(llmin(w/4,h*2/5),139,260);
     const S32 foxTop=10+paperWidth*3/4;
     const S32 handleLeft=w-paperWidth-(w<466?10:llclamp(w/7,125,146)+12);

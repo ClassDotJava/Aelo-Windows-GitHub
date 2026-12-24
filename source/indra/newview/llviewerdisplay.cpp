@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include <chrono>
 #include "llaurexatextfx.h"
 #include "llaelorealism.h"
 #include "llaeloholo.h"
@@ -819,13 +820,21 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
         // Rust main view: while its picture shows the world, OpenGL draws
         // none of it, yet sorting the place for drawing costs the viewer much
-        // of its frame in busy places. It is redone every fourth frame (so
-        // textures and model detail still follow the camera); between, what
-        // was in view stays in view. If OpenGL takes the world back on a
-        // skipped frame, the sort is done before it draws (see below).
-        static U32 rust_sort_frame = 0;
+        // of its frame in busy places. It is redone ten times a second while
+        // the view changes and four times while it holds still (so textures
+        // and model detail still follow the camera); between, what was in
+        // view stays in view. By time, not every few frames: each sort makes
+        // its own frame late, and more often is a stutter you can feel. If
+        // OpenGL takes the world back on a skipped frame, the sort is done
+        // before it draws (see below).
+        static std::chrono::steady_clock::time_point rust_sorted;
+        static LLVector3 rust_sorted_at, rust_sorted_facing;
         const bool rust_sorts_less = !for_snapshot && !gSnapshot && !gCubeSnapshot && rust_world_now();
-        const bool sort_world = !rust_sorts_less || (++rust_sort_frame % 4) == 0;
+        const auto sort_now = std::chrono::steady_clock::now();
+        const LLVector3 sort_at = LLViewerCamera::getInstance()->getOrigin(), sort_facing = LLViewerCamera::getInstance()->getAtAxis();
+        const bool view_changed = (sort_at - rust_sorted_at).lengthSquared() > .25f || sort_facing * rust_sorted_facing < .998f;
+        const bool sort_world = !rust_sorts_less || sort_now - rust_sorted >= std::chrono::milliseconds(view_changed ? 100 : 250);
+        if (sort_world) { rust_sorted = sort_now; rust_sorted_at = sort_at; rust_sorted_facing = sort_facing; }
 
         //Increment drawable frame counter
         if (sort_world) LLDrawable::incrementVisible();

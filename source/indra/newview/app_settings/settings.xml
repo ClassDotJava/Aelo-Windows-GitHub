@@ -21426,6 +21426,48 @@
         <key>Type</key><string>F32</string>
         <key>Value</key><real>0.25</real>
     </map>
+    <key>AeloParadoxMotion</key>
+    <map>
+        <key>Comment</key><string>Let the tear, the clock and the windows of Paradox move when interface motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloParadoxSounds</key>
+    <map>
+        <key>Comment</key><string>Play Paradox sounds when interface sound is enabled.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloParadoxKeep</key>
+    <map>
+        <key>Comment</key><string>Keep pictures of the last five places you teleported from for Paradox, on this computer only. Turning it off deletes them.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloParadoxTorn</key>
+    <map>
+        <key>Comment</key><string>How far Paradox has torn the screen, from 0 to 1.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>F32</string>
+        <key>Value</key><real>0.6</real>
+    </map>
+    <key>AeloParadoxSlips</key>
+    <map>
+        <key>Comment</key><string>How often small tears open by themselves in Paradox, from 0 to 1.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>F32</string>
+        <key>Value</key><real>0.5</real>
+    </map>
+    <key>AeloParadoxHue</key>
+    <map>
+        <key>Comment</key><string>How far the colours of Paradox are turned, from 0 to 1.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>F32</string>
+        <key>Value</key><real>0.0</real>
+    </map>
     <key>AeloMonoMotion</key>
     <map>
         <key>Comment</key><string>Animate MONO controls and chrome sculpture when interface motion is allowed.</string>

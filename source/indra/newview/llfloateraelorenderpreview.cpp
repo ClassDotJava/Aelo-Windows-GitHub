@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-only
 #include "llviewerprecompiledheaders.h"
 #include "llfloateraelorenderpreview.h"
+#include "llaelorenderpacing.h"
 #include "llaelomaterialize.h"
 #include "llaeloglitchskin.h"
 #include "llaelophotofx.h"
@@ -715,6 +716,7 @@ struct Job
     std::vector<U8> pixels; // bottom row first, ready for the shown texture
     U32 width = 0, height = 0;
     F32 milliseconds = 0.f; // time Rust took to draw the frame
+    F32 whole_ms = 0.f; // from starting on the frame until it could be shown
     // The graphics card's time for recent frames: the whole frame, then
     // shadows, reflections, scene, corner shading, see-through, finishing.
     std::array<F32, 7> gpu{};
@@ -1617,6 +1619,7 @@ struct LiveScene
     std::unique_ptr<CaptureWork> building; // a world refresh being collected, a little per frame
     S32 mode = -1; // last capture: 0 selection, 1 avatar, 2 world
     std::chrono::steady_clock::time_point outfit_checked;
+    U32 check_turn = 0; // which of the three checks is next (see refreshLive)
     bool all_around = false; // capture everything within draw distance (main view)
     bool swaps_textures = false; // sharper textures swap into the scene on show (main view; see touchUp)
 };
@@ -1640,7 +1643,7 @@ void refreshLive(LiveScene& state)
         // wait for ones still loading starts once all are asked for.
         if (state.next->unread_at < state.next->unread.size() || !state.next->reading.empty())
         {
-            if (!continueTextureReads(state.next, now + std::chrono::milliseconds(state.scene ? 4 : 16))) return;
+            if (!continueTextureReads(state.next, now + std::chrono::milliseconds(state.scene ? 2 : 16))) return;
             // The first picture shows soon; textures still on their way come
             // in with the quick follow-up two seconds later.
             state.next_deadline = now + (state.scene ? std::chrono::milliseconds(2000) : std::chrono::milliseconds(750));
@@ -1665,12 +1668,12 @@ void refreshLive(LiveScene& state)
     }
     if (state.building)
     {
-        // About 3 ms of collecting per frame keeps the main view smooth. The
+        // About 2 ms of collecting per frame keeps the main view smooth. The
         // first capture has nothing of Rust's on show yet (OpenGL still
         // draws the world), so it takes more and arrives sooner.
         try
         {
-            const auto slice = std::chrono::milliseconds(state.scene ? 3 : 16);
+            const auto slice = std::chrono::milliseconds(state.scene ? 2 : 16);
             if (!captureSome(*state.building, now + slice)) return;
             auto candidate = finishCapture(*state.building);
             rememberLook(*candidate);
@@ -1688,15 +1691,25 @@ void refreshLive(LiveScene& state)
     // World captures follow the camera; avatar captures follow your outfit.
     const bool world = state.scene->world, avatar = state.mode == 1;
     if (!world && !avatar) return;
-    // Outfit changes and object edits: checked twice a second, not every frame.
+    // Outfit changes, object edits and finer models: each checked twice a
+    // second. Every check walks the whole place, so they take turns; all in
+    // one frame made that frame late.
     bool dressed = false, edited = false, finer = false;
-    if (now - state.outfit_checked >= std::chrono::milliseconds(500))
+    if (now - state.outfit_checked >= std::chrono::milliseconds(167))
     {
         state.outfit_checked = now;
-        dressed = outfitSignature(*state.scene) != state.scene->outfit;
-        edited = world && placeSignature(*state.scene) != state.scene->placement;
-        if (edited) noteMovers(*state.scene);
-        finer = finerDetail(*state.scene);
+        switch (state.check_turn++ % 3)
+        {
+        case 0:
+            dressed = outfitSignature(*state.scene) != state.scene->outfit;
+            break;
+        case 1:
+            edited = world && placeSignature(*state.scene) != state.scene->placement;
+            if (edited) noteMovers(*state.scene);
+            break;
+        default:
+            finer = finerDetail(*state.scene);
+        }
     }
     const auto* camera = LLViewerCamera::getInstance();
     // An all-around capture only needs refreshing once its far edge comes near.
@@ -1765,6 +1778,7 @@ void runFrame(const std::shared_ptr<Job>& job, const std::shared_ptr<Context>& c
 {
     const U64 revision = in.revision; const F32 yaw = in.yaw; const auto& bones = in.bones; const bool follow = in.follow;
     const auto& view = in.view; const auto& picture = in.picture; const auto& size = in.size; const auto& sky = in.sky;
+    const auto began = std::chrono::steady_clock::now();
     try
     {
         // A submitted GPU call cannot be interrupted safely; cancellation
@@ -1884,6 +1898,7 @@ void runFrame(const std::shared_ptr<Job>& job, const std::shared_ptr<Context>& c
     }
     catch (const std::exception& error) { job->error = error.what(); }
     catch (...) { job->error = "Rust renderer stopped. OpenGL remains active."; }
+    job->whole_ms = std::chrono::duration<F32, std::milli>(std::chrono::steady_clock::now() - began).count();
     job->done.store(true, std::memory_order_release);
 }
 
@@ -2327,6 +2342,12 @@ struct MainViewState : LiveScene
     F32 render_ms = 0.f; // time Rust's own thread spends handing a frame over, smoothed
     std::array<F32, 7> gpu{}; // the graphics card's time, as Job::gpu
     bool timed = false;
+    AeloRenderPacing::Pacer pacer; // how long to wait for the next picture
+    // What the log says about smoothness, every 20 seconds (see logSpeed).
+    std::chrono::steady_clock::time_point log_started, last_drawn;
+    S32 frames_drawn = 0, frames_repeated = 0, frames_slow = 0;
+    F32 slowest_ms = 0.f, viewer_ms = 0.f, waited_ms = 0.f;
+    bool fresh_picture = false; // a new picture went on show since the last draw
     std::chrono::steady_clock::time_point last_shown, scale_changed;
     F32 before_step_ms = 0.f; // frame time just before the last step down; 0 once judged
     F32 before_step_scale = 1.f; // the share before that step, to go back to
@@ -2399,6 +2420,12 @@ public:
         mWake.notify_one();
         return true;
     }
+    // Waits until nothing is running or queued, or until the given time.
+    void settle(std::chrono::steady_clock::time_point until)
+    {
+        std::unique_lock<std::mutex> lock(mMutex);
+        mSettled.wait_until(lock, until, [this] { return !mBusy && !mNext; });
+    }
 private:
     void run()
     {
@@ -2410,15 +2437,23 @@ private:
                 mWake.wait(lock, [this] { return bool(mNext); });
                 work = std::move(mNext);
                 mNext = nullptr;
+                mBusy = true;
             }
-            MainViewWork busy;
-            work();
+            {
+                MainViewWork busy;
+                work();
+            }
+            {
+                std::lock_guard<std::mutex> lock(mMutex);
+                mBusy = false;
+            }
+            mSettled.notify_all();
         }
     }
     std::mutex mMutex;
-    std::condition_variable mWake;
+    std::condition_variable mWake, mSettled;
     std::function<void()> mNext;
-    bool mStarted = false;
+    bool mStarted = false, mBusy = false;
 };
 
 // Never destroyed: the thread waits on it for the whole run.
@@ -2625,6 +2660,40 @@ void measureFrame(MainViewState& v, std::chrono::steady_clock::time_point now)
     }
 }
 
+// Every 20 seconds the log gets one line on how smooth the main view was, so
+// "it feels laggy" can be looked up afterwards: how often an old picture was
+// shown again, and how many viewer frames took far longer than the others.
+void logSpeed(MainViewState& v, std::chrono::steady_clock::time_point now)
+{
+    using namespace std::chrono;
+    const F32 gap = duration<F32, std::milli>(now - v.last_drawn).count();
+    v.last_drawn = now;
+    const bool fresh = v.fresh_picture;
+    v.fresh_picture = false;
+    if (v.log_started == steady_clock::time_point{} || gap > 1000.f)
+    {
+        // The first frame, or back from a pause (minimised, a loading screen).
+        v.log_started = now; v.frames_drawn = v.frames_repeated = v.frames_slow = 0;
+        v.slowest_ms = v.waited_ms = 0.f;
+        return;
+    }
+    if (v.viewer_ms > 0.f && gap > v.viewer_ms * 1.8f) ++v.frames_slow;
+    v.viewer_ms = v.viewer_ms > 0.f ? v.viewer_ms * .95f + gap * .05f : gap;
+    v.slowest_ms = std::max(v.slowest_ms, gap);
+    ++v.frames_drawn;
+    if (!fresh) ++v.frames_repeated;
+    const F32 seconds_on = duration<F32>(now - v.log_started).count();
+    if (seconds_on < 20.f) return;
+    LL_INFOS("AeloRust") << llformat("Main view: viewer %.0f fps, world %.0f fps, repeated %d of %d, slow frames %d, slowest %.0f ms, "
+        "picture ready in %.1f ms (card %.1f: shadows %.1f reflect %.1f scene %.1f corners %.1f glass %.1f finish %.1f), waited %.1f ms a frame, size %ux%u at %.0f%%, %d draws%s",
+        v.frames_drawn / seconds_on, (v.frames_drawn - v.frames_repeated) / seconds_on, v.frames_repeated, v.frames_drawn, v.frames_slow, v.slowest_ms,
+        v.pacer.drawing, v.gpu[0], v.gpu[1], v.gpu[2], v.gpu[3], v.gpu[4], v.gpu[5], v.gpu[6], v.waited_ms / F32(v.frames_drawn),
+        v.frame_size[0], v.frame_size[1], v.auto_scale * 100.f, v.drawing ? S32(v.drawing->draws.size()) : 0,
+        v.building || v.next ? ", loading a refresh" : "") << LL_ENDL;
+    v.log_started = now; v.frames_drawn = v.frames_repeated = v.frames_slow = 0;
+    v.slowest_ms = v.waited_ms = 0.f;
+}
+
 // from_draw: OpenGL has just drawn (and signalled reading) the picture on show.
 // What the main view's frames show besides their size: the world as the
 // viewer has it now, seen from its camera, with the chosen picture options.
@@ -2772,7 +2841,7 @@ void touchUp(MainViewState& v, std::chrono::steady_clock::time_point now)
         v.touch_round_of = v.drawing.get();
     }
     auto& reads = *v.touch_reads;
-    continueTextureReads(v.touch_reads, now + std::chrono::milliseconds(4));
+    continueTextureReads(v.touch_reads, now + std::chrono::milliseconds(2));
     // Whatever arrived since the last frame goes to Rust now.
     if (v.touch_ups_of != v.drawing.get()) v.touch_ups.clear();
     v.touch_ups_of = v.drawing.get();
@@ -2903,6 +2972,9 @@ void takeFinished(MainViewState& v, std::chrono::steady_clock::time_point now)
         }
         else
         {
+            // Loading a whole scene says nothing about how long a picture takes.
+            if (!v.uploading) v.pacer.finished(job->whole_ms);
+            v.fresh_picture = true;
             v.failures = 0; v.context_ready = true; v.uploading = false; showFrame(v, *job); v.scene_at = v.shown_at; v.shown_scale = v.posted_scale;
             // Capturing and staging can take seconds. Start only when this scene is shown.
             if (v.shown && v.drawing && v.presented_revision != v.drawing_revision)
@@ -3214,6 +3286,16 @@ void draw()
 #if AELO_RUST_RENDERER
     if (!replacesWorld()) return;
     auto& v = *mainView();
+    // The picture on its way was asked for a whole viewer frame ago. Waiting
+    // for the rest of it moves the world in even steps; showing the old one
+    // again would not. Never while a scene loads whole, which takes seconds.
+    const F32 patience = v.pacer.patience();
+    if (patience > 0.f && v.job && v.context_ready && !v.uploading)
+    {
+        const auto asked = std::chrono::steady_clock::now();
+        frameThread().settle(asked + std::chrono::microseconds(S64(patience * 1000.f)));
+        v.waited_ms += std::chrono::duration<F32, std::milli>(std::chrono::steady_clock::now() - asked).count();
+    }
     takeFinished(v, std::chrono::steady_clock::now());
     // A failed frame hands the world back to OpenGL.
     if (!replacesWorldNow(v)) return;
@@ -3307,6 +3389,7 @@ void draw()
         else v.shared.markRead();
     }
 #endif
+    logSpeed(v, std::chrono::steady_clock::now());
     // Ask for the next frame now, not next viewer frame: Rust starts at once.
     if (!v.job && v.scene && !v.scene->indices.empty()) postFrame(v, true);
 #endif

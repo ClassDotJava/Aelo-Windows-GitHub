@@ -98,7 +98,7 @@ inline constexpr Lesson lessons[] = {
      "Open the Worn tab, right-click one item and choose Detach (or Take Off for system layers).\n\nTake off one piece at a time: your body and head are attachments too.",
      "floater:inventory", "inventory", "", ""},
     {"Inventory", "Saving outfits",
-     "When you love a look, save it as an outfit in Appearance. Outfits are links to your items, so keep the originals.\n\nWearing a saved outfit brings back the whole look in one click, a great safety net before you try new things.",
+     "When you love a look, save it in Outfits with Save as new. Outfits are links to your items, so keep the originals.\n\nWearing a saved outfit brings back the whole look in one click, a great safety net before you try new things.",
      "floater:appearance", "appearance", "", ""},
 
     // Your avatar
@@ -115,7 +115,7 @@ inline constexpr Lesson lessons[] = {
      "Bakes on Mesh (BoM) lets your mesh body and head show system skins, tattoos and clothing layers.\n\nSwitch BoM on in your body's and head's HUD, then wear a skin: it appears on your mesh by itself.",
      "", "", "", ""},
     {"Your avatar", "Moving BoM layers",
-     "BoM layers stack like sheets of paper: skin at the bottom, then tattoos, then clothing layers.\n\nTo reorder them, open Appearance > Edit Outfit, select a tattoo or clothing layer and use its up and down arrows to move it above or below another layer.",
+     "BoM layers stack like sheets of paper: skin at the bottom, then tattoos, then clothing layers.\n\nTo reorder them, open Outfits > Layers and drag a tattoo or clothing layer above or below another one.",
      "floater:appearance", "appearance", "", ""},
     {"Your avatar", "Alphas",
      "An alpha hides parts of your body so clothes don't poke through. Many bodies hide sections from their HUD instead.\n\nHide only what the outfit needs. If parts of you vanish, take the last alpha off.",

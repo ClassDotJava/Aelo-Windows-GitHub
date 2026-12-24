@@ -117,6 +117,7 @@ LLView* anchorView(const std::string& id)
         std::string rest = id.substr(8), child;
         if (const size_t slash = rest.find('/'); slash != std::string::npos) { child = rest.substr(slash + 1); rest.resize(slash); }
         if (rest == "inventory") rest = RPTopBar::inventoryFloater();
+        if (rest == "appearance") rest = "aelo_outfits";
         auto* floater = LLFloaterReg::findInstance(rest);
         if (!floater || !floater->isInVisibleChain() || floater->isMinimized()) return nullptr;
         if (!child.empty())

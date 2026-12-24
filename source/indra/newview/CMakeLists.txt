@@ -430,6 +430,8 @@ set(viewer_SOURCE_FILES
     rpphotostudio/rpphotocapture.cpp
     llaelomaterialize.cpp
     llaeloloadingring.cpp
+    llaeloparadox.cpp
+    llaeloparadoxplaces.cpp
     llaelovoid.cpp
     llaelovoidaside.cpp
     llaeloflycam.cpp
@@ -966,6 +968,7 @@ set(VIEWER_BINARY_NAME "secondlife-bin" CACHE STRING
 
 set(viewer_HEADER_FILES
     llaelopremiumreferencepixels.h
+    llaelorenderpacing.h
     llfloateraelorenderpreview.h
     llaurexashopapi.h
     llaeloreplay.h
@@ -975,6 +978,7 @@ set(viewer_HEADER_FILES
     llaeloweather.h
     llaeloclouds.h
     llaelophotofx.h
+    llaeloavatarstart.h
     llaeloloadingring.h
     llaeloloadingreveal.h
     llaeloloadingringpolicy.h
@@ -1053,6 +1057,14 @@ set(viewer_HEADER_FILES
     llaeloseambeing.inc
     llaeloseampaint.inc
     llaeloseamsounds.inc
+    llaeloparadox.h
+    llaeloparadoxactions.inc
+    llaeloparadoxart.inc
+    llaeloparadoxhud.inc
+    llaeloparadoxpaint.inc
+    llaeloparadoxplaces.h
+    llaeloparadoxscene.h
+    llaeloparadoxsounds.inc
     llaelovoid.h
     llaelovoidactions.inc
     llaelovoidart.inc

@@ -34,6 +34,7 @@
 #include "llframetimer.h"
 #include "llimview.h"
 #include "llrootview.h"
+#include "llselectmgr.h"
 #include "lltool.h"
 #include "lltoolmgr.h"
 #include "lltoolpie.h"

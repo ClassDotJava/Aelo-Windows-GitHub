@@ -3906,6 +3906,66 @@
         }
       }
     },
+    "paradox": {
+      "schema_version": 1,
+      "id": "paradox",
+      "premium": true,
+      "theme_tier": "signature",
+      "button_style": {
+        "family": "holo",
+        "shape": "round",
+        "detail": 1
+      },
+      "palette": {
+        "surface": [
+          0.96863,
+          0.95686,
+          0.99608,
+          1
+        ],
+        "text": [
+          0.12157,
+          0.0902,
+          0.27843,
+          1
+        ],
+        "accent": [
+          0.41569,
+          0.3098,
+          0.81569,
+          1
+        ],
+        "frame": [
+          0.71765,
+          0.65882,
+          0.92549,
+          1
+        ],
+        "muted": [
+          0.35686,
+          0.3098,
+          0.54902,
+          1
+        ],
+        "font": "SansSerif",
+        "gloss": 0.05
+      },
+      "hud": {
+        "frame_style": "block",
+        "fill_style": "smooth"
+      },
+      "login": {
+        "poster": "AeloNative_paradox_Backdrop",
+        "max_fps": 15,
+        "pause_unfocused": true,
+        "static_fallback": true,
+        "audio": {
+          "asset": "aurexa_audio/login_paradox.wav",
+          "uuid": "57547494-0618-5681-a92e-bfd65c7f9c8f",
+          "gain": 0.3
+        }
+      }
+    },
     "mono": {
       "schema_version": 1,
       "id": "mono",

@@ -301,6 +301,7 @@ inline bool knob(const Paper& p,F32 x,F32 y,bool across,F32 hot,F32 alpha)
 inline void slider(const Paper& p,const LLRect& box,bool across,F32 from,F32 to,F32 place,F32 size,F32 hot,F32 alpha)
 {
     if(p.world==Paper::World::Void)return Hollow::slider(p,box,across,from,to,place,size,hot,alpha);
+    if(p.world==Paper::World::Paradox)return Rupture::slider(p,box,across,from,to,place,size,hot,alpha);
     const S32 mid=across?box.getCenterY():box.getCenterX();
     const auto strip=[&](F32 a,F32 b,S32 high,S32 low,const LLColor4& tone)
     {
@@ -318,6 +319,7 @@ inline void slider(const Paper& p,const LLRect& box,bool across,F32 from,F32 to,
 inline void key(const Paper& p,const LLRect& r,bool solid,bool focus,F32 down,F32 lit,F32 opacity)
 {
     if(p.world==Paper::World::Void)return Hollow::key(p,r,solid,focus,down,lit,opacity);
+    if(p.world==Paper::World::Paradox)return Rupture::key(p,r,solid,focus,down,lit,opacity);
     if(r.isEmpty() || opacity<=0.f)return;
     const bool contrast=AeloAppearance::tokens.increaseContrast;
     const auto foil=accent(p),black=rgb(0x000000);
@@ -348,6 +350,7 @@ inline void key(const Paper& p,const LLRect& r,bool solid,bool focus,F32 down,F3
 inline void row(const Paper& p,const LLRect& r,F32 hover,F32 chosen,F32 alpha)
 {
     if(p.world==Paper::World::Void)return Hollow::row(p,r,hover,chosen,alpha);
+    if(p.world==Paper::World::Paradox)return Rupture::row(p,r,hover,chosen,alpha);
     const F32 lit=llmax(hover,chosen);
     if(r.isEmpty() || lit<.01f)return;
     const F32 l=F32(r.mLeft),e=F32(r.mRight),t=F32(r.mTop),b=F32(r.mBottom);
@@ -371,6 +374,7 @@ inline void row(const Paper& p,const LLRect& r,F32 hover,F32 chosen,F32 alpha)
 inline void field(const Paper& p,const LLRect& r,F32 focus,F32 alpha)
 {
     if(p.world==Paper::World::Void)return Hollow::field(p,r,focus,alpha);
+    if(p.world==Paper::World::Paradox)return Rupture::field(p,r,focus,alpha);
     if(r.isEmpty())return;
     const auto black=rgb(0x000000);
     const F32 radius=llmin(nightRadius(p),.35f*r.getHeight());
@@ -392,6 +396,7 @@ inline void field(const Paper& p,const LLRect& r,F32 focus,F32 alpha)
 inline void nightWindow(const Paper& p,const LLRect& r,F32 alpha,bool animate)
 {
     if(p.world==Paper::World::Void)return Hollow::window(p,r,alpha,animate);
+    if(p.world==Paper::World::Paradox)return Rupture::window(p,r,alpha,animate);
     const F32 t=Isoline::phase(animate && moves(p));
     const bool ornate=r.getWidth()>=150 && r.getHeight()>=90;
     Isoline::plain();
@@ -406,6 +411,7 @@ inline void nightWindow(const Paper& p,const LLRect& r,F32 alpha,bool animate)
 inline void nightCard(const Paper& p,const LLRect& r,F32 alpha,F32 heat)
 {
     if(p.world==Paper::World::Void)return Hollow::card(p,r,alpha,heat);
+    if(p.world==Paper::World::Paradox)return Rupture::card(p,r,alpha,heat);
     Isoline::plain();
     const auto black=rgb(0x000000),foil=accent(p);
     Night::shell(p,r,nightRadius(p),p.world==Paper::World::Thorn,mix(mix(p.rule,p.ink,.28f),foil,.85f*heat),
@@ -417,6 +423,7 @@ inline void nightCard(const Paper& p,const LLRect& r,F32 alpha,F32 heat)
 inline void nightHeader(const Paper& p,const LLRect& r,S32 header,F32 alpha)
 {
     if(p.world==Paper::World::Void)return Hollow::header(p,r,header,alpha);
+    if(p.world==Paper::World::Paradox)return Rupture::header(p,r,header,alpha);
     const F32 l=F32(r.mLeft)+5.f,e=F32(r.mRight)-5.f,top=F32(r.mTop)-9.f,y=F32(r.mTop-header);
     if(e-l<40.f || top<=y)return;
     Isoline::plain();

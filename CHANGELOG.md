@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.1
+
+### Fixed
+
+- Updating from an older Aelo left old theme, sticker and decoration pictures behind, so some looked old or scrambled. Setup now clears them, and Aelo downloads the new art when you use it. You don't need to uninstall anything.
+- The phone shows Moments and every other app icon, even while its artwork is still downloading.
+- Every Outfits and Appearance button opens the new Outfits window. The old one is under **Classic** in there.
+- Camera and Photo buttons open photo mode. The orbit and zoom pad is still under **Camera controls**.
+- Windows with their own size no longer jump as they close.
+
+### New Signature theme: Paradox
+
+- Time has torn across your screen, and an endless pearly clock holds your tools. Scroll it for more.
+- Take the hand off the clock to stop time, then cut the view open onto places you've been. Step through to go back.
+- Keep cutting and the whole view shatters into everywhere you've been. Pick a piece to fly there.
+
 ## 1.6.0
 
 ### Aelo Phone

@@ -39,7 +39,7 @@ void Hud::readMail()
     });
 }
 
-void Hud::refresh(bool watch)
+void Hud::reload(bool watch)
 {
     mReadAt=mNow+.45;
     const auto* region=gAgent.getRegion();
@@ -464,7 +464,7 @@ void Hud::tick(const LLCoordGL& mouse,bool covered,bool fresh)
     if(mMotion)mTime+=dt;
     // Reveal the ink of what was held.
     mUnseal=unit(mUnseal+(mMotion?dt/.42f:1.f));
-    if(mNow>=mReadAt)refresh(mMotion && !hide && mReadAt>0. && mTransit>2.25f && mArrive>settles && mLines>0 && mOffset==0 && !overlayOpen());
+    if(mNow>=mReadAt)reload(mMotion && !hide && mReadAt>0. && mTransit>2.25f && mArrive>settles && mLines>0 && mOffset==0 && !overlayOpen());
     // The wax goes on with a snap, except under Hush, which keeps the room quiet.
     if(!mSealed && mCourier>=courierSeal)
     {

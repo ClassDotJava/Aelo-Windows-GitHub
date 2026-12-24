@@ -144,6 +144,7 @@ const Edges& edges()
         case World::Vesper: held.most = 4.f; break;
         case World::Seam: held.most = 5.f; break;
         case World::Void: held.cut = 4.f; break;
+        case World::Paradox: held.most = 9.f; break;
         case World::Frequency: held.most = 11.f; held.share = .34f; break;
         case World::Mono: case World::Drift: case World::Chroma: held.pill = true; break;
         default: if (paper.rift) held.cut = 6.f; else held.most = 8.f;
@@ -252,6 +253,7 @@ F32 corners(const LLRect& box, F32 radius)
         case World::Vesper: return 4.f;
         case World::Seam: return 5.f;
         case World::Void: return 4.f;
+        case World::Paradox: return 10.f;
         case World::Frequency: return 14.f;
         case World::Chroma: return 18.f;
         case World::Drift: return 16.f;

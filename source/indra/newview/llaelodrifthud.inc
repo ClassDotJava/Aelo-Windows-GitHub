@@ -46,7 +46,7 @@ constexpr std::array<Tool,20> catalogue{{
     {"Outfits",3,"Browse saved looks and pieces you already wear.",
         {"Pick it.","Style it.","Save it."},"outfits preview --saved","outfits","appearance"},
     {"Camera",2,"Set a focus point and smooth out camera motion.",
-        {"Focus.","Pan.","Glide."},"camera orbit --smooth","camera","view"},
+        {"Focus.","Pan.","Glide."},"camera orbit --smooth","camera","snapshot"},
     {"Weather",1,"Change the atmosphere with local rain, snow and fog.",
         {"Clouds.","Rain.","Glow."},"weather evening --rain","weather","aelo_weather"},
     {"Build Tools",5,"Position and align the objects in your scene.",

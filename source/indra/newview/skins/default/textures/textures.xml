@@ -14,6 +14,8 @@
   <texture name="AurexaStudio70_seam" file_name="aurexa/signature/seam-preview.png" preload="false" />
   <texture name="AeloNative_void_Backdrop" file_name="aurexa/signature/void-backdrop.png" preload="false" />
   <texture name="AurexaStudio70_void" file_name="aurexa/signature/void-preview.png" preload="false" />
+  <texture name="AeloNative_paradox_Backdrop" file_name="aurexa/signature/paradox-backdrop.png" preload="false" />
+  <texture name="AurexaStudio70_paradox" file_name="aurexa/signature/paradox-preview.png" preload="false" />
   <texture name="AeloNative_mono_Backdrop" file_name="aurexa/signature/mono-backdrop.png" preload="false" />
   <texture name="AurexaStudio70_mono" file_name="aurexa/signature/mono-preview.png" preload="false" />
   <texture name="AeloNative_frequency_Backdrop" file_name="aurexa/signature/frequency-backdrop.png" preload="false" />

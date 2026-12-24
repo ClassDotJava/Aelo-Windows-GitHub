@@ -579,6 +579,7 @@ LLColor4 AurexaTheme::accentFor(const std::string& theme)
     if (theme == "vesper") return AeloAppearance::rgb(0xBDAFD8);
     if (theme == "seam") return AeloAppearance::rgb(0xDE6060);
     if (theme == "void") return AeloAppearance::rgb(0xB49AFF);
+    if (theme == "paradox") return AeloAppearance::rgb(0x6A4FD0);
     if (theme == "mono") return AeloAppearance::rgb(0xECEDFF);
     if (theme == "frequency") return AeloAppearance::rgb(0x61E6FF);
     if (theme == "chroma") return AeloAppearance::chromaAccent();
@@ -922,6 +923,7 @@ void LLFloaterAurexaTheme::refresh()
         {"vesper", "Vesper · A death’s-head moth keeps your mail. Star the people in your Quiet Circle and put out the candle to hold everything else."},
         {"seam", "Seam · Something lives behind this zipper. Pull it down for your tools, pin the ones you keep and turn Split light to darken the world."},
         {"void", "VOID · Your view is glass, and space is behind it. Pull the star to break more of it open, or let the black hole swallow the world. Only you see it."},
+        {"paradox", "Paradox · Time has torn across your screen. Take the hand off its clock, cut the view open and step back into places you have been. Only you see it."},
         {"mono", "MONO · A silver dial for camera and light. Save shots and play a smooth Glide between them."},
         {"frequency", "Frequency · A turntable for your tools, a scene crossfader and a live audio mixer."},
         {"chroma", "CHROMA · Pick a color in-world. Style Match finds similar colors in your inventory thumbnails."},
@@ -1437,6 +1439,8 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the zipper or drag it down to reveal your tools. Right-click it for motion and sound settings. Pin favorites to keep them handy when zipped. Click or scroll over Split light to change the look of the world.";
                     if (item.id == "void")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a floating object to open its tool. Pull the star on the right up to break more of your view and down to heal it. Drop a window into the black hole to keep it there. Click the hole and it swallows the whole world around you, on your screen only. Click it again to get the world back.";
+                    if (item.id == "paradox")
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, your tools hang on the clock at the lower right. Scroll over it to wind up more of them. Click its middle to take the hand off: time stands still, and you can drag to cut the screen open onto places you teleported away from. Click a cut to go back there. A third cut breaks the whole screen. Drag through a window to close it. Click the middle again or press Esc to put the hand back.";
                     if (item.id == "mono")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, choose Camera or Lighting and drag the silver dial to adjust a setting. Use Save shot to set two camera positions, then play Glide. Choose Settings to switch between Charcoal, Graphite and Night.";
                     if (item.id == "frequency")
@@ -1694,10 +1698,10 @@ void LLFloaterAurexaDock::draw()
     static LLCachedControl<std::string> layout(gSavedSettings, "AeloHudLayout", "Halo");
     static LLCachedControl<bool> topBar(gSavedSettings, "AeloTopBar", true);
     if (mOrbit != RPTopBar::enabled() || mHalo != (mOrbit && layout() == "Halo")) refreshMode();
-    // These four are one drawing. They have one size, not one for each bar.
+    // Each of these is one drawing. They have one size, not one for each bar.
     const std::string style = AurexaGlass::premiumStyle();
     const bool signature = mOrbit && !AeloHudPack::active() &&
-        (style == "murmur" || style == "thorn" || style == "vesper" || style == "seam" || style == "void");
+        (style == "murmur" || style == "thorn" || style == "vesper" || style == "seam" || style == "void" || style == "paradox");
     getChildView("signature_scale")->setVisible(signature);
     getChildView("action_bar_scale")->setEnabled(!signature);
     getChildView("left_rail_scale")->setEnabled(!signature);

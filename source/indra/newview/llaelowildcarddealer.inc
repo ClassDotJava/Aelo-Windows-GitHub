@@ -280,7 +280,7 @@ void Dealer::launch(Play play)
         else h.hint("Photo Studio unavailable");
         return;
     }
-    constexpr const char* windows[]={"aelo_inventory_flow","appearance","camera","im_container","places",
+    constexpr const char* windows[]={"aelo_inventory_flow","aelo_outfits","camera","im_container","places",
                                     "aurexa_environment","aelo_people","world_map","aurexa_graphics"};
     std::vector<LLHandle<LLFloater>> opened;
     bool missing=false;
@@ -439,12 +439,12 @@ void Dealer::suggest()
         currentOutfit=outfit;
     }
     const auto visible=[](const char* key){auto* w=LLFloaterReg::findInstance(key);return w && w->isShown();};
-    if(visible("camera") || visible("snapshot") || h.open(Camera))lightingUntil=h.mNow+15.;
+    if(visible("camera") || visible("aelo_photo_studio") || h.open(Camera))lightingUntil=h.mNow+15.;
     S32 next=Browse;
     if(h.mUnread>0)next=Mail;
     else if(visible("aurexa_shop") && !AurexaRLV::blocked("showinv"))next=Purchases;
     else if(h.mNow<lightingUntil && !AurexaRLV::blocked("setenv"))next=Lighting;
-    else if((h.mNow<outfitUntil || visible("appearance") || h.open(Outfits)) && AeloSidekickCollection::Detail::savedFolder(previousOutfit))next=Rewear;
+    else if((h.mNow<outfitUntil || visible("aelo_outfits") || h.open(Outfits)) && AeloSidekickCollection::Detail::savedFolder(previousOutfit))next=Rewear;
     else if(gObjectList.getAvatarCount()>=25)next=Crowd;
     if(next==tip)return;
     tip=next;inkAt=h.mClock;

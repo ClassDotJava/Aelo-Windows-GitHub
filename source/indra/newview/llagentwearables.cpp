@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaeloavatareditor.h"
+#include "llaelofloaterredirect.h"
 #include "llaurexarpwardrobe.h"
 #include "llagentwearables.h"
 
@@ -1686,6 +1687,8 @@ void LLAgentWearables::editWearable(const LLUUID& item_id)
 
     const bool disable_camera_switch = LLWearableType::getInstance()->getDisableCameraSwitch(wearable->getType());
     LLPanel* panel = LLFloaterSidePanelContainer::getPanel("appearance");
+    // Aelo: clothes, hair, eyes and movement are still edited in the classic window.
+    AeloFloaterRedirect::Direct direct;
     LLSidepanelAppearance::editWearable(wearable, panel, disable_camera_switch);
 }
 

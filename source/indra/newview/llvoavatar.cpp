@@ -28,6 +28,7 @@
 #include "rprigpreview/llrplocalbodymask.h"
 #include "llaelophotostudio.h"
 #include "llaelomaterialize.h"
+#include "llaeloavatarstart.h"
 #include "llaeloloadingring.h"
 #include "llaeloloadingreveal.h"
 #include "llaeloocclusion.h"
@@ -58,6 +59,7 @@
 #include "llagentcamera.h"
 #include "llagentwearables.h"
 #include "llanimationstates.h"
+#include "llappviewer.h"
 #include "llavatarnamecache.h"
 #include "llavatarpropertiesprocessor.h"
 #include "llavatarrendernotifier.h"
@@ -94,7 +96,9 @@
 #include "llresmgr.h"
 #include "llselectmgr.h"
 #include "llsprite.h"
+#include "llstartup.h"
 #include "lltargetingmotion.h"
+#include "lltexturefetch.h"
 #include "lltoolmgr.h"
 #include "lltoolmorph.h"
 #include "llviewercamera.h"
@@ -3329,8 +3333,131 @@ void LLVOAvatar::idleUpdateLipSync(bool voice_enabled)
     }
 }
 
+// Your own avatar at login (llaeloavatarstart.h). Its skins are only asked for
+// when the sweep through every object reaches it, one part in 128 each frame:
+// at a busy login's few frames a second that alone could take a minute. And a
+// skin, a look or a body part whose answer got lost was never asked for again.
+struct OwnAvatarStart
+{
+    AeloAvatarStart::Wait wait;
+    LLFrameTimer nudged;
+    bool early = false; // shown before everything it waits for was here
+};
+
+static OwnAvatarStart& own_avatar_start()
+{
+    static OwnAvatarStart start;
+    return start;
+}
+
+// Its download failed, and it is sitting out a pause that doubles every time.
+static bool skin_is_resting(const LLViewerFetchedTexture* skin)
+{
+    return skin->isFetching() && LLTextureFetch::getStateString(
+        LLAppViewer::getTextureFetch()->getFetchState(skin->getID())) == "LOAD_FROM_NETWORK";
+}
+
+// Called while your avatar isn't complete. True: keep it hidden for now.
+static bool own_avatar_waits(LLVOAvatar& self)
+{
+    using AeloAvatarStart::Missing;
+    OwnAvatarStart& start = own_avatar_start();
+
+    Missing what = Missing::Nothing;
+    std::vector<LLViewerFetchedTexture*> skins;
+    if (!gAgentWearables.getWearableCount(LLWearableType::WT_SHAPE) ||
+        !gAgentWearables.getWearableCount(LLWearableType::WT_SKIN) ||
+        !gAgentWearables.getWearableCount(LLWearableType::WT_HAIR) ||
+        !gAgentWearables.getWearableCount(LLWearableType::WT_EYES) ||
+        !self.isTextureDefined(TEX_HAIR, 0))
+    {
+        what = Missing::Outfit;
+    }
+    else if (!self.isFullyBaked())
+    {
+        what = Missing::Look;
+    }
+    else
+    {
+        for (const auto& [index, baked] : LLAvatarAppearance::getDictionary()->getBakedTextures())
+        {
+            if (index == BAKED_SKIRT && !self.isWearingWearableType(LLWearableType::WT_SKIRT)) continue;
+            if (!self.isTextureDefined(baked->mTextureIndex, 0)) continue;
+            auto* skin = LLViewerTextureManager::staticCastToFetchedTexture(self.getTEImage(baked->mTextureIndex), true);
+            if (skin && !skin->hasGLTexture()) skins.push_back(skin);
+        }
+        if (!skins.empty() || !self.isFullyTextured()) what = Missing::Skin;
+        else if (!self.mPendingAttachment.empty() || self.hasPendingAttachedMeshes()) what = Missing::Worn;
+    }
+
+    if (what == Missing::Nothing)
+    {
+        const bool hidden = !start.early;
+        if (self.isFullyLoaded()) start.early = false; // the rest has caught up
+        return hidden;
+    }
+
+    if (what == Missing::Skin && start.nudged.getElapsedTimeF32() >= AeloAvatarStart::NUDGE)
+    {
+        start.nudged.reset();
+        self.setPixelAreaAndAngle(gAgent);
+        self.updateTextures();
+    }
+
+    if (LLStartUp::getStartupState() >= STATE_STARTED && !self.isEditingAppearance() &&
+        gAgent.getTeleportState() == LLAgent::TELEPORT_NONE)
+    {
+        const bool resting = std::any_of(skins.begin(), skins.end(), skin_is_resting);
+        // A skin that can't be had at all is taken off again, and the look with it.
+        const bool lost = what == Missing::Look && self.mLastUpdateReceivedCOFVersion >= 0;
+        const auto turn = start.wait.step(what, F32(gFrameIntervalSeconds.value()), resting || lost,
+            what == Missing::Outfit && AeloAvatarStart::outfitBusy());
+        if (turn.ask)
+        {
+            LL_INFOS("Avatar") << "Own avatar has waited " << start.wait.waited(what) << " s for " << AeloAvatarStart::name(what)
+                << (skins.empty() ? std::string() : llformat(" (%d to go)", (S32)skins.size()))
+                << (resting || lost ? ", which failed" : "") << ". Asking again, try " << start.wait.asked(what) << LL_ENDL;
+            if (what == Missing::Outfit)
+            {
+                // Someone still choosing their first avatar has no outfit to fetch.
+                if (gAgent.isOutfitChosen()) AeloAvatarStart::wearOutfitAgain();
+            }
+            else if (what == Missing::Look)
+            {
+                // The same answer again would be turned away as old news.
+                self.mLastUpdateReceivedCOFVersion = -1;
+                self.mLastUpdateRequestCOFVersion = -1;
+                LLAvatarPropertiesProcessor::getInstance()->sendAvatarTexturesRequest(self.getID());
+                if (!lost) LLAppearanceMgr::instance().requestServerAppearanceUpdate();
+            }
+            else
+            {
+                for (LLViewerFetchedTexture* skin : skins)
+                {
+                    // One that has arrived, or is still coming in beside a failed one, is left alone.
+                    if (!skin->isFetching() || skin->mCreatePending || (resting && !skin_is_resting(skin))) continue;
+                    LLAppViewer::getTextureFetch()->deleteRequest(skin->getID(), true);
+                    skin->forceToDeleteRequest();
+                }
+                if (skins.empty()) self.updateMeshTextures(); // here, but not put on
+                self.updateTextures();
+            }
+        }
+        if (turn.show && !start.early)
+        {
+            start.early = true;
+            LL_INFOS("Avatar") << "Own avatar has waited " << start.wait.waited(what) << " s for " << AeloAvatarStart::name(what)
+                << ". Showing it with what has arrived" << LL_ENDL;
+        }
+    }
+    return !start.early || what == Missing::Outfit || what == Missing::Look;
+}
+
 void LLVOAvatar::idleUpdateLoadingEffect()
 {
+    // Shown early: what it still waited for is asked for until it is here.
+    if (mFullyLoaded && isSelf() && own_avatar_start().early) own_avatar_waits(*this);
+
     const bool classic = AeloMaterialize::classicCloud();
     if (!classic && mPartSourcep.notNull()) deleteParticleSource();
 
@@ -8632,6 +8759,7 @@ bool LLVOAvatar::updateIsFullyLoaded()
             mWaitingForMeshes = hasPendingAttachedMeshes();
             loading = mWaitingForMeshes;
         }
+        if (loading && isSelf()) loading = own_avatar_waits(*this);
 
         // compare amount of attachments to one reported by simulator
         if (!isSelf() && mLastCloudAttachmentCount < mSimAttachments.size() && mSimAttachments.size() > 0)

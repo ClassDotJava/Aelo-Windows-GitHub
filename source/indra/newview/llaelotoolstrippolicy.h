@@ -215,6 +215,7 @@ inline Kind kindFor(std::string_view theme)
         {"vesper", Kind::Wisp},
         {"seam", Kind::Flash},
         {"void", Kind::Stars},
+        {"paradox", Kind::Ripple},
         {"chroma", Kind::Liquid}, {"frequency", Kind::Wave}, {"mono", Kind::Flash},
         {"rift", Kind::Stars}, {"wildcard", Kind::Cards}, {"trace", Kind::Survey},
         {"koi_garden", Kind::Petals}, {"sakura_daydream", Kind::Petals}, {"pixel_blush", Kind::Paper},

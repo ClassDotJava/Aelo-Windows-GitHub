@@ -183,7 +183,7 @@ class Hud final : public SignaturePanel
     // The word under the candle is this wide, and hangs from the ring at 344.
     F32 tag() const {return llmax(62.f,84.f*mScale);}
     F32 roll() {return chance(S32(++mRoll),31);}
-    void refresh(bool watch);
+    void reload(bool watch);
     void readMail();
     void list();
     void tips();

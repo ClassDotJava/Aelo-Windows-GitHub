@@ -54,6 +54,7 @@
 #include "llpanellogin.h"
 #include "llaeloloading.h"
 #include "llaeloportal.h"
+#include "llaeloparadox.h"
 
 LLProgressView* LLProgressView::sInstance = NULL;
 
@@ -139,6 +140,12 @@ bool LLProgressView::handleHover(S32 x, S32 y, MASK mask)
 
 bool LLProgressView::handleKeyHere(KEY key, MASK mask)
 {
+    // The Paradox theme shows no Cancel button on its way: Esc does it.
+    if (KEY_ESCAPE == key && MASK_NONE == mask && AeloParadox::flying() && mCancelBtn->getVisible() && mCancelBtn->getEnabled())
+    {
+        onCancelButtonClicked(NULL);
+        return true;
+    }
     // Suck up all keystokes except CTRL-Q.
     if( ('Q' == key) && (MASK_CONTROL == mask) )
     {
@@ -208,6 +215,19 @@ void LLProgressView::setVisible(bool visible)
 
 void LLProgressView::drawStartTexture(F32 alpha)
 {
+    // The Paradox theme flies through every moment on the way: the picture under this one
+    // shows it. Once it has begun, no other screen flashes up at its end.
+    static bool flown = false;
+    static F64 last = 0.;
+    const F64 now = LLFrameTimer::getElapsedSeconds();
+    if (now - last > .5) flown = false;
+    last = now;
+    flown = AeloParadox::flying() || (flown && (AeloParadox::active() || gAgent.getTeleportState() == LLAgent::TELEPORT_NONE));
+    if (flown)
+    {
+        if (auto* card = findChild<LLView>("horizontal_centering"); card && card->getVisible()) card->setVisible(false);
+        return;
+    }
     // Aelo Portals: a teleport closes the world into a portal and travels through it.
     const bool portal = AeloPortal::drawTravel(getLocalRect(), alpha, F32(mProgressBar->getValue().asReal()),
         mProgressText->getValue().asString());

@@ -457,6 +457,7 @@ inline void seamZipper(const Scene& s);
 inline void roost(const Scene& s);
 }
 namespace Hollow { inline void title(const Scene& s); }
+namespace Rupture { inline void title(const Scene& s); }
 
 inline void title(const Paper& p,const LLRect& r,S32 header,F32 wordsTo,F32 keys,bool front,F32 alpha,
                   F32 open,F32 rouse,F32 shown)
@@ -478,6 +479,7 @@ inline void title(const Paper& p,const LLRect& r,S32 header,F32 wordsTo,F32 keys
         case Paper::World::Vesper: Night::vesperChain(s);break;
         case Paper::World::Seam: Night::seamZipper(s);break;
         case Paper::World::Void: Hollow::title(s);break;
+        case Paper::World::Paradox: Rupture::title(s);break;
         case Paper::World::Mono: monoTimeline(s);break;
         case Paper::World::Frequency: equalizer(s);break;
         case Paper::World::Chroma: capillary(s);break;

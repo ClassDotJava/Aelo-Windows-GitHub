@@ -234,6 +234,7 @@ void AurexaThemePalette::updateEnvironment()
     static LLCachedControl<bool> vesperMotion(gSavedSettings,"AeloVesperMotion",true);
     static LLCachedControl<bool> seamMotion(gSavedSettings,"AeloSeamMotion",true);
     static LLCachedControl<bool> voidMotion(gSavedSettings,"AeloVoidMotion",true);
+    static LLCachedControl<bool> paradoxMotion(gSavedSettings,"AeloParadoxMotion",true);
     static LLCachedControl<bool> monoMotion(gSavedSettings,"AeloMonoMotion",true);
     static LLCachedControl<bool> chromaMotion(gSavedSettings,"AeloChromaMotion",true);
     AeloNativePremium::SignatureFinish::worldMotion =
@@ -249,6 +250,7 @@ void AurexaThemePalette::updateEnvironment()
         liveTheme=="vesper" ? bool(vesperMotion) :
         liveTheme=="seam" ? bool(seamMotion) :
         liveTheme=="void" ? bool(voidMotion) :
+        liveTheme=="paradox" ? bool(paradoxMotion) :
         liveTheme=="mono" ? bool(monoMotion) :
         liveTheme=="chroma" ? bool(chromaMotion) :
         true;

@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llaurexarpwardrobe.h"
+#include "llaeloavatarstart.h"
 
 #include <boost/lexical_cast.hpp>
 #include "llaccordionctrltab.h"
@@ -742,6 +743,39 @@ private:
     std::set<LLViewerWearable*> mLateArrivals;
     bool mIsAllComplete;
 };
+
+// Set once your avatar had to be asked for again at login: it is put on from the
+// links that are here. On a fresh install a single dead link in the outfit could
+// hold the rest back until the whole inventory had come in.
+static bool sAeloWearWhatIsHere = false;
+
+bool AeloAvatarStart::outfitBusy()
+{
+    return LLWearableHoldingPattern::countActive() > 0;
+}
+
+void AeloAvatarStart::wearOutfitAgain()
+{
+    if (!gInventory.getCategory(LLAppearanceMgr::instance().getCOF())) return;
+    sAeloWearWhatIsHere = true;
+    callAfterCOFFetch([]()
+    {
+        // This may be a coroutine; the putting on belongs in the main loop.
+        LLAppViewer::instance()->postToMainCoro([]()
+        {
+            if (LLApp::isExiting() || !isAgentAvatarValid() || gAgentAvatarp->isFullyLoaded()) return;
+            LLInventoryModel::cat_array_t* folders = nullptr;
+            LLInventoryModel::item_array_t* links = nullptr;
+            gInventory.getDirectDescendentsOf(LLAppearanceMgr::instance().getCOF(), folders, links);
+            if (!links || links->empty())
+            {
+                LL_WARNS("Avatar") << "The current outfit still hasn't arrived" << LL_ENDL;
+                return;
+            }
+            LLAppearanceMgr::instance().updateAppearanceFromCOF(true, true, no_op);
+        });
+    });
+}
 
 LLWearableHoldingPattern::type_set_hp LLWearableHoldingPattern::sActiveHoldingPatterns;
 S32 LLWearableHoldingPattern::sNextIndex = 0;
@@ -2496,7 +2530,7 @@ void LLAppearanceMgr::updateAppearanceFromCOF(bool enforce_item_restrictions,
             // Some links haven't loaded yet, but fetch isn't complete so
             // links are likely fine and we will have to wait for them to
             // load
-            if (LLInventoryModelBackgroundFetch::getInstance()->folderFetchActive())
+            if (LLInventoryModelBackgroundFetch::getInstance()->folderFetchActive() && !sAeloWearWhatIsHere)
             {
 
                 LLBrokenLinkObserver* observer = new LLBrokenLinkObserver(cof_items.front()->getUUID(),
@@ -3468,6 +3502,7 @@ void LLAppearanceMgr::copyLibraryGestures()
 // Handler for anything that's deferred until avatar de-clouds.
 void LLAppearanceMgr::onFirstFullyVisible()
 {
+    sAeloWearWhatIsHere = false;
     gAgentAvatarp->outputRezTiming("Avatar fully loaded");
     gAgentAvatarp->reportAvatarRezTime();
     gAgentAvatarp->debugAvatarVisible();

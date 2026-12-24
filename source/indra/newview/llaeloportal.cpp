@@ -1,6 +1,7 @@
 /** Aelo Portals: cinematic teleports. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaeloportal.h"
+#include "llaeloparadox.h"
 
 #include "llaeloappearance.h"
 #include "llaelomotion.h"
@@ -59,7 +60,8 @@ State& state()
 bool enabled()
 {
     static LLCachedControl<bool> portals(gSavedSettings, "AeloPortals", true);
-    return portals() && LLStartUp::getStartupState() >= STATE_STARTED;
+    // The Paradox theme shows its own way there.
+    return portals() && LLStartUp::getStartupState() >= STATE_STARTED && !AeloParadox::flying();
 }
 
 bool quick()
@@ -704,12 +706,12 @@ void drawArrival()
 {
     State& s = state();
     const auto teleport = gAgent.getTeleportState();
-    if (!enabled()) { s.phase = Phase::Idle; return; }
     // A hop within the region: no teleport screen, so the portal draws it here.
     // It starts once, when the hop begins (the state stays local for a moment after).
     static LLAgent::ETeleportState seen = LLAgent::TELEPORT_NONE;
     const bool hopStarts = teleport == LLAgent::TELEPORT_LOCAL && seen != LLAgent::TELEPORT_LOCAL;
     seen = teleport;
+    if (!enabled()) { s.phase = Phase::Idle; return; }
     if (hopStarts && (s.phase == Phase::Idle || s.phase == Phase::Opening)) start(true);
     if (s.phase == Phase::Idle) return;
     const F64 now = LLFrameTimer::getElapsedSeconds();

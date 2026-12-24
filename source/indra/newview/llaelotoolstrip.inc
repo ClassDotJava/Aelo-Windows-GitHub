@@ -28,6 +28,7 @@ inline Skin skin(std::string_view theme)
         {"vesper", {0x0C0B0F, 0x55505D, 0xEFECF1, 0xBDAFD8, 0.43f, .96f}},
         {"seam", {0x0D0C0D, 0x5B5450, 0xF0ECE4, 0xDE6060, 0.14f, .96f}},
         {"void", {0x07040F, 0x574C78, 0xF4F0FC, 0xB49AFF, 0.30f, .96f}},
+        {"paradox", {0xFBF9FF, 0xB7A8EC, 0x1F1747, 0x6A4FD0, 0.60f, .96f}},
         {"mono",        {0x0a0a0c, 0xb8b9be, 0xf9f9fa, 0xf9f9fa, .18f, .96f}},
         {"rift",        {0x120e2b, 0xaa8dff, 0xf7f5ff, 0x94e9ff, 1.f, .92f}},
         {"wildcard",    {0x10142c, 0xe0b45a, 0xfff2cf, 0xf4d28f, .2f, .95f}},

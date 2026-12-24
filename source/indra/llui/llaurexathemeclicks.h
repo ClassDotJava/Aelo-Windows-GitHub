@@ -48,6 +48,7 @@ inline const char* soundSwitch(std::string_view theme) {
     if (theme == "vesper") return "AeloVesperSounds";
     if (theme == "seam") return "AeloSeamSounds";
     if (theme == "void") return "AeloVoidSounds";
+    if (theme == "paradox") return "AeloParadoxSounds";
     if (theme == "mono") return "AeloMonoSounds";
     if (theme == "chroma") return "AeloChromaSounds";
     if (theme == "sidekick") return "AeloSidekickSounds";

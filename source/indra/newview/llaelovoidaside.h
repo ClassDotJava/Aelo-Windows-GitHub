@@ -17,7 +17,8 @@ struct Made { int index = 0; unsigned format = 0; std::vector<unsigned char> byt
 bool begin(std::vector<Part> parts);
 // The helper could not get a connection of its own.
 bool broken();
-// What was finished since the last time.
-std::vector<Made> take();
+// What was finished since the last time, of those with an index from first up to
+// but not end: Paradox has its shaders made here too, and counts from 100.
+std::vector<Made> take(int first = 0, int end = 100);
 constexpr double REST = 1.5;
 }

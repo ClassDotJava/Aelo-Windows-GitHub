@@ -261,7 +261,7 @@ void Hud::activate(S32 id)
     if(id==Compass){LLFloaterReg::toggleInstance("world_map");sound("select",7);return;}
     if(id==Talk){if(!LLVoiceClient::getInstance()->voiceEnabled())LLFloaterReg::showInstance("chat_voice");return;}
     if(id==Volume){gSavedSettings.setBOOL("MuteAudio",!gSavedSettings.getBOOL("MuteAudio"));return;}
-    if(id==Shot){if(!mLaunch("snapshot_native",false))hint("Snapshots unavailable");else sound("snap");return;}
+    if(id==Shot){if(!mLaunch("snapshot",false))hint("Snapshots unavailable");else sound("snap");return;}
     if(id==Look){pickLook(cycle());return;}
     if(id==Rose){mAside=true;settings();return;}
     if(id>=Stud && id<Close){open(mStudTool[id-Stud]);return;}

@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaelooutfits.h"
 #include "llaeloclosekey.h"
+#include "llaelofloaterredirect.h"
 
 #include "llaelobodyart.h"
 #include "llaelologinportrait.h"
@@ -288,6 +289,9 @@ bool LLFloaterAeloOutfits::postBuild()
 void LLFloaterAeloOutfits::onOpen(const LLSD& key)
 {
     LLFloater::onOpen(key);
+    // Old ways in name a page of the classic window; they arrive as a tab here.
+    if (const std::string tab = key.isMap() ? key["tab"].asString() : std::string(); !tab.empty())
+        show(tab == "layers" ? Tab::Layers : tab == "attached" ? Tab::Attached : tab == "body" ? Tab::Body : Tab::Outfits);
     mNextRebuild = 0.;
     mNextStamps = 0.;
 }
@@ -669,7 +673,7 @@ void LLFloaterAeloOutfits::draw()
             {"Try on", [] { LLFloaterReg::showInstance("aelo_tryon_queue"); }, "path:12,3 14.5,9.5 21,12 14.5,14.5 12,21 9.5,14.5 3,12 9.5,9.5 12,3"},
             {"Catalog", [] { LLFloaterReg::showInstance("aelo_outfit_catalog"); }, "path:4,4 10,4 10,10 4,10 4,4|14,4 20,4 20,10 14,10 14,4|4,14 10,14 10,20 4,20 4,14|14,14 20,14 20,20 14,20 14,14"},
             {"Hair and jewelry", [] { LLFloaterReg::showInstance("aelo_accessory_motion"); }, "path:4,5 6,12 12,16 18,12 20,5|12,16 14,18.5 12,21 10,18.5 12,16"},
-            {"Classic", [] { LLFloaterReg::showInstance("appearance"); }, "path:3,5 21,5 21,19 3,19 3,5|3,9 21,9"}}};
+            {"Classic", [] { AeloFloaterRedirect::Direct direct; LLFloaterReg::showInstance("appearance"); }, "path:3,5 21,5 21,19 3,19 3,5|3,9 21,9"}}};
         S32 wanted = 0;
         for (const auto& tool : tools) wanted += AeloRPDraw::textWidth(tool.label, true) + 47;
         const bool words = wanted + 18 <= W - 20 - strip.mRight;
@@ -839,7 +843,7 @@ void LLFloaterAeloOutfits::drawYou(const LLRect& area)
     const std::array<Quick, 3> tools{{
         {"Shape", "path:9,3 7,7 9,11 7,16 5,21|15,3 17,7 15,11 17,16 19,21|9,11 15,11|8,16 16,16", [first] { if (const auto id = first(LLWearableType::WT_SHAPE); id.notNull()) LLAgentWearables::editWearable(id); }},
         {"Skin", "path:12,3 16,9 18,14 16,19 12,21 8,19 6,14 8,9 12,3", [first] { if (const auto id = first(LLWearableType::WT_SKIN); id.notNull()) LLAgentWearables::editWearable(id); }},
-        {"Add item", "path:12,5 12,19|5,12 19,12", [] { LLFloaterSidePanelContainer::showPanel("appearance", LLSD().with("type", "edit_outfit")); }}}};
+        {"Add item", "path:12,5 12,19|5,12 19,12", [] { AeloFloaterRedirect::Direct direct; LLFloaterSidePanelContainer::showPanel("appearance", LLSD().with("type", "edit_outfit")); }}}};
     const S32 third = (R - L) / 3;
     for (S32 i = 0; i < 3; ++i)
     {

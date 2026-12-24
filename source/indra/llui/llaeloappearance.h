@@ -94,6 +94,7 @@ inline constexpr std::array collectionThemes{
     Theme{"vesper", "Vesper", 0x0C0B0F, 0xEFECF1, 0xBDAFD8, 0x0C0B0F, 0xEFECF1, 0xBDAFD8, 4.f, Finish::Satin, Shape::Rounded, Motif::Moon, "vesper", true},
     Theme{"seam", "Seam", 0x0D0C0D, 0xF0ECE4, 0xDE6060, 0x0D0C0D, 0xF0ECE4, 0xDE6060, 5.f, Finish::Satin, Shape::Rounded, Motif::Sterling, "seam", true},
     Theme{"void", "VOID", 0x07040F, 0xF4F0FC, 0xB49AFF, 0x07040F, 0xF4F0FC, 0xB49AFF, 4.f, Finish::Solid, Shape::Compact, Motif::Orbit, "void", true},
+    Theme{"paradox", "Paradox", 0xF7F4FE, 0x1F1747, 0x6A4FD0, 0xF7F4FE, 0x1F1747, 0x6A4FD0, 10.f, Finish::Glass, Shape::Rounded, Motif::Prism, "paradox", true},
     Theme{"mono", "MONO", 0x18181A, 0xF9F9FA, 0xECEDFF, 0x18181A, 0xF9F9FA, 0xECEDFF, 22.f, Finish::Solid, Shape::Capsule, Motif::Graphite, "mono", true},
     Theme{"frequency", "Frequency", 0x10141C, 0xF4F8FF, 0x61E6FF, 0x10141C, 0xF4F8FF, 0x61E6FF, 14.f, Finish::Glass, Shape::Rounded, Motif::Prism, "frequency", true},
     Theme{"chroma", "CHROMA", 0x20141C, 0xFFF9FB, 0xDEB5BC, 0x20141C, 0xFFF9FB, 0xDEB5BC, 18.f, Finish::Glass, Shape::Capsule, Motif::Prism, "chroma", true},

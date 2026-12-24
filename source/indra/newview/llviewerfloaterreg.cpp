@@ -627,6 +627,16 @@ void LLViewerFloaterReg::registerFloaters()
     // for code that reads from it, but every way to show it opens the new one.
     AeloFloaterRedirect::add("inventory", "aelo_inventory_flow", [](const LLSD& key) { return key.isMap() ? key : LLSD(); });
     AeloFloaterRedirect::add("aurexa_inventory", "aelo_inventory_flow", [](const LLSD& key) { return key.isMap() ? key : LLSD(); });
+    // One outfits window. The classic Appearance window still edits clothes,
+    // hair and eyes, and is there on purpose from Classic in the new one.
+    AeloFloaterRedirect::add("appearance", "aelo_outfits", [](const LLSD& key)
+    {
+        const std::string type = key.isMap() ? key["type"].asString() : std::string();
+        if (type == "my_outfits") return LLSD().with("tab", "outfits");
+        if (type == "now_wearing" || type == "edit_outfit") return LLSD().with("tab", "layers");
+        if (type == "edit_physics" || type == "edit_shape") return LLSD().with("tab", "body");
+        return LLSD();
+    });
     LLFloaterReg::add("aelo_updater", "floater_aelo_updater.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloUpdater>);
     LLFloaterReg::add("aelo_search_everything", "floater_aelo_search_everything.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAeloSearchEverything>);
     LLFloaterReg::add("inventory", "floater_aurexa_inventory.xml", (LLFloaterBuildFunc)&LLFloaterReg::build<LLFloaterAurexa>);

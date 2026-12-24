@@ -37,6 +37,7 @@
 #include "llaeloclouds.h"
 #include "llaelophotofx.h"
 #include "llaelovoid.h"
+#include "llaeloparadox.h"
 #include "llfloateraelorenderpreview.h"
 #include "llviewercontrol.h"
 #include "llversioninfo.h"
@@ -3175,8 +3176,9 @@ bool LLViewerShaderMgr::loadShadersInterface()
     AeloClouds::loadShader(mShaderLevel[SHADER_INTERFACE]);
     // Optional: without them photo mode takes plain photos.
     AeloPhotoFX::loadShaders(mShaderLevel[SHADER_INTERFACE]);
-    // Only makes a note: the Void theme makes its own when somebody uses it.
+    // Only makes a note: the Void and Paradox themes make their own when somebody uses them.
     AeloVoid::loadShaders(mShaderLevel[SHADER_INTERFACE]);
+    AeloParadox::loadShaders(mShaderLevel[SHADER_INTERFACE]);
     // Optional: without it name tags show through walls in the Rust main view.
     AeloRenderer::MainView::loadShader(mShaderLevel[SHADER_INTERFACE]);
 

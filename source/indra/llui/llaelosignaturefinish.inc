@@ -27,7 +27,7 @@ inline LLColor4 wetPaint(F32 u)
 inline Paper paper(std::string_view id)
 {
     const bool dark=AeloAppearance::wildCardDark;
-    Paper p(isWorld(id)?id!="papercraft" && id!="drift":isRift(id) || dark);
+    Paper p(isWorld(id)?id!="papercraft" && id!="drift" && id!="paradox":isRift(id) || dark);
     if(id=="murmur")
     {
         p.world=Paper::World::Murmur;
@@ -54,6 +54,13 @@ inline Paper paper(std::string_view id)
         p.world=Paper::World::Void;
         p.face=rgb(0x07040F); p.raised=rgb(0x17102A);
         p.ink=rgb(0xF4F0FC); p.muted=rgb(0xBDB4D4); p.rule=rgb(0x574C78);
+        return p;
+    }
+    if(id=="paradox")
+    {
+        p.world=Paper::World::Paradox;
+        p.face=rgb(0xF7F4FE); p.raised=rgb(0xFFFFFF);
+        p.ink=rgb(0x1F1747); p.muted=rgb(0x5B4F8C); p.rule=rgb(0xB7A8EC);
         return p;
     }
     if(id=="seam")
@@ -146,6 +153,7 @@ inline LLColor4 accent(const Paper& p)
     if(p.world==Paper::World::Vesper)return rgb(0xBDAFD8);
     if(p.world==Paper::World::Seam)return rgb(0xDE6060);
     if(p.world==Paper::World::Void)return rgb(0xB49AFF);
+    if(p.world==Paper::World::Paradox)return rgb(0x6A4FD0);
     if(p.world==Paper::World::Mono)return rgb(0xECEDFF);
     if(p.world==Paper::World::Frequency)return rgb(0x61E6FF);
     if(p.world==Paper::World::Chroma)return AeloAppearance::chromaAccent();
@@ -170,11 +178,11 @@ inline void bevel(const LLRect& r,F32 cut,const LLColor4& top,const LLColor4& bo
 inline bool nightEdition(const Paper& p)
 {
     return p.world==Paper::World::Murmur || p.world==Paper::World::Thorn || p.world==Paper::World::Vesper ||
-           p.world==Paper::World::Seam || p.world==Paper::World::Void;
+           p.world==Paper::World::Seam || p.world==Paper::World::Void || p.world==Paper::World::Paradox;
 }
 inline F32 nightRadius(const Paper& p)
 {
-    return p.world==Paper::World::Murmur?3.f:p.world==Paper::World::Vesper?4.f:5.f;
+    return p.world==Paper::World::Murmur?3.f:p.world==Paper::World::Vesper?4.f:p.world==Paper::World::Paradox?10.f:5.f;
 }
 
 // Seam's hardware is blackened steel with a polished upper edge.
@@ -660,6 +668,17 @@ inline void slider(const Paper& p,const LLRect& box,bool across,F32 from,F32 to,
 }
 // Void's are in llaelovoidwindows.inc.
 namespace Hollow
+{
+inline void window(const Paper& p,const LLRect& r,F32 alpha,bool animate);
+inline void card(const Paper& p,const LLRect& r,F32 alpha,F32 heat);
+inline void header(const Paper& p,const LLRect& r,S32 band,F32 alpha);
+inline void key(const Paper& p,const LLRect& r,bool solid,bool focus,F32 down,F32 lit,F32 opacity);
+inline void row(const Paper& p,const LLRect& r,F32 hover,F32 chosen,F32 alpha);
+inline void field(const Paper& p,const LLRect& r,F32 focus,F32 alpha);
+inline void slider(const Paper& p,const LLRect& box,bool across,F32 from,F32 to,F32 place,F32 size,F32 hot,F32 alpha);
+}
+// Paradox's are in llaeloparadoxwindows.inc.
+namespace Rupture
 {
 inline void window(const Paper& p,const LLRect& r,F32 alpha,bool animate);
 inline void card(const Paper& p,const LLRect& r,F32 alpha,F32 heat);

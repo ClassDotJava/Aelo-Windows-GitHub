@@ -94,6 +94,8 @@
 #include "llmodaldialog.h"
 #include "lldraghandle.h"
 #include "llaelovoid.h"
+#include "llaeloparadox.h"
+#include "llrootview.h"
 #include "llinventorybridge.h"
 #include "llviewertexturelist.h"
 #include "llviewerjoystick.h"
@@ -365,10 +367,10 @@ std::string dockCaption(const std::string& name)
     if (illustrated && name == "aurexa_shop") return "Shop";
     if (illustrated && name == "aurexa_ao") return "AO";
     constexpr std::array<std::pair<std::string_view, const char*>, 16> captions{{
-        {"all_tools", "All tools"}, {"snapshot", "Photo"}, {"snapshot_native", "Photo"},
+        {"all_tools", "All tools"}, {"snapshot", "Photo"}, {"snapshot_native", "Snapshot"},
         {"appearance", "Outfits"}, {"aurexa_environment", "Sky"}, {"chat", "Chats"},
         {"nearby_chat", "Nearby"}, {"aurexa_nearby", "Nearby"}, {"speak", "Speak"},
-        {"voice_controls", "Voice"}, {"view", "Camera"}, {"aelo_flycam", "Flycam"},
+        {"voice_controls", "Voice"}, {"view", "View"}, {"aelo_flycam", "Flycam"},
         {"aurexa_pose", "Pose"}, {"aurexa_graphics", "Graphics"}, {"aurexa_roleplay", "Roleplay"},
         {"aurexa_rp_inventory", "Wardrobe"}}};
     for (const auto& [command, caption] : captions)
@@ -1958,7 +1960,7 @@ void Orbit::toolRows(S32& row)
             // These HUDs have their own controls. Put the current instrument
             // and the theme picker before the command catalog.
             const char* name=mWorldId=="mono"?"MONO settings":
-                mWorldId=="murmur"?"Murmur settings":mWorldId=="thorn"?"Thorn settings":mWorldId=="vesper"?"Vesper settings":mWorldId=="seam"?"Seam settings":mWorldId=="void"?"Void settings":
+                mWorldId=="murmur"?"Murmur settings":mWorldId=="thorn"?"Thorn settings":mWorldId=="vesper"?"Vesper settings":mWorldId=="seam"?"Seam settings":mWorldId=="void"?"Void settings":mWorldId=="paradox"?"Paradox settings":
                 mWorldId=="frequency"?"Frequency · Scene mix":mWorldId=="chroma"?"Chroma · Style Match":mWorldId=="drift"?"Drift studio":mWorldId=="typeset"?"TYPESET settings":mWorldId=="switchboard"?"Switchboard settings":
                 mWorldId=="papercraft"?"Papercraft settings":mWorldId=="ghostlight"?"Ghostlight kit":"Graffiti setup";
             setRow(row++,name,[this]{show(Page::None);signatureHome();});
@@ -3124,7 +3126,6 @@ void Orbit::rebuild()
                 floater("Snapshot Studio","aelo_photo_studio");
                 floater("Instant Replay","aelo_replay");
                 floater("Pose Studio","aurexa_pose");
-                floater("Snapshot","snapshot");
             }
             else if(mWedge==6)
             {
@@ -5926,8 +5927,8 @@ bool Orbit::handleMouseDown(S32 x,S32 y,MASK mask)
             AurexaAudio::reserveSignatureClick();
             AurexaAudio::playSignature("select",mWorldId=="vesper"?4:6);
         }
-        // Void throws the tool at the screen and plays what belongs to that.
-        if(mWorld && mWorldId=="void")AurexaAudio::reserveSignatureClick();
+        // Void throws the tool at the screen and plays what belongs to that. Paradox has its own click too.
+        if(mWorld && (mWorldId=="void" || mWorldId=="paradox"))AurexaAudio::reserveSignatureClick();
         const auto& r=mOverflow->getRect();
         return mOverflow->handleMouseDown(x-r.mLeft,y-r.mBottom,mask);
     }

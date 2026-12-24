@@ -6003,6 +6003,41 @@
    "sha256": "b4e20d326e9ae4a2f8a05a695ee8b9ff6ac63f5c4bcd39a6771f8d65dadcb2c7",
    "size": 1591768
   },
+  "aurexa/signature/paradox-backdrop.png": {
+   "art": "760d3cc459fab0aa23d80f9a3231a615b028542422411fe7c2e091662a8a74a4",
+   "asset": "signature__paradox-backdrop.e3be2a42ef01.aeloart",
+   "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
+   "sha256": "e3be2a42ef0106b4fc3803a7fca2d07a0eb8d00a9b4b6f9e192dc130375a5a8f",
+   "size": 1609451
+  },
+  "aurexa/signature/paradox-film.png": {
+   "art": "d1abab1ba473723bf10d28f01bfcad0062b4c12609dd55acf70d68b824b78054",
+   "asset": "signature__paradox-film.0a3148c51acd.aeloart",
+   "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
+   "sha256": "0a3148c51acd05b6f18c1716aaeb9c70d66470ad3e7829ab3e35a24f989d5012",
+   "size": 2162160
+  },
+  "aurexa/signature/paradox-gallery-motion.png": {
+   "art": "0f5b260e45da1ca3894ed874b9fde773dd5f65c34ba2ad9563da61c7fcb87eed",
+   "asset": "signature__paradox-gallery-motion.5180cea5119f.aeloart",
+   "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
+   "sha256": "5180cea5119f337f6355a9e4a49e33d9b610735b43c6a1619458bbd8b25e6426",
+   "size": 4337475
+  },
+  "aurexa/signature/paradox-space.png": {
+   "art": "9a0bd963922a02847b6293d4f2af50e80824718e967a94195189e56ba2464155",
+   "asset": "signature__paradox-space.4b306a440118.aeloart",
+   "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
+   "sha256": "4b306a440118ecb2efe57498507ae02e037e70d31a6f82a384fafe48e9be202b",
+   "size": 4823081
+  },
+  "aurexa/signature/paradox.png": {
+   "art": "9aa460bca4bcb1d7b399a5cf53300ff42336192cb13742f1c6668b0f830538e2",
+   "asset": "signature__paradox.a8c1dd70afd2.aeloart",
+   "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
+   "sha256": "a8c1dd70afd2f320de62f70c4aed38c619c03201bea4122cbc4757f0bd60b0d5",
+   "size": 5855617
+  },
   "aurexa/signature/rift-anchors.png": {
    "art": "9e0142329fa5433a019c670fe98249df029885e8114f62062c83fdc7281c5b22",
    "asset": "signature__rift-anchors.f54669fdb40c.aeloart",

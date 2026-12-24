@@ -196,6 +196,12 @@ def leave_out_downloaded_art(textures,source,nsis_script=None):
             kept.append(lines[index]);index+=1
         if removed!=2*len(files):
             raise RuntimeError('Installer script lists '+str(removed)+' entries for '+str(len(files))+' downloaded pictures; expected two each.')
+        # Setup copies over an older Aelo without clearing it, and the viewer uses a
+        # picture it finds installed. One left from an older version would be cut up
+        # with the new layout and never replaced, so setup deletes them all.
+        places=[i for i,line in enumerate(kept) if line.strip().startswith('WriteUninstaller ')]
+        if len(places)!=1:raise RuntimeError('Installer script has no single WriteUninstaller line to delete old pictures before.')
+        kept[places[0]:places[0]]=['  Delete "$INSTDIR\\'+path+'"\n' for path in sorted(paths)]+['  IfErrors install_failed\n']
         nsis_script.write_text(''.join(kept),encoding='utf-8',errors='surrogateescape')
     return saved
 

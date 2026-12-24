@@ -692,6 +692,30 @@ inline GeneratedArtwork voidPointer()
     });
 }
 
+// The hand of a clock, clear as glass, in all the colours of a soap bubble. Over a
+// link the ring it turns on fills with rose.
+inline GeneratedArtwork paradoxPointer()
+{
+    return signaturePointer("paradox",0x5041524144580100ULL,[](float x,float y,bool link)
+    {
+        constexpr unsigned edge=0x1F1450u, white=0xFFFFFFu, rose=0xE0348Cu;
+        constexpr std::array<unsigned,5> film{0xCDBEFFu,0xFFC2E2u,0xFFEBC8u,0xBDF2E8u,0xBCD3FFu};
+        const float t=.55f*x+.835f*y, s=.835f*x-.55f*y;
+        const float wide=t<11.f?.36f*t:t<16.f?3.96f-.52f*(t-11.f):1.35f;
+        const float blade=std::min({wide-std::abs(s),26.6f-t,t<17.6f || t>24.4f?9.f:-9.f});
+        const float middle=std::hypot(t-21.f,s), ring=1.75f-std::abs(middle-(link?4.6f:4.2f));
+        const float in=std::max(blade,ring);
+        if(link && middle<2.9f)return middle<1.9f?rose:middle<2.3f?white:edge;
+        if(in<-1.f)return 0u;
+        if(in<.25f)return edge;
+        const float u=std::clamp(t/26.f,0.f,.999f)*4.f;
+        const unsigned tone=toned(film[size_t(u)],film[size_t(u)+1],u-float(int(u)));
+        // Light on its upper side, and a fold down the middle.
+        if(s>0.f && blade>=ring)return toned(white,tone,in>.9f?.55f:.15f);
+        return in>1.f?toned(edge,tone,.82f):tone;
+    });
+}
+
 inline GeneratedArtwork monoPointer()
 {
     return signaturePointer("mono",0x4D4F4E4F4449414CULL,[](float x,float y,bool link)

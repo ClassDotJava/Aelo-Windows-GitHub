@@ -19,6 +19,7 @@
 #include "llaeloreferenceheader.h"
 #include "llframetimer.h"
 #include "llaelovoidshare.h"
+#include "llaeloparadoxshare.h"
 #include "lllocalcliprect.h"
 #include "llpointer.h"
 #include "llimagegl.h"
@@ -49,6 +50,7 @@ inline constexpr std::array themes{
     Theme{"vesper","Vesper","vesper_theme"},
     Theme{"seam","Seam","seam_theme"},
     Theme{"void","VOID","void_theme"},
+    Theme{"paradox","Paradox","paradox_theme"},
     Theme{"mono","MONO","mono_theme"},
     Theme{"frequency","Frequency","frequency_theme"},
     Theme{"chroma","CHROMA","chroma_theme"},
@@ -115,7 +117,7 @@ inline constexpr bool isWildCard(std::string_view id) { return id=="wildcard"; }
 inline constexpr bool isWorld(std::string_view id)
 {
     return id=="graffiti" || id=="switchboard" || id=="papercraft" || id=="ghostlight" || id=="typeset" || id=="drift" || id=="chroma" || id=="frequency" || id=="mono" ||
-           id=="murmur" || id=="thorn" || id=="vesper" || id=="seam" || id=="void";
+           id=="murmur" || id=="thorn" || id=="vesper" || id=="seam" || id=="void" || id=="paradox";
 }
 inline constexpr bool customFinish(std::string_view id) { return isRift(id) || isWildCard(id) || isWorld(id); }
 inline constexpr bool isSignature(std::string_view id) { return customFinish(id) || isIsoline(id) || isMeridian(id) || isSidekick(id) || isTrace(id); }
@@ -136,10 +138,13 @@ inline constexpr S32 windowRimOutset = 9;
 inline constexpr S32 darkRimOutset = 28;
 // Void's splinters stand further out, and its fingers reach over them.
 inline constexpr S32 voidRimOutset = 54;
+// Paradox's film curls out this far.
+inline constexpr S32 paradoxRimOutset = 40;
 inline S32 windowOutset(std::string_view id)
 {
     if (id == "thorn" || id == "vesper" || id == "seam" || id == "murmur") return darkRimOutset;
     if (id == "void") return voidRimOutset;
+    if (id == "paradox") return paradoxRimOutset;
     return find(id) ? windowRimOutset : 0;
 }
 inline bool migrated(std::string_view id)
@@ -215,6 +220,7 @@ inline Artwork artwork;
 #include "llaelosignaturetitles.inc"
 #include "llaelonightwindows.inc"
 #include "llaelovoidwindows.inc"
+#include "llaeloparadoxwindows.inc"
 inline bool artworkLoadFailed=false;
 
 struct CompassSpec { const char* id;F32 wings,wingHeight,trim,crest,roundness; };
@@ -233,6 +239,7 @@ inline constexpr std::array compassSpecs{
     CompassSpec{"vesper",.14f,.72f,.06f,.12f,.08f},
     CompassSpec{"seam",.14f,.72f,.06f,.12f,.08f},
     CompassSpec{"void",.14f,.72f,.06f,.12f,.08f},
+    CompassSpec{"paradox",.14f,.72f,.06f,.12f,.08f},
     CompassSpec{"mono",.14f,.72f,.06f,.12f,.08f},
     CompassSpec{"frequency",.16f,.70f,.05f,.14f,.10f},
     CompassSpec{"chroma",.16f,.70f,.05f,.14f,.10f},

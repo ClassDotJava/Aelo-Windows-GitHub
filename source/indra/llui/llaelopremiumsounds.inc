@@ -91,6 +91,8 @@
     {"seam_chat", "Seam message", "947a10e7-cc36-56cd-be4e-7dec26a4b5c9", "premium_seam_message.wav", "f66a937a-b40b-5d58-9b33-f3e581c00966"},
     {"void", "Void click", "6a0a3ef1-cfa5-5885-b99b-d8b7a3742d51", "premium_void_click.wav", "c8a693ac-4925-526d-99ed-8ec88a4b58a4"},
     {"void_chat", "Void message", "d50e341b-b358-5264-aef4-c7c9070cfa93", "premium_void_message.wav", "74b22cb5-510c-56ba-bb1f-1add4413fbdc"},
+    {"paradox", "Paradox click", "971ffcc5-4ae7-58ff-b3ac-d2a9c25e883d", "premium_paradox_click.wav", "7de03128-5c8c-539f-9985-daf02af6283e"},
+    {"paradox_chat", "Paradox message", "f9eb6e75-8b65-588f-b44f-202b28219afd", "premium_paradox_message.wav", "2ea50b49-3397-5592-9313-e632ad524628"},
     {"mono", "MONO click", "f5f85302-875a-5b9d-bc21-9bfa41407efd", "premium_mono_click.wav", "adb9a385-1575-5adb-915e-be7e0eecbf46"},
     {"mono_chat", "MONO message", "8d6155b6-1994-58bd-a5b9-077f6f2e82fa", "premium_mono_message.wav", "b4a0a835-55bf-5ec8-8b05-f584e12afb15"},
     {"frequency", "Frequency click", "9f7e0228-98ae-5e3f-a0f9-466ec5b0b8ec", "premium_frequency_click.wav", "790f0de9-8ef1-5fbf-ae82-9e911baca5dd"},

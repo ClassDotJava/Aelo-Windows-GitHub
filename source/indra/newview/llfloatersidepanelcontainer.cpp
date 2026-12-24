@@ -196,11 +196,30 @@ LLPanel* LLFloaterSidePanelContainer::openChildPanel(std::string_view panel_name
     return panel;
 }
 
+// Somebody editing clothes, hair or eyes, or moving about in the classic
+// Appearance window, stays in it: leaving a page there is what saves the edit.
+static bool inClassicAppearance(std::string_view name)
+{
+    if (name != "appearance") return false;
+    const auto* classic = LLFloaterReg::findInstance(name);
+    if (!classic || !classic->isInVisibleChain() || classic->isMinimized()) return false;
+    if (classic->hasFocus()) return true;
+    for (const char* page : {"panel_edit_wearable", "panel_outfit_edit"})
+        if (const auto* panel = classic->findChild<LLPanel>(page); panel && panel->getVisible()) return true;
+    return false;
+}
+
 void LLFloaterSidePanelContainer::showPanel(std::string_view floater_name, const LLSD& key)
 {
     // Aelo: "Edit shape" opens the avatar editor.
     if (floater_name == "appearance" && key.isMap() && key["type"].asString() == "edit_shape" &&
         LLFloaterAeloAvatarEditor::open(LLWearableType::WT_SHAPE)) return;
+    if (inClassicAppearance(floater_name))
+    {
+        AeloFloaterRedirect::Direct direct;
+        if (auto* classic = LLFloaterReg::getTypedInstance<LLFloaterSidePanelContainer>(floater_name)) classic->openChildPanel(sMainPanelName, key);
+        return;
+    }
     if (AeloFloaterRedirect::find(floater_name))
     {
         LLFloaterReg::showInstance(floater_name, key);

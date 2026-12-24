@@ -1019,7 +1019,7 @@ bool render(LLRenderTarget& source, LLRenderTarget& target)
         if (!gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI) && !s.scene.alone) return false;
     }
     else prepareShaders();
-    if (s.made != KINDS || s.scene.level <= 0.f && s.scene.flash <= 0.f && s.scene.eat <= 0.f && s.scene.intro >= 1.f && !AeloVoidShare::space) return false;
+    if (s.made != KINDS || (s.scene.level <= 0.f && s.scene.flash <= 0.f && s.scene.eat <= 0.f && s.scene.intro >= 1.f && !AeloVoidShare::space)) return false;
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI;
     LL_PROFILE_GPU_ZONE("Aelo Void");
     return draw(source, target);

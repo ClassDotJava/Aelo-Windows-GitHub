@@ -155,11 +155,12 @@ bool begin(std::vector<Part> parts)
     return true;
 }
 bool broken() { return shared().broken; }
-std::vector<Made> take()
+std::vector<Made> take(int first, int end)
 {
-    std::vector<Made> out;
+    std::vector<Made> out, rest;
     const std::lock_guard<std::mutex> hold(shared().lock);
-    out.swap(shared().made);
+    for (Made& each : shared().made) (each.index >= first && each.index < end ? out : rest).push_back(std::move(each));
+    shared().made.swap(rest);
     return out;
 }
 } // namespace AeloVoid::Aside
@@ -170,6 +171,6 @@ namespace AeloVoid::Aside
 {
 bool begin(std::vector<Part>) { return false; }
 bool broken() { return true; }
-std::vector<Made> take() { return {}; }
+std::vector<Made> take(int, int) { return {}; }
 }
 #endif

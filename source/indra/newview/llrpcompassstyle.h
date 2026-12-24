@@ -153,6 +153,8 @@ inline constexpr std::array designs{
         {78,89,92,92,92,95,92,92,92,89,78}, Track::Straight, Ornament::Stitches, true, 96},
     Design{"void", {30,14,8,6,5,4,5,6,8,14,30},
         {70,86,92,94,95,96,95,94,92,86,70}, Track::Arc, Ornament::Rings, true, 96},
+    Design{"paradox", {26,13,9,7,6,5,6,7,9,13,26},
+        {74,87,91,93,94,95,94,93,91,87,74}, Track::Arc, Ornament::Rings, true, 96},
     Design{"mono", {37,13,7,7,7,7,7,7,7,13,37},
         {63,87,93,93,93,93,93,93,93,87,63}, Track::Straight, Ornament::Dial, true, 97},
     Design{"frequency", {29,12,9,9,9,5,9,9,9,12,29},

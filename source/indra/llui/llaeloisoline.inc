@@ -10,7 +10,7 @@ struct Paper
     bool sidekick = false;
     bool trace = false;
     bool rift = false, wildCard = false;
-    enum class World { None, Graffiti, Switchboard, Papercraft, Ghostlight, Typeset, Drift, Chroma, Frequency, Mono, Murmur, Thorn, Vesper, Seam, Void };
+    enum class World { None, Graffiti, Switchboard, Papercraft, Ghostlight, Typeset, Drift, Chroma, Frequency, Mono, Murmur, Thorn, Vesper, Seam, Void, Paradox };
     World world = World::None;
     bool signatureFinish() const { return rift || wildCard || world!=World::None; }
     explicit Paper(bool dark):

@@ -5,6 +5,7 @@
 #include "llaelooriginmotion.h"
 #include "llaelouiblend.h"
 #include "llaelovoidshare.h"
+#include "llaeloparadoxshare.h"
 #include "llglslshader.h"
 #include "lllocalcliprect.h"
 #include "llrendertarget.h"
@@ -306,6 +307,85 @@ inline void shatter(const Frame& frame, F32 gone, bool hole)
     gGL.setSceneBlendType(LLRender::BT_ALPHA);
 }
 
+// Paradox only. A window is a slit torn into the picture: it opens from a thin line
+// and closes to one, and what lies on it shows as far as it is open. When the hand
+// of the clock has gone through it, its halves slide off each other and close.
+// after: seconds since it was cut, or less than nothing.
+inline bool torn(const Frame& frame, const LLRect& window, F32 open, F32 after, const AeloParadoxShare::Chord& chord)
+{
+    namespace Lent = AeloParadoxShare;
+    const F32 fade = LLViewDrawContext::getCurrentContext().mAlpha;
+    if (!Lent::on() || window.isEmpty()) return false;
+    const bool halves = after >= 0.f;
+    if (halves) open = 1.f - Lent::step(after, .42f, 1.f);
+    if (open <= .004f || fade <= 0.f) return true;
+    const F32 left = F32(frame.rect.mLeft), bottom = F32(frame.rect.mBottom);
+    const F32 pixelX = 1.f / F32(frame.target.getWidth()), pixelY = 1.f / F32(frame.target.getHeight());
+    const F32 e = 1.f - std::exp(-6.f * llmax(0.f, after));
+    const F32 halfX = .5f * F32(window.getWidth()) * Lent::across(open), halfY = .5f * F32(window.getHeight()) * Lent::along(open);
+    const F32 cx = window.mLeft + .5f * window.getWidth(), cy = window.mBottom + .5f * window.getHeight();
+    const F32 seen = (halves ? llmin(1.f, 4.f * open) : Lent::step(open, .42f, .95f)) * fade;
+    const auto origin = gGL.getUITranslation();
+    for (S32 half = 0; half < (halves ? 2 : 1); ++half)
+    {
+        const F32 side = half ? -1.f : 1.f;
+        Lent::Slit o;
+        o.left = F32(window.mLeft); o.bottom = F32(window.mBottom);
+        o.width = F32(window.getWidth()); o.height = F32(window.getHeight());
+        if (AeloAppearance::tokens.increaseContrast) o.world = 0.f;
+        o.open = open; o.alpha = fade; o.seed = Lent::numberOf(window.getWidth(), window.getHeight());
+        if (halves)
+        {
+            const F32 away = side * (5.f + 30.f * e + 60.f * after * after), along = side * 46.f * e;
+            o.nx = chord.nx; o.ny = chord.ny; o.d = chord.d; o.side = side;
+            o.shiftX = chord.nx * away + chord.ny * along;
+            o.shiftY = chord.ny * away - chord.nx * along - 60.f * after * after;
+            o.kick = llmax(0.f, .5f - after) * 1.2f;
+        }
+        else o.strands = Lent::step(open, .55f, 1.f);
+        if (!Lent::slit(o)) return false;
+        if (seen <= .003f) continue;
+        // What lies on it, as far as it is open, on this side of the cut.
+        struct Point { F32 x, y; };
+        std::array<Point, 8> shape{Point{cx - halfX, cy - halfY}, {cx + halfX, cy - halfY}, {cx + halfX, cy + halfY}, {cx - halfX, cy + halfY}};
+        S32 count = 4;
+        if (halves)
+        {
+            const auto depth = [&](const Point& p) { return side * (p.x * chord.nx + p.y * chord.ny - chord.d) - 6.f; };
+            std::array<Point, 8> kept{};
+            S32 n = 0;
+            for (S32 i = 0; i < count; ++i)
+            {
+                const Point &a = shape[i], &b = shape[(i + 1) % count];
+                const F32 p = depth(a), q = depth(b);
+                if (p >= 0.f) kept[n++] = a;
+                if ((p >= 0.f) != (q >= 0.f)) { const F32 k = p / (p - q); kept[n++] = {a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k}; }
+            }
+            shape = kept; count = n;
+        }
+        if (count < 3) continue;
+        auto* unit = gGL.getTexUnit(0);
+        unit->bindManual(LLTexUnit::TT_TEXTURE, frame.target.getTexture());
+        unit->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);
+        unit->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
+        gGL.blendFunc(LLRender::BF_ONE, LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+        gGL.begin(LLRender::TRIANGLES);
+        gGL.color4f(seen, seen, seen, seen);
+        for (S32 i = 1; i + 1 < count; ++i) for (const S32 k : {0, i, i + 1})
+        {
+            const Point& p = shape[k];
+            gGL.texCoord2f((.5f + (p.x - left) / F32(frame.rect.getWidth()) * F32(frame.width - 1)) * pixelX,
+                           (.5f + (p.y - bottom) / F32(frame.rect.getHeight()) * F32(frame.height - 1)) * pixelY);
+            gGL.vertex2f(p.x + o.shiftX - origin.mV[VX], p.y + o.shiftY - origin.mV[VY]);
+        }
+        gGL.end();
+        gGL.color4f(1.f, 1.f, 1.f, 1.f);
+        gGL.setSceneBlendType(LLRender::BT_ALPHA);
+        unit->unbind(LLTexUnit::TT_TEXTURE);
+    }
+    return true;
+}
+
 inline void composite(const Frame& frame, const Pose& pose, F32 dissolve = 0.f)
 {
     const auto origin = gGL.getUITranslation();
@@ -468,6 +548,19 @@ void layer(LLView& view, const LLRect& rect, Pose pose, Draw&& draw, F32 gone = 
     live(pose, draw);
 }
 
+// Paradox: the same, as an opening that tears. False: it has to arrive like any other window.
+template<class Draw>
+bool tear(LLView& view, const LLRect& rect, const LLRect& window, F32 open, Draw&& draw)
+{
+    if (!AeloParadoxShare::on()) return false;
+    AeloParadoxShare::bare = true;
+    const bool taken = capture(scratch, view, rect, layerLongest, layerMost, true, draw);
+    AeloParadoxShare::bare = false;
+    if (!taken) return false;
+    scratchUsed = LLFrameTimer::getElapsedSeconds();
+    return torn(scratch, window, open, -1.f, {});
+}
+
 // ---------------------------------------------------------------- leaving
 // A window that closes or minimizes is finished at once. What fades away is a
 // picture of it, so no window is ever half closed and nothing waits on a timer.
@@ -484,6 +577,10 @@ struct Ghost
     bool active = false;
     bool dissolve = false;
     bool splinters = false, pulled = false; // Void: see shatter()
+    bool tears = false;                     // Paradox: see torn()
+    AeloParadoxShare::Chord chord;
+    F64 since = 0.;
+    LLRect shape;                           // where it stood, at its own size
     F64 used = -1.;
 };
 inline std::array<Ghost, 6> ghosts;
@@ -493,7 +590,8 @@ inline void (*betweenFrames)(const std::function<void()>&) = nullptr;
 
 // `from` is how far the window had arrived, if it was still opening.
 inline bool leave(LLView& window, std::string_view name, const LLRect& picture, const Anchor& anchor, Kind kind,
-    const AeloWindowMotion::Drive* from = nullptr, bool dissolve = false, F32 zoom = 1.f, bool splinters = false)
+    const AeloWindowMotion::Drive* from = nullptr, bool dissolve = false, F32 zoom = 1.f, bool splinters = false,
+    bool tears = false)
 {
     if (!betweenFrames || LLView::sIsDrawing || AeloUIBlend::capturing || !available() ||
         !window.getParent() || !window.isInVisibleChain() || (overviewOwns && overviewOwns(&window))) return false;
@@ -506,14 +604,16 @@ inline bool leave(LLView& window, std::string_view name, const LLRect& picture, 
     }
     const LLRect bounds = window.calcScreenRect();
     bool taken = false;
+    AeloParadoxShare::bare = tears;
     betweenFrames([&]
     {
         LLUI::translate(F32(bounds.mLeft), F32(bounds.mBottom));
         taken = capture(slot->frame, window, picture, layerLongest, layerMost, false, [&]
         {
-            scaled(zoom, F32(bounds.mLeft), F32(bounds.mBottom), [&] { window.draw(); });
+            scaled(zoom, F32(bounds.mLeft), F32(bounds.mTop), [&] { window.draw(); });
         });
     });
+    AeloParadoxShare::bare = false;
     slot->active = taken;
     if (!taken) return false;
     slot->parent = window.getParent()->getHandle();
@@ -529,6 +629,13 @@ inline bool leave(LLView& window, std::string_view name, const LLRect& picture, 
     slot->pulled = slot->splinters && AeloVoidShare::pulling;
     if (slot->splinters) slot->feel.close = slot->pulled ? 5.2f : 11.f;
     slot->used = LLFrameTimer::getElapsedSeconds();
+    slot->tears = tears;
+    slot->chord = tears && !slot->feel.still ? AeloParadoxShare::chord : AeloParadoxShare::Chord{};
+    slot->since = slot->used;
+    if (tears) slot->feel.close = 10.5f;
+    slot->shape = bounds;
+    slot->shape.mRight = bounds.mLeft + ll_round(bounds.getWidth() * zoom);
+    slot->shape.mBottom = bounds.mTop - ll_round(bounds.getHeight() * zoom);
     if (from)
     {
         slot->drive = *from;
@@ -545,6 +652,8 @@ inline bool recall(const LLView& window, std::string_view name, AeloWindowMotion
     for (auto& ghost : ghosts)
         if (ghost.active && (ghost.owner.get() == &window || (!name.empty() && ghost.name == name)))
         {
+            // Cut in two, it cannot grow together again. It opens anew.
+            if (ghost.chord.on) { ghost.active = false; return false; }
             drive = ghost.drive;
             drive.turn(1.f);
             ghost.active = false;
@@ -567,6 +676,12 @@ inline void drawGhosts(LLView& parent)
             if (ghost.splinters)
             {
                 shatter(ghost.frame, 1.015f - ghost.drive.value, ghost.pulled);
+                parent.dirtyRect();
+                continue;
+            }
+            if (ghost.tears && torn(ghost.frame, ghost.shape, ghost.drive.value,
+                ghost.chord.on ? F32(LLFrameTimer::getElapsedSeconds() - ghost.since) : -1.f, ghost.chord))
+            {
                 parent.dirtyRect();
                 continue;
             }
@@ -624,7 +739,8 @@ inline void advance(F32 frameSeconds)
         {
             ghost.drive.step(clock.seconds, ghost.feel.close);
             ghost.used = now;
-            if (!allowed || ghost.parent.isDead() || AeloWindowMotion::gone(ghost.drive)) ghost.active = false;
+            const bool done = ghost.chord.on ? now - ghost.since > 1. : AeloWindowMotion::gone(ghost.drive);
+            if (!allowed || ghost.parent.isDead() || done) ghost.active = false;
         }
         else if (ghost.frame.target.isComplete() && now - ghost.used > 8.) ghost.frame.target.release();
     }

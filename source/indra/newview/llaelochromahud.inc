@@ -279,7 +279,7 @@ class Hud final : public SignaturePanel
         case Brand: inspect(!mPanelOpen);break;
         case Inventory: if(!restricted())mRun("inventory",false);else hint("Inventory is unavailable");break;
         case Outfits: if(!restricted())mRun("appearance",false);else hint("Outfits are unavailable");break;
-        case Camera: mRun("view",false);break;
+        case Camera: mRun("snapshot",false);break;
         case Places: case Region:
             if(!AurexaRLV::blocked("showloc") && !restricted())mRun("places",false);
             else hint("Places unavailable");
