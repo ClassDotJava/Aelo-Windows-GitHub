@@ -12,6 +12,9 @@ struct Movement
     bool touring = false, requested = false, snap = false;
 };
 Movement hand;
+F32 led = 0.f;
+F64 ledAt = -1.;
+}
 
 F32 deviceHour()
 {
@@ -34,6 +37,12 @@ F32 regionHour()
         return deviceHour();
     return AeloNativePremium::Meridian::wrap(6.f + std::atan2(up,east)*12.f/F_PI);
 }
+
+void lead(F32 hour)
+{
+    if (!std::isfinite(hour)) return;
+    led = AeloNativePremium::Meridian::wrap(hour);
+    ledAt = LLFrameTimer::getElapsedSeconds();
 }
 
 S32 mode()
@@ -65,6 +74,19 @@ void update(bool active)
         return;
     }
     const F64 now = LLFrameTimer::getElapsedSeconds();
+    if (ledAt >= 0. && now - ledAt < .25)
+    {
+        hand.source = mode();
+        hand.requested = hand.snap = false;
+        hand.start = -1.;
+        hand.last = now;
+        hand.fixed = wrap(gSavedSettings.getF32("AeloMeridianHour"));
+        if (std::abs(led - frame().hour) < .0001f) return;
+        frame() = sample(led);
+        publishMeridian();
+        AeloAppearance::premiumArtPainted = true;
+        return;
+    }
     const bool motion = !AeloAppearance::tokens.reduceMotion && AeloAppearance::tokens.premiumMotion;
     if (hand.touring && !motion) setHour(frame().hour,false);
     const S32 source = mode();

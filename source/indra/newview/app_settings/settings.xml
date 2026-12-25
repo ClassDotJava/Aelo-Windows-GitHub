@@ -21533,7 +21533,7 @@
     </map>
     <key>AeloFrequencyMotion</key>
     <map>
-        <key>Comment</key><string>Animate the record, waveform and window meters when interface motion is allowed.</string>
+        <key>Comment</key><string>Animate the record, its strings and the window meters when interface motion is allowed.</string>
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>Boolean</string>
         <key>Value</key><integer>1</integer>
@@ -21580,6 +21580,27 @@
         <key>Type</key><string>String</string>
         <key>Value</key><string>aelo_weather,aelo_flycam,aurexa_pose,aurexa_ao,map,gestures,aelo_smart_camera,aurexa_shop</string>
     </map>
+    <key>AeloFrequencySong</key>
+    <map>
+        <key>Comment</key><string>Frequency: the deck plays its own song by itself. 0 never, 1 for about two minutes, 2 until it is stopped.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloFrequencyStopped</key>
+    <map>
+        <key>Comment</key><string>Frequency: the song was stopped by hand, so it does not start by itself.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloFrequencyWorld</key>
+    <map>
+        <key>Comment</key><string>Frequency: strings of light, ripples and the drop are also seen in the world, by you only.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
     <key>AeloFrequencyPadsSeen</key>
     <map>
         <key>Comment</key><string>Frequency: the tip about changing pads was shown.</string>
@@ -21622,6 +21643,27 @@
         <key>Type</key><string>Boolean</string>
         <key>Value</key><integer>1</integer>
     </map>
+    <key>AeloChromaWorld</key>
+    <map>
+        <key>Comment</key><string>CHROMA: a colour you drink leaves the world, and what you pour colours it. Seen by you only.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloChromaRoom</key>
+    <map>
+        <key>Comment</key><string>CHROMA: rain and glass music. 0 never, 1 for a while after you arrive, 2 always.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloChromaSeen</key>
+    <map>
+        <key>Comment</key><string>CHROMA: the first hint about drinking a colour was shown.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
+    </map>
     <key>AeloChromaSize</key>
     <map>
         <key>Comment</key><string>Size of the CHROMA launcher. Scroll on its middle drop to change it.</string>
@@ -21652,7 +21694,7 @@
     </map>
     <key>AeloHudTuck</key>
     <map>
-        <key>Comment</key><string>Tuck the ISOLINE, MERIDIAN, MONO, Graffiti, Switchboard, Papercraft, Typeset and Ghostlight HUDs away while you are not using them.</string>
+        <key>Comment</key><string>Tuck the ISOLINE, MONO, Graffiti, Switchboard, Papercraft and Typeset HUDs away while you are not using them.</string>
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>Boolean</string>
         <key>Value</key><integer>0</integer>
@@ -21734,9 +21776,72 @@
         <key>Type</key><string>Boolean</string>
         <key>Value</key><integer>1</integer>
     </map>
+    <key>AeloPapercraftWorld</key>
+    <map>
+        <key>Comment</key><string>The corner of your screen can be lifted like paper, with your landmarks behind it. Drawn for you only.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloPapercraftFlight</key>
+    <map>
+        <key>Comment</key><string>When you travel in Papercraft, your screen folds itself into a paper plane and flies there.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloPapercraftPetals</key>
+    <map>
+        <key>Comment</key><string>Petals drift through the air in Papercraft.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloPapercraftAir</key>
+    <map>
+        <key>Comment</key><string>Quiet sounds behind Papercraft, a bamboo fountain by day and crickets at night. 0 never, 1 at times, 2 always.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloGhostlightFound</key>
+    <map>
+        <key>Comment</key><string>GHOSTLIGHT: which of the six performers you have on film, one bit each.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>0</integer>
+    </map>
+    <key>AeloGhostlightGrain</key>
+    <map>
+        <key>Comment</key><string>GHOSTLIGHT: photos get a little film grain.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloGhostlightMusic</key>
+    <map>
+        <key>Comment</key><string>GHOSTLIGHT: a music box and crickets. 0 never, 1 when you arrive and while you play, 2 always.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>1</integer>
+    </map>
     <key>AeloGhostlightMotion</key>
     <map>
         <key>Comment</key><string>Allow animated HUD details and transitions in Ghostlight.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloGhostlightPins</key>
+    <map>
+        <key>Comment</key><string>GHOSTLIGHT: hang the pictures of the six on a line at the top left.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloGhostlightScenes</key>
+    <map>
+        <key>Comment</key><string>GHOSTLIGHT: when you teleport, the old place comes down like a stage set and the new one is built around you.</string>
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>Boolean</string>
         <key>Value</key><integer>1</integer>
@@ -21859,6 +21964,41 @@
         <key>Persist</key><integer>1</integer>
         <key>Type</key><string>String</string>
         <key>Value</key><string>mint</string>
+    </map>
+    <key>AeloMeridianMotion</key>
+    <map>
+        <key>Comment</key><string>Animate Meridian when interface motion is allowed.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloMeridianWorld</key>
+    <map>
+        <key>Comment</key><string>The great astrolabe, the noon light and the ring that opens on another place, drawn for you only.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloMeridianSky</key>
+    <map>
+        <key>Comment</key><string>Turning Meridian's watch turns the sky, for you only.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloMeridianAir</key>
+    <map>
+        <key>Comment</key><string>Quiet sounds of the hour behind Meridian. 0 never, 1 for a while after you change the hour, 2 always.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>S32</string>
+        <key>Value</key><integer>1</integer>
+    </map>
+    <key>AeloMeridianSeen</key>
+    <map>
+        <key>Comment</key><string>Meridian has shown how to turn the watch.</string>
+        <key>Persist</key><integer>1</integer>
+        <key>Type</key><string>Boolean</string>
+        <key>Value</key><integer>0</integer>
     </map>
     <key>AeloMeridianSounds</key>
     <map>

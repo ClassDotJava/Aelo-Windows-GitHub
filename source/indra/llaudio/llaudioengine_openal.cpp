@@ -393,10 +393,29 @@ bool LLAudioEngine_OpenAL::startLoops(const S16* samples, S32 frames, S32 count,
     return false;
 }
 
-void LLAudioEngine_OpenAL::setLoopGain(S32 index, F32 gain)
+void LLAudioEngine_OpenAL::setLoopGain(S32 index, F32 gain, bool music)
 {
     if (index >= 0 && index < mLoops && mLoopSources[index] && alcGetCurrentContext())
-        alSourcef(mLoopSources[index], AL_GAIN, llclamp(gain * getSecondaryGain(AUDIO_TYPE_UI), 0.f, 1.f));
+        alSourcef(mLoopSources[index], AL_GAIN, llclamp(music ? gain : gain * getSecondaryGain(AUDIO_TYPE_UI), 0.f, 1.f));
+}
+
+void LLAudioEngine_OpenAL::setLoopPitch(F32 pitch)
+{
+    ALCcontext* context = alcGetCurrentContext();
+    if (!mLoops || !mLoopSources[0] || !context) return;
+    // All of them between two steps of the mixer, or they would drift apart.
+    alcSuspendContext(context);
+    for (S32 i = 0; i < mLoops; ++i) alSourcef(mLoopSources[i], AL_PITCH, llclamp(pitch, .25f, 2.f));
+    alcProcessContext(context);
+}
+
+void LLAudioEngine_OpenAL::restartLoops(S32 index)
+{
+    if (!mLoops || !mLoopSources[0] || index >= mLoops || !alcGetCurrentContext()) return;
+    const S32 count = index < 0 ? mLoops : 1;
+    const ALuint* first = mLoopSources + llmax(0, index);
+    alSourceRewindv(count, first);
+    alSourcePlayv(count, first);
 }
 
 S32 LLAudioEngine_OpenAL::loopFrame() const

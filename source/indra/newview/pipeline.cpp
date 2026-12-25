@@ -41,6 +41,7 @@
 #include "llaeloloadingring.h"
 #include "llaelovoid.h"
 #include "llaeloparadox.h"
+#include "llaelotriopass.h"
 #include "llaelofacecam.h"
 #include "llaurexarp.h"
 #include "llaeloflycam.h"
@@ -1453,6 +1454,7 @@ void LLPipeline::releaseGLBuffers()
     AeloLoadingRing::release();
     AeloVoid::release();
     AeloParadox::release();
+    AeloTrio::release();
     mAurexaSparkleMap.release();
     aeloStones().release();
     assertInitialized();
@@ -8892,8 +8894,9 @@ void LLPipeline::renderFinalize()
     }
 
     // The Void theme: this picture becomes a broken pane with space behind it.
-    // Or it is torn open in the Paradox theme. Only one of them is ever worn.
-    if (!gCubeSnapshot && (AeloVoid::render(*sourceBuffer, *targetBuffer) || AeloParadox::render(*sourceBuffer, *targetBuffer)))
+    // Or it is torn open in the Paradox theme, or it hears, wets or haunts itself
+    // in Frequency, Chroma and Ghostlight. Only one of them is ever worn.
+    if (!gCubeSnapshot && (AeloVoid::render(*sourceBuffer, *targetBuffer) || AeloParadox::render(*sourceBuffer, *targetBuffer) || AeloTrio::render(*sourceBuffer, *targetBuffer)))
     {
         std::swap(sourceBuffer, targetBuffer);
         glViewport(gGLViewport[0], gGLViewport[1], gGLViewport[2], gGLViewport[3]);

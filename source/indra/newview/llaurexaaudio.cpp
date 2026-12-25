@@ -295,7 +295,8 @@ void AurexaAudio::reserveSignatureClick()
     if ((theme == "rift" || theme == "wildcard" ||
          theme == "graffiti" || theme == "switchboard" || theme == "papercraft" || theme == "ghostlight" ||
          theme == "murmur" || theme == "thorn" || theme == "vesper" || theme == "seam" || theme == "void" || theme == "paradox" ||
-         theme == "typeset" || theme == "drift" || theme == "frequency" || theme == "mono" || theme == "chroma" || theme == "sidekick") && useHudCues()) AurexaSound::claimClick();
+         theme == "typeset" || theme == "drift" || theme == "frequency" || theme == "mono" || theme == "chroma" || theme == "sidekick" ||
+         theme == "meridian") && useHudCues()) AurexaSound::claimClick();
 }
 
 void AurexaAudio::playSignature(std::string_view cue, int index)

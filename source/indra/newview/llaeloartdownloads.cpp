@@ -6,6 +6,7 @@
 #include "lldir.h"
 #include "llfile.h"
 #include "llframetimer.h"
+#include "llsecapi.h"
 #include "llsdjson.h"
 #include "llsdutil.h"
 #include <openssl/evp.h>
@@ -131,6 +132,9 @@ std::string find(const std::string& relative)
     const std::string copy = cached(entry->second);
     llstat stat;
     if (LLFile::stat(copy, &stat) == 0 && S64(stat.st_size) == entry->second.size) return ready[relative] = copy;
+    // The window loads its pictures before startup makes the certificate store, and
+    // a secure download without one closed the viewer at its logo. Ask again later.
+    if (gSecAPIHandler.isNull()) return {};
     if (downloading.count(relative) || downloading.size() >= MAX_AT_ONCE) return {};
     if (const auto attempt = attempts.find(relative);
         attempt != attempts.end() && LLFrameTimer::getTotalSeconds() < attempt->second.retryAt) return {};

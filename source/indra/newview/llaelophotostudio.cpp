@@ -5,6 +5,7 @@
 #include "llaelophotofx.h"
 #include "llaelovoid.h"
 #include "llaeloparadox.h"
+#include "llaelotriopass.h"
 #include "llaelophotovault.h"
 #include "llaelomotion.h"
 #include "rpphotostudio/rpphotostudio.h"
@@ -272,7 +273,7 @@ LLPointer<LLImageRaw> capturePhoto(S32 width,S32 height,bool cutout,bool externa
  return output;
 }
 }
-bool AeloPhoto::hidingTags(){return AurexaVisibility::active()||AeloVoid::hidesTags()||AeloParadox::hidesTags()||suppressTags||(studioActive&&gSavedSettings.getBOOL("AeloPhotoHideTags"));}
+bool AeloPhoto::hidingTags(){return AurexaVisibility::active()||AeloVoid::hidesTags()||AeloParadox::hidesTags()||AeloTrio::hidesTags()||suppressTags||(studioActive&&gSavedSettings.getBOOL("AeloPhotoHideTags"));}
 bool AeloPhoto::cameraMode(){return studioActive;}
 bool AeloPhoto::hideKey(KEY key,MASK mask){
  return (key=='U'&&mask==(MASK_CONTROL|MASK_SHIFT))||(key==KEY_F1&&(mask==(MASK_CONTROL|MASK_SHIFT)||mask==(MASK_CONTROL|MASK_ALT)));

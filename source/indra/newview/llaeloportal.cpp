@@ -2,6 +2,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "llaeloportal.h"
 #include "llaeloparadox.h"
+#include "llaelotriopass.h"
 
 #include "llaeloappearance.h"
 #include "llaelomotion.h"
@@ -60,8 +61,8 @@ State& state()
 bool enabled()
 {
     static LLCachedControl<bool> portals(gSavedSettings, "AeloPortals", true);
-    // The Paradox theme shows its own way there.
-    return portals() && LLStartUp::getStartupState() >= STATE_STARTED && !AeloParadox::flying();
+    // Paradox and Papercraft show their own way there.
+    return portals() && LLStartUp::getStartupState() >= STATE_STARTED && !AeloParadox::flying() && !AeloTrio::flying();
 }
 
 bool quick()

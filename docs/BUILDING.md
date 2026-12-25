@@ -39,7 +39,9 @@ source archive and checksums.
 
 Choose **Re-run failed jobs** within three days to reuse successful builds.
 The two temporary `mac-app-` archives are intermediate files. After a workflow
-change, start a fresh run on the updated branch.
+change, start a fresh run on the updated branch. If only packaging changed, enter
+the finished run's number under **Skip compiling** to package it without
+compiling again.
 
 The default Mac workflow uses ad-hoc signing. Public signed distributions require
 Developer ID signing and notarization. See the options in

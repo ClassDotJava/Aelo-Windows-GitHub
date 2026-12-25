@@ -1,774 +1,519 @@
 // SPDX-License-Identifier: LGPL-2.1-only
-// Smoked glass and light. Panels, keys and the record are still pictures; the
-// music, the needle and every colour move over them in layers of their own.
-// The labels and their targets never move under the hand.
-void Hud::text(const std::string& s,S32 x,S32 y,S32 width,F32 px,const LLColor4& color,
-               bool bold,LLFontGL::HAlign align) const
-{
-    if(width<2 || s.empty() || color.mV[3]<=.003f)return;
-    const F32 size=px<=14.f?16.f:20.f;
-    const LLFontDescriptor desc("SansSerif",size==16.f?"AeloDrift16":"AeloDrift20",
-        U8(LLFontGL::FILTER_GLYPHS | (bold?LLFontGL::BOLD:LLFontGL::NORMAL)));
-    const auto* font=LLFontGL::getFont(desc);
-    if(!font){print(utf8str_to_wstring(s),x,y,color,width,1.f,align,LLFontGL::getFontSansSerif(),true);return;}
-    const F32 scale=px/size;
-    const AurexaProfileDraw::Placed transform(F32(x),F32(y),0.f,scale,scale);
-    print(utf8str_to_wstring(s),0,0,color,llceil(width/scale),1.f,align,font,true);
-}
+// How FREQUENCY is drawn: glass, light and strings, all of it moved by the song.
 
-void Hud::glow(S32 x,S32 y,S32 d,const LLColor4& color)
+// ---------------------------------------------------------------- shared shapes
+void Hud::glyph(Glyph sign,F32 x,F32 y,F32 size,const LLColor4& tone)
 {
-    if(color.mV[3]>.004f)mArt.pigment(centered(x,y,d,d),768,1344,320,320,color);
+    const Spot p=mPen.at(x,y);
+    const S32 d=llmax(9,ll_round(size*mPen.size()));
+    if(mPen.faded()*tone.mV[3]>.01f)AeloRPDraw::icon(sign,centered(ll_round(p.x),ll_round(p.y),d,d),tone%(tone.mV[3]*mPen.faded()));
+    mPen.again();
 }
-
-// The colours run around the wheel from cyan to violet and back to rose, so
-// every tool keeps one hue and they all belong together.
-LLColor4 Hud::hue(F32 k)
+// Two threads of light that wind round each other.
+void Hud::twist(F32 x0,F32 y0,F32 x1,F32 y1,F32 turns,F32 wide,const LLColor4& tone,F32 phase)
 {
-    k=std::fmod(k+8.f,8.f);
-    const S32 i=S32(k);
-    return mix(rgb(spectrum[i%8]),rgb(spectrum[(i+1)%8]),k-i);
-}
-
-// Smoked glass in any outline. at(u,v) lays a unit square over the shape; a
-// loop joins its two ends, so only v=1 is an edge. Light falls from the upper
-// left, and a slow reflection crosses every piece at the same time.
-void Hud::sheet(S32 across,S32 down,bool loop,const std::function<LLVector2(F32,F32)>& at,const LLColor4& tint,F32 lit,F32 alpha)
-{
-    if(alpha<=.004f)return;
-    mGrid.clear();mEdge.clear();
-    F32 low=1e9f,high=-1e9f;
-    for(S32 j=0;j<=down;++j)for(S32 i=0;i<=across;++i)
+    const F32 l=llmax(1.f,apart(x0,y0,x1,y1)),ux=(x1-x0)/l,uy=(y1-y0)/l;
+    for(S32 s=0;s<2;++s)
     {
-        const LLVector2 p=at(F32(i)/across,F32(j)/down);
-        mGrid.push_back(p);low=llmin(low,p.mV[VY]);high=llmax(high,p.mV[VY]);
-    }
-    const auto knot=[&](S32 i,S32 j)->const LLVector2&{return mGrid[j*(across+1)+i];};
-    // Where a side closes to a point, the outline keeps that point once.
-    const auto edge=[&](const LLVector2& p)
-    {
-        const auto apart=[&](const LLVector2& q){return std::abs(p.mV[VX]-q.mV[VX])+std::abs(p.mV[VY]-q.mV[VY])>.3f;};
-        if(mEdge.empty() || (apart(mEdge.back()) && apart(mEdge.front())))mEdge.push_back(p);
-    };
-    if(loop)for(S32 i=0;i<across;++i)edge(knot(i,down));
-    else
-    {
-        for(S32 i=0;i<across;++i)edge(knot(i,0));
-        for(S32 j=0;j<down;++j)edge(knot(across,j));
-        for(S32 i=across;i>0;--i)edge(knot(i,down));
-        for(S32 j=down;j>0;--j)edge(knot(0,j));
-    }
-    const S32 n=S32(mEdge.size());
-    if(n<3)return;
-    F32 area=0.f;
-    for(S32 i=0;i<n;++i)
-    {
-        const auto& p=mEdge[i];const auto& q=mEdge[(i+1)%n];
-        area+=p.mV[VX]*q.mV[VY]-q.mV[VX]*p.mV[VY];
-    }
-    const F32 side=area>0.f?1.f:-1.f;
-    mNormal.resize(n);
-    for(S32 i=0;i<n;++i)
-    {
-        // Ends may meet in one point: look past it for the direction.
-        LLVector2 d(0.f,0.f);
-        for(S32 k=1;k<4 && d.mV[VX]*d.mV[VX]+d.mV[VY]*d.mV[VY]<.04f;++k)d=mEdge[(i+k)%n]-mEdge[(i+n-k)%n];
-        const F32 size=llmax(.001f,std::sqrt(d.mV[VX]*d.mV[VX]+d.mV[VY]*d.mV[VY]));
-        mNormal[i]=LLVector2(side*d.mV[VY]/size,-side*d.mV[VX]/size);
-    }
-    const auto vertex=[](const LLVector2& p,const LLColor4& color){gGL.color4fv(color.mV);gGL.vertex2f(p.mV[VX],p.mV[VY]);};
-    const auto band=[&](F32 from,F32 to,F32 fall,const std::function<LLColor4(S32)>& a,const std::function<LLColor4(S32)>& b)
-    {
-        for(S32 i=0;i<n;++i)
+        const auto at=[&](S32 j)
         {
-            const S32 k=(i+1)%n;
-            const LLVector2 p=mEdge[i]+mNormal[i]*from,q=mEdge[k]+mNormal[k]*from;
-            LLVector2 r=mEdge[i]+mNormal[i]*to,s=mEdge[k]+mNormal[k]*to;
-            r.mV[VY]-=fall;s.mV[VY]-=fall;
-            vertex(p,a(i));vertex(q,a(k));vertex(s,b(k));
-            vertex(p,a(i));vertex(s,b(k));vertex(r,b(i));
-        }
-    };
-    const LLColor4 clear=LLColor4::black%0.f;
-    const F32 span=llmax(1.f,high-low),sweep=mMotion?mTime*.045f:.2f;
-    const auto body=[&](const LLVector2& p)
-    {
-        const F32 v=(p.mV[VY]-low)/span;
-        LLColor4 c=v>.55f?mix(rgb(0x141A30),rgb(0x2C3763),(v-.55f)/.45f):mix(rgb(0x110F26),rgb(0x141A30),v/.55f);
-        c=mix(c,mix(mix(tint,rgb(0x2A1C6E),.50f),mix(tint,LLColor4::white,.22f),v),lit);
-        const F32 x=(p.mV[VX]*.55f+p.mV[VY])/420.f+sweep,t=x-std::floor(x),d=llmax(0.f,1.f-std::abs(t-.5f)*9.f);
-        return mix(c,LLColor4::white,.15f*d*d)%(alpha*(.90f+.08f*lit));
-    };
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    gGL.begin(LLRender::TRIANGLES);
-    band(-1.f,9.f,5.f,[&](S32){return LLColor4::black%(.34f*alpha);},[&](S32){return clear;});
-    if(lit>.02f)band(0.f,11.f,0.f,[&](S32){return tint%(.34f*lit*alpha);},[&](S32){return tint%0.f;});
-    for(S32 j=0;j<down;++j)for(S32 i=0;i<across;++i)
-    {
-        const auto &a=knot(i,j),&b=knot(i+1,j),&c=knot(i+1,j+1),&d=knot(i,j+1);
-        const auto ca=body(a),cb=body(b),cc=body(c),cd=body(d);
-        vertex(a,ca);vertex(b,cb);vertex(c,cc);vertex(a,ca);vertex(c,cc);vertex(d,cd);
+            const F32 u=j/26.f,k=std::sin(u*F_PI*turns+phase+s*F_PI)*wide*std::sin(unit(1.06f*u)*F_PI_BY_TWO)*(1.f-.5f*u);
+            return Spot{x0+ux*l*u-uy*k,y0+uy*l*u+ux*k};
+        };
+        mPen.stroke(27,at,5.f,tone%.21f);
+        mPen.stroke(27,at,1.5f,tone%.95f);
     }
-    const auto shine=[&](S32 i)
-    {
-        const F32 l=-.50f*mNormal[i].mV[VX]+.87f*mNormal[i].mV[VY];
-        const LLColor4 c=l>0.f?mix(mix(ice,rgb(0x6F95FF),.35f),LLColor4::white,.65f*l):mix(rgb(0x59659C),violet,-l);
-        return mix(c,mix(tint,LLColor4::white,.5f),.75f*lit)%(alpha*(.20f+.72f*std::abs(l)));
-    };
-    const auto faint=[&](S32 i){return shine(i)%.0f;};
-    band(0.f,1.f,0.f,shine,faint);
-    band(-1.1f,0.f,0.f,shine,shine);
-    band(-3.4f,-1.1f,0.f,faint,[&](S32 i){return shine(i)%.42f;});
-    gGL.end();
+}
+void Hud::badge(S32 count,F32 x,F32 y,F32 r)
+{
+    if(count<1)return;
+    const F32 come=mMotion?1.f+.9f*std::exp(-7.f*mBadge)*std::cos(16.f*mBadge):1.f;
+    const std::string words=count>99?std::string("99+"):std::to_string(count);
+    const F32 wide=llmax(2.f*r,mPen.measure(words,1.3f*r)+1.1f*r);
+    Hold hold(mPen);
+    mPen.translate(x,y);mPen.scale(come);
+    mPen.round(-.5f*wide,-r,wide,2.f*r,r,rose);
+    mPen.text(words,0.f,0.f,1.3f*r,LLColor4::white,LLFontGL::HCENTER);
+}
+void Hud::window(F32 x,F32 y,F32 w,F32 h,const std::string& title,Mark mark,const LLColor4& tone,F32 level,bool line)
+{
+    mPen.shade(x+.5f*w,y+.5f*h+10.f,.66f*w,.62f*h,rgb(0x04041e),.62f);
+    mPen.nine(Art::Panel,x-4.f,y-6.f,w+8.f,h+10.f,{.119f,.119f,.181f,.141f},{28.f,28.f,36.f,28.f});
+    mPen.light(true);
+    mPen.glow(x+.2f*w,y+20.f,.6f*w,tone,.10f+.10f*mBeat);
+    if(line)mPen.stroke(61,[&](S32 i){const F32 a=(w-44.f)*i/60.f;return Spot{x+22.f+a,y+49.f+std::sin(.05f*a-4.f*mT)*(1.2f+7.f*level)*std::sin(F_PI*i/60.f)};},1.5f,tone%.9f);
+    mPen.light(false);
+    mPen.icon(mark,x+34.f,y+27.f,.95f,tone);
+    mPen.text(title,x+54.f,y+28.f,17.f,ink,LLFontGL::LEFT,true,w-110.f);
 }
 
-// A plectrum: every small key is one. point turns its tip, in radians
-// clockwise from the top.
-void Hud::orb(S32 x,S32 y,S32 d,F32 lit,const LLColor4& tone,F32 point)
+// ---------------------------------------------------------------- the strings
+void Hud::drawStrings()
 {
-    const F32 r=.5f*d;
-    sheet(30,3,true,[&](F32 u,F32 v)
-    {
-        const F32 a=u*F_TWO_PI,out=r*(.93f+.125f*std::cos(3.f*(a-point))+.02f*std::cos(6.f*(a-point)));
-        return LLVector2(x+out*v*std::sin(a),y+out*v*std::cos(a));
-    },tone,lit,1.f);
-}
-
-void Hud::icon(S32 id,Glyph symbol,S32 size,const LLColor4& color)
-{
-    const auto& r=mBox[id];
-    orb(r.getCenterX(),r.getCenterY(),llmin(r.getWidth(),r.getHeight()),.75f*mHeat[id],ice);
-    glyphAt(symbol,r.getCenterX(),r.getCenterY()+1,size+ll_round(mHeat[id]),mix(color,LLColor4::white,mHeat[id]));
-}
-
-// A leaning plate with swept ends, like the bars of the wordmark.
-void Hud::plate(const LLRect& r,F32 lean,const LLColor4& tint,F32 lit)
-{
-    const F32 w=F32(r.getWidth()),h=F32(r.getHeight());
-    sheet(26,4,false,[&](F32 u,F32 v)
-    {
-        const F32 t=.5f-.5f*std::cos(F_PI*u),k=2.f*t-1.f;
-        const F32 half=.5f*h*std::pow(llmax(0.f,1.f-std::pow(std::abs(k),26.f)),.5f);
-        const F32 y=(v*2.f-1.f)*half;
-        return LLVector2(r.mLeft+.5f*w+.5f*(w-std::abs(lean)*h)*k+lean*y,r.mBottom+.5f*h+y);
-    },tint,lit,1.f);
-}
-
-// The settings sheet: its upper edge is a slow wave.
-void Hud::pane(const LLRect& r)
-{
-    const F32 w=F32(r.getWidth()),h=F32(r.getHeight());
-    sheet(48,10,false,[&](F32 u,F32 v)
-    {
-        const F32 t=.5f-.5f*std::cos(F_PI*u),k=2.f*t-1.f;
-        const F32 cap=std::pow(llmax(0.f,1.f-std::pow(std::abs(k),40.f)),.5f);
-        const F32 crest=4.f*std::sin(t*9.f+mTime*.9f)+2.f*std::sin(t*17.f-mTime*.7f);
-        const F32 top=.5f*h*cap+crest*cap,bottom=-.5f*h*cap;
-        return LLVector2(r.mLeft+w*t,r.mBottom+.5f*h+bottom+(top-bottom)*v);
-    },violet,0.f,1.f);
-}
-
-// A soft line of light around a circle. wave() pushes it outwards.
-void Hud::ring(F32 cx,F32 cy,F32 radius,F32 wide,S32 steps,F32 from,F32 to,const std::function<F32(F32)>& wave,const std::function<LLColor4(F32)>& tone)
-{
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    gGL.begin(LLRender::TRIANGLES);
-    for(S32 pass=0;pass<2;++pass)
-    {
-        const F32 half=pass?.5f*wide:1.7f*wide,strength=pass?1.f:.20f;
-        for(S32 i=0;i<steps;++i)
-        {
-            const F32 u=F32(i)/steps,v=F32(i+1)/steps,a=from+(to-from)*u,b=from+(to-from)*v;
-            const F32 p=radius+wave(u),q=radius+wave(v),sa=std::sin(a),ca=std::cos(a),sb=std::sin(b),cb=std::cos(b);
-            const LLColor4 c=tone(u)%strength,d=tone(v)%strength;
-            const auto dot=[&](F32 s,F32 k,F32 rad,const LLColor4& color){gGL.color4fv(color.mV);gGL.vertex2f(cx+s*rad,cy+k*rad);};
-            dot(sa,ca,p-half,c);dot(sa,ca,p+half,c);dot(sb,cb,q+half,d);
-            dot(sa,ca,p-half,c);dot(sb,cb,q+half,d);dot(sb,cb,q-half,d);
-        }
-    }
-    gGL.end();
-}
-
-// Eight blades, like the vanes of a lens. Each one stands out a little
-// further while its part of the music sounds.
-void Hud::drawBlades()
-{
-    const F32 d=F32(mWheel.getWidth()),cx=mWheel.mLeft+.5f*d,cy=mWheel.mBottom+.5f*d;
+    if(!roomy())return;
+    const F32 end=desk().x+30.f;
+    static std::array<F32,96> ys;
+    mPen.save();
     for(S32 i=0;i<8;++i)
     {
-        const F32 rise=mBoot>=1.f?1.f:ease((mBoot-.06f*i)*3.f);
-        if(rise<=.01f)continue;
-        const S32 bin=8+i*11;
-        const F32 heard=Beat::active && mMotion?(Beat::bins[bin]+Beat::bins[bin+4]+Beat::bins[bin+8])/3.f:.12f+.10f*std::sin(mTime*1.3f+i*.9f);
-        const F32 lit=llmax(i==mChosen?.90f+.10f*mLight:.10f,.62f*mHeat[i]);
-        const F32 reach=(.452f+.040f*heard+.012f*(i==mChosen?1.f:mHeat[i]))*d*(.82f+.18f*rise),from=.318f*d,mid=F32(i)*.7853982f;
-        sheet(12,8,false,[&](F32 u,F32 v)
-        {
-            const F32 k=2.f*u-1.f,c=2.f*v-1.f;
-            const F32 half=.366f*(1.f-.17f*std::pow(std::abs(c),5.f));
-            const F32 a=mid+half*k+.20f*(v-.42f);
-            const F32 outer=reach*(1.f-.030f*std::pow(std::abs(k),3.f)+.028f*k),r=from+(outer-from)*v;
-            return LLVector2(cx+r*std::sin(a),cy+r*std::cos(a));
-        },hue(F32(i)),lit,rise);
-        const S32 gx=mBox[i].getCenterX(),gy=mBox[i].getCenterY();
-        if(lit>.2f)glow(gx,gy,ll_round(.26f*d),hue(F32(i))%(.32f*lit*rise));
-        glyphAt(glyphs[i],gx,gy,llclamp(ll_round(.078f*d),13,24)+ll_round(2.f*mHeat[i]),
-            mix(mix(hue(F32(i)),LLColor4::white,.50f),LLColor4::white,llmax(mHeat[i],i==mChosen?1.f:0.f))%rise);
+        const auto& l=mLeaf[i];
+        if(!l.in)continue;
+        const F32 from=tip(i).x,on=(l.on?1.f:.25f)*ramp(-90.f,-20.f,l.out.x),heat=l.heat.x+(mSolo==i?.5f:0.f);
+        const S32 n=llclamp(S32((end-from)/15.f)+1,8,S32(ys.size()));
+        const auto x=[&](S32 j){return from+(end-from)*j/(n-1);};
+        for(S32 j=0;j<n;++j)ys[j]=along(i,x(j));
+        mPen.light(true);
+        mPen.stroke((n+1)/2,[&](S32 j){const S32 q=llmin(2*j,n-1);return Spot{x(q),ys[q]};},9.f,hues[i]%((.07f+.16f*l.level+.16f*heat)*on));
+        mPen.stroke(n,[&](S32 j){return Spot{x(j),ys[j]};},1.35f+.9f*heat,hues[i]%unit((.46f+.5f*l.level+.4f*heat)*on));
+        mPen.stroke(n,[&](S32 j){return Spot{x(j),ys[j]+std::sin(.05f*x(j)+3.f*mT+i)*(1.f+7.f*l.level)};},.8f,hues[i]%(.22f*on));
+        // Something always runs along them, towards the mixer.
+        const F32 u=fraction(.42f*mT+.137f*i),at=mixed(from+30.f,end,u);
+        if(mMotion)mPen.glow(at,along(i,at),12.f,hues[i],(.5f+l.level)*std::sin(u*F_PI)*on);
     }
-    if(mUnread>0)
-    {
-        const auto& r=mBox[Chat];
-        const S32 b=llmax(14,ll_round(.060f*d)),bx=r.getCenterX()+ll_round(.052f*d),by=r.getCenterY()+ll_round(.046f*d);
-        ellipse(centered(bx,by,b,b),rgb(0xFF7A8F),rgb(0xF0386B));
-        text(mUnread>9?"9+":std::to_string(mUnread),bx,by,b+4,b<16?8.5f:10.f,LLColor4::white,true);
-    }
+    mPen.restore();
 }
 
-// What a tone does to sand on a plate: each tool draws a figure of its own.
-// The strands open with the music and fold away before the next one forms.
-void Hud::drawFigure()
+// ---------------------------------------------------------------- the wheel
+void Hud::drawWheel()
 {
-    const F32 d=F32(mWheel.getWidth()),cx=mWheel.mLeft+.5f*d,cy=mWheel.mBottom+.5f*d;
-    const F32 wake=mBoot>=1.f?1.f:ease(mBoot*1.6f-.5f),open=ease(mOut)*wake;
-    static constexpr S32 folds[]={5,3,8,4,6,9,7,10};
-    const S32 n=folds[mCover];
-    for(S32 k=0;k<3;++k)
+    const Spot c=wheel();
+    const F32 born=mMotion?ramp(0.f,.9f,mAge):1.f;
+    Hold hold(mPen);
+    mPen.translate(c.x+any(-4.f,4.f)*mShake,c.y+any(-4.f,4.f)*mShake);
+    mPen.glow(0.f,0.f,1.35f*reach,rgb(0x3c46be),.30f*born);
+    for(S32 i=0;i<8;++i)
     {
-        const F32 phase=k*F_TWO_PI/3.f+mTime*(k%2?-.55f:.40f);
-        const F32 heard=Beat::active && mMotion?(Beat::bins[92-k*7]+Beat::bins[89-k*7]+Beat::bins[95-k*7])/3.f:.30f+.10f*std::sin(mTime*1.1f+k);
-        const F32 swing=.050f*d*(.35f+.65f*heard)*open;
-        ring(cx,cy,.226f*d,k?1.2f:1.6f,150,0.f,F_TWO_PI,[&](F32 u)
+        const auto& l=mLeaf[i];
+        if(!l.in)continue;
+        const auto& b=Art::SEAT[i];
+        const F32 a=angle(i),out=l.out.x+(l.on?7.f*l.level:0.f)-9.f*mWind,w=b[2]*reach,h=b[3]*reach,cx=(b[0]+.5f*b[2])*reach,cy=(b[1]+.5f*b[3])*reach;
+        const F32 fx=b[4]*reach-cx,fy=b[5]*reach-cy,lit=l.on?unit(.55f*l.level+.55f*l.heat.x):0.f;
+        Hold blade(mPen);
+        mPen.rotate(.35f*l.tilt.x);
+        mPen.translate(std::cos(a)*out+cx,std::sin(a)*out+cy);
+        mPen.scale(l.size.x);
+        mPen.fade(ramp(-90.f,-20.f,l.out.x));
+        mPen.img(*Art::BLADES[i],-.5f*w,-.5f*h,w,h,l.on?1.f:.55f);
+        if(lit>.01f)
         {
-            const F32 a=u*F_TWO_PI;
-            return swing*(std::sin(n*a+phase)+.28f*std::sin(2*n*a-1.7f*phase));
-        },[&](F32 u){return mix(hue(mCover+u*4.f*(u<.5f?1.f:-1.f)+k*1.4f),LLColor4::white,.18f)%((k?.62f:.95f)*wake*(.45f+.55f*open));});
+            mPen.light(true);
+            mPen.img(*Art::BLADES[i],-.5f*w,-.5f*h,w,h,lit);
+            mPen.glow(fx,fy,64.f,hues[i],.42f*lit);
+            mPen.light(false);
+        }
+        mPen.icon(marks[i],fx,fy,1.18f+.16f*l.heat.x,LLColor4::white%(l.on?1.f:.5f),1.55f);
+        if(l.open)mPen.glow(fx,fy+19.f,7.f,hues[i],.95f),mPen.dot(fx,fy+19.f,2.f,LLColor4::white);
+        if(i==3)badge(mNews.unread,fx+15.f,fy-13.f,8.5f);
     }
+    mPen.fade(born);
+    drawRecord();
+    drawNeedle();
 }
-
-// The needle is a thread of light between two blades. Its bright point moves
-// in along the record as the side plays.
+// Its light stands still. What is cut into it goes round.
+void Hud::drawRecord()
+{
+    const F32 r=disc*(1.f-.03f*mWind+.008f*mBeat),hub=.472f*r,heat=mHover[Record].x;
+    {
+        Hold hold(mPen);
+        mPen.rotate(.05f*std::sin(.5f*mSpin)+.4f*mWind);
+        mPen.img(Art::Record,-r,-r,2.f*r,2.f*r);
+    }
+    {
+        Hold hold(mPen);
+        mPen.light(true);
+        static const LLColor4 tones[]={rgb(0x61e6ff),rgb(0x8e96ff),rgb(0xfa96dc)};
+        static std::array<Spot,96> ring;
+        for(S32 s=0;s<3;++s)
+        {
+            for(S32 k=0;k<96;++k)
+            {
+                const F32 a=F_TWO_PI*k/96.f,w=mixed(mLeaf[k/12].level,mLeaf[(k/12+1)%8].level,(k%12)/12.f);
+                const F32 q=r*(.735f+.05f*std::sin(5.f*a+2.1f*s+1.7f*mSpin)*(1.f+1.2f*w)+.034f*std::sin(11.f*a-2.f*mSpin+s)*(2.4f*w+.3f)+.05f*mWind*std::sin(40.f*a+30.f*mT));
+                ring[k]={std::cos(a+mSpin)*q,std::sin(a+mSpin)*q};
+            }
+            const auto at=[&](S32 k){return ring[k];};
+            mPen.stroke(96,at,5.f,tones[s]%(.16f+.10f*heat),true);
+            mPen.stroke(96,at,1.25f,tones[s]%unit(.55f+.3f*mBeat+.25f*heat),true);
+        }
+    }
+    {
+        Hold hold(mPen);
+        mPen.rotate(.5f*mSpin);
+        const F32 half=r*Art::Hub.w/640.f;
+        mPen.img(Art::Hub,-half,-half,2.f*half,2.f*half);
+    }
+    mPen.save();mPen.light(true);
+    mPen.glow(0.f,0.f,1.5f*hub,rgb(0x6e96ff),.22f*mBeat+.5f*mWind+.25f*mHover[Hub].x);
+    mPen.restore();
+    mPen.dot(0.f,0.f,.82f*hub,rgb(0x050818),.55f);
+    if(mWind>.06f)
+    {
+        mPen.ring(0.f,0.f,.74f*hub,4.f,LLColor4::white%.22f);
+        mPen.arc(0.f,0.f,.74f*hub,.74f*hub,-F_PI_BY_TWO,F_TWO_PI*unit(mWind)-F_PI_BY_TWO,4.f,LLColor4::white);
+        mPen.text(mWind>.97f?"Let go":"Hold",0.f,0.f,17.f,LLColor4::white,LLFontGL::HCENTER);
+        return;
+    }
+    mPen.icon(marks[mChosen],0.f,-12.f,1.45f+.12f*mHover[Hub].x,hues[mChosen],1.6f);
+    mPen.text(mChosen==5?"Photos":names[mChosen],0.f,19.f,14.f,ink,LLFontGL::HCENTER,true,.8f*2.f*hub*.82f);
+}
 void Hud::drawNeedle()
 {
-    const F32 d=F32(mWheel.getWidth()),cx=mWheel.mLeft+.5f*d,cy=mWheel.mBottom+.5f*d;
-    constexpr F32 a=.3926991f;
-    const F32 s=std::sin(a),c=std::cos(a),start=.315f*d;
-    const F32 groove=(.290f-.110f*mGroove/sideLength)*d,reach=groove+(start-groove)*mLift;
-    const S32 x=ll_round(cx+s*reach),y=ll_round(cy+c*reach);
-    const F32 on=1.f-mLift;
-    if(on<.02f)return;
-    glow(x,y,ll_round(.16f*d),ice%((.60f+.40f*mLight)*on));
-    ring(cx,cy,reach,1.5f,22,a-.52f*on,a,[](F32){return 0.f;},[&](F32 u){return mix(ice,LLColor4::white,u)%(u*u*on);});
-    ellipse(centered(x,y,6,6),LLColor4::white%on);
+    constexpr F32 way=-.455f,far_=250.f;
+    // Eight rounds of the song bring it from the edge to the middle.
+    const F32 into=Beat::playing()?fraction(Beat::where()/(8.f*TURNED)):running()?fraction(mT/180.f):0.f;
+    const F32 px=std::cos(way)*far_,py=std::sin(way)*far_,r=disc*mixed(.93f,.60f,into),tx=std::cos(way+.02f)*r,ty=std::sin(way+.02f)*r;
+    const F32 down=std::atan2(ty-py,tx-px)-F_PI_BY_TWO,l=1.12f*apart(px,py,tx,ty),w=l*Art::Needle.w/Art::Needle.h;
+    const F32 turn=mixed(down+.75f,down,mNeedle.x)+.004f*mBeat+any(-.02f,.02f)*(mMotion?mWind:0.f);
+    const F32 high=1.f-unit(mNeedle.x);
+    {
+        Hold hold(mPen);
+        mPen.translate(px+5.f+6.f*high,py+8.f+9.f*high);mPen.rotate(turn);
+        mPen.img(Art::Needle,-.52f*w,-.12f*l,1.04f*w,1.02f*l,.38f-.14f*high,LLColor4::black);
+    }
+    Hold hold(mPen);
+    mPen.translate(px,py);mPen.rotate(turn);
+    mPen.img(Art::Needle,-.5f*w,-.12f*l,w,l);
 }
 
-void Hud::drawDeck()
+// ---------------------------------------------------------------- the dome
+void Hud::drawDome()
 {
-    const S32 d=mWheel.getWidth(),cx=mWheel.getCenterX(),cy=mWheel.getCenterY();
-    const LLColor4 tone=hue(mOrbit/F_TWO_PI*8.f);
-    glow(cx-d/7,cy+d/7,d*13/10,ice%(.10f+.20f*mLight));
-    glow(cx+d/7,cy-d/7,d*13/10,violet%(.12f+.22f*mLight));
-    const S32 disc=ll_round(.632f*d);
-    drawBlades();
-    ellipse(centered(cx,cy,disc+3,disc+3),rgb(0x05070F));
-    mArt.draw(centered(cx,cy,disc,disc),1024,0,768,768);
-    mArt.draw(centered(cx,cy,disc,disc),0,1024,768,768,1.f,mSpin);
-    drawFigure();
-    drawNeedle();
-
-    // Your picture in the middle, in a rim that swells with the beat.
-    const F32 hot=mHeat[Spindle];
-    const S32 hub=ll_round(.272f*d);
-    glow(cx,cy,hub*3/2,tone%(.16f+.30f*mLight+.25f*hot));
-    const F32 edge=.5f*hub+2.5f,swell=1.2f+2.6f*mLight+1.5f*hot;
-    sheet(48,2,true,[&](F32 u,F32 v)
+    const F32 k=mDome.x,s=unit(mSky.x);
+    if(k<.01f || !roomy())return;
+    const Spot o=dome();
+    Hold hold(mPen);
+    mPen.fade(unit(k));mPen.translate(o.x,o.y+(1.f-k)*150.f);
+    constexpr F32 w=326.f,h=112.f,rx=147.f,ry=93.f;
+    mPen.img(Art::Dome,-.5f*w,-h,w,h+2.f);
+    const auto tone=[&](U32 night,U32 day){return mix(rgb(night),rgb(day),s);};
+    const LLColor4 high=tone(0x0c0e34,0x468ca0),middle=tone(0x3a2a78,0xf6ba8c),low=tone(0x9656a0,0xffce78);
+    // The sky under the glass follows the roof of it.
+    const auto roof=[&](F32 x){return -9.f-ry*std::sqrt(llmax(0.f,1.f-x*x/(rx*rx)));};
+    const auto air=[&](F32 y){const F32 v=unit((y+h)/h);return v<.6f?mix(high,middle,v/.6f):mix(middle,low,(v-.6f)/.4f);};
+    const auto place=[&](F32 u,F32 v){const F32 x=-rx*std::cos(u*F_PI);return Spot{x,mixed(roof(x),-9.f,v)};};
+    mPen.mesh(26,5,place,[&](F32 u,F32 v){return air(place(u,v).y)%.88f;});
+    if(s<.98f)for(S32 i=0;i<34;++i)
     {
-        const F32 a=u*F_TWO_PI,r=(edge+swell*std::sin(8.f*a-mTime*.8f))*v;
-        return LLVector2(cx+r*std::sin(a),cy+r*std::cos(a));
-    },tone,.80f,1.f);
-    const auto box=centered(cx,cy,hub-3,hub-3);
-    const bool photo=mImage && mImage->hasGLTexture() && !AurexaRLV::blocked("shownames");
-    ellipse(box,mix(rgb(0x232B4A),tone,.22f),rgb(0x0A0D19));
-    if(photo)
-    {
-        rounded(box,.5f*box.getWidth(),LLColor4::white,LLColor4::white,mImage.get(),
-            AurexaProfileDraw::cover(mImage->getWidth(),mImage->getHeight(),box.getWidth(),box.getWidth()));
-        ellipse(box,coal%.10f,coal%.94f);
+        const F32 x=-.5f*w+std::fmod(97.3f*i,w),y=-h+std::fmod(53.7f*i,70.f);
+        if(std::abs(x)<rx-3.f && y>roof(x)+3.f)mPen.dot(x,y,.9f,LLColor4::white,(1.f-s)*(.45f+.40f*std::sin(2.f*mT+i)));
     }
-    else glyphAt(glyphs[mChosen],cx,cy+hub*12/100,hub*34/100,mix(tone,LLColor4::white,.6f));
-    const char* title=mChosen==Photo?"Photo":labels[mChosen];
-    const F32 font=llclamp(.16f*hub,9.f,13.5f);
-    const S32 ty=cy-hub*(photo?17:22)/100;
-    text(title,cx,ty-1,hub-8,font,LLColor4::black%.8f,true);
-    text(title,cx,ty,hub-8,font,LLColor4::white,true);
+    static constexpr U32 nights[]={0x463282,0x2c2060,0x16113a},days[]={0xc46e60,0x964a54,0x5c2c42};
+    for(S32 j=0;j<3;++j)
+    {
+        const LLColor4 hill=tone(nights[j],days[j]);
+        mPen.mesh(30,1,[&](F32 u,F32 v)
+        {
+            const F32 x=-rx*std::cos(u*F_PI),a=x+.5f*w,top=-14.f-(2-j)*11.f-std::sin(.024f*a+2.f*j)*7.f-std::sin(.05f*a+j)*3.f;
+            return Spot{x,v>.5f?-9.f:llmin(-9.f,llmax(top,roof(x)))};
+        },[&](F32,F32){return hill;});
+    }
+    // Its way over the sky.
+    for(S32 i=0;i<=38;++i)
+    {
+        const F32 a=F_PI*(1.14f+.72f*i/38.f);
+        mPen.dot(128.f*std::cos(a),-10.f+74.f*std::sin(a),1.05f,LLColor4::white,.55f);
+    }
+    const Spot at=sun();
+    const F32 x=at.x-o.x,y=at.y-o.y,held=mSlide==Dome?1.f:mHover[Dome].x,r=21.f+3.f*held+1.5f*mBeat,day=ramp(.4f,.6f,s);
+    mPen.light(true);
+    mPen.glow(x,y,54.f+8.f*held,mix(rgb(0xb0aaff),rgb(0xffc46e),s),.6f);
+    mPen.light(false);
+    mPen.mid(Art::Moon,x,y,2.f*r,2.f*r,-3.f*mSky.x,1.f-day);
+    mPen.mid(Art::Sun,x,y,2.24f*r,2.24f*r,mMotion?.1f*mT:0.f,day);
+    const bool mine=Scene::active();
+    const std::string words=mAuto?llformat("By itself, %d min",mAuto):!mine?std::string("The sky here"):Scene::custom(s<.5f)?std::string(s>.5f?"Your day sky":"Your night sky"):std::string(s>.5f?"Golden hour":"Midnight");
+    mPen.shade(0.f,-24.f,.62f*mPen.measure(words,13.5f)+14.f,15.f,rgb(0x0a0828),.55f);
+    mPen.text(words,0.f,-24.f,13.5f,LLColor4::white,LLFontGL::HCENTER);
 }
 
-// The tool under the pointer, on a wavefront that leaves the wheel.
-void Hud::drawCard()
+// ---------------------------------------------------------------- the mixer
+void Hud::drawDesk()
 {
-    const auto& r=mBox[Card];
-    if(r.isEmpty())return;
-    const F32 out=mMotion?ease(mOut):1.f,hot=mHeat[Card];
-    const LLColor4 tone=hue(F32(mCover));
-    const F32 cx=F32(mWheel.getCenterX()),cy=F32(mWheel.getCenterY()),near0=F32(r.mLeft)-cx+6.f,high=F32(r.getHeight());
-    const auto bow=[&](F32 y){return cx+std::sqrt(llmax(1.f,near0*near0-(y-cy)*(y-cy)));};
-    const F32 lead=bow(F32(r.mTop)),wide=F32(r.mRight)-lead-14.f;
-    const auto wave=[&](F32 x,F32 y){return bow(y)+x;};
-    sheet(20,12,false,[&](F32 u,F32 v)
+    const F32 k=mPanel.x;
+    if(k<.01f || !roomy())return;
+    const Spot m=desk();
+    Hold hold(mPen);
+    mPen.fade(unit(k));mPen.translate(m.x,m.y+(1.f-k)*340.f);
+    mPen.nine(Art::Bar,0.f,0.f,432.f,44.f,{.1157f,.1157f,.4037f,.4037f},{26.f,26.f,16.f,16.f});
+    static constexpr const char* tabs[]={"Mixer","Parts","Pads"};
+    static constexpr F32 at[]={26.f,96.f,162.f};
+    const F32 full=1.f-unit(mFold.x);
+    for(S32 i=0;i<3;++i)
     {
-        const F32 k=2.f*u-1.f,y=r.mBottom+high*v,c=2.f*v-1.f;
-        const F32 pull=.5f*(1.f-std::pow(llmax(0.f,1.f-std::pow(std::abs(c),9.f)),.5f))*22.f;
-        return LLVector2(wave(u*wide-k*pull,y),y);
-    },tone,.06f+.22f*hot,1.f);
-    // Two more fronts run ahead of it, in time with the beat.
-    const F32 go=Beat::phase>=0.f && mMotion?Beat::phase:mMotion?std::fmod(mTime*.35f,1.f):.4f;
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    gGL.begin(LLRender::TRIANGLES);
-    for(S32 k=0;k<2;++k)
-    {
-        const F32 x=wide+4.f+7.f*k+5.f*go,fade=(k?.40f:.75f)*(1.f-.65f*go),shrink=.16f+.10f*k;
-        for(S32 i=0;i<14;++i)
-        {
-            const F32 y0=r.mBottom+high*(shrink+(1.f-2.f*shrink)*i/14.f),y1=r.mBottom+high*(shrink+(1.f-2.f*shrink)*(i+1)/14.f);
-            const F32 a=std::sin(F_PI*i/14.f),b=std::sin(F_PI*(i+1)/14.f);
-            const auto v=[&](F32 vx,F32 vy,F32 q){gGL.color4fv((tone%(fade*q)).mV);gGL.vertex2f(vx,vy);};
-            const F32 p=wave(x,y0),q=wave(x,y1),t=1.5f;
-            v(p-t,y0,a);v(p+t,y0,a);v(q+t,y1,b);v(p-t,y0,a);v(q+t,y1,b);v(q-t,y1,b);
-        }
+        const bool on=mTab==i && full>.5f;
+        mPen.text(tabs[i],at[i],20.f,15.f,mix(on?ink:dusk,LLColor4::white,.6f*mHover[Tab+i].x));
+        if(!on)continue;
+        const F32 wide=mPen.measure(tabs[i],15.f);
+        mPen.stroke(20,[&](S32 j){const F32 a=wide*j/19.f;return Spot{at[i]+a,33.f+std::sin(.5f*a-6.f*mT)*1.8f};},1.8f,ice);
     }
-    gGL.end();
-    const S32 shift=ll_round(10.f*(1.f-out));
-    const auto left=[&](S32 y){return ll_round(bow(F32(y)))+18+shift;};
-    const S32 y1=r.mTop-21,y2=r.mTop-41,y3=r.mBottom+17;
-    const std::string note=mCover==Chat && mUnread>0?std::to_string(mUnread)+(mUnread==1?" new message":" new messages"):std::string(notes[mCover]);
-    text(labels[mCover],left(y1),y1,ll_round(wide)-26,17.f,LLColor4::white%out,true,LLFontGL::LEFT);
-    text(note,left(y2),y2,ll_round(wide)-24,11.5f,rgb(0xC3CFEE)%out,false,LLFontGL::LEFT);
-    text("Open",left(y3),y3,50,11.5f,mix(tone,LLColor4::white,.35f+.65f*hot)%out,true,LLFontGL::LEFT);
-    text("↗",left(y3)+34+ll_round(3.f*hot),y3,20,12.f,mix(tone,LLColor4::white,.35f+.65f*hot)%out,true,LLFontGL::LEFT);
-}
-
-void Hud::drawHeader()
-{
-    const bool tall=mTuner.getHeight()>66;
-    const F32 wake=mBoot>=1.f?1.f:ease(mBoot*1.8f-.2f);
-    const S32 y=mPlate.getCenterY();
-    plate(mPlate,.34f,ice,.30f*mHeat[Brand]);
-    const S32 wide=llmin(mPlate.getWidth()-44,132);
-    glow(mPlate.getCenterX()-wide/2+12,y,60,ice%(.10f+.28f*mLight+.25f*mHeat[Brand]));
-    if(!mArt.draw(LLRect(mPlate.getCenterX()-wide/2,y+wide/10,mPlate.getCenterX()+wide/2,y-wide/10),1024,800,800,160))
-        text("FREQUENCY",mPlate.getCenterX(),y,wide,14.f,ink,true);
-
-    plate(mTill,-.34f,violet,0.f);
-    if(!mBox[Wallet].isEmpty())
-    {
-        const auto& r=mBox[Wallet];
-        text(mMoney,r.getCenterX()+3,y,r.getWidth()-4,13.f,mix(ink,ice,mHeat[Wallet]),true);
-    }
-    icon(Alerts,Glyph::Bell,14,ink);
-    if(mUnread>0)
-    {
-        const auto& r=mBox[Alerts];
-        ellipse(centered(r.getCenterX()+11,y+11,14,14),rgb(0xFF7A8F),rgb(0xF0386B));
-        text(mUnread>9?"9+":std::to_string(mUnread),r.getCenterX()+11,y+11,16,9.f,LLColor4::white,true);
-    }
-
-    // The player is one note held still: two bulbs and a belly, joined by
-    // narrow necks. Its outline breathes with what is playing.
-    const S32 cx=mScope.getCenterX(),width=mScope.getWidth(),ky=mBox[PlayTrack].getCenterY();
-    const F32 tw=F32(mTuner.getWidth()),th=F32(mTuner.getHeight());
-    const F32 bulb=llclamp(2.f*F32(mBox[PlayTrack].getCenterX()-mTuner.mLeft)/tw,.1f,.5f);
-    sheet(64,6,false,[&](F32 u,F32 v)
-    {
-        const F32 t=.5f-.5f*std::cos(F_PI*u),k=std::abs(2.f*t-1.f),neck=1.f-1.85f*bulb;
-        const F32 dip=std::exp(-30.f*(k-neck)*(k-neck));
-        const F32 end=1.f-bulb,cap=k<=end?1.f:std::sqrt(llmax(0.f,1.f-(k-end)*(k-end)/(bulb*bulb)));
-        const S32 bin=llclamp(S32(t*Beat::bins.size()),3,S32(Beat::bins.size())-4);
-        const F32 heard=Beat::active && mMotion?(Beat::bins[bin-3]+Beat::bins[bin]+Beat::bins[bin+3])/3.f:0.f;
-        const F32 half=(.5f*th*(1.f-.30f*dip)-1.f+2.6f*heard*(1.f-dip))*cap;
-        return LLVector2(mTuner.mLeft+tw*t,mTuner.getCenterY()+(v*2.f-1.f)*half);
-    },ice,0.f,1.f);
-    const S32 row=mBox[Region].getCenterY(),low=mBox[Sync].getCenterY();
-    const F32 high=F32(mBox[Region].mBottom),floor=F32(mBox[Sync].mTop),middle=.5f*(high+floor),peak=.5f*(high-floor)-.5f;
-    glow(cx-width/5,ll_round(middle),width/3,ice%(.10f+.22f*mLight));
-    glow(cx+width/5,ll_round(middle),width/3,violet%(.12f+.24f*mLight));
-    const F32 l=F32(mScope.mLeft),r=F32(mScope.mRight),half=.5f*(r-l);
-    const F32 message=mMotion && mMessageAt>0.?F32(mNow-mMessageAt)*1.25f:2.f;
-    // Three strands twist through each other where the music is.
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    gGL.begin(LLRender::TRIANGLES);
-    const S32 count=llmin(150,S32(half));
-    for(S32 strand=0;strand<3;++strand)
-    {
-        const auto height=[&](S32 i)
-        {
-            const F32 k=F32(i)/count,edge=std::sin(F_PI*k);
-            const S32 bin=llclamp(S32(k*Beat::bins.size()),2,S32(Beat::bins.size())-3);
-            const F32 heard=(Beat::bins[bin-2]+2.f*Beat::bins[bin-1]+3.f*Beat::bins[bin]+2.f*Beat::bins[bin+1]+Beat::bins[bin+2])/9.f;
-            const F32 level=Beat::active && mMotion?.10f+.90f*heard:.30f+.14f*std::sin(mTime*.9f+k*5.f);
-            const F32 flash=llmax(0.f,1.f-14.f*std::abs(k-message));
-            return peak*edge*llmin(1.f,level+flash)*std::sin(k*31.f+strand*F_TWO_PI/3.f-mTime*1.5f);
-        };
-        F32 before=height(0);
-        for(S32 i=0;i<count;++i)
-        {
-            const F32 after=height(i+1),u=F32(i)/count,v=F32(i+1)/count,a=l+2.f*half*u,b=l+2.f*half*v;
-            const auto tone=[&](F32 k){return mix(mix(mix(ice,rgb(0x6F95FF),llmin(1.f,k*2.f)),violet,llmax(0.f,k*2.f-1.f)),LLColor4::white,strand?0.f:.35f)%((strand?.72f:1.f)*std::sin(F_PI*k)*wake);};
-            const LLColor4 c=tone(u),d=tone(v);
-            for(S32 pass=0;pass<2;++pass)
-            {
-                const F32 t=pass?.75f:2.4f,s=pass?1.f:.20f;
-                const auto vertex=[&](F32 vx,F32 vy,const LLColor4& color){gGL.color4fv((color%s).mV);gGL.vertex2f(vx,middle+vy);};
-                vertex(a,before-t,c);vertex(a,before+t,c);vertex(b,after+t,d);
-                vertex(a,before-t,c);vertex(b,after+t,d);vertex(b,after-t,d);
-            }
-            before=after;
-        }
-    }
-    gGL.end();
-    static constexpr const char* winds[]={"N","NE","E","SE","S","SW","W","NW"};
-    const F32 perDegree=half/66.f;
-    for(S32 i=0;i<8;++i)
-    {
-        const F32 off=std::remainder(45.f*i-mHeading,360.f)*perDegree;
-        if(std::abs(off)>half-8.f)continue;
-        const F32 fade=llmin(1.f,2.6f*(1.f-std::abs(off)/half))*wake;
-        const S32 x=ll_round(.5f*(l+r)+off),my=ll_round(middle);
-        glow(x,my,30,rgb(0x0A0D1C)%(.85f*fade));
-        text(winds[i],x,my,30,i%2?10.5f:13.5f,(i?LLColor4::white:amber)%fade,true);
-    }
-    for(const F32 at:{high-1.f,floor+1.f})
-    {
-        const F32 dir=at>middle?-1.f:1.f;
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        gGL.begin(LLRender::TRIANGLES);
-        gGL.color4fv((amber%wake).mV);
-        gGL.vertex2f(cx-3.5f,at);gGL.vertex2f(cx+3.5f,at);gGL.vertex2f(F32(cx),at+4.5f*dir);
-        gGL.end();
-    }
-
-    const bool clock=width>190;
-    glyphAt(Glyph::Pin,mScope.mLeft+6,row,tall?13:11,mix(ice,LLColor4::white,mHeat[Region]));
-    text(mRegion,mScope.mLeft+18,row,width-(clock?104:26),tall?14.f:12.f,mix(LLColor4::white,ice,mHeat[Region]),true,LLFontGL::LEFT);
-    if(clock)text(mClock,mScope.mRight,row,86,11.5f,rgb(0xC3CFEE),true,LLFontGL::RIGHT);
     const bool on=running();
-    const auto tempo=Beat::bpm>0.f?std::to_string(ll_round(Beat::bpm))+" BPM":
-                     Beat::active?std::string("Live"):on?std::string(mHere?"On air":"Muted"):std::string("Stopped");
-    if(width>=150)text((mHere?"Music here":"Velvet Rain")+std::string(width>215?"  ·  "+tempo:""),mScope.mLeft+1,low,width-84,11.f,rgb(0xC3CFEE),true,LLFontGL::LEFT);
-    const S32 sx=mBox[Sync].mRight-4;
-    if(mSync)glow(sx,low,16+ll_round(mLight*14),ice%(.45f+.55f*mLight));
-    ellipse(centered(sx,low,6,6),mSync?ice:rgb(0x56617F));
-    text("Beat sync",sx-8,low,62,11.f,mix(mSync?LLColor4::white:rgb(0x8B97B8),ice,mHeat[Sync]),true,LLFontGL::RIGHT);
-
-    // A plectrum that points forward plays; the other one picks the source.
-    const auto& play=mBox[PlayTrack];
-    orb(play.getCenterX(),ky,play.getWidth(),on?.86f+.14f*mLight:.22f+.5f*mHeat[PlayTrack],mix(ice,rgb(0x6F95FF),.30f),1.5707963f);
-    glyphAt(on?Glyph::Pause:Glyph::Play,play.getCenterX(),ky,play.getWidth()*34/100+ll_round(mHeat[PlayTrack]),LLColor4::white);
-    const auto& source=mBox[Source];
-    orb(source.getCenterX(),ky,source.getWidth(),mHere?.80f:.16f+.5f*mHeat[Source],violet,-1.5707963f);
-    glyphAt(mHere?Glyph::Pin:Glyph::Music,source.getCenterX(),ky,source.getWidth()*34/100+ll_round(mHeat[Source]),LLColor4::white);
-}
-
-void Hud::drawMixer()
-{
-    const auto& r=mRack;
-    const S32 left=r.mLeft,hy=r.mTop-17;
-    const bool mini=r.getWidth()<183;
-    glow(r.getCenterX(),r.mBottom+r.getHeight()/3,r.getWidth()*5/4,violet%(.06f+.12f*mLight));
-    plate(LLRect(left,r.mTop,r.mRight,r.mTop-34),.34f,violet,0.f);
-    if(mini || !mExpanded)text(!mExpanded?"Mixer":mBank?"Pads":"Mix",left+20,hy,60,13.f,mix(ink,ice,mHeat[PadTab]),true,LLFontGL::LEFT);
-    else
+    mPen.text(mSolo!=None?std::string("Only ")+roles[mSolo]:mHere?std::string(on?"Music here":"Music here, off"):std::string("Velvet Rain")+(on?"":", off"),
+        388.f,21.f,13.5f,mSolo!=None?hues[mSolo]:on?silver:dusk,LLFontGL::RIGHT,false,164.f);
     {
-        const auto& a=mBox[MixTab];
-        const auto& b=mBox[PadTab];
-        text("Mixer",a.getCenterX(),hy,a.getWidth(),12.5f,mix(rgb(0x98A4C6),LLColor4::white,llmax(1.f-mPage,mHeat[MixTab])),true);
-        text("Pads",b.getCenterX(),hy,b.getWidth(),12.5f,mix(rgb(0x98A4C6),LLColor4::white,llmax(mPage,mHeat[PadTab])),true);
-        // A short wave runs under the page you are on.
-        const F32 x=a.getCenterX()+(b.getCenterX()-a.getCenterX())*mPage;
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        gGL.begin(LLRender::TRIANGLES);
-        for(S32 i=0;i<20;++i)
-        {
-            const auto h=[&](S32 n){return hy-11.f+(1.f+1.6f*mLight)*std::sin(n*.9f-mTime*3.f)*std::sin(F_PI*n/20.f);};
-            const F32 x0=x-18.f+1.8f*i,x1=x0+1.8f,y0=h(i),y1=h(i+1);
-            gGL.color4fv((mix(ice,violet,i/20.f)%std::sin(F_PI*(i+.5f)/20.f)).mV);
-            gGL.vertex2f(x0,y0-1.f);gGL.vertex2f(x0,y0+1.f);gGL.vertex2f(x1,y1+1.f);gGL.vertex2f(x0,y0-1.f);gGL.vertex2f(x1,y1+1.f);gGL.vertex2f(x1,y1-1.f);
-        }
-        gGL.end();
+        const F32 y=21.f,bend=mixed(3.6f,-3.6f,unit(mFold.x)),s=6.5f+mHover[Fold].x;
+        mPen.stroke(3,[&](S32 i){return Spot{411.f+(i-1)*s,y+(i==1?bend:-bend)};},2.f,mix(silver,LLColor4::white,mHover[Fold].x));
     }
-    orb(mBox[Talk].getCenterX(),hy,28,mTalking?1.f:.75f*mHeat[Talk],mTalking?rgb(0xFF6C8B):ice);
-    glyphAt(Glyph::Voice,mBox[Talk].getCenterX(),hy+1,12,LLColor4::white);
-    orb(mBox[Collapse].getCenterX(),hy,28,.75f*mHeat[Collapse],ice);
-    glyphAt(mExpanded?Glyph::Minimize:Glyph::Restore,mBox[Collapse].getCenterX(),hy+1,11,LLColor4::white);
-    if(!mExpanded)return;
-    if(mBank){drawPads();return;}
-    const LLColor4 tones[]={ice,rgb(0x6F95FF),violet,amber};
-    static constexpr Glyph symbols[]={Glyph::Voice,Glyph::Music,Glyph::Web,Glyph::Sky};
-    static constexpr const char* names[]={"Voice","Music","World","Visuals"};
-    const F32 span=F32(mBox[Fader+3].mRight-mBox[Fader].mLeft),begin=F32(mBox[Fader].mLeft);
-    for(S32 i=0;i<4;++i)
+    if(full<.02f)return;
+    mPen.fade(full);
+    if(mTab==0)
     {
-        const auto& f=mBox[Fader+i];
-        const auto& button=mBox[Channel+i];
-        const S32 x=f.getCenterX(),bottom=f.mBottom+10,top=f.mTop-29,length=top-bottom;
-        const bool mute=mMuted[i];
-        const F32 amount=mute?0.f:mShown[i],hover=mHeat[Fader+i];
-        const LLColor4 tone=mute?rgb(0x6C7590):tones[i];
-        // Four staves side by side; one wave runs through all their ends.
-        const F32 x0=F32(f.mLeft)+1.5f,x1=F32(f.mRight)-1.5f;
-        sheet(16,8,false,[&](F32 u,F32 v)
+        static const LLColor4 tones[]={rgb(0x61e6ff),rgb(0x8496ff),rgb(0xbe92ff),rgb(0xffbe78)};
+        static constexpr Mark signs[]={Mark::Mic,Mark::Note,Mark::World,Mark::Sun};
+        const F32 talk=LLVoiceClient::getInstance()->voiceEnabled() && gAgentID.notNull()?unit(2.5f*LLVoiceClient::getInstance()->getCurrentPower(gAgentID)):0.f;
+        for(S32 i=0;i<4;++i)
         {
-            const F32 t=.5f-.5f*std::cos(F_PI*u),k=std::abs(2.f*t-1.f),px=x0+(x1-x0)*t;
-            const F32 cap=9.f*(1.f-std::sqrt(llmax(0.f,1.f-std::pow(k,6.f)))),roll=5.f*std::sin((px-begin)/span*F_TWO_PI-mTime*.5f);
-            const F32 upper=F32(f.mTop)-5.f+roll-cap,lower=F32(button.mBottom)+3.f+roll*.6f+cap;
-            return LLVector2(px,lower+(upper-lower)*v);
-        },tone,.05f+.10f*hover+(i==1?.07f*mLight:0.f),1.f);
-        text(std::to_string(ll_round((mute?0.f:mLevel[i])*100.f)),x,f.mTop-18,f.getWidth()-4,12.5f,mix(ink,mix(tone,LLColor4::white,.4f),hover),true);
-        // The level is a plucked string: two strands twist below the bead,
-        // wider when there is something to hear. Above it the string is still.
-        const F32 fy=bottom+amount*length;
-        const F32 heard=i==1 && Beat::active?.35f+.65f*Beat::level:.42f+.12f*std::sin(mTime*1.1f+i*1.7f);
-        const F32 wide=llmin(13.f,.23f*f.getWidth())*(mute?0.f:heard),rate=mMotion?mTime*(2.2f+.35f*i):0.f;
-        if(!mute)glow(x,ll_round(.5f*(bottom+fy)),llmin(80,24+ll_round(.6f*(fy-bottom))),tone%(.18f+.20f*mLight+.14f*hover));
-        rounded(LLRect(x-1,top+3,x+1,ll_round(fy)),1.f,LLColor4::white%.30f,LLColor4::white%.16f);
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        gGL.begin(LLRender::TRIANGLES);
-        constexpr S32 steps=44;
-        const F32 drop=fy-bottom+4.f;
-        for(S32 strand=0;strand<2 && drop>3.f;++strand)for(S32 n=0;n<steps;++n)
-        {
-            const auto at=[&](S32 q)
-            {
-                const F32 s=F32(q)/steps,yy=fy-drop*s;
-                return LLVector2(x+(strand?-1.f:1.f)*wide*llmin(1.f,llmin(s,1.f-s)*llmax(4.f,drop/14.f))*std::sin((fy-yy)*.115f+rate),yy);
-            };
-            const LLVector2 p=at(n),q=at(n+1);
-            const F32 s=F32(n)/steps,front=.5f+.5f*std::cos((fy-p.mV[VY])*.115f+rate)*(strand?-1.f:1.f);
-            const LLColor4 c=mix(mix(tone,LLColor4::white,.25f+.35f*front),mix(tone,rgb(0x4B35C8),.4f),s)%(.55f+.45f*front);
-            for(S32 pass=0;pass<2;++pass)
-            {
-                const F32 t=pass?.8f+.7f*front:3.f;
-                gGL.color4fv((pass?c:c%.18f).mV);
-                gGL.vertex2f(p.mV[VX]-t,p.mV[VY]);gGL.vertex2f(p.mV[VX]+t,p.mV[VY]);gGL.vertex2f(q.mV[VX]+t,q.mV[VY]);
-                gGL.vertex2f(p.mV[VX]-t,p.mV[VY]);gGL.vertex2f(q.mV[VX]+t,q.mV[VY]);gGL.vertex2f(q.mV[VX]-t,q.mV[VY]);
-            }
+            const auto& f=mFader[i];
+            const F32 x=12.f+102.f*i,v=f.at.x,gx=x+51.f,gy=250.f-160.f*v,heat=f.heat.x,alive=f.muted?.28f:1.f;
+            const F32 level=i==1?.5f*mBeat+.5f*mLeaf[7].level:i==0?talk:.25f;
+            mPen.nine(Art::Column,x,50.f,98.f,250.f,{.293f,.293f,.107f,.107f},{24.f,24.f,26.f,26.f});
+            mPen.text(f.muted?std::string("Off"):llformat("%d",ll_round(100.f*unit(f.at.to))),gx,73.f,14.f,f.muted?dusk:ink,LLFontGL::HCENTER);
+            mPen.line(gx,88.f,gx,250.f,2.f,LLColor4::white%.16f);
+            mPen.save();mPen.fade(alive);mPen.light(true);
+            twist(gx,252.f,gx,gy+6.f,1.2f+5.f*v,8.f+7.f*level+3.f*heat,tones[i],mT*(1.6f+.2f*i));
+            mPen.glow(gx,gy,42.f+10.f*heat,tones[i],.5f+.3f*heat);
+            mPen.restore();
+            const auto& gem_=*Art::GEMS[i];
+            const F32 w=52.f+7.f*heat,h=w*gem_.h/gem_.w;
+            mPen.img(gem_,gx-.5f*w,gy-.5f*h,w,h,mixed(.6f,1.f,alive));
+            const LLColor4 word=mix(f.muted?dusk:ink,LLColor4::white,mHover[Channel+i].x);
+            mPen.icon(f.muted && i==0?Mark::Off:signs[i],gx,262.f,.70f+.06f*mHover[Channel+i].x,word);
+            mPen.text(faders[i],gx,281.f,12.5f,word,LLFontGL::HCENTER,true,84.f);
         }
-        gGL.end();
-        // The bead is a cut stone that clamps the string.
-        const F32 bw=llmin(17.f,.34f*f.getWidth())*(1.f+.10f*hover),bh=.62f*bw;
-        sheet(24,2,true,[&](F32 u,F32 v)
-        {
-            const F32 a=u*F_TWO_PI,s=std::sin(a),c=std::cos(a),q=std::pow(std::pow(std::abs(s),1.35f)+std::pow(std::abs(c),1.35f),-1.f/1.35f);
-            return LLVector2(x+bw*q*v*s,fy+bh*q*v*c);
-        },mix(tone,LLColor4::white,.25f),.95f,1.f);
-        gl_rect_2d(centered(x,ll_round(fy),ll_round(bw),1),LLColor4::white%.9f,true);
-        const F32 heat=mHeat[Channel+i];
-        const auto color=mute?rgb(0xFF7A8F):mix(mix(tone,LLColor4::white,.45f),LLColor4::white,heat);
-        glyphAt(mute?Glyph::Muted:symbols[i],x,button.mTop-9,14+ll_round(heat),color);
-        text(mute?"Muted":names[i],x,button.mBottom+15,button.getWidth()-6,mini?9.f:11.f,mute?color:mix(rgb(0xD3DCF2),LLColor4::white,heat),true);
+        return;
     }
-}
-
-// Eight cells of a honeycomb. They take turns with the beat, and a struck one
-// sends a ring through the glass.
-void Hud::drawPads()
-{
     for(S32 i=0;i<8;++i)
     {
-        const LLRect& box=mBox[Pad+i];
-        const auto& tool=padTools[mPads[i]];
-        const LLColor4 tone=hue(i<4?F32(i):F32(11-i));
-        const F32 hit=mFlash[i],hover=mHeat[Pad+i];
-        const F32 turn=mSpinning && mSync && mMotion && i==mStep?mLight:0.f;
-        const F32 wake=mBoot>=1.f?1.f:ease((mBoot-.3f-.05f*i)*4.f);
-        const F32 on=llclamp(.20f+.36f*hover+.45f*turn+.8f*hit,0.f,1.f)*wake;
-        const F32 cx=F32(box.mLeft+box.mRight)*.5f,cy=F32(box.mTop+box.mBottom)*.5f;
-        const F32 rx=.5f*box.getWidth()*(1.04f-.05f*hit),ry=.5f*box.getHeight()*(1.135f-.05f*hit);
-        sheet(36,3,true,[&](F32 u,F32 v)
+        const auto& l=mLeaf[i];
+        const bool part=mTab==1,lit=!part || l.on;
+        const F32 heat=mHover[Pad+i].x,level=part?(l.on?l.level:0.f):.35f*l.level;
+        Hold cell(mPen);
+        mPen.translate(63.f+102.f*(i%4),100.f+92.f*(i/4));
+        mPen.scale(1.f+.03f*heat+.04f*level-.05f*mFlash[i]);
+        mPen.nine(Art::Panel,-47.f,-40.f,94.f,80.f,{.102f,.102f,.141f,.121f},{18.f,18.f,20.f,18.f},lit?1.f:.5f);
+        if(lit)
         {
-            // A hexagon with soft corners, standing on its point.
-            const F32 a=u*F_TWO_PI,f=std::fmod(a+F_PI/6.f,F_PI/3.f)-F_PI/6.f,sharp=std::cos(F_PI/6.f)/std::cos(F_PI/6.f-std::abs(f));
-            const F32 q=llmin(.955f,sharp)*v;
-            return LLVector2(cx+rx*1.1547f*q*std::sin(a),cy+ry*q*std::cos(a));
-        },tone,on,wake);
-        if(hit>.04f)ring(cx,cy,.5f*box.getWidth()*(1.5f-hit),1.6f,40,0.f,F_TWO_PI,[](F32){return 0.f;},[&](F32){return mix(tone,LLColor4::white,.4f)%(hit*.8f);});
-        const bool words=box.getHeight()>=40 && box.getWidth()>=40;
-        const S32 size=llclamp(llmin(box.getWidth(),box.getHeight())*(words?36:46)/100,12,23);
-        const LLColor4 mark=mix(mix(tone,LLColor4::white,.72f),LLColor4::white,on)%wake;
-        glyphAt(tool.icon,box.getCenterX(),box.getCenterY()+(words?8:0),size,mark);
-        if(words)text(tool.name,box.getCenterX(),box.getCenterY()-13,box.getWidth()-4,box.getWidth()<56?9.f:10.f,LLColor4::white%wake,true);
-    }
-}
-
-// A dome of sky over the bay. x runs from -1 to 1 along the ground.
-F32 Hud::dome(F32 x) const
-{
-    return std::pow(llmax(0.f,1.f-std::pow(std::abs(x),2.6f)),1.f/2.1f);
-}
-
-void Hud::drawSky(const LLRect& box)
-{
-    const F32 night=ease(Scene::value()),w=F32(box.getWidth()),h=F32(box.getHeight()),cx=box.mLeft+.5f*w;
-    const auto at=[&](F32 u,F32 v,F32 in)
-    {
-        const F32 t=.5f-.5f*std::cos(F_PI*u),x=2.f*t-1.f,sag=.10f*h*(1.f-x*x);
-        return LLVector2(cx+(.5f*w-in)*x,box.mBottom+.10f*h-sag+in*(dome(x)>.12f?1.f:0.f)*(1.f-v)+((.90f*h-in)*dome(x)+sag)*v);
-    };
-    sheet(44,6,false,[&](F32 u,F32 v){return at(u,v,0.f);},mix(amber,violet,night),.10f,1.f);
-    const S32 high=llclamp(ll_round(940.f*h/w),60,150);
-    for(S32 pass=0;pass<2;++pass)
-    {
-        const F32 a=pass?night:1.f;
-        if(a>.003f)mArt.bend(1088,1712+pass*164+150-high,940,high,44,6,LLColor4::white%(.96f*a),
-            [&](F32 u,F32 v){return at(u,v,3.f);},[](F32,F32){return 1.f;});
-    }
-    gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    for(S32 i=0;i<16 && night>.25f;++i)
-    {
-        const F32 x=-.80f+1.60f*std::fmod(i*.6180340f,1.f),up=.45f+.45f*std::fmod(i*.7548777f,1.f);
-        const F32 blink=mMotion?.5f+.5f*std::sin(mTime*1.9f+i*2.4f):.7f;
-        const S32 sx=ll_round(cx+.5f*w*x),sy=box.mBottom+ll_round(h*dome(x)*up);
-        gl_rect_2d(LLRect(sx,sy+1,sx+1,sy),LLColor4::white%(night*blink*.9f),true);
-    }
-}
-
-// Drag the sun over the sky and it becomes the moon on the way.
-void Hud::drawCrossfader(const LLRect& r,S32 pad,F32 rise)
-{
-    const F32 left=F32(r.mLeft+pad),wide=F32(r.getWidth()-2*pad),base=rise>0.f?F32(r.mBottom)+6.f:F32(r.getCenterY());
-    const auto path=[&](F32 k){const F32 q=2.f*k-1.f;return LLVector2(left+wide*k,base+rise*(1.f-q*q));};
-    const F32 at=Scene::value();
-    const S32 dots=llmax(12,ll_round(wide/7.f));
-    for(S32 i=0;i<=dots;++i)
-    {
-        const F32 k=F32(i)/dots,close=llmax(0.f,1.f-7.f*std::abs(k-at));
-        const LLVector2 p=path(k);
-        const S32 size=2+ll_round(1.6f*close+(k<=at?.6f:0.f));
-        ellipse(centered(ll_round(p.mV[VX]),ll_round(p.mV[VY]),size,size),mix(mix(amber,violet,k),LLColor4::white,.45f)%(k<=at?1.f:.55f));
-    }
-    const LLVector2 p=path(at);
-    const S32 x=ll_round(p.mV[VX]),y=ll_round(p.mV[VY]),d=llmin(26,r.getHeight()-4)+ll_round(2.f*mHeat[Mix]);
-    const auto tone=mix(rgb(0xFFD27A),rgb(0xCBD2FF),ease(at));
-    glow(x,y,d*3,tone%(.55f+.25f*mHeat[Mix]+.18f*mLight));
-    // Rays by day, a shadow across the face by night.
-    const F32 day=1.f-ease(llmin(1.f,at*1.6f));
-    if(day>.02f)
-    {
-        gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-        gGL.begin(LLRender::TRIANGLES);
-        for(S32 i=0;i<12;++i)
-        {
-            const F32 a=i*F_PI/6.f+mTime*.25f,s=std::sin(a),c=std::cos(a),in=.5f*d+1.f,out=in+(i%2?3.5f:6.f)*day;
-            gGL.color4fv((rgb(0xFFE4A8)%day).mV);
-            gGL.vertex2f(x+s*in-c*1.7f,y+c*in+s*1.7f);gGL.vertex2f(x+s*in+c*1.7f,y+c*in-s*1.7f);gGL.vertex2f(x+s*out,y+c*out);
+            mPen.light(true);
+            mPen.glow(0.f,0.f,54.f,hues[i],unit(.20f+.75f*level+.25f*heat+.7f*mFlash[i]));
+            mPen.light(false);
         }
-        gGL.end();
-    }
-    ellipse(centered(x,y,d,d),mix(tone,LLColor4::white,.70f),tone);
-    const F32 dark=ease(llmax(0.f,at*1.6f-.6f));
-    if(dark>.02f)
-    {
-        ellipse(centered(x-d*14/100,y+d*10/100,d*22/100,d*22/100),rgb(0x9AA3DC)%(.55f*dark));
-        ellipse(centered(x+d*18/100,y-d*8/100,d*28/100,d*28/100),rgb(0x9AA3DC)%(.45f*dark));
-        ellipse(centered(x-d*6/100,y-d*24/100,d*16/100,d*16/100),rgb(0x9AA3DC)%(.50f*dark));
+        std::string words;
+        if(part)
+        {
+            mPen.icon(marks[i],0.f,-9.f,1.f,lit?LLColor4::white:rgb(0x8d95b8));
+            words=roles[i]+4;words[0]=char(std::toupper(U8(words[0])));
+        }
+        else
+        {
+            glyph(padTools[mPads[i]].icon,0.f,-9.f,24.f,LLColor4::white);
+            words=padTools[mPads[i]].name;
+        }
+        mPen.text(words,0.f,17.f,12.5f,lit?ink:dusk,LLFontGL::HCENTER,true,82.f);
     }
 }
 
-void Hud::drawScenes()
+// ---------------------------------------------------------------- the player
+void Hud::drawTop()
 {
-    if(mStrip.isEmpty())return;
-    const S32 cx=mW/2;
-    drawSky(mStrip);
-    for(S32 i:{Day,Night})
+    const F32 k=mTop.x;
+    if(k<.01f)return;
+    Hold hold(mPen);
+    mPen.translate(0.f,-96.f*(1.f-k));
+    const bool sides=mW/mK>880.f;
+    if(sides)
     {
-        const bool night=i==Night;
-        const auto tone=night?rgb(0xE0D6FF):rgb(0xFFF0CE);
-        const S32 x=mBox[i].getCenterX(),y=mBox[i].getCenterY();
-        if(mNarrow){glyphAt(night?Glyph::Moon:Glyph::Sky,x,y,16+ll_round(2*mHeat[i]),LLColor4::white);continue;}
-        const char* name=Scene::custom(night)?(night?"Scene B":"Scene A"):(night?"Midnight":"Golden hour");
-        glow(x,y,78,rgb(0x0A0C1C)%(.55f+.25f*mHeat[i]));
-        text(name,x,y-1,84,11.5f,rgb(0x0A0C1C)%.85f,true);
-        text(name,x,y,84,11.5f,mix(LLColor4::white,tone,mHeat[i]),true);
+        mPen.img(Art::Lean,14.f,10.f,222.f,53.f);
+        const F32 h=150.f*Art::Word.h/Art::Word.w,heat=mHover[Brand].x;
+        mPen.img(Art::Word,46.f,36.f-.5f*h,150.f,h);
+        if(heat>.01f){mPen.light(true);mPen.img(Art::Lean,14.f,10.f,222.f,53.f,.35f*heat);mPen.light(false);}
     }
-    drawCrossfader(mBox[Mix],14,F32(mBox[Mix].getHeight())-(mNarrow?20.f:26.f));
-    const auto& tab=mBox[Cues];
-    const std::string title=mAuto?llformat("Auto  ·  %d min",mAuto):std::string("Scene mix");
-    glow(cx,tab.getCenterY(),70,rgb(0x0A0C1C)%(.5f+.2f*mHeat[Cues]));
-    text(title,cx,tab.getCenterY()-1,124,11.5f,rgb(0x0A0C1C)%.85f,true);
-    text(title,cx,tab.getCenterY(),124,11.5f,mix(mAuto?ice:LLColor4::white,ice,mHeat[Cues]),true);
+    {
+        Hold middle(mPen);
+        mPen.translate(799.f+mX,0.f);
+        mPen.img(Art::Note,-199.f,6.f,398.f,99.f);
+        mPen.text(mNews.place,0.f,32.f,15.5f,mix(ink,LLColor4::white,mHover[Region].x),LLFontGL::HCENTER,true,196.f);
+        mPen.light(true);
+        for(S32 s=0;s<2;++s)
+            mPen.stroke(44,[&](S32 j){const F32 a=-86.f+4.f*j;return Spot{a,55.f+std::sin(.09f*a-4.f*mT+2.f*s)*(2.f+9.f*mLeaf[3].level+4.f*mLeaf[7].level)*std::cos(a/86.f*F_PI_BY_TWO)};},1.4f,(s?violet:ice)%.85f);
+        mPen.light(false);
+        // Where you look, in letters that slide past.
+        static constexpr const char* winds[]={"N","NE","E","SE","S","SW","W","NW"};
+        for(S32 i=0;i<8;++i)
+        {
+            const F32 off=std::remainder(i*F_PI/4.f-mHeading,F_TWO_PI)/(F_PI/4.f);
+            if(std::abs(off)<1.42f)mPen.text(winds[i],62.f*off,55.f,12.5f,(i==0?amber:silver)%ramp(1.42f,1.05f,std::abs(off)),LLFontGL::HCENTER);
+        }
+        mPen.text(mNews.clock,0.f,79.f,13.f,silver,LLFontGL::HCENTER,false,150.f);
+        const bool on=running();
+        for(const S32 id:{S32(PlayTrack),S32(Source)})
+        {
+            const bool play=id==PlayTrack;
+            const F32 heat=mHover[id].x,x=play?-153.f:153.f,s=50.f+5.f*heat+(play?2.f*mBeat:0.f)-(mDown==id?3.f:0.f);
+            if((play && on) || (!play && mHere)){mPen.light(true);mPen.glow(x,54.f,38.f,play?ice:violet,.32f+.3f*(play?mBeat:mLeaf[7].level));mPen.light(false);}
+            {
+                Hold pick(mPen);
+                mPen.translate(x,54.f);if(!play)mPen.scale(-1.f,1.f);
+                mPen.img(Art::Pick,-.42f*s,-.5f*s,s*Art::Pick.w/Art::Pick.h,s);
+            }
+            mPen.icon(play?(on?Mark::Stop:Mark::Play):mHere?Mark::Pin:Mark::Note,x+(play?2.f:-2.f),54.f,.92f,LLColor4::white,1.8f);
+        }
+    }
+    mPen.translate(mFar,0.f);
+    if(sides)
+    {
+        mPen.img(Art::Lean,1360.f,10.f,224.f,53.f);
+        mPen.text(mNews.balance,1386.f,37.f,14.5f,mix(ink,ice,mHover[Wallet].x),LLFontGL::LEFT,true,92.f);
+        const F32 since=F32(mNow-mNews.changed);
+        if(since<2.4f && !mNews.hidden && mNews.change)
+            mPen.text((mNews.change>0?"+":"-")+News::grouped(std::abs(mNews.change)),1424.f,61.f+14.f*since,15.f,(mNews.change>0?mint:rose)%unit(2.4f-since),LLFontGL::HCENTER);
+    }
+    const bool voice=LLVoiceClient::getInstance()->voiceEnabled();
+    const F32 talk=voice && gAgentID.notNull()?unit(3.f*LLVoiceClient::getInstance()->getCurrentPower(gAgentID)):0.f;
+    for(const S32 id:{S32(Alerts),S32(Talk)})
+    {
+        const F32 x=id==Alerts?1502.f:1548.f,heat=mHover[id].x,d=34.f+4.f*heat-(mDown==id?3.f:0.f);
+        if(id==Talk && (talk>.02f || mTalking)){mPen.light(true);mPen.glow(x,38.f,30.f,mint,mTalking?.55f+.4f*talk:.7f*talk);mPen.light(false);}
+        mPen.mid(Art::Knob,x,38.f,d,d);
+        mPen.icon(id==Alerts?Mark::Bell:voice?Mark::Mic:Mark::Off,x,38.f,.8f,LLColor4::white%(id==Talk && !voice?.6f:1.f),1.8f);
+    }
+    badge(mNews.unread,1514.f,27.f,7.5f);
 }
 
-void Hud::drawPanel()
+// ---------------------------------------------------------------- a word or two
+void Hud::drawNote()
 {
-    const auto& sheet=mSheet;
-    const S32 x=sheet.getCenterX(),y=sheet.mTop-21;
-    gl_rect_2d(getLocalRect(),LLColor4::black%.31f,true);
-    glow(sheet.mLeft+50,sheet.mTop-40,260,ice%.16f);glow(sheet.mRight-50,sheet.mBottom+40,280,violet%.18f);
-    pane(sheet);
-    glow(sheet.mLeft+22,y,20,ice%.6f);
-    ellipse(centered(sheet.mLeft+22,y,7,7),ice);
-    text("Frequency  /  Scene mix",sheet.mLeft+35,y,sheet.getWidth()-80,15.f,ink,true,LLFontGL::LEFT);
-    icon(Close,Glyph::Close,13,ink);
-    const auto& f=mBox[Mix];
-    text("A",f.mLeft+23,f.getCenterY(),36,12.f,amber,true);
-    text("B",f.mRight-23,f.getCenterY(),36,12.f,violet,true);
-    drawCrossfader(f,59,0.f);
-    for(S32 i=CaptureA;i<=Themes;++i)
+    if(mNow>=mUntil || mNote.empty())return;
+    const F32 seen=mMotion?ramp(0.f,.18f,F32(mNow-mNoteAt))*ramp(0.f,.35f,F32(mUntil-mNow)):1.f,wide=mPen.measure(mNote,15.f)+54.f;
+    Hold hold(mPen);
+    mPen.fade(seen);mPen.translate(799.f+mX,622.f+mY+8.f*(1.f-seen));
+    mPen.shade(0.f,24.f,.62f*wide,34.f,rgb(0x04041e),.5f);
+    mPen.nine(Art::Bar,-.5f*wide,0.f,wide,40.f,{.099f,.099f,.367f,.367f},{20.f,20.f,14.f,14.f});
+    mPen.text(mNote,0.f,20.f,15.f,ink,LLFontGL::HCENTER);
+}
+
+// ---------------------------------------------------------------- settings
+void Hud::drawSettings()
+{
+    const F32 open_=unit(mMouth.x);
+    mPen.start(mUnit,F32(mH),mPanelX,mPanelY);
+    Hold hold(mPen);
+    mPen.fade(ramp(.05f,.7f,open_));
+    if(mMotion){mPen.translate(0.f,-26.f*(1.f-mMouth.x));mPen.scale(1.f,.86f+.14f*mMouth.x);}
+    window(0.f,0.f,mPanelW,mPanelH,"Frequency",Mark::Note,ice,mLeaf[7].level);
+    mPen.icon(Mark::X,mPanelW-27.f,27.f,.9f+.12f*mHover[Close].x,mix(silver,LLColor4::white,mHover[Close].x),1.9f);
+    constexpr F32 each=32.f;
+    const F32 right=mPanelW-28.f;
+    for(S32 i=0;i<Count-Choice;++i)
     {
-        const auto& row=mBox[i];
-        const S32 yy=row.getCenterY();
-        const F32 hot=mHeat[i];
-        if(hot>.01f)rounded(row,10.f,ice%(.13f*hot),violet%(.13f*hot));
-        const char* caption="";
-        const char* value="";
-        LLColor4 tone=ice;
-        switch(i)
+        const S32 id=Choice+i;
+        const F32 y=60.f+each*i,mid=y+.5f*each-.5f,heat=unit(mHover[id].x);
+        const auto& tone=hues[i%8];
+        if(heat>.01f)mPen.round(12.f,y,mPanelW-24.f,each-1.f,10.f,tone%(.30f*heat),tone%(.05f*heat),true);
+        mPen.text(rows[i],26.f,mid,14.f,ink,LLFontGL::LEFT,true,id==Size?96.f:id<=World && id!=Song?230.f:204.f);
+        const S32 flip=id==Motion?0:id==Sound?1:id==Sync?2:id==World?3:None;
+        if(flip!=None)
         {
-            case CaptureA:case CaptureB:
-                caption=i==CaptureA?"Save current scene to A":"Save current scene to B";
-                value=Scene::custom(i==CaptureB)?"Saved":i==CaptureA?"Golden hour":"Midnight";
-                tone=i==CaptureA?amber:violet;break;
-            case Auto:caption="Auto mix, slowly back and forth";tone=mAuto?ice:silver%.8f;break;
-            case Restore:caption="Return to previous environment";value=Scene::active()?"Restore":"";break;
-            case Defaults:caption="Reset both scenes";value=mConfirm>mNow?"Confirm":"Reset";tone=amber;break;
-            case Motion:caption="Animate Frequency";break;
-            case Sounds:caption="Sound cues";break;
-            case Themes:caption="Themes and appearance";value="Open  ↗";break;
-            default:continue;
+            // A string that lies still, or sounds.
+            const F32 on=unit(mSwitch[flip]),x0=right-44.f,x1=mixed(x0+7.f,right-7.f,on);
+            mPen.line(x0,mid,right,mid,2.f,LLColor4::white%.22f);
+            mPen.light(true);
+            mPen.stroke(24,[&](S32 j){const F32 a=(x1-x0)*j/23.f;return Spot{x0+a,mid+std::sin(.42f*a-7.f*mT)*4.2f*on*std::sin(F_PI*j/23.f)};},1.8f,tone%(.25f+.7f*on));
+            mPen.glow(x1,mid,17.f,tone,.6f*on+.2f*heat);
+            mPen.light(false);
+            mPen.mid(Art::Knob,x1,mid,17.f+2.f*heat,17.f+2.f*heat);
+            continue;
         }
-        const S32 extent=sheet.getWidth()-40;
-        text(caption,row.mLeft+10,yy,extent-80,extent<260?11.f:12.f,mix(ink,ice,hot),true,LLFontGL::LEFT);
-        if(i==Motion || i==Sounds)
+        if(id==Size)
         {
-            const bool on=gSavedSettings.getBOOL(i==Motion?"AeloFrequencyMotion":"AeloFrequencySounds");
-            const LLRect track(row.mRight-40,yy+8,row.mRight-10,yy-8);
-            rounded(LLRect(track.mLeft+3,yy+1,track.mRight-3,yy-1),1.f,on?ice:silver%.35f,on?violet:silver%.35f);
-            orb(on?track.mRight-7:track.mLeft+7,yy,19,on?.9f:.12f,ice,on?1.5707963f:-1.5707963f);
+            const F32 x0=(mFrom-mPanelX)/mUnit,x1=(mTo-mPanelX)/mUnit,x=(mSize.handle()-mPanelX)/mUnit;
+            mPen.line(x0,mid,x1,mid,2.f,LLColor4::white%.18f);
+            mPen.light(true);
+            twist(x0,mid,x,mid,1.f+8.f*mSize.share(),5.f+2.f*heat,tone,-2.f*mT);
+            mPen.glow(x,mid,26.f,tone,.55f);
+            mPen.light(false);
+            mPen.mid(Art::Gem2,x,mid,32.f+4.f*heat,(32.f+4.f*heat)*Art::Gem2.h/Art::Gem2.w,F_PI_BY_TWO);
+            mPen.text(mSize.words(),right,mid,13.5f,silver,LLFontGL::RIGHT);
+            continue;
         }
-        else text(i==Auto?(mAuto?llformat("%d min",mAuto):std::string("Off")):std::string(value),row.mRight-10,yy,78,11.f,tone,true,LLFontGL::RIGHT);
-        if(i==Auto || i==Defaults || i==Sounds)
-            gl_rect_2d(centered(x,row.mBottom,extent,1),silver%.15f,true);
+        const S32 song=gSavedSettings.getS32("AeloFrequencySong");
+        const std::string value=id==Song?std::string(song<1?"Never by itself":song==1?"Two minutes":"Keeps playing"):id==Auto?(mAuto?llformat("Every %d min",mAuto):std::string("Off")):
+            id==KeepDay || id==KeepNight?std::string(Scene::custom(id==KeepNight)?"Yours":"Keep"):id==Restore?std::string(Scene::active()?"Back":"You are there"):
+            id==Defaults?std::string(mConfirm>mNow?"Sure?":"Reset"):std::string("Open");
+        mPen.text(value,right,mid,13.5f,mix(silver,LLColor4::white,heat),LLFontGL::RIGHT,false,120.f);
     }
-    if(mMotion && mPanelAge<.23f)AeloFrequencyReveal::draw(sheet,mPanelAge/.23f);
+    mPen.finish();
+}
+
+// ---------------------------------------------------------------- the list of every tool
+LLRect Hud::directoryPlace(S32 span,S32 tall) const
+{
+    if(!usable())return LLRect();
+    const S32 low=ll_round(150.f*mK),from=leftOf(mW,mH),to=rightOf(mW,mH),left=to-from>=span+24?from+(to-from-span)/2:(mW-span)/2;
+    const S32 high=mH-headerHeight(mW,mH)-10;
+    if(left<12 || low+tall>high)return LLRect();
+    const S32 top=llmin(high,low+tall+(high-low-tall)/2);
+    return LLRect(left,top,left+span,top-tall);
+}
+void Hud::drawDirectory(const LLRect& box,const std::string& title)
+{
+    mPen.start(1.f,F32(mH));
+    window(box.mLeft-10.f,mH-box.mTop-8.f,box.getWidth()+20.f,box.getHeight()+18.f,title,Mark::All,hues[7],mLeaf[7].level,false);
+    mPen.finish();
+}
+
+// ---------------------------------------------------------------- tools somebody added
+// Small picks of glass beside the name, in as many rows as they need.
+void Hud::toolSeats(S32 places,std::vector<LLRect>& seats) const
+{
+    if(mSettings || !usable() || mTop.x<.6f)return;
+    const F32 k=llmax(.82f,mK);
+    const S32 size=ll_round(44.f*k),step=size+6,from=ll_round(248.f*mK),to=ll_round((592.f+mX)*mK);
+    const bool beside=(to-from)/step>=3;
+    const S32 left=beside?from:ll_round(16.f*mK),across=llmax(1,(to-left)/step),top=beside?ll_round(38.f*mK):ll_round(66.f*mK)+size/2+2;
+    for(S32 i=0;i<places;++i)
+    {
+        const S32 y=mH-top-(i/across)*step;
+        if(y-size/2<llmax(mH/2,mH-ll_round((wheel().y-reach-12.f)*mK)))break; // not over the blades
+        seats.push_back(centered(left+size/2+step*(i%across),y,size,size));
+    }
+}
+void Hud::drawToolSeat(const LLRect& seat,const std::string&,Glyph sign,const AeloToolSeat::Face& face)
+{
+    // It lands, and rings like a string.
+    const F32 land=mMotion?AeloToolSeat::press(face,.42f):1.f,ring=mMotion?AeloToolSeat::ringing(face,.9f):0.f;
+    const F32 seen=face.held?.28f:face.open && !face.target?.6f:1.f,heat=face.target?1.f:unit(face.heat);
+    const auto& tone=hues[face.rank%8];
+    mPen.start(1.f,F32(mH));
+    {
+        Hold hold(mPen);
+        const F32 s=1.08f*seat.getWidth()*land*(1.f+.07f*heat-(face.down?.07f:0.f)+(mMotion?.02f*mBeat:0.f));
+        mPen.fade(seen);
+        mPen.translate(.5f*(seat.mLeft+seat.mRight),mH-.5f*(seat.mTop+seat.mBottom));
+        if(mMotion && !face.held)mPen.translate(ring*ring*3.f*std::sin(40.f*face.age),0.f);
+        mPen.light(true);
+        mPen.glow(0.f,0.f,.8f*s,tone,.14f+.4f*heat+.5f*ring);
+        mPen.light(false);
+        mPen.img(Art::Pick,-.42f*s,-.5f*s,s*Art::Pick.w/Art::Pick.h,s);
+        if(face.open)mPen.icon(Mark::Plus,2.f,0.f,.03f*s*.8f,LLColor4::white,1.8f);
+        else glyph(sign,2.f,0.f,.46f*s,mix(ink,LLColor4::white,heat));
+    }
+    mPen.finish();
 }
 
 void Hud::draw()
 {
-    if(mWheel.isEmpty())return;
-    drawHeader();
-    // Under the player, where the station would be.
-    const S32 station=mTuner.mBottom-64;
-    if(!mOpen && station-52>llmax(mStrip.mTop,llmax(mWheel.mTop,mRack.mTop)-60))
-        PlaceSigns::frequency(mPlace,mW/2,station,llmin(700,mW-16),mMotion,mTime,Beat::active?llclamp(Beat::level,0.f,1.f):0.f);
-    drawCard();
-    drawDeck();
-    drawMixer();
-    drawScenes();
-    if(mOpen)drawPanel();
-    if(mUntil>mNow)
+    if(mW<1 || mH<1 || mOwner!=gAgentID)return;
+    mPen.start(mK,F32(mH));
+    if(!mPen.ready()){mPen.finish();return;}
     {
-        const S32 width=llmin(mW-10,llmax(170,S32(mHint.size())*7+40));
-        const S32 y=mOpen?llmin(mH-15,mSheet.mTop+21):mH/2;
-        const auto box=centered(mW/2,y,width,34);
-        plate(box,.34f,ice,.06f);
-        text(mHint,mW/2,y,width-26,12.f,ink,true);
+        Hold hold(mPen);
+        if(mShake>.02f)mPen.translate(any(-5.f,5.f)*mShake,any(-5.f,5.f)*mShake);
+        drawStrings();
+        drawDome();
+        drawDesk();
+        drawWheel();
+        drawTop();
     }
+    drawNote();
+    if(mSettings || mMouth.x>.02f)drawSettings();
+    mPen.finish();
 }

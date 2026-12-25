@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: LGPL-2.1-only
-// One coordinate system for the glass, its native focus targets and drag capture.
+// CHROMA. Drops of dark liquid glass that hang together over a pool. Take the
+// middle one and drink a colour out of the world, or pour another one in: for
+// your eyes only. Style Match finds what you own in the colour you took. The
+// glass itself is drawn by llaelotriopass.cpp and interface/aelochroma.glsl;
+// without that pass a plainer one of lines and light takes its place.
 namespace Chroma
 {
-using AurexaProfileDraw::mix;
-using AurexaProfileDraw::rounded;
-using AurexaProfileDraw::ellipse;
+using namespace AeloTrioKit;
 using AeloAppearance::rgb;
-using SignatureRest::unit;
-using SignatureRest::ease;
-namespace Glass=AeloNativePremium::SignatureFinish::Liquid;
-
+using AurexaProfileDraw::mix;
+using Glyph=AeloIcons::Icon;
+namespace Art
+{
+#include "llaelochromaart.inc"
+}
 #include "llaelochromamatch.inc"
 
 // What people call a color. The nearest entry wins, compared the way the
@@ -40,437 +44,237 @@ inline std::string colorName(const LLColor4& color)
     return names[best].name;
 }
 
+constexpr F32 WIDE=1598.f,HIGH=838.f,ORBIT=124.f,REACH=173.f; // the tools' orbit, and how far they reach
+constexpr S32 WAVES=96;
+inline SignatureSize::Fit fitOf(S32 w,S32 h) {return SignatureSize::fit(w,h,.5f);}
+inline S32 headerHeight(S32 w,S32 h) {return ll_round(66.f*fitOf(w,h).now());}
+// The launcher stands between the top and the pills, as large as you like it
+// and the window allows.
+struct Place {F32 x=232.f,y=556.f,z=1.f;};
+inline Place standing(F32 wide,F32 high,F32 want)
+{
+    const F32 z=llmax(.4f,llmin(want,(high-178.f)/(2.f*REACH))),r=REACH*z;
+    return {llmax(232.f,r+16.f),llmax(66.f+r,llmin(high-282.f,high-104.f-r)),z};
+}
+inline S32 leftOf(S32 w,S32 h)
+{
+    const F32 k=fitOf(w,h).now();
+    const auto c=standing(w/k,h/k,llclamp(gSavedSettings.getF32("AeloChromaSize"),.75f,1.5f));
+    const F32 end=c.x+REACH*c.z+18.f;
+    return w/k-end>=560.f?ll_round(end*k):12;
+}
+
+// The picker asks for one small patch of the final world frame when the pass
+// over the world is not there. See RPTopBar::sampleChroma().
 LLHandle<LLView> picker;
 bool requested=false;
 
 class Hud final : public SignaturePanel
 {
-    using Launch=std::function<bool(const std::string&,bool)>;
     enum : S32
     {
-        Drop,Inventory,Outfits,Chat,Camera,Places,Tools,Brand,Region,Wallet,Talk,Sound,Alerts,Pick,
-        Close,Follow,Filter,Previous,Next,Apply,Swatch,Result=Swatch+5,Pearl=Result+4,Count=Pearl+6
+        Core,Drops,Brand=Drops+6,Region,Purse,Talk,Volume,Alerts,Say,Take,Match,Pearl,
+        Close=Pearl+5,Gear,Swatch,Filter=Swatch+5,Card,Apply=Card+4,More,Choice,
+        Motion=Choice,Sound,Room,World,Follow,Cherry,Size,Look,Count,
+        None=-1,Pane=-2,Pool=-3   // glass with nothing to press on it, and the water
     };
-    static constexpr const char* labels[]={
-        "Open or merge tools · Drag to sample · Scroll to resize · Right-click for Style Match",
-        "Inventory","Outfits","Chat","Camera","Places","Tools",
-        "Style Match · Right-click for Themes","Places · Right-click for world map",
-        "Buy L$","Hold to talk · Right-click for voice settings","Volume mixer","Notifications",
-        "Pick a world color · Right-click for Style Match","Close Style Match",
-        "Follow outfit thumbnail colors when changing looks","Filter by item type",
-        "Previous matches","More matches","Apply palette · Right-click to restore Cherry"
-    };
-    static_assert(std::size(labels)==Swatch);
+    static constexpr S32 tools[]={Outfits,Chat,ToolCount,Places,Camera,Inventory};
+    static constexpr Mark marks[]={Mark::Coat,Mark::Mail,Mark::All,Mark::Door,Mark::Lens,Mark::Bag};
+    static constexpr const char* names[]={"Outfits","Chat","Tools","Places","Camera","Inventory"}; // the pins are kept under these
+    static constexpr const char* rows[]={"Motion","Sounds","Rain and glass music","Change colours in the world","Follow your outfit","Back to the first red","Size","Themes"};
+    static_assert(std::size(rows)==Count-Choice);
     static constexpr const char* filters[]={"In your inventory","Clothing","Objects","Outfits"};
-    struct Bead
+    static constexpr F32 PW=352.f,PH=448.f;
+
+    struct Drop
     {
-        F32 x=0.f,y=0.f,diameter=0.f,opacity=1.f;
-        LLRect rect() const
-        {
-            const S32 d=ll_round(diameter);
-            return centered(ll_round(x),ll_round(y),d,d);
-        }
+        Spring x{0.f,13.f,.34f},y{0.f,13.f,.34f},r{0.f,11.f,.42f},level{0.f,7.f,.5f},heat{0.f,14.f,.85f},neck{0.f,10.f,.5f},fill{0.f,7.f,.9f},tilt{0.f,7.f,.16f};
+        F32 born=0.f,px=0.f,py=0.f;
+        bool on=false,was=false,open=false,pinned=false;
     };
-    struct Pin {bool set=false; F32 x=0.f,y=0.f;};
-    struct ReturnFlight {Bead start; F64 until=0.;};
-    Launch mRun;
+    struct Bead {LLColor4 c,exact;Spring r{0.f,10.f,.4f},on{0.f,14.f,.9f};U32 age=0;};
+    // One hue that was taken out of the world, and what was poured in instead.
+    struct Slot {F32 hue=0.f,width=.075f,x=0.f,y=0.f,r=.01f,v=120.f,dr=0.f,dv=0.f,from=0.f;bool dyed=false,home=false,again=false;LLColor4 dye;};
+    struct Act {bool on=false,pour=false;F32 at=0.f,x=0.f,y=0.f;LLColor4 c;};
+    enum Then : S32 {Nothing,Keep,Arrive};
+    struct Fall {bool on=false;F32 x=0.f,y=0.f,r=0.f,v=0.f;LLColor4 c,exact;Then then=Nothing;} mFall;
+    struct Splash {F32 x,y,vx,vy,r;LLColor4 c;};
+    struct Pill {Spring level{0.f,6.f,.4f},tilt{0.f,5.f,.12f};};
+    struct Shape {F32 x=0.f,y=0.f,w=0.f,h=20.f;};   // the middle, half as wide and half as tall
+    // What the drop in your hand would do here.
+    struct Found {S32 kind=0,slot=None;bool plain=false;LLColor4 c,exact;};
+
+    Launch mLaunch;
     std::function<void()> mDirectory;
-    SignatureAtlas mArt{"aurexa/signature/chroma-glass.png"};
+    Pen mPen{{"aurexa/signature/chroma-pool.png"},Art::White,Art::Soft,Art::Disc};
     MatchIndex mMatches;
     OutfitWatch mOutfit;
     LLLineEditor* mSay=nullptr;
-    std::array<LLButton*,Count> mButtons{};
+    std::array<LLButton*,Count> mButton{};
     std::array<LLRect,Count> mBox{};
-    std::array<F32,Count> mHeat{};
-    std::array<Bead,Tools+1> mBead{};
-    std::array<Pin,Tools+1> mPins{};
-    std::array<Bead,Tools+1> mPlacedPins{};
-    LLRect mLauncherBounds;
-    std::array<ReturnFlight,Tools+1> mFlight{};
-    std::array<LLColor4,5> mColors{};
-    // A pour is visual only. The preference commits even if the animation is skipped.
-    struct Pour
-    {
-        F32 remaining=0.f,x=0.f,y=0.f;
-        LLColor4 from, to;
-        S32 into=Drop;
-    } mPour,mReturn;
-    // The liquid's own movement. It never moves a click target.
-    struct Spring
-    {
-        F32 at=0.f,speed=0.f;
-        void step(F32 dt,F32 target,F32 pull,F32 drag)
-        {
-            speed+=((target-at)*pull-speed*drag)*dt;
-            at+=speed*dt;
-        }
-    };
-    struct Liquid {Spring jelly,level,slosh; F32 x=0.f; bool joined=true; F32 at=0.f;};
-    static constexpr S32 Say=Count;             // the chat bar is glass too
-    std::array<Liquid,Count+1> mLiquid{};
+    std::array<Spring,Count> mHover{};
+    std::array<Drop,6> mTool{};
+    std::array<Pill,5> mPill{};
+    std::vector<Bead> mBeads;
+    std::vector<Slot> mSlots;
+    std::vector<Splash> mSplash;
+    Act mAct;
+    Later mLater;
+    Found mHint;
+    News mNews;
+    std::array<F32,WAVES> mWave{},mPush{};
+    std::array<F32,4> mSwitch{};
+    LLUUID mOwner,mLogin;
+    S32 mW=0,mH=0,mHot=None,mDown=None,mGrab=None,mSlide=None,mChosen=0,mFilter=0,mPage=0,mTastes=0;
+    F32 mK=1.f,mX=0.f,mY=0.f,mFar=0.f,mPanelX=0.f,mPanelY=0.f,mUnit=1.f,mFrom=0.f,mTo=1.f;
+    F32 mT=0.f,mClock=0.f,mAge=0.f,mLight=1.f,mWash=4000.f,mWashX=0.f,mWashY=0.f,mRise=0.f,mFace=0.f,mSpinAt=-9.f,mBadge=9.f,mTurn=1.f,mWay=118.f;
+    F32 mGrabX=0.f,mGrabY=0.f,mWantX=0.f,mWantY=0.f,mPaneX=0.f,mPaneY=0.f;
+    LLCoordGL mMouse;
+    Place mC;
+    Spring mCore{0.f,9.f,.4f},mLevel{0.f,5.f,.45f},mTilt{0.f,6.f,.14f},mHand{0.f,15.f,.5f},mGrow{1.f,9.f,.6f},mPills{0.f,7.f,.6f},mPane{0.f,7.5f,.66f},mSheet{0.f,7.5f,.66f};
+    F64 mNow=0.,mLast=0.,mUntil=0.,mNoteAt=0.,mSince=0.,mWantTill=0.,mTastedAt=0.,mNextTaste=0.,mSheetAt=-9.;
+    LLRect mSheetBox;
+    std::string mNote;
+    LLColor4 mPig=rgb(0x981D34),mPigTo=rgb(0x981D34),mKnown=rgb(0x981D34),mHome=rgb(0x981D34);
+    U32 mAges=0;
     size_t mTyped=0;
-    F32 mBorn=0.f;                              // the bars run out of single drops
-    F32 mSize=1.f;                              // the launcher, as you like it
-    struct Splash {F32 x=0.f,y=0.f,vx=0.f,vy=0.f,size=0.f,life=0.f; LLColor4 color;};
-    std::array<Splash,24> mSplash{};
-    size_t mNextSplash=0;
-    F32 mSpin=0.f;
-    // The last colors stay beside the core, one click away.
-    std::array<LLColor4,6> mPearls{};
-    std::array<Bead,6> mPearl{};
-    LLRect mPanel,mChat,mStatus,mItems;
-    LLUUID mAccount,mSession,mPressedItem;
-    S32 mW=0,mH=0,mHover=-1,mGrab=-1,mX=0,mY=0,mStartX=0,mStartY=0;
-    S32 mSampleX=0,mSampleY=0,mChosen=0,mFilter=0,mPage=0,mRows=2;
-    F32 mD=0.f,mBloom=0.f,mReveal=0.f,mTime=0.f,mPulse=0.f;
-    F64 mNow=0.,mHintUntil=0.,mPickUntil=0.,mTagUntil=0.,mWake=0.;
-    bool mExpanded=true,mPanelOpen=false,mArmed=false,mDragging=false,mVoice=false;
-    bool mAnimate=false,mCovered=false,mPending=false,mFollow=false,mFocused=false;
-    std::string mHint,mSource;
-    LLColor4 mTint=rgb(0x981D34);
-    const LLColor4 white=rgb(0xfffcfa),ink=rgb(0x19181e),silver=rgb(0xdcdbe3);
-    bool sampling() const {return mArmed || mPending || (mGrab==Drop && mDragging);}
-    bool restricted() const {return AurexaRLV::blocked("showinv");}
-    S32 capacity() const {return mRows*2;}
-    S32 maxPage() const {return llmax(0,mMatches.size()-1)/capacity();}
-    S32 index(S32 id) const {return mPage*capacity()+id-Result;}
-    bool pinned(S32 id) const {return id>Drop && id<=Tools && mPlacedPins[id].diameter>0.f;}
-    static std::string hex(const LLColor4& c)
-    {
-        return llformat("#%02X%02X%02X",U32(ll_round(unit(c.mV[0])*255.f)),
-            U32(ll_round(unit(c.mV[1])*255.f)),U32(ll_round(unit(c.mV[2])*255.f)));
-    }
-    void sound(const char* cue,S32 step=0) const
-    {
-        if(mFocused && gSavedSettings.getBOOL("AeloChromaSounds"))AurexaAudio::playSignature(cue,step);
-    }
-    void hint(const std::string& s){mHint=s;mHintUntil=mNow+3.;}
-    void stopVoice(){if(mVoice){mVoice=false;mRun("speak",true);}}
-    void release()
-    {
-        mGrab=-1;mDragging=false;mPressedItem.setNull();
-        if(gFocusMgr.getMouseCapture()==this)gFocusMgr.setMouseCapture(nullptr);
-    }
-    void cancelPicker()
-    {
-        if(picker.get()==this){requested=false;picker=LLHandle<LLView>();}
-        mArmed=mPending=false;
-        setMouseOpaque(false);
-    }
-    void setFollow(bool on)
-    {
-        mFollow=on;
-        gSavedSettings.setBOOL("AeloChromaFollow",on);
-        if(!on)mOutfit.clear();
-    }
-    static U32 packed(const LLColor4& c)
-    {
-        U32 value=0;
-        for(S32 k=0;k<3;++k)value=value<<8|U32(ll_round(unit(c.mV[k])*255.f));
-        return value;
-    }
-    void readPearls()
-    {
-        static constexpr U32 first[]={0x1E63C8,0x1F8A5B,0xE0A01E,0x6F45C4,0xD96A88,0xB4B5BC};
-        const LLSD values=gSavedSettings.getLLSD("AeloChromaPearls");
-        for(S32 i=0;i<S32(mPearls.size());++i)
-        {
-            const U32 value=values.isArray() && i<S32(values.size())?U32(llclamp(values[i].asInteger(),0,0xFFFFFF)):first[i];
-            mPearls[i]=rgb(value);
-        }
-        labelPearls();
-    }
-    void labelPearls()
-    {
-        for(S32 i=0;i<S32(mPearls.size());++i)
-            if(mButtons[Pearl+i])mButtons[Pearl+i]->setToolTip("Pour back "+colorName(mPearls[i])+" · "+hex(mPearls[i]));
-    }
-    void savePearls()
-    {
-        LLSD values=LLSD::emptyArray();
-        for(const auto& c:mPearls)values.append(LLSD::Integer(packed(c)));
-        gSavedSettings.setLLSD("AeloChromaPearls",values);
-        labelPearls();
-    }
-    // The color that is leaving takes the place of the new one, or the oldest.
-    S32 keep(const LLColor4& next)
-    {
-        const auto old=AurexaThemePalette::chromaColor();
-        if(packed(old)==packed(next))return -1;
-        S32 slot=S32(mPearls.size())-1;
-        for(S32 i=0;i<S32(mPearls.size());++i)
-        {
-            if(packed(mPearls[i])==packed(old))return -1;
-            if(packed(mPearls[i])==packed(next))slot=i;
-        }
-        mPearls[slot]=old;
-        savePearls();
-        return slot;
-    }
-    void recall(S32 slot)
-    {
-        const auto next=mPearls[slot];
-        const auto from=mPearl[slot];
-        if(mAnimate && !mBox[Drop].isEmpty())mPour={1.f,from.x,from.y,mTint,next};
-        else mPour.remaining=0.f;
-        const S32 home=keep(next);
-        if(home>=0 && mPour.remaining>0.f)mReturn={1.f,mBead[Drop].x,mBead[Drop].y,next,mPearls[home],Pearl+home};
-        setFollow(false);
-        palette(next,"Current palette");
-        AurexaThemePalette::setChromaColor(next);
-        sound("apply");
-        hint(colorName(next)+"   "+hex(next));
-    }
-    void palette(const LLColor4& base,const std::string& source)
-    {
-        mSource=source;mPage=mChosen=0;
-        mColors[0]=base;
-        LLColor4 light=base;
-        const F32 peak=llmax(.01f,llmax(base.mV[0],llmax(base.mV[1],base.mV[2])));
-        for(S32 k=0;k<3;++k)light.mV[k]=unit(base.mV[k]/peak);
-        mColors[1]=peak>.92f?mix(base,white,.32f):mix(light,white,.055f);
-        mColors[2]=mix(base,rgb(0x251d1b),.68f);
-        mColors[3]=mix(base,rgb(0x0c0d11),.93f);
-        mColors[4]=mix(base,rgb(0xe8e7ec),.94f);
-    }
-    void inspect(bool on)
-    {
-        cancelPicker();release();
-        if(on && restricted()){hint("Inventory is unavailable");return;}
-        if(mPanelOpen!=on)sound(on?"open":"close");
-        mPanelOpen=on;
-        if(!on){mMatches.pause();mTagUntil=0.;}
-        layout();
-    }
-    void requestPick(S32 x,S32 y)
-    {
-        if(!mFocused || !gViewerWindow || !gAgent.getRegion() || gAgent.getTeleportState()!=LLAgent::TELEPORT_NONE)
-        {cancelPicker();return;}
-        mArmed=false;mPending=true;mSampleX=x;mSampleY=y;mPickUntil=mNow+1.;
-        picker=getHandle();requested=true;
-    }
-    void openItem(const LLUUID& item)
-    {
-        if(item.isNull() || restricted() || !mMatches.open(item))hint("This item is no longer available");
-        else sound("open");
-    }
-    void activate(S32 id)
-    {
-        if(sampling() || id<0 || id>=Count)return;
-        if(id>=Pearl){recall(id-Pearl);return;}
-        if(id>=Result){openItem(mMatches.id(index(id)));return;}
-        if(id>=Swatch){mChosen=id-Swatch;mPage=0;sound("select",mChosen);return;}
-        if(id>=Inventory && id<=Tools)sound("select",id-Inventory);
-        if(id>Tools)
-        {
-            // A press rings through the glass and throws a few drops.
-            const auto& r=mBox[id];
-            const bool here=r.pointInRect(mX,mY);
-            kick(id,2.2f);mLiquid[id].slosh.speed+=mAnimate?2.4f:0.f;
-            splash(here?F32(mX):F32(r.getCenterX()),F32(r.getCenterY()),mix(mTint,white,.25f),id==Close || id==Filter?0:4,.3f*r.getHeight());
-        }
-        if(id<=Tools){kick(id,2.6f);splash(mBead[id].x,mBead[id].y,id==Drop?mTint:mix(mTint,white,.25f),id==Drop?9:5,mBead[id].diameter*.46f);}
-        switch(id)
-        {
-        case Drop:
-            mExpanded=!mExpanded || mBloom<.52f;mWake=mNow+4.;mSpin=1.f;
-            sound(mExpanded?"open":"close");break;
-        case Tools: mDirectory();break;
-        case Brand: inspect(!mPanelOpen);break;
-        case Inventory: if(!restricted())mRun("inventory",false);else hint("Inventory is unavailable");break;
-        case Outfits: if(!restricted())mRun("appearance",false);else hint("Outfits are unavailable");break;
-        case Camera: mRun("snapshot",false);break;
-        case Places: case Region:
-            if(!AurexaRLV::blocked("showloc") && !restricted())mRun("places",false);
-            else hint("Places unavailable");
-            break;
-        case Chat: mRun("chat",false);break;
-        case Wallet: LLBuyCurrencyHTML::openCurrencyFloater();break;
-        case Talk: if(!LLVoiceClient::getInstance()->voiceEnabled())LLFloaterReg::showInstance("chat_voice");break;
-        case Sound: LLFloaterReg::toggleInstance("aelo_volume_mixer");break;
-        case Alerts: mRun("notification_well_window",false);break;
-        case Pick:
-            if(restricted()){hint("Style Match is unavailable");break;}
-            stopVoice();mArmed=true;setMouseOpaque(true);sound("focus");
-            break;
-        case Close: inspect(false);break;
-        case Follow:
-            setFollow(!mFollow);sound(mFollow?"on":"off");
-            hint(mFollow?"Following outfit thumbnails":"Manual palette");break;
-        case Filter: mFilter=(mFilter+1)%4;mPage=0;sound("select",mFilter);break;
-        case Previous: case Next: turn(id==Next?1:-1);break;
-        case Apply:
-        {
-            const auto& source=mBox[Swatch+mChosen];
-            if(mAnimate && !source.isEmpty() && !mBox[Drop].isEmpty())
-                mPour={1.f,F32(source.getCenterX()),F32(source.getCenterY()),mTint,mColors[mChosen]};
-            else mPour.remaining=0.f;
-            keep(mColors[mChosen]);
-            setFollow(false);AurexaThemePalette::setChromaColor(mColors[mChosen]);
-            sound("apply");
-            if(mPour.remaining>0.f)mHintUntil=0.;
-            else hint(colorName(mColors[mChosen])+"   "+hex(mColors[mChosen]));
-            break;
-        }
-        default: break;
-        }
-    }
-    void turn(S32 increment)
-    {
-        const S32 page=llclamp(mPage+increment,0,maxPage());
-        if(mPage!=page){mPage=page;sound("select",page%5);layout();}
-    }
-    void readPins()
-    {
-        const LLSD values=gSavedSettings.getLLSD("AeloChromaPins");
-        mPins={};
-        for(S32 id=Inventory;id<=Tools;++id)
-        {
-            const auto& p=values[labels[id]];
-            if(!p.isArray() || p.size()!=2)continue;
-            F32 x=F32(p[0].asReal()),y=F32(p[1].asReal());
-            if(std::isfinite(x) && std::isfinite(y))mPins[id]={true,unit(x),unit(y)};
-        }
-    }
-    Bead pinAt(F32 x,F32 y) const
-    {
-        const F32 d=pinSize(),inset=d*.5f;
-        return {llclamp(x,inset+6,mW-inset-6),llclamp(y,inset+66,mH-inset-68),d,1.f};
-    }
-    bool pinCrowded(S32 id,const Bead& pin) const
-    {
-        for(S32 i=Inventory;i<=Tools;++i)
-            if(i!=id && pinned(i) && std::hypot(mPlacedPins[i].x-pin.x,mPlacedPins[i].y-pin.y)<pin.diameter+5.f)
-                return true;
-        return false;
-    }
-    void savePin(S32 id,S32 x,S32 y,bool dock)
-    {
-        const Bead pin=pinAt(F32(x),F32(y));
-        const auto bounds=pin.rect();
-        dock=dock || bounds.overlaps(mLauncherBounds);
-        if(!dock)
-        {
-            if(!mPanel.isEmpty() && bounds.mRight>=mPanel.mLeft){hint("Pin beside Style Match");return;}
-            if(pinCrowded(id,pin)){hint("Leave a little room between pins");return;}
-        }
-        if(dock && mAnimate)
-        {
-            mFlight[id]={mBead[id],mNow+.36};
-            mWake=mNow+3.;
-        }
-        mPins[id]=dock?Pin{}:Pin{true,pin.x/mW,pin.y/mH};
-        LLSD values=LLSD::emptyMap();
-        for(S32 i=Inventory;i<=Tools;++i)if(mPins[i].set)
-        {
-            LLSD point=LLSD::emptyArray();point.append(mPins[i].x);point.append(mPins[i].y);
-            values[labels[i]]=point;
-        }
-        gSavedSettings.setLLSD("AeloChromaPins",values);
-        hint(dock?"Returned to launcher":"Pinned   ·   Right-click to return");
-        sound(dock?"close":"pin");
-    }
-    F32 pinSize() const {return llclamp(.67f*mD,44.f,78.f);}
-    static bool inside(const Bead& b,S32 x,S32 y)
-    {
-        const F32 dx=b.x-x,dy=b.y-y;
-        return dx*dx+dy*dy<=.25f*b.diameter*b.diameter;
-    }
-    S32 hit(S32 x,S32 y) const
-    {
-        const bool panel=mPanelOpen && mReveal>=.72f;
-        for(S32 i=Count-1;i>=0;--i)
-        {
-            if(i>=Close && i<Pearl && !panel)continue;
-            if(!mBox[i].isEmpty() && mBox[i].pointInRect(x,y) && (i>Tools || inside(mBead[i],x,y)))return i;
-        }
-        return -1;
-    }
-    void kick(S32 id,F32 strength)
-    {
-        if(mAnimate && id>=0 && id<=Count)mLiquid[id].jelly.speed+=strength;
-    }
-    void splash(F32 x,F32 y,const LLColor4& color,S32 count,F32 edge)
-    {
-        if(!mAnimate)return;
-        for(S32 i=0;i<count;++i)
-        {
-            // A golden-angle fan looks loose and needs no random numbers.
-            const F32 a=2.39996f*(i+mNextSplash)+mTime,push=mD*(.9f+.22f*((i*7)%5));
-            auto& s=mSplash[mNextSplash++%mSplash.size()];
-            s={x+edge*std::cos(a),y+edge*std::sin(a),push*std::cos(a),push*(std::sin(a)+.55f),
-               llclamp(mD*(.045f+.016f*((i*5)%4)),4.f,12.f),1.f,color};
-        }
-    }
-    Bead posed(S32 id,bool down) const;
-    // Everything the core feeds changes when the new drop lands in it.
-    LLColor4 pigment() const
-    {
-        return mPour.remaining>0.f && mPour.into==Drop?mix(mPour.from,mPour.to,ease(unit(1.f-mPour.remaining/.29f))):mTint;
-    }
-    static void settle(Liquid& liquid,F32 dt,F32 level,F32 push);
-    void flow(F32 dt);
-    void stir(F32 dt);
-    void resize(S32 clicks);
+    LLUUID mItem;
+    bool mMotion=false,mFocused=false,mCovered=false,mTalking=false,mPulled=false,mBroken=false,mDrop=false,mWant=false;
+    bool mArriving=false,mBegun=false,mWashing=false,mStood=false,mOpen=false,mSetup=false,mFollow=false;
+    SignatureSize::Line mSize;
+
+    static bool setting(const char* key) {return gSavedSettings.getBOOL(key);}
+    void sound(const char* cue,S32 index=0) const {if(mFocused && setting("AeloChromaSounds"))AurexaAudio::playSignature(cue,index);}
+    void hint(std::string words,F32 seconds=2.8f) {mNote=std::move(words);mNoteAt=mNow;mUntil=mNow+seconds;}
+    bool usable() const {return mW>=240 && mH>=200 && mOwner==gAgentID && mPen.ready();}
+    static bool restricted() {return AurexaRLV::blocked("showinv");}
+    static bool glass() {return AeloTrio::active(AeloTrio::CHROMA);}
+    bool leaking() const {return !mSlots.empty();}
+
+    // ---- the plan. Everything below hangs on the lower edge, the purse and the
+    // window on the right one.
+    F32 wide() const {return mW/mK;}
+    F32 high() const {return mH/mK;}
+    F32 pool() const {return 806.f+mY-mRise;}
+    F32 surface(F32 x) const;
+    Spot seat(S32 i) const {const F32 a=-F_PI_BY_TWO+i*F_TWO_PI/6.f,b=mTool[i].born*ORBIT*mC.z;return {mC.x+b*std::cos(a),mC.y+b*std::sin(a)};}
+    Spot pinAt(S32 i) const {return {llclamp(mTool[i].px*wide(),56.f,llmax(56.f,wide()-56.f)),llclamp((1.f-mTool[i].py)*high(),118.f,llmax(118.f,high()-154.f))};}
+    bool away(S32 i) const {const Spot p=pinAt(i);return mTool[i].pinned && apart(p.x,p.y,mC.x,mC.y)>(REACH+44.f)*mC.z;}
+    Spot home(S32 i) const {return away(i)?pinAt(i):seat(i);}
+    Spot spot(S32 i) const {const auto& t=mTool[i];const Spot h=home(i);return {h.x+t.x.x+std::sin(.9f*mT+2.1f*i)*2.2f,h.y+t.y.x+std::cos(.8f*mT+1.7f*i)*2.2f};}
+    struct Row {F32 say=0.f,take=0.f,match=0.f,sayHalf=140.f,matchHalf=72.f,bead=1180.f,step=66.f;};
+    Row row() const;
+    Shape shape(S32 pill) const;
+    Spot bead(S32 i) const {const auto r=row();const F32 x=r.bead+r.step*i;return {x,surface(x)-11.f+std::sin(1.6f*mT+i)*1.5f};}
+
+    void letGo();
+    void endVoice() {if(mTalking)mLaunch("speak",true);mTalking=false;}
     void layout();
-    void panelLayout();
-    void paintWorld();
-    void paintPanel();
-    void paintPour();
-    void stream(const Pour& pour,F32 x,F32 y);
-    void lens(const LLRect& slot,const LLColor4& color,F32 hot,bool selected);
-    void pool(F32 x,F32 y,F32 rx,F32 ry,F32 level,F32 tilt,const LLColor4& color,F32 alpha);
-    bool metal(const LLRect& r,S32 row,F32 turn,F32 alpha=1.f);
-    void paintPicker();
-    void paintTag(S32 x,S32 y);
-    void paintBead(S32 id,bool over,bool down);
-    void material(const Bead& b,const LLColor4& color,F32 hot,F32 phase,bool neutral=false,const Liquid* liquid=nullptr);
-    void link(S32 id,bool down);
-    void glass(const LLRect& r,S32 radius);
-    Glass::Body body(const LLRect& r,S32 id) const;
-    void bar(const Glass::Body& b,const LLColor4& color,F32 hot,F32 stir=0.f,F32 alpha=1.f);
-    void name(S32 id);
-    // The color as it stands in smoked glass: black is poured as mercury.
-    LLColor4 wet() const {return Glass::dye(pigment(),false);}
-    void glyph(const LLRect& r,S32 tile,S32 size,const LLColor4& color);
-    void word(const std::string& s,S32 x,S32 y,S32 width,F32 px,const LLColor4& color,
-              bool bold=false,LLFontGL::HAlign align=LLFontGL::HCENTER) const;
+    void readPins();
+    void savePins() const;
+    void readBeads();
+    void saveBeads() const;
+    S32 hit(S32 x,S32 y) const;
+    void press(S32 id);
+    void activate(S32 id,bool keyed=false);
+    void pull(F32 x,F32 y);
+    void drop(F32 x,F32 y);
+    void dock(S32 i);
+    void resize(S32 way);
+
+    // ---- colours
+    static LLColor4 paint(F32 hue,F32 sat,F32 value);
+    static F32 hueGap(F32 a,F32 b) {return std::abs(fraction(a-b+1.5f)-.5f);}
+    static bool same(const LLColor4& a,const LLColor4& b) {return std::abs(a.mV[0]-b.mV[0])<.02f && std::abs(a.mV[1]-b.mV[1])<.02f && std::abs(a.mV[2]-b.mV[2])<.02f;}
+    static std::string hex(const LLColor4& c) {return llformat("#%02X%02X%02X",U32(ll_round(unit(c.mV[0])*255.f)),U32(ll_round(unit(c.mV[1])*255.f)),U32(ll_round(unit(c.mV[2])*255.f)));}
+    static LLColor4 wet(const LLColor4& c); // black is poured as mercury, or nobody would see it
+    LLColor4 tone(S32 swatch,bool exact=false) const;
+    S32 slotFor(F32 hue) const {for(S32 i=0;i<S32(mSlots.size());++i)if(!mSlots[i].home && hueGap(mSlots[i].hue,hue)<mSlots[i].width+.008f)return i;return None;}
+    Found judge(const AeloTrio::Taste& t) const;
+    void colour(const LLColor4& c);
+    void addBead(const LLColor4& c,const LLColor4& exact);
+    void choose(S32 bead);
+    void take(bool on);
+    void pick(F32 x,F32 y);
+    void act(const Found& what,F32 x,F32 y);
+    void drink(const Found& what,F32 x,F32 y);
+    void pour(const Found& what,F32 x,F32 y);
+    void giveBack();
+    void taste();
+
+    // ---- water
+    void stir(F32 x,F32 push,F32 width=30.f);
+    void drops(const Spot& from,S32 count,const LLColor4& c,F32 force=1.f);
+    void ribbon(std::array<Spot,15>& at,std::array<F32,15>& r) const;
+    void arrive();
+    void begin();
+    void finish();
+    void follow(F32 dt);
+    void flow(F32 dt);
+    void windows(bool first);
+    void hum();
+    void world();
+
+    // ---- the window
+    void show(bool on,bool setup);
+    LLRect on(F32 x,F32 y,F32 w,F32 h) const {return LLRect(ll_round(mPanelX+x*mUnit),mH-ll_round(mPanelY+y*mUnit),ll_round(mPanelX+(x+w)*mUnit),mH-ll_round(mPanelY+(y+h)*mUnit));}
+    S32 pages() const {return llmax(1,(mMatches.size()+3)/4);}
+    void turn(S32 way);
+    void openItem(const LLUUID& item);
+
+    void glyph(Glyph sign,F32 x,F32 y,F32 size,const LLColor4& tone);
+    void pose(S32 row,F32 frame,F32 x,F32 y,F32 size,F32 a=1.f);
+    void frame(F32 x,F32 y,F32 w,F32 h,F32 r,F32 thick,const LLColor4& c);
+    void chip(F32 x,F32 y,const std::string& words,const std::string& more,const LLColor4& c);
+    void orb(F32 x,F32 y,F32 r,F32 level,F32 tilt,const LLColor4& c,F32 phase);
+    void slab(F32 x,F32 y,F32 w,F32 h,F32 r,F32 level,const LLColor4& c);
+    void tube(F32 x,F32 y,F32 w,F32 h,F32 level,F32 heat);
+    void drawPlain();
+    void drawTools();
+    void drawPills();
+    void drawBeads();
+    void drawPane();
+    void drawMatches();
+    void drawSettings();
+    void drawHand();
+    void drawNote();
 public:
-    Hud(const LLPanel::Params& p,Launch run,std::function<void()> directory):
-        SignaturePanel(p),mRun(std::move(run)),mDirectory(std::move(directory))
+    Hud(const LLPanel::Params& p,Launch launch,std::function<void()> directory):
+        SignaturePanel(p),mLaunch(std::move(launch)),mDirectory(std::move(directory))
     {
         setFollowsAll();setFocusRoot(true);
+        static constexpr const char* tips[]={"Style Match · Right-click for Themes","Places · Right-click for the world map","Buy L$ · Right-click to hide or show your balance",
+            "Hold to talk · Right-click for voice settings","Volume mixer","Notifications","Say something nearby","Take the drop","Style Match: what you own in this colour"};
         for(S32 i=0;i<Count;++i)
         {
-            if(i==Tools)continue; // Orbit supplies a native All tools button.
-            const std::string caption=i<Swatch?std::string(labels[i]):
-                i<Result?"Palette color "+std::to_string(i-Swatch+1):
-                i<Pearl?"Show inventory match "+std::to_string(i-Result+1):"Recent color "+std::to_string(i-Pearl+1);
-            auto* b=headerHitControl(*this,caption,[this,i]{activate(i);},false);
-            if(i>=Inventory && i<=Places)b->setToolTip(caption+" · Drag to pin or right-click to return");
-            mButtons[i]=b;b->setVisible(false);
+            const std::string name=i==Core?std::string("Take the drop, then click a colour · Scroll to resize · Right-click to give the colours back"):
+                i<Brand?std::string(names[i-Drops])+(tools[i-Drops]==Outfits?" · Right-click for Style Match · Pull it away to keep it there":" · Pull it away to keep it there"):
+                i<Pearl?std::string(tips[i-Brand]):i<Close?llformat("Colour %d in your glass",i-Pearl+1):i==Close?std::string("Close"):i==Gear?std::string("Chroma settings"):
+                i<Filter?llformat("Palette colour %d",i-Swatch+1):i==Filter?std::string("What to look through"):i<Apply?llformat("Match %d",i-Card+1):i==Apply?std::string("Give the theme this colour"):
+                i==More?std::string("More matches"):i==Size?std::string(SignatureSize::about):std::string(rows[i-Choice]);
+            auto* button=headerHitControl(*this,name,[this,i]{activate(i,true);},false);
+            button->setVisible(false);mButton[i]=button;
+            mHover[i]=Spring(0.f,14.f,.85f);
         }
-        mButtons[Talk]->setMouseDownCallback([this](LLUICtrl*,const LLSD&){
-            if(LLVoiceClient::getInstance()->voiceEnabled())mVoice=mRun("speak",false);
-        });
-        mButtons[Talk]->setMouseUpCallback([this](LLUICtrl*,const LLSD&){stopVoice();});
-        LLLineEditor::Params pSay;
-        pSay.name("Chroma nearby chat");pSay.max_length.bytes(1023);pSay.commit_on_focus_lost(false);
-        pSay.font(LLFontGL::getFontSansSerif());pSay.draw_focus_border(false);pSay.border.border_thickness(0);
-        pSay.text_color(LLUIColor(white));pSay.cursor_color(LLUIColor(white));pSay.text_tentative_color(LLUIColor(silver));
-        pSay.background_image(LLUI::getUIImage("AurexaTransparent"));
-        pSay.background_image_focused(LLUI::getUIImage("AurexaTransparent"));
-        pSay.background_image_disabled(LLUI::getUIImage("AurexaTransparent"));
-        mSay=LLUICtrlFactory::create<LLLineEditor>(pSay);
+        LLLineEditor::Params say;
+        say.name("Chroma nearby chat");say.max_length.bytes(1023);say.commit_on_focus_lost(false);
+        say.font(LLFontGL::getFontSansSerif());say.draw_focus_border(false);say.border.border_thickness(0);
+        say.text_color(LLUIColor(LLColor4::white));say.cursor_color(LLUIColor(LLColor4::white));say.text_tentative_color(LLUIColor(rgb(0xe6e6ec)));
+        say.background_image(LLUI::getUIImage("AurexaTransparent"));
+        say.background_image_focused(LLUI::getUIImage("AurexaTransparent"));
+        say.background_image_disabled(LLUI::getUIImage("AurexaTransparent"));
+        mSay=LLUICtrlFactory::create<LLLineEditor>(say);
         mSay->setLabel(LLStringExplicit("Say something…"));
-        mSay->setCommitCallback([this](LLUICtrl*,const LLSD&){
-            const auto s=mSay->getText();
-            if(!s.empty())
+        mSay->setCommitCallback([this](LLUICtrl*,const LLSD&)
+        {
+            const auto words=mSay->getText();
+            if(!words.empty())
             {
-                AeloNearbyRibbon::say(s);
-                // What you said leaves the glass, and the Chat tool takes it in.
-                kick(Count,3.f);kick(Chat,2.4f);
-                splash(mChat.mRight-24.f,F32(mChat.mTop),mix(mTint,white,.2f),7,4.f);
+                AeloNearbyRibbon::say(words);
+                // What you said falls into the pool.
+                const Shape s=shape(2);
+                mPill[2].level.hit(4.f);mPill[2].tilt.hit(6.f);
+                drops({s.x+.7f*s.w,s.y},3,mPig,.7f);sound("touch",2);
             }
             mSay->clear();
         });
@@ -478,43 +282,66 @@ public:
     }
     void sleep() override
     {
-        cancelPicker();release();stopVoice();mMatches.clear();mOutfit.clear();mSay->clear();
-        mSay->setVisible(false);
-        for(auto* b:mButtons)if(b)b->setVisible(false);
-        mPanelOpen=false;mNow=mTagUntil=mHintUntil=0.;mBloom=mBorn=mReveal=mPulse=mSpin=mPour.remaining=mReturn.remaining=0.f;
-        mLiquid={};mSplash={};
-        mHeat.fill(0.f);mFlight={};mSession.setNull();mAccount.setNull();
+        letGo();
+        AeloTrio::stop();AeloTrioHum::stop();
+        if(picker.get()==this){requested=false;picker=LLHandle<LLView>();}
+        mMatches.clear();mOutfit.clear();mNews.forget();mLater.clear();
+        mSay->clear();mSay->setVisible(false);
+        mSlots.clear();mSplash.clear();mBeads.clear();
+        mAct=Act();mFall=Fall();mHint=Found();
+        mDrop=mWant=mArriving=mBegun=mWashing=mStood=mOpen=mSetup=false;
+        mHot=None;mLast=mUntil=0.;mSheetAt=-9.;
+        mLight=1.f;mWash=4000.f;mRise=0.f;mBadge=9.f;mSpinAt=-9.f;mTyped=0;
+        mWave.fill(0.f);mPush.fill(0.f);
+        for(auto& s:mHover)s.snap(0.f);
+        for(auto& t:mTool)t=Drop();
+        for(auto& p:mPill)p=Pill();
+        for(auto* s:{&mCore,&mLevel,&mTilt,&mHand,&mPills,&mPane,&mSheet})s->snap(0.f);
+        mOwner.setNull();mLogin.setNull();
+        for(auto* button:mButton)if(button)button->setVisible(false);
     }
+    // Mouselook and the camera show the world as it is. The colours wait.
     bool pauseForMode() override
     {
-        cancelPicker();release();stopVoice();mMatches.pause();mPour.remaining=mReturn.remaining=0.f;mNow=0.;return true;
+        letGo();if(mArriving)finish();
+        AeloTrio::stop();AeloTrioHum::stop();
+        mMatches.pause();
+        mDrop=mWant=false;mHand.snap(0.f);mLast=0.;
+        return true;
     }
-    void settings() override {inspect(true);}
-    bool overlayOpen() const override {return sampling();}
-    void toolSeats(S32 places,std::vector<LLRect>& seats) const override;
-    void drawToolSeat(const LLRect& seat,const std::string& title,AeloIcons::Icon glyph,const AeloToolSeat::Face& face) override;
-    LLRect allToolsBox() const override {return sampling()?LLRect():mBox[Tools];}
-    LLRect voiceBox() const override {return sampling()?LLRect():mBox[Talk];}
-    S32 height() const override {return 60;}
-    S32 stackEnd() const override {return mExpanded?ll_round(3.34f*mD)+22:0;}
-    void drawAllTools(const LLRect&,bool over,bool down) override {paintBead(Tools,over,down);}
-    void drawDirectory(const LLRect& r,const std::string& title) override
+    void settings() override {show(!(mOpen && mSetup),true);}
+    bool overlayOpen() const override {return mOpen && mSetup;}
+    S32 height() const override {return ll_round(100.f*mK);}
+    S32 stackEnd() const override {return ll_round((mC.x+REACH*mC.z+18.f)*mK);}
+    // Where windows end: before Style Match while it is open.
+    S32 rightOf() const
     {
-        metal(centered(r.mLeft+25,r.mTop-22,33,33),1024,0.f);
-        word(title,r.mLeft+48,r.mTop-23,r.getWidth()-92,15.f,AurexaThemePalette::current().text,true,LLFontGL::LEFT);
+        const S32 end=ll_round(mPanelX)-14;
+        return mOpen && end-leftOf(mW,mH)>=480?end:mW-12;
     }
+    LLRect voiceBox() const override {return mBox[Talk];}
+    // The viewer's own launcher is the lowest drop but one: All tools.
+    LLRect allToolsBox() const override {return usable() && !mPulled?mBox[Drops+2]:LLRect();}
+    void drawAllTools(const LLRect&,bool,bool) override {}
+    LLRect directoryPlace(S32 span,S32 tall) const override;
+    void drawDirectory(const LLRect& box,const std::string& title) override;
+    void toolSeats(S32 places,std::vector<LLRect>& seats) const override;
+    void drawToolSeat(const LLRect& seat,const std::string& title,Glyph glyph,const AeloToolSeat::Face& face) override;
     void tick(const LLCoordGL& mouse,bool covered,bool fresh) override;
     bool key(KEY code,MASK mask,bool repeated) override;
-    bool handleKeyHere(KEY code,MASK mask) override {return key(code,mask,false)||LLPanel::handleKeyHere(code,mask);}
+    bool handleKeyHere(KEY code,MASK mask) override {return key(code,mask,false) || LLPanel::handleKeyHere(code,mask);}
     bool handleMouseDown(S32 x,S32 y,MASK mask) override;
+    bool handleDoubleClick(S32 x,S32 y,MASK mask) override {return handleMouseDown(x,y,mask);}
     bool handleMouseUp(S32 x,S32 y,MASK mask) override;
     bool handleHover(S32 x,S32 y,MASK mask) override;
     bool handleRightMouseDown(S32 x,S32 y,MASK mask) override;
     bool handleScrollWheel(S32 x,S32 y,S32 clicks) override;
-    void onMouseCaptureLost() override {mGrab=-1;mDragging=false;mPressedItem.setNull();LLPanel::onMouseCaptureLost();}
+    // Taken away by something else: what you pulled goes back where it was.
+    void onMouseCaptureLost() override;
     void sampleWorld();
     void draw() override;
 };
+
 #include "llaelochromacontrols.inc"
 #include "llaelochromaglass.inc"
 }

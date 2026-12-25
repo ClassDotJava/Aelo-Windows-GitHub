@@ -5731,25 +5731,25 @@
    "size": 2498304
   },
   "aurexa/signature/chroma-backdrop.png": {
-   "art": "a21e7a176e3dbab18aa2b59bbea7e7ca525b062017fbf9dfbdd397698d6ff986",
-   "asset": "signature__chroma-backdrop.63c8181f3ad5.aeloart",
+   "art": "8023e5a60513af788275474105900eb6a5a29d51cd7b8abd2d2a261a5f6c8d36",
+   "asset": "signature__chroma-backdrop.a4f4543f67e3.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "63c8181f3ad5615f1ec4693a83bc4062267017d5f2f2512cdaa56aecb7fc1226",
-   "size": 581898
+   "sha256": "a4f4543f67e3c9cfbb5a1e396ab7dc1213bf547520653e179099bddaacf98f43",
+   "size": 1812618
   },
   "aurexa/signature/chroma-gallery-motion.jpg": {
-   "art": "bdcfc05164b11af2c8148aceb28e423180a667170b41f1b0c30e2950c6bf7ca1",
-   "asset": "signature__chroma-gallery-motion.f9f58b01ac98.aeloart",
+   "art": "7668aa89a24dab811dafc41bf17bf72b4e0752380adc92422c4c9eaed2a844d7",
+   "asset": "signature__chroma-gallery-motion.283f5eb58393.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "f9f58b01ac98dcae7ec4c193bf3d5c61f5e3ce112aa8c4a32d91af2e1b0fdbb4",
-   "size": 538223
+   "sha256": "283f5eb5839364aae6a86a8942466e132ab5f06f5b183cf960c6295235a5a508",
+   "size": 967095
   },
-  "aurexa/signature/chroma-glass.png": {
-   "art": "ecd1405242bcfa2a40b755d48bbeb843fae8b2a5da3c5eb56e5292fb6b2ebcaf",
-   "asset": "signature__chroma-glass.276dc580e8f0.aeloart",
+  "aurexa/signature/chroma-pool.png": {
+   "art": "88554a0641aeb2d996c292df81b121b0ab47cafa9bf02c2cf688f414dc9e733e",
+   "asset": "signature__chroma-pool.ae1fbbc8f05a.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "276dc580e8f0b5dc076309b918741de817e716fdf07af95a40d5af7070a9fde9",
-   "size": 1222427
+   "sha256": "ae1fbbc8f05a833ae69b39a64a2a7045422e96c433abd839c00cf1d2ac9443ba",
+   "size": 2119458
   },
   "aurexa/signature/drift-backdrop.png": {
    "art": "0e9b61a74cbcade525e1682f81af9e156fc5ad2d908b01b9e8f3ecc87c4a1c44",
@@ -5766,53 +5766,53 @@
    "size": 703899
   },
   "aurexa/signature/frequency-backdrop.png": {
-   "art": "f205a57b9b62b8cb1ffce3b74267794792b580b3984d6b81e20c90ff5d2c591c",
-   "asset": "signature__frequency-backdrop.ae70125953c7.aeloart",
+   "art": "f6fcbd3f4a91208864cc203939a13d5855e530a06d6fbd035302d0b83519cf95",
+   "asset": "signature__frequency-backdrop.1e3c7c4271de.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "ae70125953c7607eb0680ae90ca77438028125f8f57bfb7a8362b69fb6d7eb03",
-   "size": 687597
+   "sha256": "1e3c7c4271de644fd13f8ebda24bd7de3bb6a02e716c5c7385bf1d61011c2f1c",
+   "size": 1540175
+  },
+  "aurexa/signature/frequency-booth.png": {
+   "art": "ab4682b72ee8c4ae19127404787f8e4c91dd71b82631077ec8919617d4f4a1db",
+   "asset": "signature__frequency-booth.09cf8971686e.aeloart",
+   "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
+   "sha256": "09cf8971686e90de6e20adcb548dade44a747ce09193a3b6655648d9fb1d17c3",
+   "size": 2483185
   },
   "aurexa/signature/frequency-gallery-motion.jpg": {
-   "art": "d84facc391cd62582f124d32c45d835e684573151d6c0698822262aa409f8ef9",
-   "asset": "signature__frequency-gallery-motion.6947a138fe19.aeloart",
+   "art": "8a903a09436303334c078148f1247b120d56f08c47f0c8880a97c18bb8514d34",
+   "asset": "signature__frequency-gallery-motion.60c0b63d13cb.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "6947a138fe190ec212391b2ee9e307ca2c05b4ac6b86002b31d847ea0f9e9386",
-   "size": 845426
-  },
-  "aurexa/signature/frequency.png": {
-   "art": "6903fdbfcd12511f840f8bbc081e69045f0ae8c79bbc9590fd8c1455251929fe",
-   "asset": "signature__frequency.a685406b4efb.aeloart",
-   "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "a685406b4efb348dd6da7a118b5e403d378149e45c1a77ebc45296ecfc371e86",
-   "size": 920322
+   "sha256": "60c0b63d13cb4f3cd47743041a591dd83130b9a14e6afa6200febdc076772bc1",
+   "size": 1082432
   },
   "aurexa/signature/ghostlight-backdrop.png": {
-   "art": "cf7d857f2feab1d7da925880cfcf84352006a7532ce58e663814bdaecb147371",
-   "asset": "signature__ghostlight-backdrop.8e41a54b95d2.aeloart",
+   "art": "da385ed47420f754efce9a2a9d9ab7ad94bdf2c6a640a585e66b99bfa47a2c9d",
+   "asset": "signature__ghostlight-backdrop.4ff322f07128.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "8e41a54b95d24daebf245709bd3d794c3d8f17bffdadab21e48be20249258cd3",
-   "size": 2523518
+   "sha256": "4ff322f071280495479f5599537da8e84c61258f5e33bef3a9858ebd9e157ad8",
+   "size": 2105002
   },
-  "aurexa/signature/ghostlight-detail.png": {
-   "art": "16bad7c9f65ed087f4c31916f8e4ed9e52a409c3ff291f97c319e42b3807229a",
-   "asset": "signature__ghostlight-detail.7975737e0cb8.aeloart",
+  "aurexa/signature/ghostlight-company.png": {
+   "art": "aa132275098f8c14b554df8e1019d59c5c5a397dc2aab8d898aba73b2598dc09",
+   "asset": "signature__ghostlight-company.2dfb4b6b72ad.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "7975737e0cb8c85cbc85045dc57bfca29705fdac26ebab8df4b7e346bf267a95",
-   "size": 2236586
+   "sha256": "2dfb4b6b72ade6fb0a017fb53a3d30074c9c1173b1880ea49595b84169eaf7f3",
+   "size": 3849339
   },
   "aurexa/signature/ghostlight-gallery-motion.jpg": {
-   "art": "002e6ccf64106fa7afa63710867fffe7e8b40adbcc948bcaedf41fa7d73be786",
-   "asset": "signature__ghostlight-gallery-motion.c96ff684c5cb.aeloart",
+   "art": "b102f9e5e3977d042b9f836b2ca4559e576feface97de222934a895932145a80",
+   "asset": "signature__ghostlight-gallery-motion.947a976e2a48.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "c96ff684c5cbedc2e8e05de56c9c3c96350f1b544c6db9b1bd1746d580dfee82",
-   "size": 960786
+   "sha256": "947a976e2a483c5285aa3432647db2ac1c2578674a42c8d989a17d4765162c86",
+   "size": 1524211
   },
-  "aurexa/signature/ghostlight-theatre.png": {
-   "art": "dd759550936dd200d4ebbe82f5a38f052a66986ad0c2f585204ce15d489a41f0",
-   "asset": "signature__ghostlight-theatre.eab49e033ff0.aeloart",
+  "aurexa/signature/ghostlight-set.png": {
+   "art": "3b53e8e29dc6678f0c4c7977e24977af00c7eae5beb14966e4c0124324bb7b85",
+   "asset": "signature__ghostlight-set.b5cd2e9373e1.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "eab49e033ff08cfcae82b4ebba36ca618e3cb5fca87ad2d48564f5f70a9f28b9",
-   "size": 2445834
+   "sha256": "b5cd2e9373e174cbe092bdea723cc8c5332fd85d50aa88e2156121239db45a41",
+   "size": 3605539
   },
   "aurexa/signature/graffiti-backdrop.png": {
    "art": "529d5dcec3044913cd1cc13f6164f3d372c4c6cdd86304d99d40c23c835262c0",
@@ -5920,11 +5920,11 @@
    "size": 3059482
   },
   "aurexa/signature/meridian-gallery-motion.jpg": {
-   "art": "828ead3d7d84a2634a4b6de623a7a357189a9e2f5f73ad8195b5e9d45ff99f98",
-   "asset": "signature__meridian-gallery-motion.e570d977e008.aeloart",
+   "art": "cb67fb5ab523f17ee36ad35b699c978386009b1a08d8debd0cf7ad248ff38e6a",
+   "asset": "signature__meridian-gallery-motion.9b95566c48f7.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "e570d977e00867a7dd5876ef9d53b6d1c68eeed303fac65eeb7311a008dd4228",
-   "size": 883984
+   "sha256": "9b95566c48f79e37ae0af4667e46bedc4e94f808f6e67b162ad7f45316eb609b",
+   "size": 1172725
   },
   "aurexa/signature/meridian-night.png": {
    "art": "0aa2a0ab8d1d81026873a1bf76e517bbea6894d969453a885dc0c8ad8b5fd63f",
@@ -5932,6 +5932,20 @@
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
    "sha256": "0e63f055f7e0822fae649f9e57fb748b15c40d0e2cce64951d4d7513c1fd7e26",
    "size": 3092126
+  },
+  "aurexa/signature/meridian-sky.png": {
+   "art": "339cd7f3bc9a48720a1b0cfda6e9d75abf33e9f5e9ee45331bf906b48eb432ba",
+   "asset": "signature__meridian-sky.5ef854b2e686.aeloart",
+   "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
+   "sha256": "5ef854b2e686da8c4300c2b11cfecadf12a9d4d688b18652daa31d49e6237450",
+   "size": 2397464
+  },
+  "aurexa/signature/meridian-watch.png": {
+   "art": "7c9fa1cbad6f223e0a8cca060dadff81d8c4bfa4cd37d9cebb911f202e9ea1c2",
+   "asset": "signature__meridian-watch.fda8407141c4.aeloart",
+   "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
+   "sha256": "fda8407141c456dbc30bacc82bcb8332b15b314bd4e139fd65aa4cb65f841112",
+   "size": 3012847
   },
   "aurexa/signature/mono-backdrop.png": {
    "art": "d1c37039b2dc11815fc6d4adade3e1fd73fb9d06ddbc232627157bf0c5086d3b",
@@ -5976,32 +5990,32 @@
    "size": 4569324
   },
   "aurexa/signature/papercraft-backdrop.png": {
-   "art": "c9070fb35a6d6c4425a0bde38bfcb0c848daa1dd7c6b0e190041ae766910a581",
-   "asset": "signature__papercraft-backdrop.1f2420711d32.aeloart",
+   "art": "888ed85b3782a5e046a8eda41dc1991e1869489dc2db2c14c9f995f30b77bfb0",
+   "asset": "signature__papercraft-backdrop.26de533ffc2d.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "1f2420711d328850531cdf9c93b5c14752ab2c4e8def1b9aaeba49cafcfbfe5a",
-   "size": 2608396
+   "sha256": "26de533ffc2d2b0e94b5fd8ba5d20ce1426750cbd57d022b87ec1067ee4167d1",
+   "size": 1781942
+  },
+  "aurexa/signature/papercraft-fan.png": {
+   "art": "c6119fffe8d27e3b70d311e3fd59965a597a48479b396a44846b51c8c8ee2464",
+   "asset": "signature__papercraft-fan.e6961cabe236.aeloart",
+   "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
+   "sha256": "e6961cabe23649b26c14245006c1ad176d89e5d7b41e3193bc4e12e43320b656",
+   "size": 5765912
   },
   "aurexa/signature/papercraft-gallery-motion.jpg": {
-   "art": "d1708143127055c2b7ecdab20f44b122ef83c02d1582b6befe2d73d5112e0447",
-   "asset": "signature__papercraft-gallery-motion.61f7bdb5bb1a.aeloart",
+   "art": "06ab7475444af8e9a430ba34212f5a670fa3428236f4927899cb1d8b87e9207f",
+   "asset": "signature__papercraft-gallery-motion.3ff45c6dde6e.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "61f7bdb5bb1ab00f78a37ab41a22ed06fde94b2ea40822dc0a11996e4b42e448",
-   "size": 1376824
+   "sha256": "3ff45c6dde6e99c0737bd3105f2ba28c864e2d372b91d5baf8d8e51547c1327c",
+   "size": 1298376
   },
-  "aurexa/signature/papercraft-moon.png": {
-   "art": "4a83fae703f56bf9ed115a4dabebe9ce2a49105690ef7bc0f498b998cb4e25d1",
-   "asset": "signature__papercraft-moon.08244a9fea7a.aeloart",
+  "aurexa/signature/papercraft-stage.png": {
+   "art": "64c0ad7333addc7d28ee22a3a14fb7b7264253a9f0d596cea110516f7755248d",
+   "asset": "signature__papercraft-stage.cce171477fdd.aeloart",
    "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "08244a9fea7a6026dc4c60e08401edfadd19f26d55cee0f06b80d5ee1a794282",
-   "size": 4723003
-  },
-  "aurexa/signature/papercraft-village.png": {
-   "art": "2c9119b2f81c0f689ea570adde7f1a1c36487dff0ed985de72b7dc7f0cd756c6",
-   "asset": "signature__papercraft-village.b4e20d326e9a.aeloart",
-   "base": "https://github.com/ClassDotJava/Aelo-Windows-GitHub/releases/download/shop-art-3/",
-   "sha256": "b4e20d326e9ae4a2f8a05a695ee8b9ff6ac63f5c4bcd39a6771f8d65dadcb2c7",
-   "size": 1591768
+   "sha256": "cce171477fdd3468910ffb9806d4cde1a9d7ee425152c9e112a76281a7f16d4d",
+   "size": 4528901
   },
   "aurexa/signature/paradox-backdrop.png": {
    "art": "760d3cc459fab0aa23d80f9a3231a615b028542422411fe7c2e091662a8a74a4",

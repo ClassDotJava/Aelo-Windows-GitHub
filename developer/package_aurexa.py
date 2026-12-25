@@ -1,6 +1,6 @@
 """Stage the native manifest, compile NSIS, and export matching source for sharing."""
 from pathlib import Path
-import hashlib,json,os,re,shutil,subprocess,tempfile,zipfile
+import hashlib,json,os,re,shutil,subprocess,tempfile,time,zipfile
 import xml.etree.ElementTree as ET
 
 def find_nsis(environment):
@@ -110,6 +110,10 @@ def validate_skin_payload(stage, source=None):
     names={'aurexa/login/AurexaLogo.png','aurexa/login/Glow.png','aurexa/dock/aurexa_ao.png'}
     names.update(node.get('file_name') for node in tree.getroot()
                  if node.get('file_name','').startswith('aurexa/'))
+    # Full-size art that downloads on first use isn't in the public source, so a
+    # viewer built from it has none. Every other picture still has to be here.
+    listing=stage/'app_settings/aurexa_shop_art_downloads.json'
+    if listing.is_file():names-=set(json.loads(listing.read_text(encoding='utf-8'))['files'])
     missing=sorted(name for name in names if not (textures/name).is_file())
     if missing:
         raise RuntimeError('Installer is missing Aelo UI textures: '+', '.join(missing[:8]))
@@ -239,12 +243,33 @@ def fit_compressor(stage,script,limit=SOLID_PAYLOAD_LIMIT):
     script.write_text(eased,encoding='utf-8',errors='surrogateescape')
     return payload
 
+def _clear_installer_stage(work, stage, created):
+    """Remove only the directory made for this invocation. Never sweep work."""
+    for attempt in range(3):
+        try:
+            if (stage.parent != work or not stage.name.startswith('aurexa-package-')
+                    or stage.resolve(strict=True) != stage
+                    or not os.path.samestat(created, stage.lstat())):
+                print(f'Installer staging directory changed. Leaving {stage} in place.', flush=True)
+                return
+            shutil.rmtree(stage)
+            return
+        except OSError as error:
+            # Windows can briefly lock new files during scanning. The verified
+            # release is already complete, even if a temporary file stays busy.
+            if attempt == 2:
+                print(f'Could not fully clear installer staging at {stage}: {error}', flush=True)
+                return
+            time.sleep(0.25 * (attempt + 1))
+
 def build_installer(kit,source,work,python,environment,run,nsis,quick=False):
     options=cache_options(source/'build-vc170-64/CMakeCache.txt')
     if options.get('VIEWER_CHANNEL')!='Aelo Viewer':raise RuntimeError('Refusing to package a non-Aelo build.')
     # Fresh directory means an older successful installer can never be mistaken
-    # for the output of this attempt. Retain it for diagnosing packaging errors.
+    # for the output of this attempt. Keep failed attempts for diagnosis.
+    work=Path(work).resolve(strict=True)
     stage=Path(tempfile.mkdtemp(prefix='aurexa-package-',dir=work))
+    created=stage.lstat()
     run(manifest_command(python,source,stage,options),source/'build-vc170-64/newview',environment)
     for name in ('AeloViewer.exe','aurexa.ico','aurexa_setup.nsi','app_settings/settings.xml',
                  'aelo-replay/ffmpeg.exe','aelo-replay/encoder.json','aelo-replay/GPL-3.0.txt','aelo-replay/THIRD_PARTY_NOTICES.txt',
@@ -272,8 +297,15 @@ def build_installer(kit,source,work,python,environment,run,nsis,quick=False):
     stem=installers[0].stem.removesuffix('_Setup')
     source_zip=stage/(stem+'_Source.zip');export_source(source,kit,source_zip)
     release=kit/'dist'/stem;release.mkdir(parents=True,exist_ok=True)
-    for f in (installers[0],source_zip):shutil.copy2(f,release/f.name)
-    sums={f.name:file_sha256(f) for f in (installers[0],source_zip)}
+    sums={}
+    for f in (installers[0],source_zip):
+        target=release/f.name
+        if stage in target.resolve().parents:
+            raise RuntimeError('Installer release destination is inside the temporary staging folder.')
+        shutil.copy2(f,target)
+        sums[f.name]=file_sha256(f)
+        if file_sha256(target)!=sums[f.name]:
+            raise RuntimeError(f'Release copy failed verification: {target}. Original files retained in {stage}.')
     (release/'SHA256SUMS.txt').write_text(''.join(h+'  '+n+'\n' for n,h in sums.items()),encoding='utf-8')
     (release/'READ_ME.txt').write_text('Aelo Viewer '+number+'\n\n'
         'Publish it on the website as version '+number+'. Any newer number makes everyone update again and again.\n\n'
@@ -282,6 +314,7 @@ def build_installer(kit,source,work,python,environment,run,nsis,quick=False):
         'This software is not provided or supported by Linden Lab, the makers of Second Life.\n'
         'This build is unsigned unless the distributor signs it separately.\n'
         'Before public release: test on a clean Windows PC and publish support/privacy disclosures.\n',encoding='utf-8')
+    _clear_installer_stage(work,stage,created)
     print('\nINSTALLER CREATED: '+str(release/installers[0].name),flush=True)
     print('This is Aelo '+number+'. Publish it on the website as '+number+', not a newer number.',flush=True)
     print('Matching source and checksums: '+str(release),flush=True)

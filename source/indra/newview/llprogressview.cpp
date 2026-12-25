@@ -55,6 +55,7 @@
 #include "llaeloloading.h"
 #include "llaeloportal.h"
 #include "llaeloparadox.h"
+#include "llaelotriopass.h"
 
 LLProgressView* LLProgressView::sInstance = NULL;
 
@@ -140,8 +141,8 @@ bool LLProgressView::handleHover(S32 x, S32 y, MASK mask)
 
 bool LLProgressView::handleKeyHere(KEY key, MASK mask)
 {
-    // The Paradox theme shows no Cancel button on its way: Esc does it.
-    if (KEY_ESCAPE == key && MASK_NONE == mask && AeloParadox::flying() && mCancelBtn->getVisible() && mCancelBtn->getEnabled())
+    // Paradox and Papercraft show no Cancel button on their way: Esc does it.
+    if (KEY_ESCAPE == key && MASK_NONE == mask && (AeloParadox::flying() || AeloTrio::flying()) && mCancelBtn->getVisible() && mCancelBtn->getEnabled())
     {
         onCancelButtonClicked(NULL);
         return true;
@@ -215,14 +216,14 @@ void LLProgressView::setVisible(bool visible)
 
 void LLProgressView::drawStartTexture(F32 alpha)
 {
-    // The Paradox theme flies through every moment on the way: the picture under this one
-    // shows it. Once it has begun, no other screen flashes up at its end.
+    // The Paradox theme flies through every moment on the way, and Papercraft folds the screen
+    // into a plane: the picture under this one shows it. Once it has begun, no other screen flashes up at its end.
     static bool flown = false;
     static F64 last = 0.;
     const F64 now = LLFrameTimer::getElapsedSeconds();
     if (now - last > .5) flown = false;
     last = now;
-    flown = AeloParadox::flying() || (flown && (AeloParadox::active() || gAgent.getTeleportState() == LLAgent::TELEPORT_NONE));
+    flown = AeloParadox::flying() || AeloTrio::flying() || (flown && (AeloParadox::active() || gAgent.getTeleportState() == LLAgent::TELEPORT_NONE));
     if (flown)
     {
         if (auto* card = findChild<LLView>("horizontal_centering"); card && card->getVisible()) card->setVisible(false);

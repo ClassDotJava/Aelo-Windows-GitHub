@@ -432,6 +432,8 @@ set(viewer_SOURCE_FILES
     llaeloloadingring.cpp
     llaeloparadox.cpp
     llaeloparadoxplaces.cpp
+    llaelotriohum.cpp
+    llaelotriopass.cpp
     llaelovoid.cpp
     llaelovoidaside.cpp
     llaeloflycam.cpp
@@ -1065,6 +1067,10 @@ set(viewer_HEADER_FILES
     llaeloparadoxplaces.h
     llaeloparadoxscene.h
     llaeloparadoxsounds.inc
+    llaelotriohum.h
+    llaelotrioicons.inc
+    llaelotriokit.inc
+    llaelotriopass.h
     llaelovoid.h
     llaelovoidactions.inc
     llaelovoidart.inc
@@ -1119,6 +1125,7 @@ set(viewer_HEADER_FILES
     llaelowind.h
     llaeloisolineridge.h
     llaelomeridianclock.h
+    llaelomeridiansky.h
     llaeloheaderkeys.h
     llaeloarrivals.h
     llaelofriendsonly.h

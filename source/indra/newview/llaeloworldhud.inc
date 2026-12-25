@@ -219,6 +219,7 @@ private:
 };
 
 #include "llaelosignaturepiece.inc"
+#include "llaelotriokit.inc"
 #include "llaelowildcardhud.inc"
 #include "llaelograffitihud.inc"
 #include "llaeloswitchboardhud.inc"
@@ -235,6 +236,7 @@ private:
 #include "llaeloseamhud.inc"
 #include "llaelovoidhud.inc"
 #include "llaeloparadoxhud.inc"
+#include "llaeloastrolabehud.inc"
 
 bool Orbit::worldTools() {return mWorld && mWorld->allTools();}
 
@@ -261,7 +263,8 @@ void Orbit::sleepWorld(bool temporary)
 bool Orbit::updateWorld(const LLCoordGL& mouse)
 {
     const auto id=AurexaGlass::premiumStyle();
-    if(AeloHudPack::active() || !AeloNativePremium::isWorld(id))return false;
+    // Meridian keeps the windows it has, so it is not one of isWorld()'s.
+    if(AeloHudPack::active() || !(AeloNativePremium::isWorld(id) || AeloNativePremium::isMeridian(id)))return false;
     const bool first=!mWorld;
     if(first)
     {
@@ -276,8 +279,8 @@ bool Orbit::updateWorld(const LLCoordGL& mouse)
             auto launch=[this](const std::string& command,bool stop){return runSignatureCommand(command,stop);};
             if(id=="graffiti")hud=new Graffiti::Hud(p,launch);
             else if(id=="switchboard")hud=new Switchboard::Hud(p,launch);
-            else if(id=="papercraft")hud=new Papercraft::Hud(p,launch);
-            else if(id=="ghostlight")hud=new Ghostlight::Hud(p,launch);
+            else if(id=="papercraft")hud=new Papercraft::Hud(p,launch,[this]{show(Page::Tools);});
+            else if(id=="ghostlight")hud=new Ghostlight::Hud(p,launch,[this]{show(Page::Tools);});
             else if(id=="typeset")hud=new Typeset::Hud(p,launch,[this]{show(Page::Tools);});
             else if(id=="drift")hud=new Drift::Hud(p,launch);
             else if(id=="chroma")hud=new Chroma::Hud(p,launch,[this]{show(Page::Tools);});
@@ -289,6 +292,7 @@ bool Orbit::updateWorld(const LLCoordGL& mouse)
             else if(id=="seam")hud=new Seam::Hud(p,launch,[this]{show(Page::Tools);});
             else if(id=="void")hud=new Void::Hud(p,launch,[this]{show(Page::Tools);});
             else if(id=="paradox")hud=new Paradox::Hud(p,launch,[this]{show(Page::Tools);});
+            else if(id=="meridian")hud=new Astrolabe::Hud(p,launch,[this]{show(Page::Tools);});
             else return false;
             addChildInBack(hud);
         }
@@ -319,30 +323,29 @@ bool Orbit::updateWorld(const LLCoordGL& mouse)
     const bool press=id=="typeset";
     const auto* mono=id=="mono"?static_cast<const Mono::Hud*>(mWorld):nullptr;
     const S32 header=mono?mono->topInset():
-        id=="murmur"?Murmur::headerHeight(w,h):id=="thorn"?Thorn::headerHeight(w,h):id=="vesper"?Vesper::headerHeight(w,h):id=="seam"?Seam::headerHeight(w,h):id=="void"?Void::headerHeight(w,h):id=="paradox"?Paradox::headerHeight(w,h):
-        id=="frequency"?Frequency::headerHeight(w,h):id=="graffiti"?Graffiti::headerHeight(w):id=="chroma"?66:id=="drift"?72:press?Typeset::topHeight(w,h):id=="switchboard"?Switchboard::headerHeight(w):spirit?96:paper?(w<466?100:80):(w<592?134:80);
+        id=="murmur"?Murmur::headerHeight(w,h):id=="thorn"?Thorn::headerHeight(w,h):id=="vesper"?Vesper::headerHeight(w,h):id=="seam"?Seam::headerHeight(w,h):id=="void"?Void::headerHeight(w,h):id=="paradox"?Paradox::headerHeight(w,h):id=="meridian"?Astrolabe::headerHeight(w,h):
+        id=="frequency"?Frequency::headerHeight(w,h):id=="graffiti"?Graffiti::headerHeight(w):id=="chroma"?Chroma::headerHeight(w,h):id=="drift"?72:press?Typeset::topHeight(w,h):id=="switchboard"?Switchboard::headerHeight(w):spirit?Ghostlight::headerHeight(w,h):paper?Papercraft::headerHeight(w,h):(w<592?134:80);
     const S32 rightHeader=press?header+36:header;
     const S32 trayTop=llmax(36,h-rightHeader-6);
     // Keep newly opened floaters clear of the live camera strip, inbox
     // and open sleeve when there is enough room for a usable window.
     const S32 beside=mWorld->stackEnd();
     const bool inset=(id=="thorn" || id=="vesper" || id=="seam") && beside>0 && w-beside>=460;
-    const S32 rail=mono?mono->stackEnd():id=="paradox"?Paradox::leftOf(w,h):inset?beside+8:id=="murmur" && w>=700?llmax(12,beside):press && w>=650?Typeset::indexWidth(w)+8:spirit?140:paper?198:12;
-    const S32 right=id=="paradox"?Paradox::rightOf(w,h):press && w>=820?w-166:spirit && w>=600?w-140:w-12;
-    const S32 paperWidth=llclamp(llmin(w/4,h*2/5),139,260);
-    const S32 foxTop=10+paperWidth*3/4;
-    const S32 handleLeft=w-paperWidth-(w<466?10:llclamp(w/7,125,146)+12);
-    mWorldWork=LLRect(rail,h-header-6,right,(paper?llmax(foxTop,floor):floor)+12);
+    const S32 rail=mono?mono->stackEnd():id=="paradox"?Paradox::leftOf(w,h):id=="frequency"?Frequency::leftOf(w,h):id=="chroma"?Chroma::leftOf(w,h):inset?beside+8:id=="murmur" && w>=700?llmax(12,beside):press && w>=650?Typeset::indexWidth(w)+8:spirit?Ghostlight::leftOf(w,h):paper?Papercraft::leftOf(w,h):12;
+    const S32 right=id=="paradox"?Paradox::rightOf(w,h):id=="frequency"?Frequency::rightOf(w,h):id=="chroma"?static_cast<const Chroma::Hud*>(mWorld)->rightOf():press && w>=820?w-166:spirit?Ghostlight::rightOf(w,h):w-12;
+    mWorldWork=LLRect(rail,h-header-6,right,floor+12);
     mManaged={};
     mManaged.actions={0,0,w,floor};
     mManaged.chiclets={llmax(4,w-194),trayTop-30,w-12,trayTop};
-    mManaged.walk={llmax(4,w/2-92),floor+8,w/2+92,floor+74};
+    // The walking controls stay clear of the lamp on the stage.
+    const S32 deckTop=spirit?Ghostlight::lampTop(w,h):floor;
+    mManaged.walk={llmax(4,w/2-92),deckTop+8,w/2+92,deckTop+74};
     const S32 chatLeft=beside && w-beside>=640?beside+10:w-rail>=316?rail:12;
     const S32 chatRight=llmin(chatLeft+394,right);
     const S32 chatTop=h-header-6;
     S32 chatBottom=spirit?floor+14:llmax(128,floor+20);
-    if(paper && chatRight>handleLeft-10)
-        chatBottom=llmax(chatBottom,llmax(foxTop,10+paperWidth*3/8+100)+10);
+    // Papercraft's theatre stands in the corner, and its crane beside it.
+    if(paper && chatRight>Papercraft::theatreLeft(w,h)-10)chatBottom=llmax(chatBottom,Papercraft::theatreTop(w,h)+10);
     // Leave the window where it is if the remaining space is below its minimum.
     chatBottom=llmin(chatBottom,llmax(0,chatTop));
     mManaged.chat={chatLeft,chatBottom,chatRight,llmax(chatBottom,llmin(chatTop,chatBottom+302))};

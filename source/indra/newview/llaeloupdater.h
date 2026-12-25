@@ -17,7 +17,7 @@
 // publish on the website under the same number: a viewer that thinks it is
 // older than the website says keeps asking to update. The installer build
 // reads it back from the finished viewer and stops if the two differ.
-#define AELO_RELEASE_NUMBER "1.6.1"
+#define AELO_RELEASE_NUMBER "1.6.2"
 inline constexpr const char* AELO_RELEASE_VERSION = AELO_RELEASE_NUMBER;
 
 namespace AeloUpdater

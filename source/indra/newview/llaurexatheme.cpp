@@ -914,8 +914,8 @@ void LLFloaterAurexaTheme::refresh()
         {"rift", "RIFT · Hold the crystal for Starfall. Drag to a tool, click to fold or scroll for pins."},
         {"graffiti", "Graffiti · Click the chameleon to drop the beat. Click the yellow cap for All tools. Drag a creature up to save it as a spray shortcut."},
         {"switchboard", "Switchboard · Drag a cord from one lamp to another, or to a friend. Click a flashing lamp to answer. Hold the handset to talk."},
-        {"papercraft", "Papercraft · Click the ticket for All tools. Flip the fan with Themes + or right-click it to change themes."},
-        {"ghostlight", "Ghostlight · The key photo opens All tools. After a shot, hold My roll and drag sideways to compare photos."},
+        {"papercraft", "Papercraft · Pull the corner of your screen up like paper: your favorite places stand behind it. Choose one, and the screen folds into a plane and flies there. Only you see it."},
+        {"ghostlight", "Ghostlight · Ten little ghosts keep your tools. Lift the lantern to find six spirits in the dark, and pull the gold rope to turn your world into a stage set. Only you see it."},
         {"typeset", "TYPESET · Press Edition. Click the sculpture for All tools. Pin up to four shortcuts to the margin."},
         {"drift", "Drift · Motion Studio. Browse the stack or open the grid to see every card."},
         {"murmur", "Murmur · A raven keeps your tools on a dead tree. Turn its charms for lens, light, film and weather, then tap Original to compare."},
@@ -925,12 +925,12 @@ void LLFloaterAurexaTheme::refresh()
         {"void", "VOID · Your view is glass, and space is behind it. Pull the star to break more of it open, or let the black hole swallow the world. Only you see it."},
         {"paradox", "Paradox · Time has torn across your screen. Take the hand off its clock, cut the view open and step back into places you have been. Only you see it."},
         {"mono", "MONO · A silver dial for camera and light. Save shots and play a smooth Glide between them."},
-        {"frequency", "Frequency · A turntable for your tools, a scene crossfader and a live audio mixer."},
-        {"chroma", "CHROMA · Pick a color in-world. Style Match finds similar colors in your inventory thumbnails."},
+        {"frequency", "Frequency · Eight blades around a record, and each one is a tool and a part of the song. Hold the record and let go to drop the sky. Only you see it."},
+        {"chroma", "CHROMA · Take the drop, drink a color out of the world and pour another one in. Style Match finds that color in your inventory. Only you see it."},
         {"wildcard", "Wild Card · Click the deck for the Dealer’s Table. Combine two animals into one card, or flick a card up to open it."},
         {"trace", "TRACE · Aelo Signature. Open Tools for the city or hold and slide to a shortcut."},
         {"sidekick", "SIDEKICK · Aelo Signature. Double-click your companion for saved places. Drag to move it or scroll to resize."},
-        {"meridian", "MERIDIAN · Aelo Signature. Drag the dock clock to hold an hour, or follow your local time or region sun."},
+        {"meridian", "MERIDIAN · Turn the golden watch and the sky turns with it, with a great astrolabe around the sun. The people near you are stars. Only you see it."},
         {"isoline", "ISOLINE White · Aelo Signature. One purchase includes White and Dark."},
         {"isoline_dark", "ISOLINE Dark · Aelo Signature. One purchase includes White and Dark."},
         {"aelo_midnight", "Aelo Midnight · Charcoal panels, fine line icons and periwinkle highlights."},
@@ -1414,7 +1414,7 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                     if (AeloNativePremium::isIsoline(item.id))
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nOne purchase includes White and Dark.";
                     if (AeloNativePremium::isMeridian(item.id))
-                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIncludes the full day cycle. Drag the clock to choose an hour.";
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, turn the rim of the watch and the sky turns with your hand. The seven small buttons on the wings are hours: Live gives you the sky of the land again, and 24h plays a whole day. You can also take hold of the sun itself, or slide it along the arc at the top. The chart at the lower right shows the people near you as stars. Press Q to put it all away. Right-click Settings for its own choices. Only you see the sky you make.";
                     if (AeloNativePremium::isSidekick(item.id))
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click Sidekick to fold or unfold the tools. Double-click for Places. Right-click a shortcut to open the full tool.";
                     if (AeloNativePremium::isRift(item.id))
@@ -1424,9 +1424,9 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                     if (item.id == "switchboard")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a lamp to open its tool. Drag from one lamp to another to open both with one button. Drag to a friend to teleport them, give them something or start a group chat. Click a flashing lamp to read who is calling. Dial a number for a favorite tool. Hold the handset to talk. Click the row of small lamps to fold the board away.";
                     if (item.id == "papercraft")
-                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the ticket for All tools. Click Themes + to flip the fan or drag from it to a tool. Pull the crane to a bookmark for walking directions. Tap the crane to stop. Click the fox to plan a Paper Trail.";
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a leaf of the fan to open its tool and Themes + to turn the fan over. Pull the top right corner of your screen: it lifts like paper, and your landmarks stand behind it. Choose one and your screen folds into a plane and flies there. Quick Fold holds five bookmarks. Paper Trails keeps up to three stops, gives a stamp for each one and mails your trail to a friend. Click the fox to pet it. Right-click Settings for its own choices.";
                     if (item.id == "ghostlight")
-                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the key photo for All tools. Hold the lantern to talk. Click Wisp to leave an echo or hold for Spirit Sight. After capturing a photo, hold My roll and drag sideways to change shots or up and down to blend with the scene.";
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a ghost to open its tool, or pick one up and throw it. Lift the lantern and the lights go out: some shadows belong to nobody. Click one with two small eyes to take its picture. Find all six for Opening Night. Pull the gold rope to turn the world into a stage set, then pull the moon, the star and the clouds to change your sky. The four round buttons on the right are Spirit Sight, Time Echo, Frame Shot and My Roll, where your photos and echoes are. Press Esc to go back.";
                     if (item.id == "drift")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, drag or scroll through the stack. Click the front card to preview it, then choose Launch to open the tool. Everything shows all 20 cards. Press Esc to go back.";
                     if (item.id == "murmur")
@@ -1444,9 +1444,9 @@ void LLFloaterAurexaTheme::refreshUnifiedGallery()
                     if (item.id == "mono")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, choose Camera or Lighting and drag the silver dial to adjust a setting. Use Save shot to set two camera positions, then play Glide. Choose Settings to switch between Charcoal, Graphite and Night.";
                     if (item.id == "frequency")
-                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a tool or spin the record and press its center. Play Velvet Rain with Beat sync on to light the deck. Drag the fader between Golden hour and Midnight. Click Scene mix to save your own scenes, or right-click the fader to restore your previous sky.";
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a blade to open its tool. Point at one to hear its part of the song alone, or right-click it to mute that part. Hold the record to wind the world up, and let go to drop the sky between Midnight and Golden hour. Drag the sun to set it yourself. The mixer has your volume faders and eight pads. The song plays for about two minutes when you arrive. In Frequency settings you can turn it off, and keep your own skies for the sun and the moon.";
                     if (item.id == "chroma")
-                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the droplet to open your tools. Drag a bubble out to pin it. Choose Pick color and click your outfit or the world. Style Match compares inventory thumbnails. Choose Apply palette to tint the HUD and windows.";
+                        args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click a bubble to open its tool. Click the droplet in the middle to take the drop, then click a color to drink it out of everything in the world. Click something you emptied to pour in the color you hold. Right-click the droplet to give every color back. Your colors float in the pool at the bottom. Style Match looks for them in your inventory. Press Esc to put the drop back.";
                     if (item.id == "typeset")
                         args["MESSAGE"] = args["MESSAGE"].asString() + "\nIn Halo or Orbit, click the sculpture for All tools. Pin up to four shortcuts to the margin. Open Settings to change the sculpture. Paper and Carbon are both included.";
                     if (AeloNativePremium::isWildCard(item.id))
@@ -1701,7 +1701,8 @@ void LLFloaterAurexaDock::draw()
     // Each of these is one drawing. They have one size, not one for each bar.
     const std::string style = AurexaGlass::premiumStyle();
     const bool signature = mOrbit && !AeloHudPack::active() &&
-        (style == "murmur" || style == "thorn" || style == "vesper" || style == "seam" || style == "void" || style == "paradox");
+        (style == "murmur" || style == "thorn" || style == "vesper" || style == "seam" || style == "void" || style == "paradox" ||
+         style == "frequency" || style == "chroma" || style == "ghostlight" || style == "meridian" || style == "papercraft");
     getChildView("signature_scale")->setVisible(signature);
     getChildView("action_bar_scale")->setEnabled(!signature);
     getChildView("left_rail_scale")->setEnabled(!signature);

@@ -57,7 +57,10 @@ class LLAudioEngine_OpenAL : public LLAudioEngine
         // Short mono loops of one length, one after another in the samples.
         // They start in the same instant and stay in step. All begin silent.
         bool startLoops(const S16* samples, S32 frames, S32 count, S32 rate);
-        void setLoopGain(S32 index, F32 gain);
+        // They follow the volume of the interface, or are music and have it in their gain.
+        void setLoopGain(S32 index, F32 gain, bool music = false);
+        void setLoopPitch(F32 pitch);
+        void restartLoops(S32 index = -1); // one of them, or all in the same instant
         S32 loopFrame() const; // where they are, or -1
         void stopLoops();
 
@@ -71,7 +74,7 @@ class LLAudioEngine_OpenAL : public LLAudioEngine
     private:
         ALuint mLocalMusicSource = AL_NONE;
         ALuint mLocalMusicBuffer = AL_NONE;
-        static constexpr S32 MaxLoops = 8;
+        static constexpr S32 MaxLoops = 12;
         ALuint mLoopSources[MaxLoops] = {};
         ALuint mLoopBuffers[MaxLoops] = {};
         S32 mLoops = 0;

@@ -38,6 +38,7 @@
 #include "llaelophotofx.h"
 #include "llaelovoid.h"
 #include "llaeloparadox.h"
+#include "llaelotriopass.h"
 #include "llfloateraelorenderpreview.h"
 #include "llviewercontrol.h"
 #include "llversioninfo.h"
@@ -3179,6 +3180,7 @@ bool LLViewerShaderMgr::loadShadersInterface()
     // Only makes a note: the Void and Paradox themes make their own when somebody uses them.
     AeloVoid::loadShaders(mShaderLevel[SHADER_INTERFACE]);
     AeloParadox::loadShaders(mShaderLevel[SHADER_INTERFACE]);
+    AeloTrio::loadShaders(mShaderLevel[SHADER_INTERFACE]);
     // Optional: without it name tags show through walls in the Rust main view.
     AeloRenderer::MainView::loadShader(mShaderLevel[SHADER_INTERFACE]);
 

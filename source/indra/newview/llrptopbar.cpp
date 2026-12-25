@@ -145,12 +145,15 @@
 #include "llaelodollhouse.h"
 #include "llaelovesper.h"
 #include "llaelofrequencybeat.h"
+#include "llaelotriopass.h"
+#include "llaelotriohum.h"
 #include "llaelomonoglide.h"
 #include "llaelomonolustre.h"
 #include "llaeloicongeometry.h"
 #include "llrendertarget.h"
 #include "llaelofrequencyreveal.h"
 #include "llaelofrequencyscene.h"
+#include "llaelomeridiansky.h"
 #include "llaudioengine.h"
 #include "llvieweraudio.h"
 #include "llaelopaymath.h"
@@ -1134,6 +1137,7 @@ public:
     bool signatureHUD() const { return mTraceActive || mRiftActive || mWildCardActive || mWorld; }
     bool usesWorldLayout() const { return mWorld != nullptr; }
     bool frequencyActive() const { return mWorld && mWorldId=="frequency"; }
+    bool meridianActive() const { return mWorld && mWorldId=="meridian"; }
     bool signatureHome();
     Rift::Hud* rift() const {return mRiftActive?mRift:nullptr;}
     void sleepRift();
@@ -1959,10 +1963,10 @@ void Orbit::toolRows(S32& row)
         {
             // These HUDs have their own controls. Put the current instrument
             // and the theme picker before the command catalog.
-            const char* name=mWorldId=="mono"?"MONO settings":
+            const char* name=mWorldId=="mono"?"MONO settings":mWorldId=="meridian"?"Meridian settings":
                 mWorldId=="murmur"?"Murmur settings":mWorldId=="thorn"?"Thorn settings":mWorldId=="vesper"?"Vesper settings":mWorldId=="seam"?"Seam settings":mWorldId=="void"?"Void settings":mWorldId=="paradox"?"Paradox settings":
-                mWorldId=="frequency"?"Frequency · Scene mix":mWorldId=="chroma"?"Chroma · Style Match":mWorldId=="drift"?"Drift studio":mWorldId=="typeset"?"TYPESET settings":mWorldId=="switchboard"?"Switchboard settings":
-                mWorldId=="papercraft"?"Papercraft settings":mWorldId=="ghostlight"?"Ghostlight kit":"Graffiti setup";
+                mWorldId=="frequency"?"Frequency settings":mWorldId=="chroma"?"Chroma settings":mWorldId=="drift"?"Drift studio":mWorldId=="typeset"?"TYPESET settings":mWorldId=="switchboard"?"Switchboard settings":
+                mWorldId=="papercraft"?"Papercraft settings":mWorldId=="ghostlight"?"Ghostlight settings":"Graffiti setup";
             setRow(row++,name,[this]{show(Page::None);signatureHome();});
             if(toolAvailable("aurexa_theme"))
             {
@@ -3420,7 +3424,7 @@ void Orbit::layoutSignatureTools()
         if(!key.isEmpty() && room>=16 && width>=span+24)
         {
             left=key.getCenterX()<width/2?12:width-span-12;
-            if(mWorldId=="ghostlight" || mWorldId=="typeset")
+            if(mWorldId=="typeset")
             {
                 if(key.mLeft>=span+20)left=key.mLeft-span-8;
                 top=llclamp(key.getCenterY()+190,height-room+8,height-8);
@@ -10316,6 +10320,8 @@ void RPTopBar::sampleChroma()
         Chroma::requested=false;
         if(auto* hud=dynamic_cast<Chroma::Hud*>(Chroma::picker.get()))hud->sampleWorld();
     }
+    // A photo of what the lantern shows.
+    if(auto* hud=dynamic_cast<Ghostlight::Hud*>(Ghostlight::shutter.get()))hud->expose();
 }
 
 F32 RPTopBar::spiritSight()
@@ -10458,6 +10464,13 @@ void RPTopBar::update(LLView* root,LLView* status,LLView* mini,LLView* chiclets,
                 AeloFrequencyScene::update();
                 AeloFrequencyBeat::update();
             }
+        }
+        // The hour you turned the watch to stays in the sky for a photo, too.
+        if (deck && deck->meridianActive())
+        {
+            if(AeloHudPack::active() || AurexaGlass::premiumStyle()!="meridian" ||
+               LLStartUp::getStartupState()!=STATE_STARTED)deck->sleepWorld();
+            else AeloMeridianSky::update();
         }
         syncNativeToasts();
         return;

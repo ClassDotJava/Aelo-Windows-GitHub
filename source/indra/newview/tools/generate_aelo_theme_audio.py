@@ -21,6 +21,8 @@ import aelo_night_audio as night
 import aelo_troupe_audio as troupe
 import aelo_void_audio as breach
 import aelo_paradox_audio as rupture
+import aelo_trio_audio as trio
+import aelo_duo_audio as duo
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -791,50 +793,6 @@ GESTURE_LEVELS = {
     "material_click":(.032,.143), "material_message":(.042,.170),
 }
 
-MATERIAL_SCORES = {
-    "papercraft":{
-        "focus":"0 stock 61 .53 11; 2 crease 60 .21 12",
-        "wake":"0 crease 59 .34 34; 40 stock 60 .34 14; 74 paper 60 .24 22",
-        "arrive":"0 crease 60 .40 60; 70 stock 58 .32 16; 120 furin 72 .26 170; 252 furin 76 .18 190",
-        "open":"0 crease 62 .50 35; 16 stock 53 .53 21; 63 crease 63 .31 21; 81 silkstring 62 .39 51",
-        "close":"0 crease 59 .58 27; 35 stock 51 .54 25; 64 stock 58 .22 12; 68 felt 50 .35 24",
-        "on":"0 stock 60 .42 15; 9 silkstring 62 .41 49; 58 silkstring 69 .29 52",
-        "off":"0 silkstring 62 .43 38; 40 crease 62 .34 19; 56 stock 55 .56 17",
-        "fold":"0 crease 64 .52 31; 23 stock 53 .46 19; 54 crease 64 .39 17; 76 stock 60 .37 11",
-        "stamp":"0 crease 60 .26 16; 9 wood 47 .62 29; 11 stock 53 .45 22; 13 rubber 44 .50 35; 74 stock 65 .15 15; 79 furin 74 .19 77",
-        "flight":"0 crease 59 .51 37; 17 stock 53 .41 21; 75 crease 61 .32 25; 132 crease 63 .38 30; 155 stock 58 .21 17; 231 crease 64 .22 24; 262 furin 69 .20 90",
-        "travel":"0 crease 59 .38 38; 23 silkstring 50 .58 95; 98 silkstring 57 .45 101; 156 silkstring 62 .39 106; 258 furin 69 .24 122; 339 furin 74 .15 115",
-    },
-    "ghostlight":{
-        "focus":"0 felt 58 .69 14; 4 wisp 67 .38 21",
-        "wake":"0 felt 52 .30 18; 14 iris 52 .24 18; 34 wisp 60 .40 80",
-        "arrive":"0 iris 50 .34 22; 34 iris 53 .22 16; 80 wisp 55 .42 150; 150 veil 62 .34 170; 236 wisp 62 .34 160; 330 wisp 67 .22 150",
-        "open":"0 iris 55 .37 16; 5 wisp 62 .66 74; 48 glint 74 .21 77",
-        "close":"0 wisp 62 .36 52; 29 iris 49 .35 14; 46 felt 55 .58 36",
-        "on":"0 iris 58 .28 13; 7 wisp 62 .65 48; 65 wisp 67 .48 62",
-        "off":"0 wisp 67 .51 42; 51 wisp 55 .55 57; 58 felt 55 .37 34",
-        "shutter":"0 iris 60 .77 13; 5 keycap 53 .50 17; 38 iris 48 .83 18; 43 felt 50 .52 28; 56 wisp 67 .17 65",
-        "lantern":"0 iris 50 .28 18; 11 wisp 55 .66 139; 77 veil 62 .56 147; 154 glint 74 .18 127; 187 wisp 67 .34 115",
-        "echo":"0 wisp 67 .67 87; 23 glint 79 .15 65; 121 wisp 62 .40 92; 242 wisp 67 .23 110; 367 veil 62 .20 103",
-    },
-}
-
-
-def material_score(theme, key, step):
-    if key!="select":
-        return MATERIAL_SCORES[theme][key]
-    if theme=="papercraft":
-        pitch=(57,60,62,65,67,69)[step]
-        return f"0 stock {56+step} .54 13; 4 crease 60 .26 17; 13 silkstring {pitch} .34 29"
-    pitch=(55,58,62,65,67,70)[step]
-    return f"0 iris 55 .26 12; 4 felt 55 .52 16; 6 wisp {pitch} .53 31"
-
-
-def world_phrase(theme, key, step=0):
-    rng = np.random.default_rng(seed_for(f"{theme}/{key}/{step}"))
-    return cue(material_score(theme,key,step),key,rng)
-
-
 PRESS_ACTIONS = {
     "open": "0 stock 55 .43 21; 9 crease 62 .43 39; 47 paper 59 .15 17; 98 felt 64 .54 49",
     "wake": "0 paper 59 .26 20; 26 stock 58 .40 15; 34 wood 48 .22 16",
@@ -855,62 +813,6 @@ DRIFT_ACTIONS = {
     "fan": "0 silk 57 .22 12; 26 silk 61 .26 12; 52 silk 64 .30 13; 78 felt 69 .34 22",
     "arrive": "0 veil 52 .26 150; 12 rhodes 64 .34 150; 128 rhodes 71 .30 170; 262 beacon 76 .16 190",
 }
-
-# A major ninth over A. Rubber switches and felt keep the mechanical attack
-# short, while each record position plays one note of the same chord.
-FREQUENCY_ACTIONS = {
-    "focus":"0 felt 57 .70 14; 4 rubber 62 .48 10",
-    "open":"0 rubber 50 .64 15; 6 synth 45 .53 68; 13 rhodes 57 .51 53; 52 rhodes 64 .44 62; 95 rhodes 71 .26 86",
-    "close":"0 rhodes 64 .38 41; 36 felt 57 .59 48; 43 kick 45 .65 24; 61 rubber 50 .35 14",
-    "on":"0 rubber 54 .69 15; 5 rhodes 57 .65 35; 52 rhodes 64 .42 55",
-    # The light needle settles on the groove, then the low string answers.
-    "needle":"0 felt 69 .34 11; 22 rubber 50 .42 16; 34 synth 45 .40 96; 46 rhodes 57 .46 88; 104 rhodes 64 .30 112",
-    "off":"0 rhodes 64 .56 29; 32 felt 57 .76 42; 47 rubber 54 .54 16",
-    "snap":"0 rubber 54 .80 12; 7 kick 45 .45 25; 9 felt 57 .42 23",
-    "send":"0 felt 52 .52 29; 8 rhodes 61 .63 47; 67 synth 68 .58 61",
-    "travel":"0 synth 45 .45 159; 12 rhodes 57 .70 93; 84 rhodes 61 .51 87; 161 rhodes 68 .39 164",
-    "apply":"0 kick 45 .48 41; 8 rhodes 57 .66 59; 31 rhodes 61 .45 81; 65 rhodes 68 .40 101",
-    "reset":"0 rhodes 64 .47 44; 32 rhodes 61 .49 31; 77 felt 57 .70 46; 83 kick 45 .47 29",
-    # The deck finds the new station: two soft notes and a long synth answer.
-    "arrive":"0 felt 57 .30 18; 40 rubber 50 .30 16; 92 rhodes 57 .34 90; 190 rhodes 64 .30 110; 300 synth 71 .16 150",
-}
-
-
-def frequency_phrase(key, step=0):
-    if key == "select":
-        pitch = (52, 57, 59, 61, 64, 68)[step]
-        score = f"0 rubber 52 .47 10; 4 rhodes {pitch} .64 25; 8 felt {pitch+12} .27 16"
-    else:
-        score = FREQUENCY_ACTIONS[key]
-    return cue(score, "frequency_"+key, np.random.default_rng(seed_for(f"frequency/{key}/{step}")))
-
-
-# Chroma's menu separates in a rising cascade, then flows back into one
-# drop. The six actions and five swatches share the same pentatonic scale.
-CHROMA_ACTIONS = {
-    "open": "0 pool 51 .52 31; 16 bead 56 .73 36; 52 bead 63 .46 31; 96 bead 70 .25 27; 107 crystal 75 .22 65",
-    "close": "0 crystal 68 .22 32; 24 pool 63 .45 32; 61 pool 56 .73 39; 77 felt 44 .32 44",
-    "on": "0 bead 63 .57 26; 32 crystal 68 .41 38",
-    "off": "0 crystal 63 .38 21; 28 pool 56 .67 32",
-    "focus": "0 bead 65 .46 13; 5 crystal 70 .22 18",
-    "pick": "0 bead 68 .68 32; 28 bead 75 .33 19; 36 crystal 75 .28 40",
-    # The string of drops leaves the swatch. "land" answers when it arrives.
-    "apply": "0 crystal 56 .24 110; 8 bead 60 .44 24; 54 bead 63 .40 22; 101 bead 68 .35 20; 149 bead 70 .27 18; 196 bead 75 .18 16",
-    "land": "0 pool 49 .74 52; 11 bead 63 .40 30; 24 crystal 68 .30 112; 61 bead 70 .27 24; 112 crystal 75 .17 118; 119 bead 77 .14 20",
-    "snap": "0 pool 58 .30 14; 6 bead 56 .74 25; 44 bead 66 .33 17; 83 bead 73 .18 14",
-    "pin": "0 bead 56 .37 22; 12 felt 51 .64 15; 24 crystal 75 .43 35",
-    "arrive": "0 veil 44 .31 144; 19 bead 56 .39 52; 117 crystal 63 .36 141; 221 crystal 70 .24 147",
-}
-
-
-def chroma_phrase(key, step=0):
-    if key == "select":
-        pitch = (56,58,60,63,65,68)[step]
-        score = f"0 bead {pitch} .68 20; 6 crystal {pitch+12} .29 28"
-    else:
-        score = CHROMA_ACTIONS[key]
-    return cue(score, key, np.random.default_rng(seed_for(f"chroma/{key}/{step}")))
-
 
 # Sidekick answers in little sliding chirps, like a small friend with a speaker
 # for a mouth. A soft servo moves whenever its tools do.
@@ -948,37 +850,23 @@ ISOLINE_ACTIONS = {
     "sweep": "0 silk 60 .40 60; 60 glass 73 .20 40; 104 glass 68 .24 52",
 }
 
-# An escapement lets go one tooth at a time. Pearl and harp are the sky behind it.
-MERIDIAN_ACTIONS = {
-    "focus": "0 porcelain 68 .30 8; 3 silver 80 .10 14",
-    "open": "0 clock 56 .34 14; 40 clock 57 .30 14; 78 clock 59 .26 14; 96 pearl 69 .30 60; 150 pearl 76 .24 80",
-    "close": "0 pearl 76 .30 30; 40 pearl 69 .34 34; 82 clock 56 .40 18; 90 felt 52 .40 26",
-    "wake": "0 clock 57 .24 14; 44 clock 59 .20 14; 90 harp 69 .22 70",
-    "arrive": "0 harp 57 .34 120; 90 harp 64 .30 120; 180 harp 69 .26 130; 284 glass 81 .12 170; 300 pearl 76 .20 160",
-    # One tooth of the rim passes under your finger.
-    "turn": "0 clock 62 .50 8; 3 porcelain 74 .16 8",
-}
-
-
 def quiet_phrase(theme, actions):
     return lambda key, step: cue(actions[key], key, np.random.default_rng(seed_for(f"{theme}/{key}")))
 
 
-COMMON_GESTURES = ("open","close","on","off","focus","select")
 # These are built from what makes them, in modules of their own.
 PLAYERS = {**{theme: night for theme in night.CUES}, "wildcard": troupe, "graffiti": troupe, "switchboard": troupe, "void": breach, "paradox": rupture}
 HUD_SCORES = {
     **{theme: (player.CUES[theme], lambda key, step, name=theme, by=player: by.phrase(name,key,step)) for theme, player in PLAYERS.items()},
-    **{theme: (COMMON_GESTURES + tuple(key for key in scores if key not in COMMON_GESTURES),
-               lambda key,step,name=theme: world_phrase(name,key,step))
-       for theme,scores in MATERIAL_SCORES.items()},
     "drift": (DRIFT_ACTIONS, lambda key,step: cue(DRIFT_ACTIONS[key], key, np.random.default_rng(seed_for("drift/"+key)))),
-    "frequency": ((*FREQUENCY_ACTIONS, "select"), frequency_phrase),
-    "chroma": ((*CHROMA_ACTIONS, "select"), chroma_phrase),
+    "frequency": (trio.CUES["frequency"], lambda key,step: trio.phrase("frequency",key,step)),
+    "chroma": (trio.CUES["chroma"], lambda key,step: trio.phrase("chroma",key,step)),
+    "ghostlight": (trio.CUES["ghostlight"], lambda key,step: trio.phrase("ghostlight",key,step)),
     "sidekick": ((*SIDEKICK_ACTIONS, "select"), sidekick_phrase),
     "typeset": (PRESS_ACTIONS, lambda key,step: cue(PRESS_ACTIONS[key], key, np.random.default_rng(seed_for("press/"+key)))),
     "isoline": (ISOLINE_ACTIONS, quiet_phrase("isoline", ISOLINE_ACTIONS)),
-    "meridian": (MERIDIAN_ACTIONS, quiet_phrase("meridian", MERIDIAN_ACTIONS)),
+    "meridian": (trio.CUES["meridian"], lambda key,step: duo.phrase("meridian",key,step)),
+    "papercraft": (trio.CUES["papercraft"], lambda key,step: duo.phrase("papercraft",key,step)),
     "trace": (TRACE_SCORE, trace_phrase),
     "rift": ((*RIFT_PITCH, *STARFALL), rift_phrase),
 }
@@ -992,8 +880,8 @@ def generate_hud(root, theme, score, render):
     rows = ["// Generated by generate_aelo_theme_audio.py. These HUD cues stay out of the click picker."]
     for key in score:
         # In Void and Paradox every tool has its own note, under the pointer as well as pressed.
-        many = key=="select" or (theme in ("void","paradox") and key=="focus") or (theme=="paradox" and key in rupture.MANY)
-        for index in range((rupture.MANY[key] if theme=="paradox" else select_steps(theme)) if many else 1):
+        many = key=="select" or (theme in ("void","paradox") and key=="focus") or (theme=="paradox" and key in rupture.MANY) or trio.MANY.get((theme,key),1)>1
+        for index in range((trio.MANY[theme,key] if theme in trio.CUES else rupture.MANY[key] if theme=="paradox" else select_steps(theme)) if many else 1):
             name = f"{theme}_{key}"+(str(index) if many else "")+".wav"
             data = wav_bytes(render(key,index))
             write_changed(root/"app_settings/aurexa_audio"/name,data)
@@ -1022,7 +910,7 @@ def generate(root=ROOT, *, login_only=False, audition=None, only=()):
         if not login_only:
             for role in ("click","message"):
                 name = f"premium_{key}_{role}.wav"
-                prefix = "material_" if key in MATERIAL_SCORES else key+"_" if key in ("frequency","chroma") else ""
+                prefix = "material_" if key=="papercraft" else key+"_" if key in ("frequency","chroma") else ""
                 sound_role = prefix + role
                 data = recording(key,name,lambda: PLAYERS[key].phrase(key,role) if key in PLAYERS else
                     cue(getattr(theme,role),sound_role,np.random.default_rng(seed_for(name))))
@@ -1041,6 +929,20 @@ def generate(root=ROOT, *, login_only=False, audition=None, only=()):
         if not only or "graffiti" in only:
             # The crew on the wall is a drum machine: one file, a part each.
             write_changed(assets/"graffiti_beat.wav",wav_bytes(troupe.loop_sheet(),RATE//2))
+        if not only or "chroma" in only:
+            # Rain outside the window, and a very slow chord played on glasses.
+            write_changed(assets/"chroma_loops.wav",wav_bytes(trio.loops("chroma"),RATE//2))
+        if not only or "ghostlight" in only:
+            # The music box, the dark, the crickets and the last night's waltz.
+            write_changed(assets/"ghostlight_loops.wav",wav_bytes(trio.loops("ghostlight"),RATE//2))
+        for theme in duo.PLAY:
+            if not only or theme in only:
+                # The lake or the garden by day and by night, and under Meridian the great wheel, turning.
+                write_changed(assets/f"{theme}_loops.wav",wav_bytes(duo.loops(theme),RATE//2))
+        if not only or "frequency" in only:
+            # The deck's own song: a file for every blade.
+            for name, samples, rate in trio.song():
+                write_changed(assets/name,wav_bytes(samples,rate))
         write_changed(root.parent/"llui/llaelopremiumsounds.inc", ("// Original material cues. Generated by generate_aelo_theme_audio.py.\n"+"\n".join(rows)+"\n").encode())
     write_changed(manifest_path,(json.dumps(manifest,indent=2,ensure_ascii=True)+"\n").encode())
     if audition:

@@ -1,15 +1,21 @@
-/** Frequency transport and music envelope. SPDX-License-Identifier: LGPL-2.1-only */
+/** Frequency: the deck's own song in eight parts, and how loud any music is. SPDX-License-Identifier: LGPL-2.1-only */
 #include "llviewerprecompiledheaders.h"
 #include "llaelofrequencybeat.h"
 #include "llaudioengine.h"
+#ifdef LL_OPENAL
+#include "llaudioengine_openal.h"
+#endif
 #include "lldir.h"
 #include "llfile.h"
+#include "llframetimer.h"
 #include "llviewercontrol.h"
 #include "llviewermedia_streamingaudio.h"
+#include "workqueue.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <vector>
 
 #if LL_WINDOWS
@@ -29,9 +35,20 @@ namespace AeloFrequencyBeat
 {
 namespace
 {
-constexpr S32 rate = 27000, frames = 240000, hop = rate / 100, framesPerBeat = frames / 16;
-std::array<F32, (frames + hop - 1) / hop> envelope{};
-bool running = false;
+// Every recording is brought to one rate and one length, so nothing can drift.
+constexpr S32 rate = 32000, frames = 520678, hop = rate / 100, framesPerBeat = frames / 32;
+enum Loop : S32 { Lift = Parts, Crackle, Rise, Under, Loops };
+constexpr const char* names[Under] = {"drums", "pad", "choir", "vox", "arp", "bells", "hats", "bass", "lift", "crackle", "rise"};
+struct Song
+{
+    std::vector<S16> samples; // one loop after another
+    std::array<std::array<F32, (frames + hop - 1) / hop>, Parts> envelope{};
+};
+std::shared_ptr<const Song> song;
+bool running = false, sounding = false, loading = false, missing = false, rising = false;
+F64 begun = 0.;
+S32 turns = 0, lastFrame = 0;
+F32 pitch = 1.f;
 
 LLStreamingAudio_MediaPlugins* player()
 {
@@ -48,55 +65,160 @@ F32 gain()
 void silence()
 {
     bins.fill(0.f);
+    parts.fill(0.f);
     pulse = level = bpm = 0.f;
     phase = -1.f;
     active = false;
 }
 
-// Only accept the exact bundled PCM asset. A short or incorrect file must
-// never be interpreted at a different speed or allowed to size an allocation.
-bool loadLoop(std::vector<S16>& stereo)
+// Only the mono recordings that come with the theme. A short or damaged file
+// must never be allowed to size an allocation.
+std::vector<S16> recording(const std::string& path, S32& from)
 {
-    const auto path = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "aurexa_audio", "frequency_velvet.wav");
     llifstream file(path, std::ios::binary);
     U8 h[44]{};
-    if (!file.read(reinterpret_cast<char*>(h), sizeof(h))) return false;
+    if (!file.read(reinterpret_cast<char*>(h), sizeof(h))) return {};
     const auto word = [&h](int i) { return U32(h[i]) | (U32(h[i+1]) << 8); };
     const auto dword = [&word](int i) { return word(i) | (word(i+2) << 16); };
-    if (std::memcmp(h, "RIFF", 4) || std::memcmp(h+8, "WAVEfmt ", 8) || dword(16) != 16 ||
-        word(20) != 1 || word(22) != 2 || dword(24) != rate || word(32) != 4 || word(34) != 16 ||
-        std::memcmp(h+36, "data", 4) || dword(40) != frames * 4) return false;
-    stereo.resize(frames * 2);
-    if (!file.read(reinterpret_cast<char*>(stereo.data()), frames * 4)) return false;
-    for (S32 start = 0; start < frames; start += hop)
-    {
-        const S32 end = llmin(start + hop, frames);
-        F32 sum = 0.f;
-        for (S32 i = start * 2; i < end * 2; ++i)
-        {
-            const F32 s = F32(stereo[i]) / 32768.f;
-            sum += s*s;
-        }
-        envelope[start / hop] = std::sqrt(sum / F32(2 * (end - start)));
-    }
-    return true;
+    from = S32(dword(24));
+    const U32 bytes = dword(40);
+    if (std::memcmp(h, "RIFF", 4) || std::memcmp(h+8, "WAVEfmt ", 8) || dword(16) != 16 || word(20) != 1 || word(22) != 1 ||
+        from < 8000 || from > 48000 || word(34) != 16 || std::memcmp(h+36, "data", 4) || bytes < 2000 || bytes > 4 * 1024 * 1024) return {};
+    std::vector<S16> out(bytes / 2);
+    if (!file.read(reinterpret_cast<char*>(out.data()), out.size() * 2)) return {};
+    return out;
 }
 
+// The recording goes round, so there is no edge to be careful with.
+void fit(const std::vector<S16>& in, S16* out, S32 length, S32 rounds)
+{
+    constexpr S32 taps = 24, steps = 256;
+    static const auto table = []
+    {
+        std::array<std::array<F32, taps>, steps> t{};
+        for (S32 s = 0; s < steps; ++s)
+        {
+            F32 sum = 0.f;
+            for (S32 k = 0; k < taps; ++k)
+            {
+                const F32 x = F32(k - taps / 2 + 1) - F32(s) / steps, y = x * F_PI;
+                sum += t[s][k] = (std::abs(x) < 1.e-4f ? 1.f : std::sin(y) / y) * (.5f + .5f * std::cos(y / (taps / 2)));
+            }
+            for (F32& v : t[s]) v /= sum;
+        }
+        return t;
+    }();
+    const S64 count = S64(in.size());
+    const F64 step = F64(count) * rounds / length;
+    for (S32 i = 0; i < length; ++i)
+    {
+        const F64 at = i * step;
+        const S64 whole = S64(at);
+        const auto& t = table[llmin(steps - 1, S32((at - F64(whole)) * steps))];
+        F32 v = 0.f;
+        for (S32 k = 0; k < taps; ++k) v += t[k] * in[size_t((whole + k - taps / 2 + 1 + count) % count)];
+        out[i] = S16(llclamp(v, -32767.f, 32767.f));
+    }
+}
+
+std::shared_ptr<const Song> read(const std::string& folder)
+{
+    auto made = std::make_shared<Song>();
+    made->samples.assign(size_t(frames) * Loops, 0);
+    for (S32 i = 0; i < Under; ++i)
+    {
+        S32 from = 0;
+        const auto in = recording(folder + "frequency_song_" + names[i] + ".wav", from);
+        if (in.empty()) return {};
+        S16* out = made->samples.data() + size_t(frames) * i;
+        // The crackle is a short loop and goes round four times; the rise plays once.
+        if (i == Rise) fit(in, out, llmin(frames, S32(S64(in.size()) * rate / from)), 1);
+        else fit(in, out, frames, i == Crackle ? 4 : 1);
+        if (i >= Parts) continue;
+        auto& loud = made->envelope[i];
+        F32 top = 1.e-4f;
+        for (S32 start = 0; start < frames; start += hop)
+        {
+            const S32 end = llmin(start + hop, frames);
+            F32 sum = 0.f;
+            for (S32 k = start; k < end; ++k) { const F32 v = F32(out[k]) / 32768.f; sum += v*v; }
+            top = llmax(top, loud[start / hop] = std::sqrt(sum / F32(end - start)));
+        }
+        for (F32& v : loud) v /= top;
+    }
+    // What is left of the song behind a closed door: all of it, only the lowest notes.
+    std::vector<F32> low(frames, 0.f);
+    for (S32 i = 0; i < Parts; ++i) for (S32 k = 0; k < frames; ++k) low[k] += F32(made->samples[size_t(frames) * i + k]);
+    const F32 ease = 1.f - std::exp(-F_TWO_PI * 260.f / rate);
+    F32 a = 0.f, b = 0.f;
+    // There and back again, so it stays in time; twice round each way, so it closes.
+    for (S32 k = 0; k < 2 * frames; ++k) { F32& v = low[k % frames]; a += (v - a) * ease; if (k >= frames) v = a; }
+    for (S32 k = 2 * frames; k-- > 0;) { F32& v = low[k % frames]; b += (v - b) * ease; if (k < frames) v = b; }
+    S16* out = made->samples.data() + size_t(frames) * Under;
+    for (S32 k = 0; k < frames; ++k) out[k] = S16(llclamp(low[k] * .8f, -32767.f, 32767.f));
+    return made;
+}
+
+void load()
+{
+    if (song || loading || missing || !gDirUtilp) return;
+    auto main = LL::WorkQueue::getInstance("mainloop"), worker = LL::WorkQueue::getInstance("General");
+    if (!main || !worker) return;
+    const std::string folder = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "aurexa_audio") + gDirUtilp->getDirDelimiter();
+    loading = true;
+    if (!main->postTo(worker, [folder] { return read(folder); }, [](const std::shared_ptr<const Song>& got)
+    {
+        loading = false;
+        missing = !got;
+        if (missing) LL_WARNS("Audio") << "Frequency's song is incomplete" << LL_ENDL;
+        if (running) song = got;
+    })) loading = false;
+}
+
+#ifdef LL_OPENAL
+LLAudioEngine_OpenAL* deck() { return dynamic_cast<LLAudioEngine_OpenAL*>(gAudiop); }
+#endif
+
+void hush()
+{
+#ifdef LL_OPENAL
+    if (sounding) if (auto* audio = deck()) audio->stopLoops();
+#endif
+    sounding = rising = false;
+    pitch = 1.f;
+}
+
+// Follow the cursor of the sound even when the viewer drops frames.
 void localSignal(S32 position, F32 volume)
 {
-    // Follow the OpenAL sample cursor even when the viewer drops frames.
-    // The loop contains exactly sixteen beats at 108 BPM.
-    const F32 scale = 10.f * std::sqrt(volume);
+    const F32 heard = llmin(1.f, 2.f * std::sqrt(volume));
     for (S32 i = 0; i < S32(bins.size()); ++i)
     {
         const S32 frame = (frames + position + (i - S32(bins.size()/2)) * hop) % frames;
-        bins[i] = llmin(1.f, scale * envelope[frame / hop]);
+        F32 sum = 0.f;
+        for (S32 p = 0; p < Parts; ++p) sum += song->envelope[p][frame / hop] * hand.gains[p];
+        bins[i] = llmin(1.f, sum * .42f * heard);
     }
+    for (S32 p = 0; p < Parts; ++p) parts[p] = song->envelope[p][position / hop] * hand.gains[p] * heard;
     level = bins[bins.size()/2];
-    pulse = std::exp(-6.f * F32(position % framesPerBeat) / framesPerBeat) * llmin(1.f, 2.f * std::sqrt(volume));
-    bpm = F32(rate * 60) / framesPerBeat;
     phase = F32(position % framesPerBeat) / framesPerBeat;
+    pulse = std::exp(-6.f * phase) * heard * llclamp(hand.gains[Drums], 0.f, 1.f) * (1.f - hand.wind);
+    bpm = 118.f;
     active = true;
+}
+
+// Music that comes in one piece has no parts. The blades take turns with it:
+// the beat for the drums, its body for the bass, and what was just heard for the others.
+void shareOut()
+{
+    static constexpr S32 back[Parts] = {0, 14, 22, 5, 9, 3, 0, 1};
+    const S32 last = S32(bins.size()) - 1;
+    for (S32 p = 0; p < Parts; ++p)
+    {
+        const F32 now = bins[last - back[p]], before = bins[llmax(0, last - back[p] - 4)];
+        const F32 want = p == Drums ? pulse : p == Hats ? llmin(1.f, llmax(0.f, now - before) * 3.f) : p == Bass ? now * .5f + pulse * .5f : now * now;
+        parts[p] = want * hand.gains[p];
+    }
 }
 
 #if LL_WINDOWS
@@ -302,6 +424,7 @@ void liveSignal(F32 volume)
     bpm = data.tempo;
     phase = -1.f;
     active = true;
+    shareOut();
 }
 #endif
 }
@@ -309,15 +432,42 @@ void liveSignal(F32 volume)
 bool play()
 {
     if (!gAudiop || !gDirUtilp) return false;
-    std::vector<S16> stereo;
-    if (!loadLoop(stereo)) return false;
     stop();
-    running = gAudiop->startLocalMusic(stereo.data(), frames, rate, gain());
-    if (auto* plugin = player()) plugin->setLocalMusicPreview(running);
-    return running;
+    running = true;
+    missing = false;
+    turns = lastFrame = 0;
+    begun = LLFrameTimer::getElapsedSeconds();
+    load();
+    if (auto* plugin = player()) plugin->setLocalMusicPreview(true);
+    return true;
 }
 
 bool playing() { return running; }
+
+F32 where()
+{
+    if (!running) return 0.f;
+    return sounding ? F32(turns) * Round + F32(lastFrame) / rate : F32(LLFrameTimer::getElapsedSeconds() - begun);
+}
+
+void again()
+{
+    turns = lastFrame = 0;
+    begun = LLFrameTimer::getElapsedSeconds();
+    pitch = 1.f;
+    rising = false;
+#ifdef LL_OPENAL
+    if (sounding) if (auto* audio = deck()) { audio->setLoopPitch(1.f); audio->restartLoops(); }
+#endif
+}
+
+void windUp()
+{
+    rising = true;
+#ifdef LL_OPENAL
+    if (sounding) if (auto* audio = deck()) audio->restartLoops(Rise);
+#endif
+}
 
 void update()
 {
@@ -326,11 +476,36 @@ void update()
     const F32 volume = gAudiop->getMuted() ? 0.f : music * llclamp(gAudiop->getMasterGain(), 0.f, 1.f);
     if (running)
     {
-        const S32 position = gAudiop->localMusicFrame(music);
+#ifdef LL_OPENAL
+        auto* audio = deck();
+        if (!audio || missing) { stop(); return; }
+        if (!sounding)
+        {
+            load();
+            if (!song) { silence(); return; }
+            if (!audio->startLoops(song->samples.data(), frames, Loops, rate)) { stop(); return; }
+            sounding = true;
+            turns = lastFrame = 0;
+            begun = LLFrameTimer::getElapsedSeconds();
+        }
+        const S32 position = audio->loopFrame();
         if (position < 0) { stop(); return; }
+        if (position < lastFrame - frames / 2) ++turns;
+        lastFrame = position;
+        const F32 wind = llclamp(hand.wind, 0.f, 1.f), open = (1.f - wind) * (1.f - wind);
+        if (const F32 want = 1.f - .22f * wind; std::abs(want - pitch) > .0005f) audio->setLoopPitch(pitch = want);
+        F32 all = 0.f;
+        for (S32 i = 0; i < Parts; ++i) { all += hand.gains[i]; audio->setLoopGain(i, music * hand.gains[i] * .8f * open, true); }
+        audio->setLoopGain(Under, music * llmin(1.f, all / F32(Parts) * 1.2f) * (1.f - open), true);
+        audio->setLoopGain(Lift, music * hand.lift * .8f * open, true);
+        audio->setLoopGain(Crackle, music * hand.crackle, true);
+        audio->setLoopGain(Rise, rising ? music * wind * .9f : 0.f, true);
         if (volume > 0.f) localSignal(position % frames, volume);
         else silence();
         return;
+#else
+        stop();
+#endif
     }
 #if LL_WINDOWS
     liveSignal(volume);
@@ -341,12 +516,13 @@ void update()
 
 void stop()
 {
-    if (running && gAudiop)
+    if (running)
     {
-        gAudiop->stopLocalMusic();
+        hush();
         if (auto* plugin = player()) plugin->setLocalMusicPreview(false);
     }
     running = false;
+    song.reset();
 #if LL_WINDOWS
     parcel.source(0);
 #endif

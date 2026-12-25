@@ -56,6 +56,7 @@
 #include "llaelophotofx.h"
 #include "llaelovoid.h"
 #include "llaeloparadox.h"
+#include "llaelotriopass.h"
 
 bool LLDrawPoolAlpha::sShowDebugAlpha = false;
 
@@ -212,7 +213,7 @@ void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
     forwardRender();
 
     // final pass, render to depth for depth of field effects
-    if (!LLPipeline::sImpostorRender && (LLPipeline::RenderDepthOfField || AeloPhotoFX::wantsDepth() || AeloVoid::wantsDepth() || AeloParadox::wantsDepth()) && !gCubeSnapshot && !LLPipeline::sRenderingHUDs && getType() == LLDrawPool::POOL_ALPHA_POST_WATER)
+    if (!LLPipeline::sImpostorRender && (LLPipeline::RenderDepthOfField || AeloPhotoFX::wantsDepth() || AeloVoid::wantsDepth() || AeloParadox::wantsDepth() || AeloTrio::wantsDepth()) && !gCubeSnapshot && !LLPipeline::sRenderingHUDs && getType() == LLDrawPool::POOL_ALPHA_POST_WATER)
     {
         //update depth buffer sampler
         simple_shader = fullbright_shader = &gDeferredFullbrightAlphaMaskProgram;

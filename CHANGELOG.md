@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.6.2
+
+### Fixed
+
+- Aelo could close at its logo while opening, on 1.6.0 and 1.6.1. It went online for theme artwork before it was ready to. Now it waits.
+
+### Five Signature themes remade
+
+- **Meridian**: turn the golden watch, and the sun and the light turn with it. Teleport, and two days go by until a golden ring opens on the new place.
+- **Papercraft**: pull the corner of your screen up like paper. Your landmarks stand behind it as pop-up cards. Pick one, and the screen folds into a paper plane and flies there.
+- **Frequency**: eight blades around a record. Hold the record, let go, and the sky drops from midnight to golden hour.
+- **CHROMA**: take the drop, click a color, and it runs out of everything in the world into your glass. Pour it into something else.
+- **Ghostlight**: ten little ghosts keep your tools. Lift the lantern and the lights go out, with six spirits to find and photograph.
+
+All five have new music and sounds. What they do to the sky and the world is on your screen only.
+
 ## 1.6.1
 
 ### Fixed
